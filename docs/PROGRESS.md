@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, fill in the drift checklist from `IDEA.md` §7.
 
-**Current step:** S034
+**Current step:** S035
 
 ## Steps
 
@@ -48,7 +48,7 @@ Update after every step: tick the box, add the commit hash. At each phase gate, 
 
 - [x] S032 · Password and PIN hashing — d9d8edc
 - [x] S033 · Sessions — abff9ec
-- [ ] S034 · Actor and authorization helpers
+- [x] S034 · Actor and authorization helpers — 8532619
 - [ ] S035 · PIN lockout
 - [ ] S036 · Command registry
 - [ ] S037 · Auth commands
