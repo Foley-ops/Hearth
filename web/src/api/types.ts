@@ -37,4 +37,5 @@ export interface AuthStatus {
   me: Me | null;
   studentTiles: StudentTile[];
   householdName: string | null;
+  jurisdictions?: { id: string; name: string }[];
 }

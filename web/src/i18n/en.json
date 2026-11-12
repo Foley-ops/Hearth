@@ -27,5 +27,26 @@
     "serverMode": "Household server · data stored on the host computer",
     "lastBackup": "last backup",
     "noBackup": "not yet"
+  },
+  "setup": {
+    "title": "Set up Hearth",
+    "intro": "Create the guardian account and your household. Everything stays on this computer.",
+    "guardianName": "Your name",
+    "login": "Login",
+    "password": "Password",
+    "passwordHint": "At least 8 characters.",
+    "householdName": "Household name",
+    "householdPlaceholder": "Foley Homeschool",
+    "jurisdiction": "State",
+    "jurisdictionHint": "Only states with a verified compliance pack are listed.",
+    "timezone": "Time zone",
+    "submit": "Create household",
+    "working": "Creating…",
+    "errors": {
+      "name": "Your name is required",
+      "login": "Login is required",
+      "password": "Password must be at least 8 characters",
+      "household": "Household name is required"
+    }
   }
 }

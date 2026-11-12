@@ -48,8 +48,9 @@ async fn status(ctx: Ctx, _v: Value) -> CoreResult<Value> {
     };
     let tiles = if setup_needed { vec![] } else { users::student_tiles(ctx.pool()).await? };
     let household_name = household::first(ctx.pool()).await?.map(|h| h.name);
+    let jurisdictions = hearth_core::compliance::selectable_jurisdictions(ctx.pool()).await?;
     ok(
-        json!({ "setupNeeded": setup_needed, "signedIn": me.is_some(), "me": me, "studentTiles": tiles, "householdName": household_name }),
+        json!({ "setupNeeded": setup_needed, "signedIn": me.is_some(), "me": me, "studentTiles": tiles, "householdName": household_name, "jurisdictions": jurisdictions }),
     )
 }
 

@@ -4,6 +4,7 @@ pub mod attachments;
 pub mod audit;
 pub mod auth;
 pub mod blobs;
+pub mod compliance;
 pub mod config;
 pub mod db;
 pub mod error;
