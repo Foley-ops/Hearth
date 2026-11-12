@@ -22,3 +22,8 @@ Reason: Matches the repository layout in §B1; edition 2024 is the current stabl
 Date: 2026-11-12
 Decision: Build on the host with Rust stable (rustup, MSVC target), MSVC 14.52 from the installed Visual Studio 2026, and the Windows SDK 10.0.26100 headers/libs taken from Microsoft's official `Microsoft.Windows.SDK.CPP(.x64)` NuGet packages, wired through `INCLUDE`/`LIB`/`VCINSTALLDIR`. Node 26.13.1 LTS portable zip.
 Reason: The build machine has Visual Studio but no Windows SDK and no admin rights; the NuGet SDK and portable Node need neither. CI uses standard runners and is unaffected.
+
+## ADR-003: Rust toolchain pinned to 1.99.1
+Date: 2026-11-12
+Decision: `rust-toolchain.toml` pins Rust 1.99.1 (latest stable at build start) with rustfmt and clippy. Workspace lints set `clippy::all = warn`; `scripts/check.sh` and CI run clippy with `-D warnings`.
+Reason: Reproducible builds; lint policy from BUILD_PLAN S004.
