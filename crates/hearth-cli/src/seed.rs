@@ -110,6 +110,7 @@ pub async fn seed_demo(pool: &Pool) -> CoreResult<Demo> {
         .await?;
     }
     crate::seed_rhythms::seed_rhythms(pool, &actor, &eli.id, &june.id).await?;
+    crate::seed_books::seed_books(pool, &actor, &eli.id, &june.id).await?;
     users::set_student_pin(pool, &actor, &eli.id, "1111").await?;
     users::set_student_pin(pool, &actor, &june.id, "2222").await?;
     Ok(Demo { actor, eli: eli.id, june: june.id })
@@ -138,6 +139,8 @@ mod tests {
         let mut config = hearth_core::config::Config::default();
         config.storage.data_dir = dir.to_string_lossy().to_string();
         let app = hearth_api::App::new(pool, config);
+        let ctx_app = app.clone();
+        let guardian = demo.actor.clone();
         let ctx = hearth_api::Ctx { app, actor: Some(demo.actor), session_id: None };
         let list = hearth_api::registry().call(ctx, "student.list", serde_json::json!({})).await.unwrap();
         let names: Vec<_> =
@@ -145,5 +148,25 @@ mod tests {
         assert_eq!(names, vec!["Eli", "June"]);
         assert_eq!(list[0]["age"], 11);
         assert_eq!(list[1]["age"], 6);
+        let ctx = hearth_api::Ctx { app: ctx_app.clone(), actor: Some(guardian.clone()), session_id: None };
+        let books = hearth_api::registry().call(ctx, "textbook.list", serde_json::json!({})).await.unwrap();
+        let mut titles: Vec<String> = books
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|b| format!("{} {}", b["book"]["title"].as_str().unwrap(), b["status"].as_str().unwrap()))
+            .collect();
+        titles.sort();
+        assert_eq!(
+            titles,
+            vec![
+                "Beast Academy 1A finished",
+                "Beast Academy 1B in_use",
+                "Beast Academy 1C queued",
+                "Beast Academy 1D queued",
+                "Introduction to Algebra queued",
+                "Prealgebra in_use"
+            ]
+        );
     }
 }
