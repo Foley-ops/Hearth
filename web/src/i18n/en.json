@@ -153,6 +153,7 @@
     "legendExternal": "From Google Calendar (read-only)",
     "hint": "Drag a block to move it · drag from Unscheduled to place · tap the pill to cycle Plan → Now → Done",
     "overlap": "Overlap",
-    "cycleLabel": "{title}: {status}. Change status"
+    "cycleLabel": "{title}: {status}. Change status",
+    "blockRole": "draggable block"
   }
 }

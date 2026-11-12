@@ -102,6 +102,8 @@ export function BlockView({ p, g, tz, colors, overlap, onCycle, wrap }: BlockVie
               border: `1px solid ${colors.fg}`,
             }}
             onPointerDown={(e) => e.stopPropagation()}
+            onMouseDown={(e) => e.stopPropagation()}
+            onTouchStart={(e) => e.stopPropagation()}
             onKeyDown={(e) => e.stopPropagation()}
             onClick={(e) => {
               e.stopPropagation();

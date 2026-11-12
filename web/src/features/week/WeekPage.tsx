@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { useMemo } from 'react';
 import { useSearchParams } from 'react-router';
 import { useCommand } from '../../api/hooks';
@@ -7,9 +8,9 @@ import { t } from '../../i18n';
 import { addDays, mondayOf, parseHm, todayIn, weekTitle, zonedToUtc } from '../../lib/time';
 import type { Category } from '../settings/CategoriesSettings';
 import type { Term } from '../settings/TermsSettings';
-import { BlocksLayer } from './Blocks';
+import { PlannerBoard } from './PlannerBoard';
 import type { Conflict, Household, Occurrence } from './types';
-import { WeekGrid, type GridGeometry } from './WeekGrid';
+import type { GridGeometry } from './WeekGrid';
 import './week.css';
 
 type View = 'day' | 'week' | 'month';
@@ -85,6 +86,11 @@ export function WeekPage() {
   const terms = useCommand<Term[]>('term.list', {});
   const categories = useCommand<Category[]>('category.list', {});
   const { occurrences, from, to } = useWeekData(monday, 5);
+  const qc = useQueryClient();
+  const cycle = (o: Occurrence) => {
+    void o;
+    void qc;
+  };
   const conflicts = useCommand<Conflict[]>('schedule.conflicts', { from, to }, { enabled: !!household.data });
 
   const go = (next: Partial<{ week: string; view: View; day: string }>) => {
@@ -137,15 +143,16 @@ export function WeekPage() {
       </header>
       <Legend students={students.data ?? []} showExternal={showExternal} />
       <div className="week-layout">
-        <WeekGrid geometry={geometry} today={today}>
-          <BlocksLayer
-            g={geometry}
-            tz={tz}
-            occurrences={occurrences.data ?? []}
-            categories={categories.data ?? []}
-            conflicts={conflicts.data ?? []}
-          />
-        </WeekGrid>
+        <PlannerBoard
+          geometry={geometry}
+          tz={tz}
+          today={today}
+          occurrences={occurrences.data ?? []}
+          categories={categories.data ?? []}
+          conflicts={conflicts.data ?? []}
+          rangeKey={['schedule.listRange', { from, to }]}
+          onCycle={cycle}
+        />
       </div>
     </main>
   );
