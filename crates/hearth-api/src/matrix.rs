@@ -155,6 +155,16 @@ pub const ROWS: &[Row] = &[
     ),
     ("comment.list", r#"{"targetType":"submission","targetId":"$ELI_SUBMISSION"}"#, [A, A, A, D]),
     ("comment.add", r#"{"targetType":"submission","targetId":"$ELI_SUBMISSION","body":"Nice"}"#, [A, A, A, D]),
+    // compliance and program windows: guardian only
+    ("compliance.status", "{}", [A, D, D, D]),
+    ("compliance.tasks", "{}", [A, D, D, D]),
+    ("compliance.completeTask", r#"{"id":"missing"}"#, [A, D, D, D]),
+    ("compliance.coverage", "{}", [A, D, D, D]),
+    ("compliance.generateDocument", r#"{"requirementKey":"tx-withdrawal-letter"}"#, [A, D, D, D]),
+    ("program.windows", "{}", [A, D, D, D]),
+    ("program.syncNow", "{}", [A, D, D, D]),
+    ("program.follow", r#"{"windowId":"missing"}"#, [A, D, D, D]),
+    ("program.unfollow", r#"{"windowId":"missing"}"#, [A, D, D, D]),
     // terms
     ("term.list", "{}", [A, D, D, D]),
     ("term.create", r#"{"name":"Fall","startDate":"2026-08-17","endDate":"2026-12-18"}"#, [A, D, D, D]),
