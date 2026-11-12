@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, fill in the drift checklist from `IDEA.md` §7.
 
-**Current step:** S012
+**Current step:** S013
 
 ## Steps
 
@@ -20,7 +20,7 @@ Update after every step: tick the box, add the commit hash. At each phase gate, 
 - [x] S009 · Logging — 0d50bd9
 - [x] S010 · Design tokens and fonts in the web app — 4dd047a
 - [x] S011 · Fixtures folder — 1d9a10b
-- [ ] S012 · Phase gate 0
+- [x] S012 · Phase gate 0 — a409e75
 
 ### Phase 1 — Core foundations and storage
 
