@@ -1,0 +1,111 @@
+.template-row {
+  gap: 8px;
+}
+.chip-btn {
+  min-height: 36px;
+  padding: 0 12px;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  font: inherit;
+  font-size: 13px;
+  color: var(--color-ink);
+  cursor: pointer;
+}
+.chip-btn[aria-pressed='true'] {
+  background: var(--color-ink);
+  border-color: var(--color-ink);
+  color: var(--color-on-primary);
+  font-weight: 600;
+}
+.builder-cols {
+  display: grid;
+  grid-template-columns: minmax(200px, 0.8fr) minmax(320px, 1.6fr) minmax(260px, 1.1fr);
+  gap: 16px;
+  align-items: start;
+}
+@media (max-width: 1100px) {
+  .builder-cols {
+    grid-template-columns: 1fr;
+  }
+}
+.unit {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 2px solid transparent;
+  background: var(--color-surface-subtle);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+  min-height: var(--touch-min);
+}
+.unit-done {
+  background: var(--status-success-bg);
+  color: var(--status-success-fg);
+  cursor: default;
+}
+.unit-next {
+  color: var(--color-text2);
+}
+.range-box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 12px;
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--color-surface-subtle);
+}
+.range-box .field {
+  width: 120px;
+}
+.legend-like {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-ink-strong);
+}
+.generated-link {
+  color: var(--status-success-fg);
+  font-weight: 600;
+}
+.preview-head {
+  border-radius: 10px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.preview-steps {
+  margin: 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 14px;
+}
+.preview-problems {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.problem-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.problem-row .label {
+  min-width: 56px;
+  font-weight: 600;
+}
+.answer-box {
+  flex: 1;
+  border: 1px solid var(--color-border-input);
+  border-radius: var(--radius-input);
+  padding: 6px 10px;
+  color: var(--color-muted);
+  font-size: 13px;
+}

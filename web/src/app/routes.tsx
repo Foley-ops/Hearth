@@ -8,6 +8,7 @@ import { GradebookPage } from '../features/gradebook/GradebookPage';
 import { LessonsPage } from '../features/lessons/LessonsPage';
 import { BooksPage } from '../features/books/BooksPage';
 import { StructurePage } from '../features/books/StructurePage';
+import { BuilderPage } from '../features/builder/BuilderPage';
 import { Placeholder } from './Placeholder';
 
 /** Every route in PROJECT §B6. Screens replace their placeholder as they are built. */
@@ -23,7 +24,7 @@ export const routes: RouteObject[] = [
       { path: '/lessons', element: <LessonsPage /> },
       { path: '/gradebook', element: <GradebookPage /> },
       { path: '/books', element: <BooksPage /> },
-      { path: '/books/textbooks/:id/builder', element: <Placeholder title="Assignment builder" /> },
+      { path: '/books/textbooks/:id/builder', element: <BuilderPage /> },
       { path: '/books/textbooks/:id/structure', element: <StructurePage /> },
       { path: '/compliance', element: <Placeholder title="Compliance" /> },
       { path: '/library', element: <Placeholder title="Library" /> },
