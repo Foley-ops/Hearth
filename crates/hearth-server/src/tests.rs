@@ -5,10 +5,16 @@ use serde_json::{Value, json};
 use super::*;
 
 pub async fn spawn() -> (String, reqwest::Client) {
+    spawn_with(None).await
+}
+
+pub async fn spawn_with(web_dir: Option<std::path::PathBuf>) -> (String, reqwest::Client) {
     let app = App::in_memory().await;
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let addr = listener.local_addr().unwrap();
-    tokio::spawn(async move { axum::serve(listener, router(ServerState::new(app))).await.unwrap() });
+    tokio::spawn(async move {
+        axum::serve(listener, router(ServerState { web_dir, ..ServerState::new(app) })).await.unwrap()
+    });
     let client = reqwest::Client::builder().cookie_store(true).build().unwrap();
     (format!("http://{addr}"), client)
 }
@@ -52,4 +58,21 @@ async fn setup_login_and_csrf() {
     assert_eq!(s, 200);
     let (_, st) = post(&c, &base, "auth.status", json!({}), None).await;
     assert_eq!(st["signedIn"], false);
+}
+
+#[tokio::test]
+async fn spa_fallback_serves_index() {
+    let dir = std::env::temp_dir().join(format!("hearth-web-{}", hearth_core::ids::new_id()));
+    std::fs::create_dir_all(dir.join("assets")).unwrap();
+    std::fs::write(dir.join("index.html"), "<!doctype html><title>Hearth</title><div id=root></div>").unwrap();
+    std::fs::write(dir.join("assets/app.js"), "console.log(1)").unwrap();
+    let (base, c) = spawn_with(Some(dir.clone())).await;
+    let r = c.get(format!("{base}/week")).send().await.unwrap();
+    assert_eq!(r.status(), 200);
+    assert!(r.text().await.unwrap().contains("<title>Hearth</title>"));
+    let js = c.get(format!("{base}/assets/app.js")).send().await.unwrap().text().await.unwrap();
+    assert_eq!(js, "console.log(1)");
+    let api = c.post(format!("{base}/api/auth.status")).json(&json!({})).send().await.unwrap();
+    assert_eq!(api.status(), 200);
+    let _ = std::fs::remove_dir_all(dir);
 }

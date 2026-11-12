@@ -1,5 +1,6 @@
 //! hearth-server: the Axum HTTP server. Embeddable (desktop household mode) and a binary.
 
+use std::path::PathBuf;
 use std::sync::Arc;
 
 use axum::Router;
@@ -24,11 +25,13 @@ pub struct ServerState {
     pub registry: Arc<Registry>,
     /// Add `Secure` to cookies (when served over HTTPS).
     pub secure_cookies: bool,
+    /// Built web UI (`web/dist`); `None` serves the API only.
+    pub web_dir: Option<PathBuf>,
 }
 
 impl ServerState {
     pub fn new(app: Arc<App>) -> Self {
-        Self { app, registry: Arc::new(hearth_api::registry()), secure_cookies: false }
+        Self { app, registry: Arc::new(hearth_api::registry()), secure_cookies: false, web_dir: None }
     }
 }
 
@@ -107,9 +110,25 @@ async fn api(
     }
 }
 
-/// The full router.
+/// Locate the built web UI: `HEARTH_WEB_DIR`, else `web/dist` next to the workspace.
+pub fn default_web_dir() -> Option<PathBuf> {
+    if let Ok(d) = std::env::var("HEARTH_WEB_DIR") {
+        return Some(PathBuf::from(d));
+    }
+    let candidates = [PathBuf::from("web/dist"), PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../web/dist")];
+    candidates.into_iter().find(|p| p.join("index.html").exists())
+}
+
+/// The full router: `/api/*`, then static files with an SPA fallback to `index.html`.
 pub fn router(state: ServerState) -> Router {
-    Router::new().route("/api/{command}", post(api)).with_state(state)
+    let web_dir = state.web_dir.clone();
+    let mut r = Router::new().route("/api/{command}", post(api));
+    if let Some(dir) = web_dir {
+        let index = dir.join("index.html");
+        let serve = tower_http::services::ServeDir::new(&dir).fallback(tower_http::services::ServeFile::new(index));
+        r = r.fallback_service(serve);
+    }
+    r.with_state(state)
 }
 
 #[cfg(test)]
