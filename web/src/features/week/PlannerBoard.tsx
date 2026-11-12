@@ -27,6 +27,7 @@ export interface KeyMove {
   rows: number;
   dur: number;
 }
+import type { TrayItem } from './Tray';
 import type { Conflict, Occurrence } from './types';
 
 export type Scope = 'this' | 'following' | 'all';
@@ -138,6 +139,7 @@ export function PlannerBoard({
   rangeKey,
   requestScope,
   onCycle,
+  aside,
 }: {
   geometry: GridGeometry;
   tz: string;
@@ -150,6 +152,8 @@ export function PlannerBoard({
   /** Ask which occurrences a recurring move applies to (null = cancel). */
   requestScope?: (occ: Occurrence) => Promise<Scope | null>;
   onCycle?: (o: Occurrence) => void;
+  /** Side panels rendered inside the drag context (the Unscheduled tray drags onto the grid). */
+  aside?: ReactNode;
 }) {
   const qc = useQueryClient();
   const toast = useToast();
@@ -255,9 +259,35 @@ export function PlannerBoard({
     }
   };
 
+  /** Dropping a tray item creates a block linked to it, in the item's student lane. */
+  const placeTrayItem = async (item: TrayItem, day: string, row: number) => {
+    const category = categories.find((c) => c.studentId === item.studentId && c.kind === 'academic');
+    if (!category) return;
+    try {
+      await call('schedule.createBlock', {
+        title: item.title,
+        categoryId: category.id,
+        startAt: zonedToUtc(day, geometry.dayStartMin + row * SLOT_MIN, tz),
+        durationMin: item.minutes,
+        studentIds: [item.studentId],
+        ...(item.kind === 'lesson' ? { lessonId: item.id } : { assignmentId: item.id }),
+      });
+    } catch (err) {
+      toast.show((err as ApiError).message, { tone: 'error' });
+    } finally {
+      await qc.invalidateQueries({ predicate: (q) => String(q.queryKey[0]).startsWith('schedule.') });
+    }
+  };
+
   const onDragStart = (e: DragStartEvent) => setDragging(String(e.active.id));
   const onDragEnd = (e: DragEndEvent) => {
     setDragging(null);
+    const tray = e.active.data.current?.tray as TrayItem | undefined;
+    if (tray) {
+      const cell = e.over?.data.current as { day: string; row: number } | undefined;
+      if (cell) void placeTrayItem(tray, cell.day, cell.row);
+      return;
+    }
     const p = e.active.data.current?.placement as Placement | undefined;
     const over = e.over?.data.current as { day: string } | undefined;
     if (!p || !over) return;
@@ -274,33 +304,38 @@ export function PlannerBoard({
       onDragEnd={onDragEnd}
       onDragCancel={() => setDragging(null)}
     >
-      <WeekGrid
-        geometry={geometry}
-        today={today}
-        renderCell={(day, lane, row, style, key) => <Cell key={key} id={key} style={style} data={{ day, lane, row }} />}
-      >
-        <BlocksLayer
-          g={geometry}
-          tz={tz}
-          occurrences={occurrences}
-          categories={categories}
-          conflicts={conflicts}
-          onCycle={onCycle}
-          wrap={(p, content, style) => (
-            <DraggableBlock
-              key={p.key}
-              p={p}
-              content={content}
-              style={style}
-              dragging={dragging === p.key}
-              onResize={(o, d) => void commitMove({ occ: o, newStart: o.start, newDuration: d })}
-              keyMove={keyMove?.key === p.key ? keyMove : null}
-              onKeyDown={onBlockKey}
-              lanes={lanes}
-            />
+      <div className="week-layout">
+        <WeekGrid
+          geometry={geometry}
+          today={today}
+          renderCell={(day, lane, row, style, key) => (
+            <Cell key={key} id={key} style={style} data={{ day, lane, row }} />
           )}
-        />
-      </WeekGrid>
+        >
+          <BlocksLayer
+            g={geometry}
+            tz={tz}
+            occurrences={occurrences}
+            categories={categories}
+            conflicts={conflicts}
+            onCycle={onCycle}
+            wrap={(p, content, style) => (
+              <DraggableBlock
+                key={p.key}
+                p={p}
+                content={content}
+                style={style}
+                dragging={dragging === p.key}
+                onResize={(o, d) => void commitMove({ occ: o, newStart: o.start, newDuration: d })}
+                keyMove={keyMove?.key === p.key ? keyMove : null}
+                onKeyDown={onBlockKey}
+                lanes={lanes}
+              />
+            )}
+          />
+        </WeekGrid>
+        {aside}
+      </div>
       <div className="visually-hidden" role="status" aria-live="assertive">
         {announce}
       </div>

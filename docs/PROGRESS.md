@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, fill in the drift checklist from `IDEA.md` §7.
 
-**Current step:** S081
+**Current step:** S082
 
 ## Steps
 
@@ -104,7 +104,7 @@ Update after every step: tick the box, add the commit hash. At each phase gate, 
 - [x] S078 · Drag to move — 874b156
 - [x] S079 · Drag to resize — 8b08e98
 - [x] S080 · Recurring scope dialog — 8b3040e
-- [ ] S081 · Keyboard alternative
+- [x] S081 · Keyboard alternative — c9e856b
 - [ ] S082 · Unscheduled tray
 - [ ] S083 · Status cycling
 - [ ] S084 · Shift forward button

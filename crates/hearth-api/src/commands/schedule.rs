@@ -164,6 +164,12 @@ async fn totals_cmd(ctx: Ctx, v: Value) -> CoreResult<Value> {
     ok(totals::totals(ctx.pool(), &ctx.actor()?.household_id, parse_iso(&r.from)?, parse_iso(&r.to)?).await?)
 }
 
+async fn unscheduled(ctx: Ctx, _v: Value) -> CoreResult<Value> {
+    let hid = ctx.actor()?.household_id.clone();
+    let tz = hearth_core::household::get(ctx.pool(), &hid).await?.tz();
+    ok(hearth_core::scheduler::tray::unscheduled(ctx.pool(), &hid, hearth_core::time::today(tz)).await?)
+}
+
 async fn rhythm_list(ctx: Ctx, _v: Value) -> CoreResult<Value> {
     ok(rhythms::list(ctx.pool(), &ctx.actor()?.household_id).await?)
 }
@@ -211,6 +217,7 @@ pub fn register(r: &mut Registry) {
     r.add("schedule.shiftForward", MinRole::Guardian, shift_forward);
     r.add("schedule.conflicts", MinRole::Adult, conflicts_cmd);
     r.add("schedule.totals", MinRole::Adult, totals_cmd);
+    r.add("schedule.unscheduled", MinRole::Guardian, unscheduled);
     r.add("rhythm.list", MinRole::Guardian, rhythm_list);
     r.add("rhythm.create", MinRole::Guardian, rhythm_create);
     r.add("rhythm.update", MinRole::Guardian, rhythm_update);

@@ -60,6 +60,7 @@ pub const ROWS: &[Row] = &[
     ("schedule.shiftForward", r#"{"studentId":"$ELI","fromDate":"2026-11-10"}"#, [A, D, D, D]),
     ("schedule.conflicts", r#"{"from":"2026-11-09T00:00:00Z","to":"2026-11-14T00:00:00Z"}"#, [A, A, D, D]),
     ("schedule.totals", r#"{"from":"2026-11-09T00:00:00Z","to":"2026-11-14T00:00:00Z"}"#, [A, A, D, D]),
+    ("schedule.unscheduled", "{}", [A, D, D, D]),
     ("rhythm.list", "{}", [A, D, D, D]),
     ("rhythm.create", r#"{"name":"Day","blocks":[]}"#, [A, D, D, D]),
     ("rhythm.update", r#"{"id":"x","name":"Day","blocks":[]}"#, [A, D, D, D]),

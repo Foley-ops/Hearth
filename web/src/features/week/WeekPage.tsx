@@ -10,6 +10,7 @@ import type { Category } from '../settings/CategoriesSettings';
 import type { Term } from '../settings/TermsSettings';
 import { PlannerBoard } from './PlannerBoard';
 import { useScopeDialog } from './ScopeDialog';
+import { Tray, type TrayItem } from './Tray';
 import type { Conflict, Household, Occurrence } from './types';
 import type { GridGeometry } from './WeekGrid';
 import './week.css';
@@ -89,6 +90,7 @@ export function WeekPage() {
   const { occurrences, from, to } = useWeekData(monday, 5);
   const qc = useQueryClient();
   const scope = useScopeDialog();
+  const tray = useCommand<TrayItem[]>('schedule.unscheduled', {});
   const cycle = (o: Occurrence) => {
     void o;
     void qc;
@@ -144,20 +146,23 @@ export function WeekPage() {
         </div>
       </header>
       <Legend students={students.data ?? []} showExternal={showExternal} />
-      <div className="week-layout">
-        <PlannerBoard
-          geometry={geometry}
-          tz={tz}
-          today={today}
-          occurrences={occurrences.data ?? []}
-          categories={categories.data ?? []}
-          conflicts={conflicts.data ?? []}
-          rangeKey={['schedule.listRange', { from, to }]}
-          onCycle={cycle}
-          requestScope={scope.request}
-        />
-        {scope.dialog}
-      </div>
+      <PlannerBoard
+        geometry={geometry}
+        tz={tz}
+        today={today}
+        occurrences={occurrences.data ?? []}
+        categories={categories.data ?? []}
+        conflicts={conflicts.data ?? []}
+        rangeKey={['schedule.listRange', { from, to }]}
+        onCycle={cycle}
+        requestScope={scope.request}
+        aside={
+          <aside className="week-aside">
+            <Tray items={tray.data ?? []} students={students.data ?? []} />
+          </aside>
+        }
+      />
+      {scope.dialog}
     </main>
   );
 }

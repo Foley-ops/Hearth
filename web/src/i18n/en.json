@@ -163,6 +163,12 @@
     "kbPicked": "Picked up {title}. Use arrow keys to move, Shift with up or down to resize, Enter to drop, Escape to cancel.",
     "kbPosition": "{title}: {day}, {time}.",
     "kbDropped": "Dropped {title}.",
-    "kbCancelled": "Move cancelled. {title} is back where it was."
+    "kbCancelled": "Move cancelled. {title} is back where it was.",
+    "unscheduled": "Unscheduled",
+    "items": "{n} items",
+    "minutes": "{n} min",
+    "carriedFrom": "carried over from {day}",
+    "trayEmpty": "Everything is on the calendar.",
+    "trayRole": "draggable item"
   }
 }

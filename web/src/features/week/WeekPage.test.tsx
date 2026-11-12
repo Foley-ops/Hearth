@@ -40,6 +40,7 @@ export function weekApi(extra: Record<string, unknown> = {}) {
       otherMin: 0,
     },
     'rhythm.list': [],
+    'schedule.unscheduled': [],
     'lesson.list': [],
     'assignment.list': [],
     ...extra,
