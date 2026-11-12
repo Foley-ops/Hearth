@@ -1,0 +1,15 @@
+{
+  "format": "hearth-structure/1",
+  "book": { "title": "Sample Math 5", "publisher": "Example Press", "isbn": null },
+  "nodes": [
+    { "kind": "chapter", "number": "1", "title": "Whole numbers", "children": [
+      { "kind": "section", "number": "1.1", "problem_sets": [ { "kind": "problem_set", "numbering": "1.1.{n}", "problem_count": 6 } ] },
+      { "kind": "section", "number": "1.2", "problem_sets": [ { "kind": "problem_set", "numbering": "1.2.{n}", "problem_count": 8 } ] },
+      { "kind": "section", "number": "1.3", "problem_sets": [ { "kind": "problem_set", "numbering": "1.3.{n}", "problem_count": 5 } ] },
+      { "kind": "problem_set", "title": "Review Problems" }
+    ] },
+    { "kind": "chapter", "number": "2", "title": "Fractions", "children": [
+      { "kind": "section", "number": "2.1", "problem_sets": [ { "kind": "problem_set", "numbering": "2.1.{n}", "problem_count": 7 } ] }
+    ] }
+  ]
+}

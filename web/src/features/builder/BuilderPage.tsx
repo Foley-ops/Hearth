@@ -104,6 +104,7 @@ export function BuilderPage() {
   const [answerMode, setAnswerMode] = useState<string | null>(null);
   const [gradingMode, setGradingMode] = useState<string | null>(null);
   const [days, setDays] = useState(['MO', 'TU', 'WE', 'TH']);
+  const [startDate, setStartDate] = useState(() => new Date().toISOString().slice(0, 10));
   const [generated, setGenerated] = useState<number | null>(null);
   useEffect(() => {
     setStepsOff([]);
@@ -330,6 +331,16 @@ export function BuilderPage() {
                     </button>
                   ))}
                 </div>
+                <div className="field" style={{ maxWidth: 220 }}>
+                  <label htmlFor="start-on">{t('builder.startOn')}</label>
+                  <input
+                    id="start-on"
+                    className="input"
+                    type="date"
+                    value={startDate}
+                    onChange={(e) => setStartDate(e.target.value)}
+                  />
+                </div>
                 <span className="small">
                   {days.length
                     ? t('builder.plan', {
@@ -349,7 +360,7 @@ export function BuilderPage() {
                     disabled={!first || days.length === 0 || commit.isPending}
                     onClick={() =>
                       commit.mutate(
-                        { ...base, nodeIds: batch.map((u) => u.id), range, days },
+                        { ...base, nodeIds: batch.map((u) => u.id), range, days, startDate },
                         { onSuccess: (r) => setGenerated(r.assignments.length) },
                       )
                     }

@@ -399,7 +399,8 @@
     "answer": "Answer",
     "addPhoto": "Add photo",
     "more": "+ {n} more",
-    "previewNote": "Problems are referenced by number. The student works from the physical book; Hearth stores only the structure and your answer key."
+    "previewNote": "Problems are referenced by number. The student works from the physical book; Hearth stores only the structure and your answer key.",
+    "startOn": "Start on"
   },
   "structure": {
     "title": "Structure · {book}",
