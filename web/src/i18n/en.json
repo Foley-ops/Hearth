@@ -683,6 +683,11 @@
     "reqSource": "Rules last verified {date} ·",
     "letterTitle": "Withdrawal letter · generated",
     "exportPdf": "Export PDF",
-    "pdfLater": "PDF export comes with the portfolio and export work."
+    "pdfLater": "PDF export comes with the portfolio and export work.",
+    "attachProof": "Attach proof",
+    "forTask": "for {label}",
+    "markDone": "Mark done",
+    "markDoneFor": "Mark {label} done",
+    "household": "Household"
   }
 }

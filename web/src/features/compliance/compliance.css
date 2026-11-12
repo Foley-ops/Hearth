@@ -287,6 +287,25 @@
   background: #ddf0e4;
   color: #1c5432;
 }
+.task-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.task-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 8px 12px;
+  border-radius: 10px;
+  background: #fcebd2;
+  color: #7a4106;
+}
+.task-row.done {
+  background: #ddf0e4;
+  color: #1c5432;
+}
 .coverage {
   width: 100%;
   border-collapse: collapse;

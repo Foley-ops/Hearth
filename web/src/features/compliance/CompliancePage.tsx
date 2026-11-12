@@ -6,6 +6,7 @@ import { EmptyState } from '../../components';
 import { t } from '../../i18n';
 import './compliance.css';
 import type { ComplianceStatus, Coverage, Document, Requirement, Windows } from './types';
+import { TaskEvidence } from './TaskEvidence';
 import { WindowCard } from './WindowCard';
 
 type Filter = 'all' | 'required' | 'optional' | 'recommended';
@@ -69,12 +70,10 @@ function RequirementCard({
       </div>
       <h2 id={headingId}>{r.title}</h2>
       <p className="small muted">{r.body}</p>
-      {r.tasks.some((x) => x.studentId) && (
-        <div className="row wrap">
+      {r.tasks.length > 0 && (
+        <div className="task-list">
           {r.tasks.map((x) => (
-            <span key={x.id} className={x.status === 'done' ? 'student-chip done' : 'student-chip'}>
-              {name(x.studentId)} · {x.status === 'done' ? t('compliance.taskDone') : t('compliance.taskOpen')}
-            </span>
+            <TaskEvidence key={x.id} task={x} label={x.studentId ? name(x.studentId) : t('compliance.household')} />
           ))}
         </div>
       )}

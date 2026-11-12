@@ -15,6 +15,7 @@ function setup(state: ProgramWindow['status'], feed = {}) {
     'program.follow': { following: true },
     'student.list': fixtures.students,
     'compliance.generateDocument': letter,
+    'attachment.list': [],
   });
 }
 
@@ -56,7 +57,7 @@ test('header, banner, requirements, coverage gap, letter, actions', async () => 
   expect(within(grammar).getByText('Not mapped yet')).toHaveClass('gap');
   expect(screen.getByText('1 gap')).toBeInTheDocument();
   expect(screen.getByRole('link', { name: 'Map a course to Grammar' })).toHaveAttribute('href', '/settings/courses');
-  expect(screen.getByText('Eli · done')).toBeInTheDocument();
+  expect(screen.getAllByText('done').length).toBe(2);
   expect(await screen.findByRole('heading', { name: 'Withdrawal letter · generated' })).toBeInTheDocument();
   expect(screen.getByText(/withdrawing Eli \[LAST NAME\] \(grade 5\)/)).toBeInTheDocument();
 
