@@ -96,3 +96,18 @@ async fn m0006_books() {
     ])
     .await;
 }
+
+#[tokio::test]
+async fn m0007_compliance() {
+    assert_tables(&[
+        "portfolio_item",
+        "jurisdiction",
+        "requirement",
+        "compliance_task",
+        "program_window",
+        "program_window_source",
+        "program_window_history",
+        "program_window_follow",
+    ])
+    .await;
+}
