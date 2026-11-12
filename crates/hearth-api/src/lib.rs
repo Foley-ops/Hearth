@@ -10,6 +10,8 @@ use hearth_core::db::Pool;
 
 pub mod commands;
 pub mod registry;
+#[cfg(test)]
+pub mod testkit;
 
 pub use registry::{Ctx, MinRole, Registry};
 
