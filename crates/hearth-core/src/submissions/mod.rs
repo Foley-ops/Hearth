@@ -1,0 +1,461 @@
+//! Student work on an assignment: a draft (typed text, step check-offs, per-problem answers,
+//! attached photos) that is turned in. Auto-check compares final answers with the guardian's
+//! key; anything wrong or unkeyed goes to the guardian.
+
+use serde::{Deserialize, Serialize};
+use serde_json::json;
+
+use crate::answers::{keys, normalize};
+use crate::assignments::{self, Assignment};
+use crate::auth::Actor;
+use crate::db::Pool;
+use crate::grading::store::{self as grades, GradeInput};
+use crate::ids::new_id;
+use crate::time::now_iso;
+use crate::{CoreError, CoreResult, audit};
+
+pub mod selfcheck;
+
+#[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Submission {
+    pub id: String,
+    pub assignment_id: String,
+    pub student_id: String,
+    pub text_body: Option<String>,
+    pub steps_done_json: String,
+    pub status: String,
+    pub submitted_at: Option<String>,
+    pub created_at: String,
+    pub updated_at: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Answer {
+    pub id: String,
+    pub submission_id: String,
+    pub assignment_item_id: String,
+    pub value: Option<String>,
+    pub auto_result: String,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Detail {
+    #[serde(flatten)]
+    pub submission: Submission,
+    pub steps_done: Vec<String>,
+    pub answers: Vec<Answer>,
+    pub assignment: Assignment,
+}
+
+pub async fn get(pool: &Pool, actor: &Actor, id: &str) -> CoreResult<Detail> {
+    let s: Submission = sqlx::query_as(
+        "SELECT s.* FROM submission s JOIN student st ON st.id=s.student_id WHERE s.id=? AND st.household_id=?",
+    )
+    .bind(id)
+    .bind(&actor.household_id)
+    .fetch_optional(pool)
+    .await?
+    .ok_or_else(|| CoreError::not_found("submission"))?;
+    actor.require_student_scope(&s.student_id)?;
+    let answers =
+        sqlx::query_as("SELECT * FROM submission_answer WHERE submission_id=?").bind(id).fetch_all(pool).await?;
+    let assignment = assignments::get(pool, &actor.household_id, &s.assignment_id).await?;
+    let steps_done = serde_json::from_str(&s.steps_done_json).unwrap_or_default();
+    Ok(Detail { submission: s, steps_done, answers, assignment })
+}
+
+/// The student's current submission for an assignment, created as a draft if needed.
+pub async fn get_or_create_draft(pool: &Pool, actor: &Actor, assignment_id: &str) -> CoreResult<Detail> {
+    let a = assignments::get(pool, &actor.household_id, assignment_id).await?;
+    actor.require_student_scope(&a.row.student_id)?;
+    let existing: Option<String> =
+        sqlx::query_scalar("SELECT id FROM submission WHERE assignment_id=? ORDER BY created_at DESC LIMIT 1")
+            .bind(assignment_id)
+            .fetch_optional(pool)
+            .await?;
+    let id = match existing {
+        Some(id) => id,
+        None => {
+            let id = new_id();
+            let now = now_iso();
+            sqlx::query(
+                "INSERT INTO submission (id,assignment_id,student_id,created_at,updated_at) VALUES (?,?,?,?,?)",
+            )
+            .bind(&id)
+            .bind(assignment_id)
+            .bind(&a.row.student_id)
+            .bind(&now)
+            .bind(&now)
+            .execute(pool)
+            .await?;
+            if a.row.status == "todo" {
+                assignments::set_status(pool, assignment_id, "in_progress").await?;
+            }
+            id
+        }
+    };
+    get(pool, actor, &id).await
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AnswerInput {
+    pub item_id: String,
+    pub value: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DraftInput {
+    pub id: String,
+    pub text_body: Option<String>,
+    pub steps_done: Option<Vec<String>>,
+    #[serde(default)]
+    pub answers: Vec<AnswerInput>,
+}
+
+fn editable(s: &Submission) -> CoreResult<()> {
+    if s.status == "draft" || s.status == "returned" {
+        Ok(())
+    } else {
+        Err(CoreError::Conflict("This work is already turned in".into()))
+    }
+}
+
+/// Keep only safe formatting tags from the rich-text editor.
+pub fn sanitize_html(html: &str) -> String {
+    ammonia::Builder::default()
+        .tags(["b", "strong", "i", "em", "ol", "ul", "li", "p", "br", "div", "span"].into_iter().collect())
+        .clean(html)
+        .to_string()
+}
+
+pub async fn save_draft(pool: &Pool, actor: &Actor, d: DraftInput) -> CoreResult<Detail> {
+    let cur = get(pool, actor, &d.id).await?;
+    editable(&cur.submission)?;
+    let text = d.text_body.map(|t| sanitize_html(&t)).or(cur.submission.text_body.clone());
+    let steps = d.steps_done.map(|s| json!(s).to_string()).unwrap_or(cur.submission.steps_done_json.clone());
+    sqlx::query("UPDATE submission SET text_body=?, steps_done_json=?, updated_at=? WHERE id=?")
+        .bind(&text)
+        .bind(&steps)
+        .bind(now_iso())
+        .bind(&d.id)
+        .execute(pool)
+        .await?;
+    for a in &d.answers {
+        if !cur.assignment.items.iter().any(|i| i.id == a.item_id) {
+            return Err(CoreError::invalid("answers", "That problem isn't in this assignment"));
+        }
+        sqlx::query("DELETE FROM submission_answer WHERE submission_id=? AND assignment_item_id=?")
+            .bind(&d.id)
+            .bind(&a.item_id)
+            .execute(pool)
+            .await?;
+        sqlx::query("INSERT INTO submission_answer (id,submission_id,assignment_item_id,value) VALUES (?,?,?,?)")
+            .bind(new_id())
+            .bind(&d.id)
+            .bind(&a.item_id)
+            .bind(a.value.as_deref().map(str::trim))
+            .execute(pool)
+            .await?;
+    }
+    get(pool, actor, &d.id).await
+}
+
+/// The textbook an assignment was generated from, if any (to find its answer key).
+async fn textbook_of(pool: &Pool, a: &Assignment) -> CoreResult<Option<String>> {
+    let Some(node) = &a.row.structure_node_id else { return Ok(None) };
+    Ok(sqlx::query_scalar("SELECT textbook_id FROM structure_node WHERE id=?").bind(node).fetch_optional(pool).await?)
+}
+
+/// Auto-check final answers. Returns (correct, needing review).
+pub async fn auto_check(pool: &Pool, d: &Detail) -> CoreResult<(usize, usize)> {
+    let tb = textbook_of(pool, &d.assignment).await?;
+    let (mut correct, mut review) = (0, 0);
+    for item in &d.assignment.items {
+        let answer = d.answers.iter().find(|a| a.assignment_item_id == item.id);
+        let key = match &tb {
+            Some(t) => keys::lookup(pool, t, &item.label).await?,
+            None => None,
+        };
+        let result = match (answer.and_then(|a| a.value.as_deref()), key) {
+            (Some(v), Some(k)) if !v.is_empty() => {
+                if normalize::matches(v, &k.answer, k.require_lowest_terms) {
+                    "correct"
+                } else {
+                    "incorrect"
+                }
+            }
+            (Some(v), None) if !v.is_empty() => "unchecked",
+            _ => "unchecked",
+        };
+        if result == "correct" {
+            correct += 1;
+        } else {
+            review += 1;
+        }
+        match answer {
+            Some(a) => {
+                sqlx::query("UPDATE submission_answer SET auto_result=? WHERE id=?")
+                    .bind(result)
+                    .bind(&a.id)
+                    .execute(pool)
+                    .await?;
+            }
+            None => {
+                sqlx::query("INSERT INTO submission_answer (id,submission_id,assignment_item_id,value,auto_result) VALUES (?,?,?,NULL,?)")
+                    .bind(new_id())
+                    .bind(&d.submission.id)
+                    .bind(&item.id)
+                    .bind(result)
+                    .execute(pool)
+                    .await?;
+            }
+        }
+    }
+    Ok((correct, review))
+}
+
+/// Turn in. Auto-graded work with every answer correct is graded on the spot; anything else
+/// waits in the guardian's grading queue.
+pub async fn submit(pool: &Pool, actor: &Actor, id: &str) -> CoreResult<Detail> {
+    let d = get(pool, actor, id).await?;
+    editable(&d.submission)?;
+    if d.assignment.row.grading_mode == "self" && selfcheck::first_pass(pool, actor, &d).await? {
+        return get(pool, actor, id).await;
+    }
+    let now = now_iso();
+    sqlx::query("UPDATE submission SET status='submitted', submitted_at=?, updated_at=? WHERE id=?")
+        .bind(&now)
+        .bind(&now)
+        .bind(id)
+        .execute(pool)
+        .await?;
+    assignments::set_status(pool, &d.assignment.row.id, "submitted").await?;
+    audit::record(pool, Some(actor), "submission.submit", id, json!({})).await?;
+    if d.assignment.row.grading_mode == "auto" && !d.assignment.items.is_empty() {
+        let fresh = get(pool, actor, id).await?;
+        let (correct, review) = auto_check(pool, &fresh).await?;
+        if review == 0 {
+            let total = correct as f64;
+            let max = d.assignment.row.points_possible.unwrap_or(total);
+            let system = Actor { role: crate::auth::Role::Guardian, ..actor.clone() };
+            grades::set(
+                pool,
+                &system,
+                GradeInput {
+                    assignment_id: d.assignment.row.id.clone(),
+                    score: Some(max),
+                    max_score: Some(max),
+                    feedback: Some("Every answer matched the key.".into()),
+                    ..Default::default()
+                },
+            )
+            .await?;
+        }
+    }
+    get(pool, actor, id).await
+}
+
+#[derive(Debug, Clone, Serialize, sqlx::FromRow, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Summary {
+    pub id: String,
+    pub assignment_id: String,
+    pub assignment_title: String,
+    pub course_title: String,
+    pub student_id: String,
+    pub submitted_at: Option<String>,
+    pub status: String,
+    pub needs_review: i64,
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ListFilter {
+    pub status: Option<String>,
+    pub student_id: Option<String>,
+}
+
+pub async fn list(pool: &Pool, actor: &Actor, f: &ListFilter) -> CoreResult<Vec<Summary>> {
+    let student = if actor.is_student() { actor.student_id.clone() } else { f.student_id.clone() };
+    Ok(sqlx::query_as(
+        "SELECT s.id, s.assignment_id, a.title AS assignment_title, c.title AS course_title, s.student_id, s.submitted_at, s.status,
+                (SELECT COUNT(*) FROM submission_answer x WHERE x.submission_id=s.id AND x.auto_result!='correct') AS needs_review
+         FROM submission s JOIN assignment a ON a.id=s.assignment_id JOIN course c ON c.id=a.course_id
+         WHERE c.household_id=?1 AND (?2 IS NULL OR s.status=?2) AND (?3 IS NULL OR s.student_id=?3)
+         ORDER BY s.submitted_at DESC, s.updated_at DESC",
+    )
+    .bind(&actor.household_id)
+    .bind(&f.status)
+    .bind(&student)
+    .fetch_all(pool)
+    .await?)
+}
+
+/// Send work back with feedback; the student can edit and turn it in again.
+pub async fn return_for_revision(pool: &Pool, actor: &Actor, id: &str, feedback: &str) -> CoreResult<Detail> {
+    actor.require_adult()?;
+    let d = get(pool, actor, id).await?;
+    sqlx::query("UPDATE submission SET status='returned', updated_at=? WHERE id=?")
+        .bind(now_iso())
+        .bind(id)
+        .execute(pool)
+        .await?;
+    assignments::set_status(pool, &d.assignment.row.id, "returned").await?;
+    if !feedback.trim().is_empty() {
+        sqlx::query("INSERT INTO comment (id,target_type,target_id,author_id,body,created_at) VALUES (?, 'submission', ?, ?, ?, ?)")
+            .bind(new_id())
+            .bind(id)
+            .bind(&actor.user_id)
+            .bind(feedback.trim())
+            .bind(now_iso())
+            .execute(pool)
+            .await
+            .ok();
+    }
+    audit::record(pool, Some(actor), "submission.return", id, json!({})).await?;
+    get(pool, actor, id).await
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+    use crate::assignments::{AssignmentInput, ItemInput};
+    use crate::auth::Role;
+    use crate::books::structure::{QuickEntry, quick_entry, tests::sample_textbook};
+    use crate::courses::{CourseInput, create as create_course};
+    use crate::db::open_in_memory;
+    use crate::scheduler::testkit::{Week, week};
+
+    pub struct Fx {
+        pub w: Week,
+        pub eli: Actor,
+        pub assignment: Assignment,
+        pub textbook: String,
+    }
+
+    pub async fn fixture(pool: &Pool, grading: &str) -> Fx {
+        let w = week(pool).await;
+        let textbook = sample_textbook(pool, &w).await;
+        let tree = quick_entry(
+            pool,
+            &w.actor,
+            QuickEntry {
+                textbook_id: textbook.clone(),
+                chapters: 4,
+                sections_per_chapter: vec![3],
+                exercises_per_section: vec![3],
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        let course = create_course(
+            pool,
+            &w.actor,
+            CourseInput { title: "Math 5".into(), grading_scheme: "points".into(), ..Default::default() },
+        )
+        .await
+        .unwrap();
+        let assignment = crate::assignments::create(
+            pool,
+            &w.actor,
+            AssignmentInput {
+                course_id: course.row.id,
+                student_id: w.eli.clone(),
+                structure_node_id: Some(tree[3].children[2].node.id.clone()),
+                title: "Prealgebra 4.3".into(),
+                answer_mode: Some("answer_photo".into()),
+                grading_mode: Some(grading.into()),
+                points_possible: Some(3.0),
+                items: (1..=3).map(|n| ItemInput { label: format!("4.3.{n}"), ..Default::default() }).collect(),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        let eli = Actor {
+            user_id: "eli-user".into(),
+            role: Role::Student,
+            household_id: w.actor.household_id.clone(),
+            student_id: Some(w.eli.clone()),
+        };
+        Fx { w, eli, assignment, textbook }
+    }
+
+    async fn answer(pool: &Pool, fx: &Fx, values: [&str; 3]) -> Detail {
+        let d = get_or_create_draft(pool, &fx.eli, &fx.assignment.row.id).await.unwrap();
+        let answers = fx
+            .assignment
+            .items
+            .iter()
+            .zip(values)
+            .map(|(i, v)| AnswerInput { item_id: i.id.clone(), value: Some(v.into()) })
+            .collect();
+        save_draft(pool, &fx.eli, DraftInput { id: d.submission.id.clone(), answers, ..Default::default() })
+            .await
+            .unwrap()
+    }
+
+    #[tokio::test]
+    async fn auto_check_marks_and_queues() {
+        let pool = open_in_memory().await.unwrap();
+        let fx = fixture(&pool, "auto").await;
+        let e = |l: &str, a: &str| keys::KeyEntry {
+            problem_label: l.into(),
+            answer: a.into(),
+            require_lowest_terms: false,
+        };
+        keys::set(&pool, &fx.w.actor, &fx.textbook, &[e("4.3.1", "1/2"), e("4.3.2", "12")]).await.unwrap();
+        let d = answer(&pool, &fx, ["0.5", "13", "7"]).await;
+        let done = submit(&pool, &fx.eli, &d.submission.id).await.unwrap();
+        assert_eq!(done.submission.status, "submitted");
+        let result = |label: &str| {
+            let item = done.assignment.items.iter().find(|i| i.label == label).unwrap();
+            done.answers.iter().find(|a| a.assignment_item_id == item.id).unwrap().auto_result.clone()
+        };
+        assert_eq!(
+            (result("4.3.1"), result("4.3.2"), result("4.3.3")),
+            ("correct".into(), "incorrect".into(), "unchecked".into())
+        );
+        let queue = list(&pool, &fx.w.actor, &ListFilter { status: Some("submitted".into()), ..Default::default() })
+            .await
+            .unwrap();
+        assert_eq!((queue.len(), queue[0].needs_review), (1, 2));
+        // A sibling can't read it; a turned-in submission can't be edited.
+        let june = Actor { student_id: Some(fx.w.june.clone()), ..fx.eli.clone() };
+        assert!(matches!(get(&pool, &june, &d.submission.id).await, Err(CoreError::Forbidden(_))));
+        assert!(
+            save_draft(
+                &pool,
+                &fx.eli,
+                DraftInput { id: d.submission.id.clone(), text_body: Some("x".into()), ..Default::default() }
+            )
+            .await
+            .is_err()
+        );
+    }
+
+    #[tokio::test]
+    async fn all_correct_is_graded_automatically() {
+        let pool = open_in_memory().await.unwrap();
+        let fx = fixture(&pool, "auto").await;
+        let e = |l: &str, a: &str| keys::KeyEntry {
+            problem_label: l.into(),
+            answer: a.into(),
+            require_lowest_terms: false,
+        };
+        keys::set(&pool, &fx.w.actor, &fx.textbook, &[e("4.3.1", "1/2"), e("4.3.2", "12"), e("4.3.3", "-3")])
+            .await
+            .unwrap();
+        let d = answer(&pool, &fx, ["2/4", "12.0", "−3"]).await;
+        let done = submit(&pool, &fx.eli, &d.submission.id).await.unwrap();
+        assert_eq!(done.submission.status, "graded");
+        assert_eq!(grades::get(&pool, &fx.assignment.row.id).await.unwrap().unwrap().score, Some(3.0));
+        assert_eq!(sanitize_html("<b>ok</b><script>alert(1)</script>"), "<b>ok</b>");
+    }
+}

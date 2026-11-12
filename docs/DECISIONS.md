@@ -107,3 +107,8 @@ Reason: §B2; "Tests never touch the live network".
 Date: 2026-11-12
 Decision: Final answers are parsed with a small recursive-descent parser into `num_rational::BigRational` (integers, decimals with thousands commas, fractions, mixed numbers, negatives, percents, + - * / ^, parentheses). Values compare exactly; a "lowest terms" key also requires any written fraction to be reduced. Non-numeric answers compare as whitespace-collapsed, case-folded text.
 Reason: PROJECT §8.15 ("compares by value, not string"); exact arithmetic avoids 0.1 + 0.2 style surprises.
+
+## ADR-020: ammonia for stored rich text
+Date: 2026-11-12
+Decision: Typed work from the rich-text editor is sanitized on the server with `ammonia`, keeping only b/strong/i/em/ol/ul/li/p/br/div/span; the web editor sanitizes too before saving.
+Reason: Student text is shown to guardians as HTML; server-side sanitizing makes that safe regardless of client.
