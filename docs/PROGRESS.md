@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, fill in the drift checklist from `IDEA.md` §7.
 
-**Current step:** S185
+**Current step:** S186
 
 ## Steps
 
@@ -232,7 +232,7 @@ Update after every step: tick the box, add the commit hash. At each phase gate, 
 - [x] S182 · ICS route — 620832e
 - [x] S183 · Today aggregate — 948877c
 - [x] S184 · Today page — a4b4570
-- [ ] S185 · Quick capture
+- [x] S185 · Quick capture — 5137516
 - [ ] S186 · Phase gate 13
 
 ### Phase 14 — Backup, quality and the v0.1 release
@@ -508,6 +508,21 @@ Gate: S180  Date: 2026-11-12
 9 every feature traces to R1–R21 / non-negotiables: yes
 10 everything exportable: yes
 Notes: Q10 checked with care: export.json writes every table (generic over sqlite_master, so new tables are included automatically) except migration bookkeeping and sign-in sessions, plus every attachment blob; the round-trip test imports into a fresh install and re-exports identically except timestamps; export.csv writes one RFC 4180 file per table; portfolio, withdrawal-letter and report-card PDFs; the program feed is open JSON. Import restores only into a fresh install (setup page) after a preview. Q3: portfolio star/unstar/nudges/PDF are adult-only, students list only their own (matrix). Q7: exports contain the guardian's answer keys and textbook structure only, never textbook text. Full e2e suite passes (7).
+```
+
+```
+Gate: S186  Date: 2026-11-12
+1 offline ok: yes
+2 data local unless guardian enabled sync: yes
+3 students blocked from siblings/guardian data: yes
+4 every student feature works in browser + tablet, no phone: yes
+5 schedule changes by drag and drop, undoable: yes
+6 program dates from feed/pack with source + last checked: yes
+7 no textbook text or problems stored or shipped: yes
+8 screens match mockups: yes
+9 every feature traces to R1–R21 / non-negotiables: yes
+10 everything exportable: yes
+Notes: Q1/Q2: ICS feeds are served by this install (LAN in household mode) at secret-token URLs; nothing is sent anywhere. Q3: today.summary, note.* and calendar.* are adult/guardian-only (matrix); student ICS feeds contain only that student's lane plus the together lane; a rotated token stops the old URL. Q6: 'Needs you' program items come from feed-synced windows. Q8: Today follows Today.dc.html (term line, quick actions, student cards with Now/Next and progress, Needs you with tags and actions, Compliance card, Coming up, Reading this term). Q10: notes are a table, so the generic export includes them. Full e2e suite passes (7).
 ```
 
 ## Noticed (not in the current step)
