@@ -130,5 +130,27 @@
     "crashTitle": "Something went wrong",
     "crashBody": "Hearth hit an unexpected problem on this page. Your data is safe.",
     "reload": "Reload Hearth"
+  },
+  "week": {
+    "gridLabel": "Week grid",
+    "today": "Today",
+    "termWeek": "{term} · week {n}",
+    "noTerm": "No term covers this week",
+    "prev": "Prev",
+    "next": "Next",
+    "prevLabel": "Previous week",
+    "nextLabel": "Next week",
+    "thisWeek": "This week",
+    "view": "View",
+    "day": "Day",
+    "week": "Week",
+    "month": "Month",
+    "shift": "Shift unfinished forward",
+    "addBlock": "Add block",
+    "legendTogether": "Together",
+    "legendLife": "Life skills & outdoor",
+    "legendMeals": "Meals",
+    "legendExternal": "From Google Calendar (read-only)",
+    "hint": "Drag a block to move it · drag from Unscheduled to place · tap the pill to cycle Plan → Now → Done"
   }
 }

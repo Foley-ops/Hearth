@@ -1,0 +1,153 @@
+import { useMemo } from 'react';
+import { useSearchParams } from 'react-router';
+import { useCommand } from '../../api/hooks';
+import type { Student } from '../../api/types';
+import { Button, SegmentedControl, studentColors } from '../../components';
+import { t } from '../../i18n';
+import { addDays, mondayOf, parseHm, todayIn, weekTitle, zonedToUtc } from '../../lib/time';
+import type { Category } from '../settings/CategoriesSettings';
+import type { Term } from '../settings/TermsSettings';
+import type { Household, Occurrence } from './types';
+import { WeekGrid, type GridGeometry } from './WeekGrid';
+import './week.css';
+
+type View = 'day' | 'week' | 'month';
+
+/** "Fall term · week 13" for the term containing `date`, else null. */
+export function termWeekLabel(terms: Term[], date: string): string | null {
+  const term = terms.find((x) => x.startDate <= date && date <= x.endDate);
+  if (!term) return null;
+  const start = mondayOf(term.startDate);
+  const weeks = Math.round((Date.parse(mondayOf(date)) - Date.parse(start)) / (7 * 86400000)) + 1;
+  return t('week.termWeek', { term: term.name, n: weeks });
+}
+
+export function useWeekData(monday: string, days: number) {
+  const household = useCommand<Household>('household.get', {});
+  const tz = household.data?.timezone ?? 'UTC';
+  const from = zonedToUtc(monday, 0, tz);
+  const to = zonedToUtc(addDays(monday, days), 0, tz);
+  const occurrences = useCommand<Occurrence[]>(
+    'schedule.listRange',
+    { from, to },
+    { enabled: !!household.data },
+  );
+  return { household, tz, from, to, occurrences };
+}
+
+export function Legend({ students, showExternal }: { students: Student[]; showExternal: boolean }) {
+  const sw = (bg: string, border: string) => (
+    <span
+      aria-hidden="true"
+      className="swatch"
+      style={{ background: bg, border: `1px solid ${border}` }}
+    />
+  );
+  return (
+    <div className="week-legend">
+      {students.map((s) => (
+        <span key={s.id}>
+          {sw(studentColors(s.color).tint, studentColors(s.color).border)}
+          {s.displayName}
+        </span>
+      ))}
+      <span>
+        {sw('var(--block-together-bg)', 'var(--block-together-border)')}
+        {t('week.legendTogether')}
+      </span>
+      <span>
+        {sw('var(--block-life-bg)', 'var(--block-life-border)')}
+        {t('week.legendLife')}
+      </span>
+      <span>
+        {sw('var(--block-meal-bg)', 'var(--block-meal-border)')}
+        {t('week.legendMeals')}
+      </span>
+      {showExternal && (
+        <span>
+          <span
+            aria-hidden="true"
+            className="swatch"
+            style={{
+              background: 'var(--block-external-bg)',
+              border: 'var(--block-external-border)',
+            }}
+          />
+          {t('week.legendExternal')}
+        </span>
+      )}
+      <span className="hint">{t('week.hint')}</span>
+    </div>
+  );
+}
+
+export function WeekPage() {
+  const [params, setParams] = useSearchParams();
+  const view = (params.get('view') as View) || 'week';
+  const household = useCommand<Household>('household.get', {});
+  const tz = household.data?.timezone ?? 'UTC';
+  const today = todayIn(tz);
+  const monday = params.get('week') ?? mondayOf(today);
+  const students = useCommand<Student[]>('student.list', {});
+  const terms = useCommand<Term[]>('term.list', {});
+  useCommand<Category[]>('category.list', {});
+  const { occurrences } = useWeekData(monday, 5);
+
+  const go = (next: Partial<{ week: string; view: View; day: string }>) => {
+    const p = new URLSearchParams(params);
+    for (const [k, v] of Object.entries(next)) p.set(k, v);
+    setParams(p);
+  };
+
+  const geometry: GridGeometry = useMemo(
+    () => ({
+      days: [0, 1, 2, 3, 4].map((i) => addDays(monday, i)),
+      students: students.data ?? [],
+      dayStartMin: parseHm(household.data?.dayStart ?? '08:00'),
+      dayEndMin: parseHm(household.data?.dayEnd ?? '15:00'),
+    }),
+    [monday, students.data, household.data],
+  );
+
+  const eyebrow = termWeekLabel(terms.data ?? [], monday) ?? t('week.noTerm');
+  const showExternal = (occurrences.data ?? []).some((o) => o.source === 'external');
+
+  return (
+    <main className="page" style={{ gap: 16 }}>
+      <header className="page-header">
+        <div className="titles">
+          <span className="eyebrow">{eyebrow}</span>
+          <h1>{weekTitle(monday)}</h1>
+        </div>
+        <div className="row">
+          <Button
+            aria-label={t('week.prevLabel')}
+            onClick={() => go({ week: addDays(monday, -7) })}
+          >
+            {t('week.prev')}
+          </Button>
+          <Button onClick={() => go({ week: mondayOf(today) })}>{t('week.thisWeek')}</Button>
+          <Button aria-label={t('week.nextLabel')} onClick={() => go({ week: addDays(monday, 7) })}>
+            {t('week.next')}
+          </Button>
+          <SegmentedControl
+            label={t('week.view')}
+            value={view}
+            onChange={(v) => go({ view: v })}
+            options={[
+              { value: 'day', label: t('week.day') },
+              { value: 'week', label: t('week.week') },
+              { value: 'month', label: t('week.month') },
+            ]}
+          />
+          <Button>{t('week.shift')}</Button>
+          <Button variant="primary">{t('week.addBlock')}</Button>
+        </div>
+      </header>
+      <Legend students={students.data ?? []} showExternal={showExternal} />
+      <div className="week-layout">
+        <WeekGrid geometry={geometry} today={today} />
+      </div>
+    </main>
+  );
+}

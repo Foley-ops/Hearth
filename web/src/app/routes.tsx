@@ -3,6 +3,7 @@ import { GuardianShell } from './GuardianShell';
 import { SetupPage } from '../features/auth/SetupPage';
 import { LoginPage } from '../features/auth/LoginPage';
 import { SettingsPage } from '../features/settings/SettingsPage';
+import { WeekPage } from '../features/week/WeekPage';
 import { Placeholder } from './Placeholder';
 
 /** Every route in PROJECT §B6. Screens replace their placeholder as they are built. */
@@ -14,7 +15,7 @@ export const routes: RouteObject[] = [
     element: <GuardianShell />,
     children: [
       { path: '/today', element: <Placeholder title="Today" /> },
-      { path: '/week', element: <Placeholder title="Week planner" /> },
+      { path: '/week', element: <WeekPage /> },
       { path: '/lessons', element: <Placeholder title="Lessons" /> },
       { path: '/gradebook', element: <Placeholder title="Gradebook" /> },
       { path: '/books', element: <Placeholder title="Books" /> },
