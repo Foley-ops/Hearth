@@ -809,5 +809,17 @@
     "inBackup": "In the backup",
     "restore": "Restore",
     "restored": "Restored. A backup of the previous state was saved first."
+  },
+  "server": {
+    "title": "Household server",
+    "body": "Turn this on so your children can open Hearth from a tablet or another computer on your home network. Nothing is opened to the internet.",
+    "on": "On: other devices at home can open Hearth.",
+    "off": "Off: only this computer can open Hearth.",
+    "openAt": "On a tablet or another computer, open:",
+    "port": "Port",
+    "turnOn": "Turn on",
+    "turnOff": "Turn off",
+    "note": "Students sign in with their PIN. Keep this computer awake while they work.",
+    "alreadyServer": "You're using Hearth through its household server at {origin}. Turn household mode on or off from the desktop app on the host computer."
   }
 }

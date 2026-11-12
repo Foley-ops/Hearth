@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, fill in the drift checklist from `IDEA.md` §7.
 
-**Current step:** S191
+**Current step:** S192
 
 ## Steps
 
@@ -241,7 +241,7 @@ Update after every step: tick the box, add the commit hash. At each phase gate, 
 - [x] S188 · Backup settings UI — 1b79228
 - [x] S189 · Encryption at rest (optional) — 5c872e1
 - [x] S190 · Accessibility sweep — 5146f6d
-- [ ] S191 · Performance check
+- [x] S191 · Performance check — 9ce390f
 - [ ] S192 · Desktop installers
 - [ ] S193 · User guide
 - [ ] S194 · v0.1 release gate
@@ -539,6 +539,7 @@ Notes: Q1/Q2: ICS feeds are served by this install (LAN in household mode) at se
 - S185: added migration 0012 (`note` table) and `note.create` / `note.list` (not in §B3/§B4) so "Add a note or photo" has somewhere to keep a note that is not starred; note photos attach with owner type `note`. S183/S184 added `today.summary`.
 - S188: backup destination and retention can be changed in Settings → Backup (`backup.configure`, not in §B4); they are stored in the settings table and override `[backup]` in the config file.
 - S191 performance (e2e/perf.spec.ts, demo household + a third student + 39 recurring weekday blocks; Windows 11 dev machine, debug server build, Chromium): 247 blocks on the week view; first render 133 ms from navigation (budget 1 s); drag drop → server-confirmed move 22 ms (budget 150 ms). CI writes the same numbers to `e2e/test-results/perf.json`.
+- S193: Settings → Household server had no screen (the S040s built only the `server.*` commands), so children could not be pointed at a tablet without editing settings by hand. Added a small section (status, port, Turn on/off, the address to open) so the user guide and drift question 4 hold.
 - Week planner sync note ("Google Calendar synced …") and the external legend item appear only once calendars are connected (S199).
 - There is no UI for creating a one-off manual assignment (the API `assignment.create` exists; the builder covers textbook work). The Gradebook mockup shows none, so none was added; e2e creates them through the API.
 - Books mockup shows publisher links ("Publisher’s free videos…", placement-test link) and a per-book placement line; Hearth has no per-book link data yet, so the links row shows "Edit structure" and "Up next on the shelf". Publisher links could come from a structure/resource pack later.

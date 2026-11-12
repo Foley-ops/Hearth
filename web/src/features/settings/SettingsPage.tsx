@@ -6,6 +6,7 @@ import { CategoriesSettings } from './CategoriesSettings';
 import { CoursesSettings } from './CoursesSettings';
 import { ExportImport } from './ExportImport';
 import { RhythmsSettings } from './RhythmsSettings';
+import { ServerSettings } from './ServerSettings';
 import { StudentsSettings } from './StudentsSettings';
 import { TermsSettings } from './TermsSettings';
 import './settings.css';
@@ -48,8 +49,10 @@ export function SettingsPage() {
         <Route path="rhythms" element={<RhythmsSettings />} />
         <Route path="export" element={<ExportImport />} />
         <Route path="backup" element={<BackupSettings />} />
+        <Route path="server" element={<ServerSettings />} />
         {SECTIONS.filter(
-          (s) => !['students', 'terms', 'courses', 'categories', 'rhythms', 'export', 'backup'].includes(s.path),
+          (s) =>
+            !['students', 'terms', 'courses', 'categories', 'rhythms', 'export', 'backup', 'server'].includes(s.path),
         ).map((s) => (
           <Route key={s.path} path={s.path} element={<Card title={t(s.key)}>{t('settings.comingSoon')}</Card>} />
         ))}
