@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, fill in the drift checklist from `IDEA.md` §7.
 
-**Current step:** S056
+**Current step:** S057
 
 ## Steps
 
@@ -76,7 +76,7 @@ Update after every step: tick the box, add the commit hash. At each phase gate, 
 
 ### Phase 4 — Web foundation (guardian shell, setup, settings)
 
-- [ ] S056 · Router and placeholder pages
+- [x] S056 · Router and placeholder pages — 5c4db67
 - [ ] S057 · Shared UI kit
 - [ ] S058 · Guardian app shell
 - [ ] S059 · First-run setup wizard
