@@ -523,7 +523,10 @@
     "selfCheckStep": "Check with your solutions manual, then mark what you fixed",
     "selfCheckNow": "Now check with your solutions manual and fix anything that's off.",
     "typedLabel": "Your work",
-    "uploadAudio": "Upload a recording"
+    "uploadAudio": "Upload a recording",
+    "attached": "Attached files",
+    "photo": "Photo of work",
+    "removeFile": "Remove {name}"
   },
   "typed": {
     "formatting": "Formatting",

@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router';
-import { call, upload, type ApiError } from '../../api/call';
+import { call, type ApiError } from '../../api/call';
 import { useCommand } from '../../api/hooks';
 import { Button, Card, Pill, useToast, type Tone } from '../../components';
 import { t } from '../../i18n';
@@ -9,7 +9,7 @@ import { shortDate, todayIn } from '../../lib/time';
 import type { Assignment } from '../gradebook/types';
 import { useStudent } from './StudentShell';
 import { TypedEditor } from './TypedEditor';
-import { PhotoButton } from './Uploads';
+import { PhotoButton, Thumbs, uploadPhoto } from './Uploads';
 import { Recorder } from './Recorder';
 
 export interface SubmissionDetail {
@@ -211,6 +211,7 @@ export function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
           </div>
         </div>
       )}
+      <Thumbs files={photos} editable={editable} onChange={() => void files.refetch()} />
       {typedMode && <TypedEditor submissionId={sub.id} initial={sub.textBody ?? ''} disabled={!editable} />}
       {audioMode && <Recorder ownerId={sub.id} disabled={!editable} onDone={() => void files.refetch()} />}
       <div className="row">
@@ -224,7 +225,7 @@ export function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
               accept="image/*,application/pdf"
               onChange={async (e) => {
                 for (const f of Array.from(e.target.files ?? []))
-                  await upload('submission', sub.id, f, f.name).catch((err: ApiError) =>
+                  await uploadPhoto(sub.id, f, f.name).catch((err: ApiError) =>
                     toast.show(err.message, { tone: 'error' }),
                   );
                 void files.refetch();
