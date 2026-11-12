@@ -47,12 +47,33 @@ function DraggableBlock({
   content,
   style,
   dragging,
+  onResize,
 }: {
   p: Placement;
   content: ReactNode;
   style: CSSProperties;
   dragging: boolean;
+  onResize: (o: Occurrence, newDuration: number) => void;
 }) {
+  const [preview, setPreview] = useState<number | null>(null);
+  const startResize = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    e.preventDefault();
+    const y0 = e.clientY;
+    const base = p.occ.durationMin;
+    const durFor = (y: number) => Math.max(SLOT_MIN, base + Math.round((y - y0) / ROW_H) * SLOT_MIN);
+    const move = (ev: MouseEvent) => setPreview(durFor(ev.clientY));
+    const up = (ev: MouseEvent) => {
+      document.removeEventListener('mousemove', move);
+      document.removeEventListener('mouseup', up);
+      setPreview(null);
+      const d = durFor(ev.clientY);
+      if (d !== base) onResize(p.occ, d);
+    };
+    document.addEventListener('mousemove', move);
+    document.addEventListener('mouseup', up);
+  };
+  const height = preview === null ? style.height : (preview / SLOT_MIN) * ROW_H - 4;
   const { setNodeRef, listeners, attributes } = useDraggable({ id: p.key, data: { placement: p } });
   return (
     <div
@@ -63,12 +84,13 @@ function DraggableBlock({
       aria-roledescription={t('week.blockRole')}
       aria-label={p.occ.title}
       className={dragging ? 'block dragging' : 'block'}
-      style={{ ...style, pointerEvents: dragging ? 'none' : undefined }}
+      style={{ ...style, height, pointerEvents: dragging ? 'none' : undefined }}
       data-block={p.key}
       data-col={p.col}
       data-top={p.top}
     >
       {content}
+      <div className="resize-handle" aria-hidden="true" data-resize={p.key} onMouseDown={startResize} />
     </div>
   );
 }
@@ -180,7 +202,14 @@ export function PlannerBoard({
           conflicts={conflicts}
           onCycle={onCycle}
           wrap={(p, content, style) => (
-            <DraggableBlock key={p.key} p={p} content={content} style={style} dragging={dragging === p.key} />
+            <DraggableBlock
+              key={p.key}
+              p={p}
+              content={content}
+              style={style}
+              dragging={dragging === p.key}
+              onResize={(o, d) => void commitMove({ occ: o, newStart: o.start, newDuration: d })}
+            />
           )}
         />
       </WeekGrid>

@@ -54,6 +54,32 @@ test('dropTarget keeps the grab offset and snaps to rows', () => {
   expect(dropTarget(g, TZ, math, '2026-11-12', -1000)).toBe('2026-11-12T14:00:00Z');
 });
 
+test('dragging the bottom edge resizes in 30-minute steps', async () => {
+  const calls = mockApi({ 'schedule.moveOccurrence': {} });
+  const { container } = renderAt(
+    <PlannerBoard
+      geometry={g}
+      tz={TZ}
+      today="2026-11-12"
+      occurrences={weekOccurrences}
+      categories={categories}
+      conflicts={[]}
+      rangeKey={['schedule.listRange', {}]}
+    />,
+  );
+  const handle = container.querySelector('[data-resize^="math"]') as HTMLElement;
+  fireEvent.mouseDown(handle, { button: 0, clientY: 100 });
+  fireEvent.mouseMove(document, { clientY: 100 + 34 * 2 + 3 });
+  fireEvent.mouseUp(document, { clientY: 100 + 34 * 2 + 3 });
+  await waitFor(() => expect(calls.some((c) => c.command === 'schedule.moveOccurrence')).toBe(true));
+  expect(calls[0].payload).toMatchObject({
+    blockId: 'math',
+    newStart: '2026-11-12T14:30:00Z',
+    newDuration: 120,
+    scope: 'this',
+  });
+});
+
 test('dragging a block to another day calls schedule.moveOccurrence', async () => {
   const calls = mockApi({ 'schedule.moveOccurrence': {} });
   const { container } = renderAt(
