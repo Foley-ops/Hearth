@@ -189,6 +189,53 @@ pub async fn move_occurrence(
     Ok(out)
 }
 
+pub const STATUSES: [&str; 4] = ["planned", "now", "done", "skipped"];
+
+/// Set one occurrence's status. Single blocks keep it in a column; recurring blocks get a
+/// `status` exception so other days are untouched.
+pub async fn set_status(
+    pool: &Pool,
+    actor: &Actor,
+    block_id: &str,
+    occurrence_start: &str,
+    status: &str,
+) -> CoreResult<()> {
+    if !STATUSES.contains(&status) {
+        return Err(CoreError::invalid("status", "Unknown status"));
+    }
+    let b = blocks::get(pool, &actor.household_id, block_id).await?;
+    if b.row.rrule.is_none() {
+        sqlx::query("UPDATE schedule_block SET status=?, updated_at=? WHERE id=?")
+            .bind(status)
+            .bind(crate::time::now_iso())
+            .bind(block_id)
+            .execute(pool)
+            .await?;
+    } else {
+        let occ = format_iso(parse_iso(occurrence_start)?);
+        sqlx::query("DELETE FROM block_exception WHERE block_id=? AND occurrence_start=? AND kind='status'")
+            .bind(block_id)
+            .bind(&occ)
+            .execute(pool)
+            .await?;
+        sqlx::query("INSERT INTO block_exception (id,block_id,occurrence_start,kind,status) VALUES (?,?,?,'status',?)")
+            .bind(new_id())
+            .bind(block_id)
+            .bind(&occ)
+            .bind(status)
+            .execute(pool)
+            .await?;
+    }
+    audit::record(
+        pool,
+        Some(actor),
+        "schedule.setStatus",
+        block_id,
+        json!({ "occurrenceStart": occurrence_start, "status": status }),
+    )
+    .await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -276,6 +323,46 @@ mod tests {
             starts(&pool, &w.actor.household_id).await,
             vec!["2026-11-02T15:00:00Z", "2026-11-09T15:00:00Z", "2026-11-17T15:00:00Z", "2026-11-24T15:00:00Z"]
         );
+    }
+
+    #[tokio::test]
+    async fn status_per_occurrence() {
+        let pool = open_in_memory().await.unwrap();
+        let w = week(&pool).await;
+        let daily = blocks::create(
+            &pool,
+            &w.actor,
+            NewBlock {
+                title: "Reading".into(),
+                category_id: w.cat_eli.clone(),
+                start_at: "2026-11-09T15:00:00Z".into(),
+                duration_min: 30,
+                rrule: Some("FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR".into()),
+                student_ids: vec![w.eli.clone()],
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        set_status(&pool, &w.actor, &daily.row.id, "2026-11-10T15:00:00Z", "done").await.unwrap();
+        set_status(&pool, &w.actor, &daily.row.id, "2026-11-10T15:00:00Z", "done").await.unwrap();
+        let occ = occurrences(&pool, &w.actor.household_id, t("2026-11-09T00:00:00Z"), t("2026-11-14T00:00:00Z"))
+            .await
+            .unwrap();
+        let st: Vec<_> = occ.iter().map(|o| o.status.as_str()).collect();
+        assert_eq!(st, vec!["planned", "done", "planned", "planned", "planned"]);
+        assert!(set_status(&pool, &w.actor, &daily.row.id, "2026-11-10T15:00:00Z", "finished").await.is_err());
+        let single = weekly(&pool, &w).await;
+        blocks::apply_patch(
+            &pool,
+            &w.actor.household_id,
+            &single.row.id,
+            BlockPatch { rrule: Some(None), ..Default::default() },
+        )
+        .await
+        .unwrap();
+        set_status(&pool, &w.actor, &single.row.id, "2026-11-02T15:00:00Z", "now").await.unwrap();
+        assert_eq!(blocks::get(&pool, &w.actor.household_id, &single.row.id).await.unwrap().row.status, "now");
     }
 
     #[tokio::test]
