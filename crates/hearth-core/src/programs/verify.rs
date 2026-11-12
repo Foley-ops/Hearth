@@ -132,7 +132,15 @@ mod tests {
     fn fixtures_are_signed_by_the_test_key() {
         let dir = format!("{}/../../fixtures/feeds", env!("CARGO_MANIFEST_DIR"));
         if std::env::var("UPDATE_FEED_FIXTURES").is_ok() {
-            for name in ["us-tx.valid.json", "us-tx.older.json", "us-tx.newer.json"] {
+            for name in [
+                "us-tx.valid.json",
+                "us-tx.older.json",
+                "us-tx.newer.json",
+                "us-tx.projected.json",
+                "us-tx.announced.json",
+                "us-tx.open.json",
+                "us-tx.closed.json",
+            ] {
                 let bytes = std::fs::read(format!("{dir}/{name}")).unwrap();
                 std::fs::write(format!("{dir}/{name}.sig"), testkey::sign(&bytes)).unwrap();
             }

@@ -78,7 +78,7 @@ fn s<'a>(w: &'a Value, k: &str) -> Option<&'a str> {
 }
 
 /// Replace this jurisdiction's windows with the feed's, in one transaction.
-async fn upsert(pool: &Pool, feed: &Feed, now: &str) -> Result<(), String> {
+pub(crate) async fn upsert(pool: &Pool, feed: &Feed, now: &str) -> Result<(), String> {
     let mut tx = pool.begin().await.map_err(|e| e.to_string())?;
     for w in &feed.windows {
         let id = s(w, "id").ok_or("window without id")?;

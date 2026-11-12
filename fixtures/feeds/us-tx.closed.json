@@ -1,0 +1,73 @@
+{
+  "format": "hearth-programs/1",
+  "jurisdiction": "US-TX",
+  "version": "2027.3.31.1",
+  "generated_at": "2027-03-31T15:00:00Z",
+  "windows": [
+    {
+      "id": "us-tx/tefa/2027-28",
+      "program": "Texas Education Freedom Accounts",
+      "cycle": "2027-28 application",
+      "status": "closed",
+      "timezone": "America/Chicago",
+      "projected": {
+        "opens": "2027-02",
+        "closes": "2027-03",
+        "label": "early February 2027",
+        "basis": "2026-27 window opened 2026-02-04",
+        "basis_cycle": "2026",
+        "agency": "the Comptroller"
+      },
+      "official": {
+        "opens": "2027-02-03T09:00:00-06:00",
+        "closes": "2027-03-30T23:59:00-05:00"
+      },
+      "sources": [
+        {
+          "url": "https://educationfreedom.texas.gov",
+          "name": "Texas Comptroller · TEFA program site",
+          "role": "primary",
+          "checked": "2026-11-12T14:00:00Z",
+          "result": "Dates posted"
+        },
+        {
+          "url": "https://comptroller.texas.gov/about/media-center/news/",
+          "name": "Comptroller news releases",
+          "role": "secondary",
+          "checked": "2026-11-12T14:00:00Z",
+          "result": "Announcement found"
+        },
+        {
+          "url": "https://capitol.texas.gov",
+          "name": "Texas Legislature, 2027 session (Jan 12 – May 31)",
+          "role": "watch",
+          "checked": "2026-11-12T14:00:00Z",
+          "result": "Watching"
+        }
+      ],
+      "history": [
+        {
+          "date": "2026-03",
+          "change": "2026–27 close extended from Mar 17 to Mar 31. Two official pages disagreed for a while, so changes are reviewed before they ship."
+        },
+        {
+          "date": "2026-02-04",
+          "change": "2026–27 window opened at 9:00 a.m. CT."
+        }
+      ],
+      "watch": [
+        {
+          "label": "Texas Legislature, 2027 session",
+          "from": "2027-01-12",
+          "to": "2027-05-31"
+        }
+      ],
+      "links": {
+        "updates": "https://educationfreedom.texas.gov",
+        "announcement": "https://comptroller.texas.gov/about/media-center/news/",
+        "apply": "https://educationfreedom.texas.gov",
+        "status": "https://educationfreedom.texas.gov"
+      }
+    }
+  ]
+}
