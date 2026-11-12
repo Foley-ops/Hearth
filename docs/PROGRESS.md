@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, fill in the drift checklist from `IDEA.md` §7.
 
-**Current step:** S156
+**Current step:** S157
 
 ## Steps
 
@@ -194,7 +194,7 @@ Update after every step: tick the box, add the commit hash. At each phase gate, 
 - [x] S153 · Window state helpers — f2ab70d
 - [x] S154 · Follow a window — 36ad04f
 - [x] S155 · Feed polling job — 0ab7ca7
-- [ ] S156 · Compliance commands
+- [x] S156 · Compliance commands — a5bace5
 - [ ] S157 · Compliance page
 - [ ] S158 · Evidence on tasks
 - [ ] S159 · Feed fixtures for UI and e2e
@@ -473,6 +473,7 @@ Notes: Layouts vs mockups: StudentWeb (desktop tabs Today/Assignments/Books/My g
 - S140: added a read-only `portfolio.list` ahead of S172 so the student portfolio view has data; starring and nudges stay in S172.
 - S143: `course.list` showed a student every enrolled sibling and a sibling's linked textbook id; students now get only their own id and textbook. An "unfiltered lists never leak a sibling" test guards this.
 - S148: added migration 0010 (`student.previously_enrolled`, `student.homeschool_start`): the Texas withdrawal-letter trigger needs to know which students left a public school, and the letter needs the start date. Not in §B3.
+- S157: added migration 0011 (`jurisdiction.summary`, `jurisdiction.sources_json`) and an optional `summary` in compliance packs, so the compliance banner sentence and its source links come from the pack instead of the UI.
 - Week planner sync note ("Google Calendar synced …") and the external legend item appear only once calendars are connected (S199).
 - There is no UI for creating a one-off manual assignment (the API `assignment.create` exists; the builder covers textbook work). The Gradebook mockup shows none, so none was added; e2e creates them through the API.
 - Books mockup shows publisher links ("Publisher’s free videos…", placement-test link) and a per-book placement line; Hearth has no per-book link data yet, so the links row shows "Edit structure" and "Up next on the shelf". Publisher links could come from a structure/resource pack later.

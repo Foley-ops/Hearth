@@ -5,6 +5,7 @@ name: Texas
 version: 2026.11.0
 last_verified: 2026-11-12
 verified: true
+summary: "Texas treats a homeschool as a private school: no registration, no testing, no reporting."
 sources:
   - https://tea.texas.gov/about-tea/news-and-multimedia/correspondence/taa-letters/home-schools
   - https://thsc.org

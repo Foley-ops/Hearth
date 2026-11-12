@@ -24,6 +24,9 @@ pub struct Pack {
     pub last_verified: String,
     #[serde(default)]
     pub verified: bool,
+    /// One plain sentence about what the jurisdiction asks of homeschools.
+    #[serde(default)]
+    pub summary: Option<String>,
     #[serde(default)]
     pub sources: Vec<String>,
     #[serde(default)]
@@ -112,14 +115,17 @@ pub fn validate(p: &Pack) -> CoreResult<()> {
 pub async fn upsert(pool: &Pool, p: &Pack) -> CoreResult<()> {
     let mut tx = pool.begin().await?;
     sqlx::query(
-        "INSERT INTO jurisdiction (id, name, pack_version, last_verified, verified) VALUES (?1, ?2, ?3, ?4, ?5)
-         ON CONFLICT(id) DO UPDATE SET name=?2, pack_version=?3, last_verified=?4, verified=?5",
+        "INSERT INTO jurisdiction (id, name, pack_version, last_verified, verified, summary, sources_json)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)
+         ON CONFLICT(id) DO UPDATE SET name=?2, pack_version=?3, last_verified=?4, verified=?5, summary=?6, sources_json=?7",
     )
     .bind(&p.jurisdiction)
     .bind(p.name.clone().unwrap_or_else(|| p.jurisdiction.clone()))
     .bind(&p.version)
     .bind(&p.last_verified)
     .bind(p.verified)
+    .bind(&p.summary)
+    .bind(serde_json::to_string(&p.sources).map_err(CoreError::internal)?)
     .execute(&mut *tx)
     .await?;
     let keys: Vec<&str> = p.requirements.iter().map(|r| r.id.as_str()).collect();

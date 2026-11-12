@@ -1,0 +1,249 @@
+import { useState } from 'react';
+import { Link } from 'react-router';
+import { useCommand } from '../../api/hooks';
+import type { Student } from '../../api/types';
+import { EmptyState } from '../../components';
+import { t } from '../../i18n';
+import './compliance.css';
+import type { ComplianceStatus, Coverage, Document, Requirement, Windows } from './types';
+import { WindowCard } from './WindowCard';
+
+type Filter = 'all' | 'required' | 'optional' | 'recommended';
+const FILTERS: Filter[] = ['all', 'required', 'optional', 'recommended'];
+
+function longDate(d: string | null): string {
+  if (!d) return '';
+  const [y, m, day] = d.split('-').map(Number);
+  return new Date(y, m - 1, day).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
+/** "2026.11.0" → "2026.11". */
+const shortVersion = (v: string) => v.split('.').slice(0, 2).join('.');
+
+function host(url: string): string {
+  try {
+    const h = new URL(url).hostname.replace(/^www\./, '');
+    return h.startsWith('tea.') ? 'TEA' : h.split('.')[0].toUpperCase();
+  } catch {
+    return url;
+  }
+}
+
+function kindText(r: Requirement): string {
+  if (r.kind === 'one_time' && r.tasks.some((x) => x.studentId)) return t('compliance.kindOneTimeStudents');
+  if (r.level === 'recommended' && r.kind === 'continuous') return t('compliance.kindContinuousAuto');
+  return t(`compliance.kind_${r.kind}`);
+}
+
+function RequirementCard({
+  r,
+  students,
+  coverage,
+  onLetter,
+}: {
+  r: Requirement;
+  students: Student[];
+  coverage: Coverage | undefined;
+  onLetter: () => void;
+}) {
+  const name = (id: string | null) => students.find((s) => s.id === id)?.displayName ?? '';
+  const gaps = r.subjects.length > 0 ? (coverage?.gaps ?? []) : [];
+  const state =
+    r.state === 'done'
+      ? { text: t('compliance.done'), cls: 'ok' }
+      : r.subjects.length > 0 && gaps.length > 0
+        ? { text: t(gaps.length === 1 ? 'compliance.gap' : 'compliance.gaps', { n: gaps.length }), cls: 'bad' }
+        : r.subjects.length > 0
+          ? { text: t('compliance.covered'), cls: 'ok' }
+          : r.state === 'open'
+            ? { text: t('compliance.toDo'), cls: 'bad' }
+            : { text: t('compliance.ongoing'), cls: '' };
+  const firstGap = gaps[0] ? coverage?.subjects.find((s) => s.subject === gaps[0].subject)?.label : null;
+  const headingId = `req-${r.key}`;
+  return (
+    <section className="card req-card" aria-labelledby={headingId}>
+      <div className="req-top">
+        <span className={`chip-level ${r.level}`}>{t(`compliance.level_${r.level}`)}</span>
+        <span className="small muted">{kindText(r)}</span>
+        <span className={`req-state ${state.cls}`}>{state.text}</span>
+      </div>
+      <h2 id={headingId}>{r.title}</h2>
+      <p className="small muted">{r.body}</p>
+      {r.tasks.some((x) => x.studentId) && (
+        <div className="row wrap">
+          {r.tasks.map((x) => (
+            <span key={x.id} className={x.status === 'done' ? 'student-chip done' : 'student-chip'}>
+              {name(x.studentId)} · {x.status === 'done' ? t('compliance.taskDone') : t('compliance.taskOpen')}
+            </span>
+          ))}
+        </div>
+      )}
+      {r.subjects.length > 0 && coverage && (
+        <table className="coverage">
+          <thead>
+            <tr>
+              <th scope="col">{t('compliance.requiredSubject')}</th>
+              {students.map((s) => (
+                <th key={s.id} scope="col">
+                  {t('compliance.coveredBy', { name: s.displayName })}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {coverage.subjects.map((sub) => (
+              <tr key={sub.subject}>
+                <th scope="row">{sub.label}</th>
+                {students.map((s) => {
+                  const by = sub.students.find((x) => x.studentId === s.id)?.coveredBy ?? [];
+                  return (
+                    <td key={s.id} className={by.length ? 'ok' : 'gap'}>
+                      {by.length ? by.join(', ') : t('compliance.notMapped')}
+                    </td>
+                  );
+                })}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+      {r.template && r.tasks.length > 0 && (
+        <button type="button" className="btn" onClick={onLetter}>
+          {t('compliance.viewLetter')}
+        </button>
+      )}
+      {firstGap && (
+        <Link className="btn" to="/settings/courses">
+          {t('compliance.mapCourse', { subject: firstGap })}
+        </Link>
+      )}
+      <p className="small muted">
+        {t('compliance.reqSource', { date: longDate(r.lastVerified) })}{' '}
+        {r.sources.map((u, i) => (
+          <span key={u}>
+            {i > 0 && ' · '}
+            <a href={u} target="_blank" rel="noreferrer">
+              {host(u)}
+            </a>
+          </span>
+        ))}
+      </p>
+    </section>
+  );
+}
+
+/** `/compliance` (Compliance.dc.html). */
+export function CompliancePage() {
+  const [filter, setFilter] = useState<Filter>('all');
+  const status = useCommand<ComplianceStatus>('compliance.status', {});
+  const coverage = useCommand<Coverage>('compliance.coverage', {});
+  const windows = useCommand<Windows>('program.windows', {});
+  const students = useCommand<Student[]>('student.list', {});
+  const hasLetter = (status.data?.requirements ?? []).some((r) => r.template && r.tasks.length > 0);
+  const letterKey = status.data?.requirements.find((r) => r.template && r.tasks.length > 0)?.key;
+  const letter = useCommand<Document>(
+    'compliance.generateDocument',
+    { requirementKey: letterKey },
+    { enabled: hasLetter },
+  );
+  const s = status.data;
+  if (status.error) return <EmptyState>{status.error.message}</EmptyState>;
+  if (!s) return <div className="shell-loading">{t('common.loading')}</div>;
+  const j = s.jurisdiction;
+  const reqs = s.requirements.filter((r) => r.state !== 'window' && (filter === 'all' || r.level === filter));
+  const feedFor = (id: string) =>
+    s.requirements.find((r) => r.windowFeed && id.startsWith(r.windowFeed))?.windowFeed ?? null;
+  const showWindows = filter === 'all' || filter === 'optional';
+  const kids = (students.data ?? []).filter((x) => !x.archived);
+  const openRequired = s.requirements.filter((r) => r.level === 'required' && r.state === 'open').length;
+  return (
+    <main className="page compliance-page">
+      <header className="page-head">
+        <div>
+          <span className="overline">
+            {t('compliance.packLine', {
+              id: j.id,
+              version: shortVersion(j.packVersion),
+              date: longDate(j.lastVerified),
+            })}
+          </span>
+          <h1>{t('compliance.title', { name: j.name })}</h1>
+        </div>
+        <div role="group" aria-label={t('compliance.filter')} className="pills">
+          {FILTERS.map((f) => (
+            <button key={f} type="button" aria-pressed={filter === f} onClick={() => setFilter(f)}>
+              {t(`compliance.filter_${f}`)}
+            </button>
+          ))}
+        </div>
+      </header>
+      <div className={s.compliant ? 'banner ok' : 'banner warn'} role="status">
+        <span>
+          {s.compliant
+            ? `${t('compliance.compliant')} ${j.summary ?? ''}`
+            : t(openRequired === 1 ? 'compliance.needsOne' : 'compliance.needsMany', { n: openRequired })}
+        </span>
+        {j.sources.length > 0 && (
+          <span className="small">
+            {t('compliance.sources')}{' '}
+            {j.sources.map((u, i) => (
+              <span key={u}>
+                {i > 0 && ' · '}
+                <a href={u} target="_blank" rel="noreferrer">
+                  {host(u)}
+                </a>
+              </span>
+            ))}
+          </span>
+        )}
+      </div>
+      {showWindows &&
+        windows.data?.windows.map((w) => (
+          <WindowCard key={w.id} w={w} feed={windows.data!.feed} feedId={feedFor(w.id)} />
+        ))}
+      {showWindows && windows.data && windows.data.windows.length === 0 && (
+        <p className="small muted">
+          {windows.data.feed.enabled
+            ? t('compliance.noWindows')
+            : (windows.data.feed.disabledReason ?? t('compliance.noWindows'))}
+        </p>
+      )}
+      <div className="compliance-grid">
+        <div className="req-list">
+          {reqs.map((r) => (
+            <RequirementCard
+              key={r.key}
+              r={r}
+              students={kids}
+              coverage={coverage.data}
+              onLetter={() => document.getElementById('letter-h')?.scrollIntoView({ behavior: 'smooth' })}
+            />
+          ))}
+        </div>
+        {letter.data && (
+          <aside className="card letter-card" aria-labelledby="letter-h">
+            <h2 id="letter-h">{t('compliance.letterTitle')}</h2>
+            <div className="paper">
+              {letter.data.markdown.split(/\n{2,}/).map((p, i) => (
+                <p key={i}>
+                  {p.split('\n').map((line, k) => (
+                    <span key={k}>
+                      {k > 0 && <br />}
+                      {line}
+                    </span>
+                  ))}
+                </p>
+              ))}
+            </div>
+            <div className="row wrap">
+              <button type="button" className="btn" disabled title={t('compliance.pdfLater')}>
+                {t('compliance.exportPdf')}
+              </button>
+            </div>
+            <p className="small muted">{letter.data.note}</p>
+          </aside>
+        )}
+      </div>
+    </main>
+  );
+}

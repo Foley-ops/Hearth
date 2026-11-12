@@ -49,6 +49,8 @@ pub struct Jurisdiction {
     pub pack_version: String,
     pub last_verified: Option<String>,
     pub verified: bool,
+    pub summary: Option<String>,
+    pub sources: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -105,12 +107,13 @@ async fn ensure_task(pool: &Pool, household_id: &str, req_id: &str, student_id: 
 /// Evaluate the household's jurisdiction, creating any task that is now due to exist.
 pub async fn evaluate(pool: &Pool, household_id: &str) -> CoreResult<Status> {
     let hh = crate::household::get(pool, household_id).await?;
-    let j: (String, String, String, Option<String>, bool) =
-        sqlx::query_as("SELECT id, name, pack_version, last_verified, verified FROM jurisdiction WHERE id=?")
-            .bind(&hh.jurisdiction_id)
-            .fetch_optional(pool)
-            .await?
-            .ok_or_else(|| CoreError::not_found("jurisdiction pack"))?;
+    let j: (String, String, String, Option<String>, bool, Option<String>, String) = sqlx::query_as(
+        "SELECT id, name, pack_version, last_verified, verified, summary, sources_json FROM jurisdiction WHERE id=?",
+    )
+    .bind(&hh.jurisdiction_id)
+    .fetch_optional(pool)
+    .await?
+    .ok_or_else(|| CoreError::not_found("jurisdiction pack"))?;
     let rows: Vec<ReqRow> = sqlx::query_as(
         "SELECT id, key, level, kind, title, body, rule_json, sources_json, last_verified FROM requirement
          WHERE jurisdiction_id=? ORDER BY CASE level WHEN 'required' THEN 0 WHEN 'optional' THEN 1 ELSE 2 END, key",
@@ -172,7 +175,15 @@ pub async fn evaluate(pool: &Pool, household_id: &str) -> CoreResult<Status> {
     }
     let compliant = out.iter().filter(|e| e.level == "required").all(|e| e.state != "open");
     Ok(Status {
-        jurisdiction: Jurisdiction { id: j.0, name: j.1, pack_version: j.2, last_verified: j.3, verified: j.4 },
+        jurisdiction: Jurisdiction {
+            id: j.0,
+            name: j.1,
+            pack_version: j.2,
+            last_verified: j.3,
+            verified: j.4,
+            summary: j.5,
+            sources: serde_json::from_str(&j.6).unwrap_or_default(),
+        },
         requirements: out,
         compliant,
     })

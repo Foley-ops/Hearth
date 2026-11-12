@@ -68,7 +68,7 @@ CREATE TABLE household (
   timezone TEXT NOT NULL, day_start TEXT NOT NULL DEFAULT '08:00', day_end TEXT NOT NULL DEFAULT '15:00',
   created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
 CREATE TABLE jurisdiction (id TEXT PRIMARY KEY, name TEXT NOT NULL, pack_version TEXT NOT NULL,
-  last_verified TEXT, verified INTEGER NOT NULL DEFAULT 0);
+  last_verified TEXT, verified INTEGER NOT NULL DEFAULT 0, summary TEXT, sources_json TEXT NOT NULL DEFAULT '[]');
 CREATE TABLE lesson (id TEXT PRIMARY KEY, unit_id TEXT NOT NULL REFERENCES unit(id), student_id TEXT REFERENCES student(id),
   position INTEGER NOT NULL, title TEXT NOT NULL, objectives TEXT, est_minutes INTEGER,
   status TEXT NOT NULL DEFAULT 'planned' CHECK (status IN ('planned','in_progress','done','skipped')),
