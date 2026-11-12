@@ -153,6 +153,68 @@
   background: var(--status-success-fg);
   border-color: var(--status-success-fg);
 }
+.assignment-card h1 {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: 26px;
+}
+.assignment-card h2 {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: 18px;
+}
+.step-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.step-btn {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: var(--touch-min);
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 1px solid var(--color-divider);
+  background: var(--color-surface-subtle);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.step-btn.self-check {
+  border-color: var(--status-warn-fg);
+  background: var(--status-warn-bg);
+  color: var(--status-warn-fg);
+  font-weight: 600;
+}
+.step-mark {
+  width: 22px;
+  height: 22px;
+  flex: none;
+  border-radius: 6px;
+  border: 2px solid var(--color-border-input);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+}
+.step-btn[aria-pressed='true'] .step-mark {
+  background: var(--status-success-fg);
+  border-color: var(--status-success-fg);
+  color: var(--color-on-primary);
+}
+.exercises {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.btn-disabled {
+  opacity: 0.55;
+}
 .work-row {
   display: flex;
   align-items: center;

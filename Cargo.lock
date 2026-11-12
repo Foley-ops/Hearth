@@ -1719,6 +1719,7 @@ dependencies = [
 name = "hearth-api"
 version = "0.1.0"
 dependencies = [
+ "base64 0.23.1",
  "chrono",
  "hearth-core",
  "serde",

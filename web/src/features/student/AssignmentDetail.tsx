@@ -1,0 +1,247 @@
+import { useQueryClient } from '@tanstack/react-query';
+import { useEffect, useRef, useState } from 'react';
+import { useParams } from 'react-router';
+import { call, upload, type ApiError } from '../../api/call';
+import { useCommand } from '../../api/hooks';
+import { Button, Card, Pill, useToast, type Tone } from '../../components';
+import { t } from '../../i18n';
+import { shortDate, todayIn } from '../../lib/time';
+import type { Assignment } from '../gradebook/types';
+import { useStudent } from './StudentShell';
+import { TypedEditor } from './TypedEditor';
+import { PhotoButton } from './Uploads';
+import { Recorder } from './Recorder';
+
+export interface SubmissionDetail {
+  id: string;
+  assignmentId: string;
+  studentId: string;
+  textBody: string | null;
+  status: 'draft' | 'submitted' | 'returned' | 'graded';
+  selfCheck: 'checking' | 'done' | null;
+  stepsDone: string[];
+  answers: { id: string; assignmentItemId: string; value: string | null; autoResult: string; fixed: boolean }[];
+  assignment: Assignment;
+}
+
+export interface Attachment {
+  id: string;
+  mime: string;
+  originalName: string | null;
+}
+
+const STATUS: Record<string, [string, Tone]> = {
+  draft: ['In progress', 'primary'],
+  submitted: ['Turned in', 'success'],
+  graded: ['Graded', 'success'],
+  returned: ['Needs fixing', 'warn'],
+};
+
+const ANSWER_MODES = ['answer', 'answer_photo'];
+const PHOTO_MODES = ['photo', 'answer_photo', 'upload'];
+
+export function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
+  const params = useParams();
+  const id = assignmentId ?? params.assignmentId ?? '';
+  const { me } = useStudent();
+  const qc = useQueryClient();
+  const toast = useToast();
+  const draft = useCommand<SubmissionDetail>('submission.getOrCreateDraft', { assignmentId: id });
+  const sub = draft.data;
+  const files = useCommand<Attachment[]>(
+    'attachment.list',
+    { ownerType: 'submission', ownerId: sub?.id },
+    { enabled: !!sub },
+  );
+  const [answers, setAnswers] = useState<Record<string, string>>({});
+  const [steps, setSteps] = useState<string[]>([]);
+  const [fixed, setFixed] = useState<string[]>([]);
+  const [sent, setSent] = useState<string | null>(null);
+  const loaded = useRef<string | null>(null);
+  useEffect(() => {
+    if (!sub || loaded.current === sub.id) return;
+    loaded.current = sub.id;
+    setAnswers(Object.fromEntries(sub.answers.map((a) => [a.assignmentItemId, a.value ?? ''])));
+    setSteps(sub.stepsDone);
+    setFixed(sub.answers.filter((a) => a.fixed).map((a) => a.assignmentItemId));
+  }, [sub]);
+  if (!sub) return <p className="muted">{t('common.loading')}</p>;
+  const a = sub.assignment;
+  const editable = sub.status === 'draft' || sub.status === 'returned';
+  const answerMode = ANSWER_MODES.includes(a.answerMode);
+  const photoMode = PHOTO_MODES.includes(a.answerMode);
+  const typedMode = a.answerMode === 'typed';
+  const audioMode = a.answerMode === 'audio';
+  const photos = files.data ?? [];
+  const photoFor = (label: string) => photos.filter((p) => p.originalName?.startsWith(label + ' · '));
+  const answered = a.items.filter((i) => (answers[i.id] ?? '').trim()).length;
+  const refresh = () =>
+    qc.invalidateQueries({ predicate: (q) => /^(submission|attachment|assignment)\./.test(String(q.queryKey[0])) });
+
+  const save = async (patch: Partial<{ steps: string[] }> = {}) => {
+    await call('submission.saveDraft', {
+      id: sub.id,
+      stepsDone: patch.steps ?? steps,
+      answers: a.items.map((i) => ({ itemId: i.id, value: answers[i.id] ?? '' })),
+    });
+  };
+  const toggleStep = async (stepId: string) => {
+    const next = steps.includes(stepId) ? steps.filter((s) => s !== stepId) : [...steps, stepId];
+    setSteps(next);
+    if (editable) await save({ steps: next }).catch(() => undefined);
+  };
+  const turnIn = async () => {
+    try {
+      await save();
+      if (sub.selfCheck === 'checking') await call('submission.markFixed', { id: sub.id, itemIds: fixed });
+      const done = await call<SubmissionDetail>('submission.submit', { id: sub.id });
+      if (done.selfCheck === 'checking' && done.status === 'draft') setSent(t('student.selfCheckNow'));
+      else setSent(a.gradingMode === 'auto' ? t('student.sentAuto') : t('student.sent'));
+      await refresh();
+    } catch (err) {
+      toast.show((err as ApiError).message, { tone: 'error' });
+    }
+  };
+  const [label, tone] = STATUS[sub.status] ?? STATUS.draft;
+  const today = todayIn(me.household.timezone);
+  const due =
+    a.dueDate === today ? t('student.dueToday') : a.dueDate ? t('portal.due', { date: shortDate(a.dueDate) }) : '';
+
+  return (
+    <Card as="section" className="assignment-card">
+      <div className="card-head">
+        <div className="titles" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <span className="small muted">{[a.courseTitle, due].filter(Boolean).join(' · ')}</span>
+          <h1>{a.title}</h1>
+        </div>
+        <Pill tone={tone}>{label}</Pill>
+      </div>
+      {a.steps.length > 0 && (
+        <ol className="step-list">
+          {a.steps.map((s) => (
+            <li key={s.id}>
+              <button
+                type="button"
+                className="step-btn"
+                aria-pressed={steps.includes(s.id)}
+                onClick={() => void toggleStep(s.id)}
+                disabled={!editable}
+              >
+                <span aria-hidden="true" className="step-mark">
+                  {steps.includes(s.id) ? '✓' : ''}
+                </span>
+                <span>{s.label}</span>
+              </button>
+            </li>
+          ))}
+          {sub.selfCheck === 'checking' && (
+            <li>
+              <div className="step-btn self-check">
+                <span aria-hidden="true" className="step-mark" />
+                <span>{t('student.selfCheckStep')}</span>
+              </div>
+            </li>
+          )}
+        </ol>
+      )}
+      {a.items.length > 0 && (answerMode || photoMode) && (
+        <div className="exercises">
+          <div className="card-head">
+            <h2>{t('student.exercises')}</h2>
+            <span className="small muted">{t(`student.mode_${a.answerMode}`)}</span>
+          </div>
+          <div className="table-wrap">
+            <table className="table">
+              <thead>
+                <tr>
+                  <th scope="col">{t('student.problem')}</th>
+                  {answerMode && <th scope="col">{t('student.finalAnswer')}</th>}
+                  {photoMode && <th scope="col">{t('student.work')}</th>}
+                  {sub.selfCheck === 'checking' && <th scope="col">{t('student.fixed')}</th>}
+                </tr>
+              </thead>
+              <tbody>
+                {a.items.map((item) => (
+                  <tr key={item.id}>
+                    <th scope="row">{item.label}</th>
+                    {answerMode && (
+                      <td>
+                        <label className="visually-hidden" htmlFor={`ans-${item.id}`}>
+                          {t('student.answerFor', { label: item.label })}
+                        </label>
+                        <input
+                          id={`ans-${item.id}`}
+                          className="input"
+                          value={answers[item.id] ?? ''}
+                          placeholder="e.g. 7/12"
+                          disabled={!editable}
+                          onChange={(e) => setAnswers((x) => ({ ...x, [item.id]: e.target.value }))}
+                        />
+                      </td>
+                    )}
+                    {photoMode && (
+                      <td>
+                        <PhotoButton
+                          ownerId={sub.id}
+                          label={item.label}
+                          count={photoFor(item.label).length}
+                          disabled={!editable}
+                          onDone={() => void files.refetch()}
+                        />
+                      </td>
+                    )}
+                    {sub.selfCheck === 'checking' && (
+                      <td>
+                        <label className="check">
+                          <input
+                            type="checkbox"
+                            checked={fixed.includes(item.id)}
+                            onChange={(e) =>
+                              setFixed((f) => (e.target.checked ? [...f, item.id] : f.filter((x) => x !== item.id)))
+                            }
+                          />
+                          <span className="visually-hidden">{t('student.fixedFor', { label: item.label })}</span>
+                        </label>
+                      </td>
+                    )}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+      {typedMode && <TypedEditor submissionId={sub.id} initial={sub.textBody ?? ''} disabled={!editable} />}
+      {audioMode && <Recorder ownerId={sub.id} disabled={!editable} onDone={() => void files.refetch()} />}
+      <div className="row">
+        {photoMode && editable && (
+          <label className="btn">
+            {t('student.uploadAll')}
+            <input
+              className="visually-hidden"
+              type="file"
+              multiple
+              accept="image/*,application/pdf"
+              onChange={async (e) => {
+                for (const f of Array.from(e.target.files ?? []))
+                  await upload('submission', sub.id, f, f.name).catch((err: ApiError) =>
+                    toast.show(err.message, { tone: 'error' }),
+                  );
+                void files.refetch();
+              }}
+            />
+          </label>
+        )}
+        {editable && (
+          <Button variant="primary" onClick={() => void turnIn()}>
+            {sub.selfCheck === 'checking' ? t('student.turnInAgain') : t('student.turnIn')}
+          </Button>
+        )}
+        <span className="small muted" role="status">
+          {sent ??
+            (a.items.length ? t('student.progress', { answered, total: a.items.length, photos: photos.length }) : '')}
+        </span>
+      </div>
+    </Card>
+  );
+}

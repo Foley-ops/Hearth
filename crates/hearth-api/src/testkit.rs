@@ -30,6 +30,8 @@ pub struct Kit {
     pub eli_node: String,
     pub eli_reading: String,
     pub book: String,
+    /// Eli's draft submission for `eli_assignment`.
+    pub eli_submission: String,
 }
 
 /// Call `command` on `registry` as `actor` (None = signed out).
@@ -212,7 +214,13 @@ impl Kit {
         .await
         .unwrap()
         .id;
+        let eli_submission = hearth_core::submissions::get_or_create_draft(&app.pool, &guardian, &eli_assignment)
+            .await
+            .unwrap()
+            .submission
+            .id;
         Self {
+            eli_submission,
             app,
             registry,
             guardian,

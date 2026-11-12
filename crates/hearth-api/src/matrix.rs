@@ -133,6 +133,23 @@ pub const ROWS: &[Row] = &[
         r#"{"textbookId":"$ELI_TEXTBOOK","entries":[{"problemLabel":"1.1.1","answer":"7","requireLowestTerms":false}]}"#,
         [A, D, D, D],
     ),
+    // student work, attachments, comments
+    ("submission.getOrCreateDraft", r#"{"assignmentId":"$ELI_ASSIGNMENT"}"#, [A, A, A, D]),
+    ("submission.saveDraft", r#"{"id":"$ELI_SUBMISSION","textBody":"hi"}"#, [A, A, A, D]),
+    ("submission.submit", r#"{"id":"$ELI_SUBMISSION"}"#, [A, A, A, D]),
+    ("submission.list", "{}", [A, A, A, A]),
+    ("submission.get", r#"{"id":"$ELI_SUBMISSION"}"#, [A, A, A, D]),
+    ("submission.return", r#"{"id":"$ELI_SUBMISSION","feedback":"Show work"}"#, [A, A, D, D]),
+    ("submission.markFixed", r#"{"id":"$ELI_SUBMISSION","itemIds":[]}"#, [A, A, A, D]),
+    ("attachment.list", r#"{"ownerType":"submission","ownerId":"$ELI_SUBMISSION"}"#, [A, A, A, D]),
+    ("attachment.delete", r#"{"id":"missing"}"#, [A, A, A, A]),
+    (
+        "attachment.upload",
+        r#"{"ownerType":"submission","ownerId":"$ELI_SUBMISSION","name":"a.png","mime":"image/png","dataBase64":"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="}"#,
+        [A, A, A, D],
+    ),
+    ("comment.list", r#"{"targetType":"submission","targetId":"$ELI_SUBMISSION"}"#, [A, A, A, D]),
+    ("comment.add", r#"{"targetType":"submission","targetId":"$ELI_SUBMISSION","body":"Nice"}"#, [A, A, A, D]),
     // terms
     ("term.list", "{}", [A, D, D, D]),
     ("term.create", r#"{"name":"Fall","startDate":"2026-08-17","endDate":"2026-12-18"}"#, [A, D, D, D]),
@@ -151,7 +168,8 @@ fn fill(k: &Kit, s: &str) -> Value {
         .replace("$ELI_TEXTBOOK", &k.eli_textbook)
         .replace("$ELI_NODE", &k.eli_node)
         .replace("$ELI_READING", &k.eli_reading)
-        .replace("$BOOK", &k.book);
+        .replace("$BOOK", &k.book)
+        .replace("$ELI_SUBMISSION", &k.eli_submission);
     serde_json::from_str(&s.replace("$ELI", &k.eli).replace("$JUNE", &k.june)).expect("matrix payload json")
 }
 

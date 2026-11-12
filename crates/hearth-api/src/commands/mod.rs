@@ -8,6 +8,7 @@ pub mod courses;
 pub mod people;
 pub mod schedule;
 pub mod terms;
+pub mod work;
 
 use crate::Registry;
 
@@ -20,4 +21,5 @@ pub fn register_all(r: &mut Registry) {
     courses::register(r);
     books::register(r);
     builder::register(r);
+    work::register(r);
 }

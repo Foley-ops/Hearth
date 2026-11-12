@@ -497,5 +497,32 @@
     "nothingDueToday": "Nothing due today.",
     "nothingThisWeek": "Nothing else due this week.",
     "due": "due {date}"
+  },
+  "student": {
+    "dueToday": "due today",
+    "exercises": "Exercises",
+    "mode_answer_photo": "Final answer, plus a photo of your work",
+    "mode_answer": "Final answer",
+    "mode_photo": "A photo of your work",
+    "mode_upload": "Upload your work",
+    "problem": "Problem",
+    "finalAnswer": "Final answer",
+    "work": "Work",
+    "fixed": "Fixed",
+    "fixedFor": "I fixed {label}",
+    "answerFor": "Answer for {label}",
+    "addPhoto": "Add photo",
+    "photoAdded": "Photo added",
+    "forProblem": "for {label}",
+    "uploadAll": "Upload all pages at once",
+    "turnIn": "Turn in",
+    "turnInAgain": "Turn in again",
+    "progress": "{answered} of {total} answers · {photos} photos",
+    "sent": "Sent to your parent.",
+    "sentAuto": "Sent to your parent. Answers are checked against their key.",
+    "selfCheckStep": "Check with your solutions manual, then mark what you fixed",
+    "selfCheckNow": "Now check with your solutions manual and fix anything that's off.",
+    "typedLabel": "Your work",
+    "uploadAudio": "Upload a recording"
   }
 }

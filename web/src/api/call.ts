@@ -105,6 +105,13 @@ export async function call<T = unknown>(command: string, payload: unknown = {}):
 
 /** Upload a file to an owner row (multipart on the server). */
 export async function upload<T = unknown>(ownerType: string, ownerId: string, file: Blob, name = 'upload'): Promise<T> {
+  if (isTauri()) {
+    // No HTTP server inside the desktop window: send the bytes over IPC.
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    let bin = '';
+    for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    return call<T>('attachment.upload', { ownerType, ownerId, name, mime: file.type || null, dataBase64: btoa(bin) });
+  }
   const form = new FormData();
   form.append('ownerType', ownerType);
   form.append('ownerId', ownerId);
