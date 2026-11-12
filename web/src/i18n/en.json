@@ -177,7 +177,12 @@
     "apply": "Apply",
     "applyRhythm": "Apply {name}",
     "rhythmApplied": "Applied {name}: {n} blocks added.",
-    "noRhythms": "No day rhythms yet. Make one in Settings → Day rhythms."
+    "noRhythms": "No day rhythms yet. Make one in Settings → Day rhythms.",
+    "totals": "This week, as scheduled",
+    "done": "Done",
+    "doneOf": "{done} of {total} blocks",
+    "ownLessons": "{name}, own lessons",
+    "totalsNote": "Totals update as you move blocks."
   },
   "rhythms": {
     "title": "Day rhythms",
