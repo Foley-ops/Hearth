@@ -177,3 +177,8 @@ Reason: PROJECT §8 calendar sync phase 2; clear ownership avoids edit loops bet
 Date: 2026-11-12
 Decision: `.hpack` files are zips with `manifest.json` (§B8) and only data files; nothing executes. Install validates the manifest (reverse-DNS id, known `provides`, every provided kind has a file, `min_hearth`), stores the file in the blob store, and applies each kind with the existing loaders: templates (tagged with the pack id), resources/studies (as sub-packs `<id>#resources` / `<id>#research`), a calendar overlay (pinned, together-lane "program" blocks), compliance (always forced unverified, so it stays out of the jurisdiction picker), structures (validated; text keys refused). Disable retracts everything but created courses; enable re-applies from the stored file; uninstall also removes created courses nothing has used.
 Reason: PROJECT §8.13: plugins are content packs; keeping the original file makes enable/disable lossless.
+
+## ADR-034: PostgreSQL support reduced to a generated, CI-checked schema
+Date: 2026-11-12
+Decision: S211 is shrunk per the build rules: a `postgres` cargo feature, Postgres migrations translated mechanically from the SQLite ones (`INTEGER`→`BIGINT`, `REAL`→`DOUBLE PRECISION`, `IFNULL`→`COALESCE`) and kept identical to a fresh translation by a test, and a CI job applying them to Postgres 17. The services stay SQLite-only (logged in DEFERRED.md).
+Reason: A dual-dialect repository layer touches hundreds of queries; doing it halfway would be worse than an honest, tested partial.

@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, fill in the drift checklist from `IDEA.md` §7.
 
-**Current step:** S210
+**Current step:** S211
 
 ## Steps
 
@@ -266,7 +266,7 @@ Update after every step: tick the box, add the commit hash. At each phase gate, 
 
 ### Phase 16 — v0.3: self-hosting and assessment
 
-- [ ] S210 · Docker image
+- [x] S210 · Docker image — cd2933e
 - [ ] S211 · PostgreSQL support
 - [ ] S212 · External results
 - [ ] S213 · Assessment pack format

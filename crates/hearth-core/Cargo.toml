@@ -47,3 +47,5 @@ default = []
 # Encryption at rest with SQLCipher (deferred: see docs/DEFERRED.md). Enabling it stops the build with
 # an explanation instead of shipping a database that only looks encrypted.
 sqlcipher = []
+# PostgreSQL schema checks (S211, reduced; the repository layer is still SQLite-only).
+postgres = ["sqlx/postgres"]

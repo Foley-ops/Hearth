@@ -1,5 +1,7 @@
 //! SQLite pool and migrations.
 
+pub mod postgres;
+
 use std::path::Path;
 use std::str::FromStr;
 

@@ -42,3 +42,21 @@ jobs:
           docker run -d --name hearth -p 8737:8737 hearth:ci
           for i in $(seq 1 30); do curl -fsS http://127.0.0.1:8737/healthz && exit 0; sleep 1; done
           docker logs hearth; exit 1
+
+  postgres:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: hearth
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Core tests with the postgres feature (schema applies to a real Postgres)
+        run: cargo test -p hearth-core --features postgres
+        env:
+          HEARTH_PG_URL: postgres://postgres:hearth@127.0.0.1:5432/postgres
