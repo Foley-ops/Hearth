@@ -2,6 +2,7 @@
 
 pub mod db;
 pub mod error;
+pub mod household;
 pub mod ids;
 pub mod telemetry;
 pub mod time;
