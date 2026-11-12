@@ -1,0 +1,321 @@
+//! Export and import in open formats (PROJECT §B, export): `hearth-export-<date>.zip` holds
+//! `export.json` (`hearth-export/1`: every table keyed by name, plus the schema version) and
+//! `blobs/<hash>` for every attachment. CSV export writes one file per table.
+
+use std::collections::BTreeMap;
+use std::io::{Cursor, Read, Write};
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use zip::write::SimpleFileOptions;
+
+use crate::auth::Actor;
+use crate::blobs::BlobStore;
+use crate::db::Pool;
+use crate::{CoreError, CoreResult, audit};
+
+pub const FORMAT: &str = "hearth-export/1";
+
+/// A blob in an export: (sha256 hash, bytes).
+type Blob = (String, Vec<u8>);
+
+/// Tables never exported: migration bookkeeping and sign-in sessions.
+const SKIP: [&str; 2] = ["_sqlx_migrations", "session"];
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Export {
+    pub format: String,
+    pub schema_version: i64,
+    pub exported_at: String,
+    pub tables: BTreeMap<String, Vec<Value>>,
+}
+
+async fn tables(pool: &Pool) -> CoreResult<Vec<String>> {
+    let all: Vec<String> = sqlx::query_scalar(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name",
+    )
+    .fetch_all(pool)
+    .await?;
+    Ok(all.into_iter().filter(|t| !SKIP.contains(&t.as_str())).collect())
+}
+
+async fn columns(pool: &Pool, table: &str) -> CoreResult<Vec<String>> {
+    let sql = format!("SELECT name FROM pragma_table_info('{table}') ORDER BY cid");
+    Ok(sqlx::query_scalar(sqlx::AssertSqlSafe(sql)).fetch_all(pool).await?)
+}
+
+fn ident(name: &str) -> CoreResult<&str> {
+    if name.chars().all(|c| c.is_ascii_alphanumeric() || c == '_') && !name.is_empty() {
+        Ok(name)
+    } else {
+        Err(CoreError::invalid("table", format!("Unexpected name {name}")))
+    }
+}
+
+pub async fn schema_version(pool: &Pool) -> CoreResult<i64> {
+    Ok(sqlx::query_scalar("SELECT COALESCE(MAX(version), 0) FROM _sqlx_migrations").fetch_one(pool).await?)
+}
+
+/// Every row of every household table, as JSON produced by SQLite itself.
+pub async fn snapshot(pool: &Pool) -> CoreResult<Export> {
+    let mut out = BTreeMap::new();
+    for t in tables(pool).await? {
+        let t = ident(&t)?.to_string();
+        let cols = columns(pool, &t).await?;
+        let pairs: Vec<String> = cols.iter().map(|c| format!("'{c}', \"{c}\"")).collect();
+        let order = if cols.iter().any(|c| c == "id") { "ORDER BY id" } else { "ORDER BY rowid" };
+        let sql = format!(
+            "SELECT COALESCE(json_group_array(json(o)), '[]') FROM (SELECT json_object({}) AS o FROM \"{t}\" {order})",
+            pairs.join(", ")
+        );
+        let json: String = sqlx::query_scalar(sqlx::AssertSqlSafe(sql)).fetch_one(pool).await?;
+        out.insert(t, serde_json::from_str(&json).map_err(CoreError::internal)?);
+    }
+    Ok(Export {
+        format: FORMAT.into(),
+        schema_version: schema_version(pool).await?,
+        exported_at: crate::time::now_iso(),
+        tables: out,
+    })
+}
+
+/// The export zip: `export.json` and `blobs/<hash>`.
+pub async fn export_zip(pool: &Pool, blobs: &BlobStore, actor: &Actor) -> CoreResult<Vec<u8>> {
+    actor.require_guardian()?;
+    let snap = snapshot(pool).await?;
+    let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
+    let opts = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+    let z = |e: zip::result::ZipError| CoreError::internal(e);
+    zip.start_file("export.json", opts).map_err(z)?;
+    zip.write_all(&serde_json::to_vec_pretty(&snap).map_err(CoreError::internal)?).map_err(CoreError::internal)?;
+    let mut hashes: Vec<&str> = snap
+        .tables
+        .get("attachment")
+        .into_iter()
+        .flatten()
+        .filter_map(|r| r.get("blob_hash").and_then(Value::as_str))
+        .collect();
+    hashes.sort();
+    hashes.dedup();
+    for h in hashes {
+        if let Ok(bytes) = blobs.get(h) {
+            zip.start_file(format!("blobs/{h}"), opts).map_err(z)?;
+            zip.write_all(&bytes).map_err(CoreError::internal)?;
+        }
+    }
+    let bytes = zip.finish().map_err(z)?.into_inner();
+    audit::record(pool, Some(actor), "export.json", "household", serde_json::json!({ "bytes": bytes.len() })).await?;
+    Ok(bytes)
+}
+
+fn read_zip(bytes: &[u8]) -> CoreResult<(Export, Vec<Blob>)> {
+    let bad = |m: String| CoreError::invalid("file", m);
+    let mut zip = zip::ZipArchive::new(Cursor::new(bytes)).map_err(|e| bad(format!("Not a Hearth export: {e}")))?;
+    let mut json = Vec::new();
+    zip.by_name("export.json")
+        .map_err(|_| bad("export.json is missing".into()))?
+        .read_to_end(&mut json)
+        .map_err(CoreError::internal)?;
+    let export: Export = serde_json::from_slice(&json).map_err(|e| bad(format!("export.json is not valid: {e}")))?;
+    if export.format != FORMAT {
+        return Err(bad(format!("Unknown export format {}", export.format)));
+    }
+    let mut blobs = Vec::new();
+    for i in 0..zip.len() {
+        let mut f = zip.by_index(i).map_err(CoreError::internal)?;
+        let name = f.name().map(|n| n.to_string()).unwrap_or_default();
+        if let Some(h) = name.strip_prefix("blobs/").map(str::to_string) {
+            let mut b = Vec::new();
+            f.read_to_end(&mut b).map_err(CoreError::internal)?;
+            blobs.push((h, b));
+        }
+    }
+    Ok((export, blobs))
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Preview {
+    pub format: String,
+    pub schema_version: i64,
+    pub exported_at: String,
+    pub counts: BTreeMap<String, usize>,
+    pub blobs: usize,
+    /// Reasons the import cannot go ahead, or rows that already exist and will be kept as they are.
+    pub conflicts: Vec<String>,
+    pub can_apply: bool,
+}
+
+async fn household_count(pool: &Pool) -> CoreResult<i64> {
+    Ok(sqlx::query_scalar("SELECT COUNT(*) FROM household").fetch_one(pool).await?)
+}
+
+pub async fn preview(pool: &Pool, bytes: &[u8]) -> CoreResult<Preview> {
+    let (export, blobs) = read_zip(bytes)?;
+    let mut conflicts = Vec::new();
+    let here = schema_version(pool).await?;
+    if export.schema_version > here {
+        conflicts.push(format!(
+            "The export is from a newer Hearth (schema {}; this one is {here}). Update Hearth first.",
+            export.schema_version
+        ));
+    }
+    if household_count(pool).await? > 0 {
+        conflicts.push("This install already has a household. Import into a fresh install.".into());
+    }
+    let known = tables(pool).await?;
+    for t in export.tables.keys().filter(|t| !known.contains(t)) {
+        conflicts.push(format!("Unknown table {t} will be skipped"));
+    }
+    let can_apply = export.schema_version <= here && household_count(pool).await? == 0;
+    Ok(Preview {
+        format: export.format,
+        schema_version: export.schema_version,
+        exported_at: export.exported_at,
+        counts: export.tables.iter().map(|(k, v)| (k.clone(), v.len())).collect(),
+        blobs: blobs.len(),
+        conflicts,
+        can_apply,
+    })
+}
+
+/// Restore an export into an install with no household yet. Rows that already exist (built-in
+/// templates and packs) are kept.
+pub async fn apply(pool: &Pool, blobs: &BlobStore, bytes: &[u8]) -> CoreResult<BTreeMap<String, u64>> {
+    let p = preview(pool, bytes).await?;
+    if !p.can_apply {
+        return Err(CoreError::invalid("file", p.conflicts.join(" ")));
+    }
+    let (export, files) = read_zip(bytes)?;
+    for (hash, data) in &files {
+        let got = blobs.put(data)?;
+        if &got != hash {
+            return Err(CoreError::invalid("file", format!("blob {hash} does not match its contents")));
+        }
+    }
+    let known = tables(pool).await?;
+    // Work out every statement first: the connection below is the pool's only one in tests.
+    let mut plan = Vec::new();
+    for (t, rows) in &export.tables {
+        if !known.contains(t) || rows.is_empty() {
+            continue;
+        }
+        let t = ident(t)?.to_string();
+        let cols = columns(pool, &t).await?;
+        plan.push((t, cols, rows));
+    }
+    let mut conn = pool.acquire().await?;
+    sqlx::query("PRAGMA foreign_keys = OFF").execute(&mut *conn).await?;
+    let result: CoreResult<BTreeMap<String, u64>> = async {
+        sqlx::query("BEGIN").execute(&mut *conn).await?;
+        let mut inserted = BTreeMap::new();
+        for (t, cols, rows) in &plan {
+            let extract: Vec<String> = cols.iter().map(|c| format!("json_extract(value, '$.\"{c}\"')")).collect();
+            let quoted: Vec<String> = cols.iter().map(|c| format!("\"{c}\"")).collect();
+            let sql = format!(
+                "INSERT OR IGNORE INTO \"{t}\" ({}) SELECT {} FROM json_each(?)",
+                quoted.join(", "),
+                extract.join(", ")
+            );
+            let n = sqlx::query(sqlx::AssertSqlSafe(sql))
+                .bind(serde_json::to_string(rows).map_err(CoreError::internal)?)
+                .execute(&mut *conn)
+                .await?
+                .rows_affected();
+            inserted.insert(t.clone(), n);
+        }
+        let problems: Vec<(String, i64, String, i64)> =
+            sqlx::query_as("PRAGMA foreign_key_check").fetch_all(&mut *conn).await.unwrap_or_default();
+        if !problems.is_empty() {
+            return Err(CoreError::invalid("file", format!("{} rows refer to missing records", problems.len())));
+        }
+        sqlx::query("COMMIT").execute(&mut *conn).await?;
+        Ok(inserted)
+    }
+    .await;
+    if result.is_err() {
+        let _ = sqlx::query("ROLLBACK").execute(&mut *conn).await;
+    }
+    sqlx::query("PRAGMA foreign_keys = ON").execute(&mut *conn).await?;
+    result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::db::open_in_memory;
+    use crate::scheduler::testkit::week;
+
+    fn strip_volatile(mut e: Export) -> Export {
+        e.exported_at = String::new();
+        // Audit entries record the export itself.
+        e.tables.remove("audit_log");
+        e
+    }
+
+    #[tokio::test]
+    async fn round_trip_is_identical_except_timestamps() {
+        let pool = open_in_memory().await.unwrap();
+        let w = week(&pool).await;
+        let dir = std::env::temp_dir().join(format!("hearth-export-{}", crate::ids::new_id()));
+        let blobs = BlobStore::new(&dir.join("a"));
+        let png = include_bytes!("../../../../fixtures/uploads/tiny.png");
+        let book = crate::books::create(
+            &pool,
+            &w.actor,
+            crate::books::BookInput { title: "Heidi".into(), kind: "reading".into(), ..Default::default() },
+        )
+        .await
+        .unwrap();
+        let entry = crate::books::reading::start(
+            &pool,
+            &w.actor,
+            crate::books::reading::StartInput {
+                student_id: w.eli.clone(),
+                book_id: book.id,
+                started_on: "2026-11-02".into(),
+                read_together: false,
+            },
+        )
+        .await
+        .unwrap();
+        crate::attachments::create(
+            &pool,
+            &blobs,
+            &w.actor,
+            "reading_entry",
+            &entry.id,
+            png,
+            Some("image/png"),
+            Some("p.png"),
+        )
+        .await
+        .unwrap();
+        let zip = export_zip(&pool, &blobs, &w.actor).await.unwrap();
+        let first = snapshot(&pool).await.unwrap();
+        assert!(first.tables["student"].len() == 2 && first.tables["attachment"].len() == 1);
+        assert!(!first.tables.contains_key("session"));
+
+        // A fresh install: preview, then apply.
+        let fresh = open_in_memory().await.unwrap();
+        let blobs2 = BlobStore::new(&dir.join("b"));
+        let p = preview(&fresh, &zip).await.unwrap();
+        assert!(p.can_apply, "{:?}", p.conflicts);
+        assert_eq!(p.counts["student"], 2);
+        assert_eq!(p.blobs, 1);
+        apply(&fresh, &blobs2, &zip).await.unwrap();
+        let second = snapshot(&fresh).await.unwrap();
+        assert_eq!(strip_volatile(first), strip_volatile(second));
+        assert_eq!(blobs2.get(&BlobStore::hash_of(png)).unwrap(), png);
+
+        // A second import into the now-populated install is refused.
+        let p = preview(&fresh, &zip).await.unwrap();
+        assert!(!p.can_apply);
+        assert!(apply(&fresh, &blobs2, &zip).await.is_err());
+        // Students cannot export.
+        let eli = Actor { role: crate::auth::Role::Student, student_id: Some(w.eli.clone()), ..w.actor.clone() };
+        assert!(export_zip(&pool, &blobs, &eli).await.is_err());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}

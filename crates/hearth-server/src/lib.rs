@@ -18,7 +18,13 @@ use serde_json::Value;
 pub const SESSION_COOKIE: &str = "hearth_session";
 
 /// Commands callable without a CSRF token (they run before a session exists).
-pub const CSRF_EXEMPT: [&str; 4] = ["auth.status", "auth.setupGuardian", "auth.login", "auth.loginStudentPin"];
+/// Import commands are exempt because they run at first-run (no session yet); once a household
+/// exists they require its guardian, and applying never succeeds on an install that has data.
+pub const CSRF_EXEMPT: [&str; 6] =
+    ["auth.status", "auth.setupGuardian", "auth.login", "auth.loginStudentPin", "import.preview", "import.apply"];
+
+/// Exports and imports can be large (photos); only these two routes accept big bodies.
+const IMPORT_LIMIT: usize = 1024 * 1024 * 1024;
 
 #[derive(Clone)]
 pub struct ServerState {
@@ -216,6 +222,14 @@ pub fn router(state: ServerState) -> Router {
     let mut r = Router::new()
         .route("/api/upload", post(upload).layer(DefaultBodyLimit::max(limit)))
         .route("/api/attachment/{id}", get(download))
+        .route(
+            "/api/import.preview",
+            post(|s, h, b| api(s, Path("import.preview".to_string()), h, b)).layer(DefaultBodyLimit::max(IMPORT_LIMIT)),
+        )
+        .route(
+            "/api/import.apply",
+            post(|s, h, b| api(s, Path("import.apply".to_string()), h, b)).layer(DefaultBodyLimit::max(IMPORT_LIMIT)),
+        )
         .route("/api/{command}", post(api))
         .route("/healthz", get(healthz));
     if let Some(dir) = web_dir {

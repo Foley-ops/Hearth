@@ -171,6 +171,10 @@ pub const ROWS: &[Row] = &[
     ("program.syncNow", "{}", [A, D, D, D]),
     ("program.follow", r#"{"windowId":"missing"}"#, [A, D, D, D]),
     ("program.unfollow", r#"{"windowId":"missing"}"#, [A, D, D, D]),
+    // export and import
+    ("export.json", "{}", [A, D, D, D]),
+    ("import.preview", r#"{"dataBase64":"bm90IGEgemlw"}"#, [A, D, D, D]),
+    ("import.apply", r#"{"dataBase64":"bm90IGEgemlw"}"#, [A, D, D, D]),
     // terms
     ("term.list", "{}", [A, D, D, D]),
     ("term.create", r#"{"name":"Fall","startDate":"2026-08-17","endDate":"2026-12-18"}"#, [A, D, D, D]),

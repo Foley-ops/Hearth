@@ -101,7 +101,8 @@ pub async fn upsert(pool: &Pool, t: &Template, source_pack_id: Option<&str>) -> 
         "INSERT INTO assignment_template (id,key,name,definition_json,source_pack_id) VALUES (?,?,?,?,?)
          ON CONFLICT(key) DO UPDATE SET name=excluded.name, definition_json=excluded.definition_json, source_pack_id=excluded.source_pack_id",
     )
-    .bind(new_id())
+    // Built-in templates get a stable id so every install (and every export) agrees on it.
+    .bind(if source_pack_id.is_none() { format!("builtin:{}", t.key) } else { new_id() })
     .bind(&t.key)
     .bind(&t.name)
     .bind(serde_json::to_string(t).map_err(CoreError::internal)?)

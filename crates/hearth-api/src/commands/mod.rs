@@ -6,6 +6,7 @@ pub mod builder;
 pub mod categories;
 pub mod compliance;
 pub mod courses;
+pub mod export;
 pub mod people;
 pub mod portfolio;
 pub mod schedule;
@@ -23,6 +24,7 @@ pub fn register_all(r: &mut Registry) {
     compliance::register(r);
     schedule::register(r);
     courses::register(r);
+    export::register(r);
     books::register(r);
     builder::register(r);
     work::register(r);
