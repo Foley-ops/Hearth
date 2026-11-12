@@ -6,6 +6,7 @@ use std::sync::Arc;
 
 use hearth_core::auth::lockout::PinLockout;
 use hearth_core::blobs::BlobStore;
+use hearth_core::config::Config;
 use hearth_core::db::Pool;
 
 pub mod commands;
@@ -23,18 +24,22 @@ pub struct App {
     pub blobs: BlobStore,
     pub data_dir: PathBuf,
     pub lockout: PinLockout,
+    pub config: Config,
 }
 
 impl App {
-    pub fn new(pool: Pool, data_dir: PathBuf) -> Arc<Self> {
-        Arc::new(Self { blobs: BlobStore::new(&data_dir), pool, data_dir, lockout: PinLockout::new() })
+    pub fn new(pool: Pool, config: Config) -> Arc<Self> {
+        let data_dir = config.data_dir();
+        Arc::new(Self { blobs: BlobStore::new(&data_dir), pool, data_dir, lockout: PinLockout::new(), config })
     }
 
     /// An app over a fresh in-memory database and a temp data dir (tests).
     pub async fn in_memory() -> Arc<Self> {
         let pool = hearth_core::db::open_in_memory().await.expect("in-memory db");
         let dir = std::env::temp_dir().join(format!("hearth-test-{}", hearth_core::ids::new_id()));
-        Self::new(pool, dir)
+        let mut config = Config::default();
+        config.storage.data_dir = dir.to_string_lossy().to_string();
+        Self::new(pool, config)
     }
 }
 

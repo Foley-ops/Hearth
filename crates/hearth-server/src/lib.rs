@@ -34,13 +34,8 @@ pub struct ServerState {
 
 impl ServerState {
     pub fn new(app: Arc<App>) -> Self {
-        Self {
-            app,
-            registry: Arc::new(hearth_api::registry()),
-            secure_cookies: false,
-            web_dir: None,
-            max_upload_bytes: 25 * 1024 * 1024,
-        }
+        let max_upload_bytes = app.config.max_upload_bytes();
+        Self { app, registry: Arc::new(hearth_api::registry()), secure_cookies: false, web_dir: None, max_upload_bytes }
     }
 }
 
@@ -201,6 +196,10 @@ async fn download(State(state): State<ServerState>, Path(id): Path<String>, head
     }
 }
 
+async fn healthz() -> axum::Json<Value> {
+    axum::Json(serde_json::json!({ "ok": true, "version": env!("CARGO_PKG_VERSION") }))
+}
+
 /// Locate the built web UI: `HEARTH_WEB_DIR`, else `web/dist` next to the workspace.
 pub fn default_web_dir() -> Option<PathBuf> {
     if let Ok(d) = std::env::var("HEARTH_WEB_DIR") {
@@ -217,7 +216,8 @@ pub fn router(state: ServerState) -> Router {
     let mut r = Router::new()
         .route("/api/upload", post(upload).layer(DefaultBodyLimit::max(limit)))
         .route("/api/attachment/{id}", get(download))
-        .route("/api/{command}", post(api));
+        .route("/api/{command}", post(api))
+        .route("/healthz", get(healthz));
     if let Some(dir) = web_dir {
         let index = dir.join("index.html");
         let serve = tower_http::services::ServeDir::new(&dir).fallback(tower_http::services::ServeFile::new(index));

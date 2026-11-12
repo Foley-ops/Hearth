@@ -112,3 +112,11 @@ async fn upload_png_and_reject_disguised_exe() {
     let (s, _) = upload_bytes(&c, &base, "bad-token", vec![1, 2, 3], "x.png", "image/png").await;
     assert_eq!(s, 403);
 }
+
+#[tokio::test]
+async fn healthz_reports_version() {
+    let (base, c) = spawn().await;
+    let v: Value = c.get(format!("{base}/healthz")).send().await.unwrap().json().await.unwrap();
+    assert_eq!(v["ok"], true);
+    assert_eq!(v["version"], env!("CARGO_PKG_VERSION"));
+}
