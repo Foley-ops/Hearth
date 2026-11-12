@@ -152,3 +152,8 @@ Reason: PROJECT §B (export) and R-export: open, complete, restorable; generic t
 Date: 2026-11-12
 Decision: ICS output uses `icalendar` 0.17 (with its parser for tests). Each feed is a `calendar_link` row (`provider = 'ics_out'`, scope in `config_json`, a 52-character random `secret_token`). Recurring blocks keep their RRULE with TZID-local DTSTART; cancelled occurrences are EXDATEs; moved ones are extra VEVENTs with the same UID and a RECURRENCE-ID. Student feeds include their own lane and the together lane; external events are not re-published.
 Reason: PROJECT §B2 names `icalendar`; RRULE + exceptions keep subscribed calendars faithful without expanding occurrences.
+
+## ADR-029: Backups with VACUUM INTO and an attach-and-copy restore
+Date: 2026-11-12
+Decision: Each backup is `<backup dir>/<timestamp>/hearth.db` (SQLite `VACUUM INTO`) plus `manifest.json` (time, reason, schema version, row counts, blob hashes); attachment files are copied once into a shared content-addressed `<backup dir>/blobs/`. A background task makes one "daily" snapshot per day and prunes to the newest snapshot of each of the last `keep_daily` days (unreferenced blobs go too). Restore refuses newer-schema backups, takes a "before-restore" safety snapshot, then `ATTACH`es the backup and replaces every table except `_sqlx_migrations` and `session` in one transaction (foreign keys off, columns matched by name), then restores any missing blob files.
+Reason: PROJECT §9; `VACUUM INTO` gives a consistent copy of a live database without stopping the app, and restoring in place keeps the running pool valid.

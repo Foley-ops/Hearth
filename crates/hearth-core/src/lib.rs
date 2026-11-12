@@ -6,6 +6,7 @@ pub mod attachments;
 pub mod attendance;
 pub mod audit;
 pub mod auth;
+pub mod backup;
 pub mod blobs;
 pub mod books;
 pub mod calendar;

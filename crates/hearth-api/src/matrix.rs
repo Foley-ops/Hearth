@@ -177,6 +177,11 @@ pub const ROWS: &[Row] = &[
     // calendar feeds
     ("calendar.icsUrl", r#"{"scope":"household"}"#, [A, D, D, D]),
     ("calendar.rotateIcsToken", r#"{"scope":"student","studentId":"$ELI"}"#, [A, D, D, D]),
+    // backups
+    ("backup.now", "{}", [A, D, D, D]),
+    ("backup.list", "{}", [A, D, D, D]),
+    ("backup.restorePreview", r#"{"id":"missing"}"#, [A, D, D, D]),
+    ("backup.restore", r#"{"id":"missing"}"#, [A, D, D, D]),
     // export and import
     ("export.json", "{}", [A, D, D, D]),
     ("export.csv", "{}", [A, D, D, D]),

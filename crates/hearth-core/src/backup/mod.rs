@@ -1,0 +1,316 @@
+//! Automatic backups (PROJECT §9): a daily snapshot of the SQLite file (`VACUUM INTO`) plus a
+//! manifest, with attachment blobs copied into a shared, content-addressed `blobs/` folder.
+//! Restore previews the difference, takes a safety backup, then copies every table back.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+
+use chrono::{DateTime, NaiveDate, Utc};
+use serde::{Deserialize, Serialize};
+
+use crate::blobs::BlobStore;
+use crate::db::Pool;
+use crate::{CoreError, CoreResult};
+
+/// Tables restore leaves alone: migration bookkeeping and who is signed in right now.
+const KEEP: [&str; 2] = ["_sqlx_migrations", "session"];
+/// Tables the preview counts.
+const COUNTED: [&str; 8] =
+    ["student", "schedule_block", "assignment", "submission", "grade", "reading_entry", "attachment", "portfolio_item"];
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Info {
+    pub id: String,
+    pub created_at: String,
+    pub reason: String,
+    pub schema_version: i64,
+    pub bytes: u64,
+    pub counts: BTreeMap<String, i64>,
+    pub blobs: Vec<String>,
+}
+
+fn io(e: std::io::Error) -> CoreError {
+    CoreError::internal(e)
+}
+
+async fn counts(pool: &Pool) -> CoreResult<BTreeMap<String, i64>> {
+    let mut out = BTreeMap::new();
+    for t in COUNTED {
+        let n: i64 =
+            sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT COUNT(*) FROM \"{t}\""))).fetch_one(pool).await?;
+        out.insert(t.to_string(), n);
+    }
+    Ok(out)
+}
+
+/// Snapshot the database and blobs into `dir/<id>/`.
+pub async fn now(pool: &Pool, blobs: &BlobStore, dir: &Path, reason: &str, at: DateTime<Utc>) -> CoreResult<Info> {
+    let id = at.format("%Y%m%dT%H%M%S%.3fZ").to_string().replace('.', "");
+    let folder = dir.join(&id);
+    std::fs::create_dir_all(&folder).map_err(io)?;
+    let db = folder.join("hearth.db");
+    sqlx::query("VACUUM INTO ?").bind(db.to_string_lossy().to_string()).execute(pool).await?;
+    let hashes: Vec<String> =
+        sqlx::query_scalar("SELECT DISTINCT blob_hash FROM attachment ORDER BY blob_hash").fetch_all(pool).await?;
+    let shared = dir.join("blobs");
+    std::fs::create_dir_all(&shared).map_err(io)?;
+    for h in &hashes {
+        let target = shared.join(h);
+        if !target.exists()
+            && let Ok(bytes) = blobs.get(h)
+        {
+            std::fs::write(&target, bytes).map_err(io)?;
+        }
+    }
+    let info = Info {
+        id: id.clone(),
+        created_at: at.format("%Y-%m-%dT%H:%M:%SZ").to_string(),
+        reason: reason.to_string(),
+        schema_version: crate::export::schema_version(pool).await?,
+        bytes: std::fs::metadata(&db).map_err(io)?.len(),
+        counts: counts(pool).await?,
+        blobs: hashes,
+    };
+    std::fs::write(folder.join("manifest.json"), serde_json::to_vec_pretty(&info).map_err(CoreError::internal)?)
+        .map_err(io)?;
+    Ok(info)
+}
+
+/// Backups in `dir`, newest first.
+pub fn list(dir: &Path) -> CoreResult<Vec<Info>> {
+    let Ok(rd) = std::fs::read_dir(dir) else { return Ok(vec![]) };
+    let mut out: Vec<Info> = rd
+        .filter_map(|e| e.ok())
+        .filter_map(|e| std::fs::read(e.path().join("manifest.json")).ok())
+        .filter_map(|b| serde_json::from_slice(&b).ok())
+        .collect();
+    out.sort_by(|a, b| b.id.cmp(&a.id));
+    Ok(out)
+}
+
+/// Keep the newest backup of each of the last `keep_daily` days that have one; delete the rest.
+/// Blobs no remaining backup refers to are removed too.
+pub fn prune(dir: &Path, keep_daily: u32) -> CoreResult<Vec<String>> {
+    let all = list(dir)?;
+    let mut days: Vec<String> = Vec::new();
+    let mut removed = Vec::new();
+    for b in &all {
+        let day = b.created_at[..10].to_string();
+        if days.contains(&day) || days.len() >= keep_daily.max(1) as usize {
+            std::fs::remove_dir_all(dir.join(&b.id)).map_err(io)?;
+            removed.push(b.id.clone());
+        } else {
+            days.push(day);
+        }
+    }
+    let live: std::collections::HashSet<String> = list(dir)?.into_iter().flat_map(|b| b.blobs).collect();
+    if let Ok(rd) = std::fs::read_dir(dir.join("blobs")) {
+        for e in rd.filter_map(|e| e.ok()) {
+            if !live.contains(&e.file_name().to_string_lossy().to_string()) {
+                let _ = std::fs::remove_file(e.path());
+            }
+        }
+    }
+    Ok(removed)
+}
+
+/// Make today's backup if there isn't one yet, then prune.
+pub async fn daily(
+    pool: &Pool,
+    blobs: &BlobStore,
+    dir: &Path,
+    keep_daily: u32,
+    at: DateTime<Utc>,
+) -> CoreResult<Option<Info>> {
+    let today: NaiveDate = at.date_naive();
+    if list(dir)?.iter().any(|b| b.created_at.starts_with(&today.to_string()) && b.reason == "daily") {
+        return Ok(None);
+    }
+    let info = now(pool, blobs, dir, "daily", at).await?;
+    prune(dir, keep_daily)?;
+    Ok(Some(info))
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Preview {
+    pub backup: Info,
+    /// table → (now, in the backup)
+    pub changes: BTreeMap<String, (i64, i64)>,
+    pub can_restore: bool,
+    pub problem: Option<String>,
+}
+
+fn find(dir: &Path, id: &str) -> CoreResult<Info> {
+    list(dir)?.into_iter().find(|b| b.id == id).ok_or_else(|| CoreError::not_found("backup"))
+}
+
+pub async fn restore_preview(pool: &Pool, dir: &Path, id: &str) -> CoreResult<Preview> {
+    let b = find(dir, id)?;
+    let current = counts(pool).await?;
+    let here = crate::export::schema_version(pool).await?;
+    let problem = (b.schema_version > here)
+        .then(|| format!("This backup is from a newer Hearth (schema {}; this one is {here}).", b.schema_version));
+    let changes = COUNTED
+        .iter()
+        .map(|t| (t.to_string(), (current.get(*t).copied().unwrap_or(0), b.counts.get(*t).copied().unwrap_or(0))))
+        .collect();
+    Ok(Preview { backup: b, changes, can_restore: problem.is_none(), problem })
+}
+
+/// Restore backup `id` over the live database. A safety backup is taken first.
+pub async fn restore(pool: &Pool, blobs: &BlobStore, dir: &Path, id: &str, at: DateTime<Utc>) -> CoreResult<Info> {
+    let p = restore_preview(pool, dir, id).await?;
+    if let Some(problem) = p.problem {
+        return Err(CoreError::invalid("backup", problem));
+    }
+    let safety = now(pool, blobs, dir, "before-restore", at).await?;
+    let file: PathBuf = dir.join(id).join("hearth.db");
+    let tables: Vec<String> = sqlx::query_scalar(
+        "SELECT name FROM sqlite_master WHERE type='table' AND name NOT LIKE 'sqlite_%' ORDER BY name",
+    )
+    .fetch_all(pool)
+    .await?;
+    let mut conn = pool.acquire().await?;
+    sqlx::query("PRAGMA foreign_keys = OFF").execute(&mut *conn).await?;
+    sqlx::query("ATTACH DATABASE ? AS bk").bind(file.to_string_lossy().to_string()).execute(&mut *conn).await?;
+    let result: CoreResult<()> = async {
+        sqlx::query("BEGIN").execute(&mut *conn).await?;
+        for t in tables.iter().filter(|t| !KEEP.contains(&t.as_str())) {
+            let main_cols: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+                "SELECT name FROM pragma_table_info('{t}', 'main') ORDER BY cid"
+            )))
+            .fetch_all(&mut *conn)
+            .await?;
+            let bk_cols: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+                "SELECT name FROM pragma_table_info('{t}', 'bk') ORDER BY cid"
+            )))
+            .fetch_all(&mut *conn)
+            .await?;
+            sqlx::query(sqlx::AssertSqlSafe(format!("DELETE FROM main.\"{t}\""))).execute(&mut *conn).await?;
+            let cols: Vec<String> =
+                main_cols.iter().filter(|c| bk_cols.contains(c)).map(|c| format!("\"{c}\"")).collect();
+            if cols.is_empty() {
+                continue;
+            }
+            let list = cols.join(", ");
+            sqlx::query(sqlx::AssertSqlSafe(format!(
+                "INSERT INTO main.\"{t}\" ({list}) SELECT {list} FROM bk.\"{t}\""
+            )))
+            .execute(&mut *conn)
+            .await?;
+        }
+        sqlx::query("COMMIT").execute(&mut *conn).await?;
+        Ok(())
+    }
+    .await;
+    if result.is_err() {
+        let _ = sqlx::query("ROLLBACK").execute(&mut *conn).await;
+    }
+    let _ = sqlx::query("DETACH DATABASE bk").execute(&mut *conn).await;
+    sqlx::query("PRAGMA foreign_keys = ON").execute(&mut *conn).await?;
+    result?;
+    // Bring back any file the restored rows refer to.
+    let shared = dir.join("blobs");
+    for h in &p.backup.blobs {
+        if blobs.get(h).is_err()
+            && let Ok(bytes) = std::fs::read(shared.join(h))
+        {
+            blobs.put(&bytes)?;
+        }
+    }
+    Ok(safety)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::scheduler::testkit::week;
+    use crate::students::NewStudent;
+
+    fn without_volatile(mut e: crate::export::Export) -> crate::export::Export {
+        e.exported_at = String::new();
+        e.tables.remove("audit_log");
+        e
+    }
+
+    #[tokio::test]
+    async fn restore_returns_data_to_the_snapshot() {
+        // A real database file: VACUUM INTO from an in-memory database stays in memory.
+        let root = std::env::temp_dir().join(format!("hearth-backup-{}", crate::ids::new_id()));
+        let pool = crate::db::open(&root.join("db")).await.unwrap();
+        let w = week(&pool).await;
+        std::fs::create_dir_all(root.join("data")).unwrap();
+        let blobs = BlobStore::new(&root.join("data"));
+        let dir = root.join("backups");
+        let png = include_bytes!("../../../../fixtures/uploads/tiny.png");
+        let note = crate::notes::create(
+            &pool,
+            &w.actor,
+            crate::notes::NewNote { student_id: w.eli.clone(), body: "Map".into(), ..Default::default() },
+            NaiveDate::from_ymd_opt(2026, 11, 12).unwrap(),
+        )
+        .await
+        .unwrap();
+        crate::attachments::create(&pool, &blobs, &w.actor, "note", &note.id, png, Some("image/png"), Some("m.png"))
+            .await
+            .unwrap();
+        let t0: DateTime<Utc> = "2026-11-12T06:00:00Z".parse().unwrap();
+        let b = daily(&pool, &blobs, &dir, 14, t0).await.unwrap().expect("first daily backup");
+        assert!(daily(&pool, &blobs, &dir, 14, t0 + chrono::Duration::hours(3)).await.unwrap().is_none(), "one a day");
+        let before = without_volatile(crate::export::snapshot(&pool).await.unwrap());
+
+        // Change things after the backup.
+        crate::students::create(
+            &pool,
+            &w.actor,
+            NewStudent { display_name: "Sam".into(), birthdate: "2018-01-01".into(), ..Default::default() },
+        )
+        .await
+        .unwrap();
+        sqlx::query("DELETE FROM term_break").execute(&pool).await.unwrap();
+        // And lose the blob file.
+        let _ = std::fs::remove_dir_all(root.join("data"));
+        std::fs::create_dir_all(root.join("data")).unwrap();
+
+        let p = restore_preview(&pool, &dir, &b.id).await.unwrap();
+        assert_eq!(p.changes["student"], (3, 2));
+        assert!(p.can_restore);
+        let safety = restore(&pool, &blobs, &dir, &b.id, t0 + chrono::Duration::hours(5)).await.unwrap();
+        assert_eq!(safety.reason, "before-restore");
+        let after = without_volatile(crate::export::snapshot(&pool).await.unwrap());
+        assert_eq!(before, after);
+        assert_eq!(blobs.get(&BlobStore::hash_of(png)).unwrap(), png);
+        assert_eq!(list(&dir).unwrap().len(), 2);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn prune_keeps_the_newest_per_day() {
+        let dir = std::env::temp_dir().join(format!("hearth-prune-{}", crate::ids::new_id()));
+        for (id, at) in [
+            ("20261110T060000000Z", "2026-11-10T06:00:00Z"),
+            ("20261111T060000000Z", "2026-11-11T06:00:00Z"),
+            ("20261111T180000000Z", "2026-11-11T18:00:00Z"),
+            ("20261112T060000000Z", "2026-11-12T06:00:00Z"),
+        ] {
+            std::fs::create_dir_all(dir.join(id)).unwrap();
+            let info = Info {
+                id: id.into(),
+                created_at: at.into(),
+                reason: "daily".into(),
+                schema_version: 12,
+                bytes: 1,
+                counts: BTreeMap::new(),
+                blobs: vec![],
+            };
+            std::fs::write(dir.join(id).join("manifest.json"), serde_json::to_vec(&info).unwrap()).unwrap();
+        }
+        let removed = prune(&dir, 2).unwrap();
+        assert_eq!(removed, ["20261111T060000000Z", "20261110T060000000Z"]);
+        let left: Vec<_> = list(&dir).unwrap().into_iter().map(|b| b.id).collect();
+        assert_eq!(left, ["20261112T060000000Z", "20261111T180000000Z"]);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}
