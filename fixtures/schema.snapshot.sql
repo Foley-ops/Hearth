@@ -56,6 +56,9 @@ CREATE TABLE course (id TEXT PRIMARY KEY, household_id TEXT NOT NULL REFERENCES 
   grading_scheme TEXT NOT NULL CHECK (grading_scheme IN ('weighted','points','letter','mastery4','complete')),
   weights_json TEXT NOT NULL DEFAULT '{}', textbook_id TEXT,
   created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE TABLE course_resource (course_id TEXT NOT NULL REFERENCES course(id) ON DELETE CASCADE,
+  resource_id TEXT NOT NULL REFERENCES resource(id) ON DELETE CASCADE, added_at TEXT NOT NULL,
+  PRIMARY KEY (course_id, resource_id));
 CREATE TABLE enrollment (course_id TEXT NOT NULL REFERENCES course(id), student_id TEXT NOT NULL REFERENCES student(id),
   PRIMARY KEY (course_id, student_id));
 CREATE TABLE external_event (id TEXT PRIMARY KEY, calendar_link_id TEXT NOT NULL REFERENCES calendar_link(id) ON DELETE CASCADE,

@@ -186,6 +186,9 @@ pub const ROWS: &[Row] = &[
     ("calendar.disconnect", r#"{"provider":"caldav"}"#, [A, D, D, D]),
     ("calendar.sync", "{}", [A, D, D, D]),
     ("calendar.adoptEvent", r#"{"externalEventId":"missing","categoryId":"x"}"#, [A, D, D, D]),
+    // library
+    ("library.resources", "{}", [A, A, D, D]),
+    ("library.addToCourse", r#"{"resourceId":"core-resources:khan-academy","courseId":"$COURSE"}"#, [A, D, D, D]),
     // backups
     ("backup.now", "{}", [A, D, D, D]),
     ("backup.list", "{}", [A, D, D, D]),

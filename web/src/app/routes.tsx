@@ -11,6 +11,7 @@ import { StructurePage } from '../features/books/StructurePage';
 import { BuilderPage } from '../features/builder/BuilderPage';
 import { AssignmentDetail } from '../features/student/AssignmentDetail';
 import { CompliancePage } from '../features/compliance/CompliancePage';
+import { LibraryPage } from '../features/library/LibraryPage';
 import { PortfolioPage } from '../features/portfolio/PortfolioPage';
 import { ReviewPage } from '../features/review/ReviewPage';
 import { TodayPage } from '../features/today/TodayPage';
@@ -37,7 +38,7 @@ export const routes: RouteObject[] = [
       { path: '/books/textbooks/:id/builder', element: <BuilderPage /> },
       { path: '/books/textbooks/:id/structure', element: <StructurePage /> },
       { path: '/compliance', element: <CompliancePage /> },
-      { path: '/library', element: <Placeholder title="Library" /> },
+      { path: '/library', element: <LibraryPage /> },
       { path: '/review/:submissionId', element: <ReviewPage /> },
       { path: '/portfolio/:studentId', element: <PortfolioPage /> },
       { path: '/settings/*', element: <SettingsPage /> },

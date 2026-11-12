@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, fill in the drift checklist from `IDEA.md` §7.
 
-**Current step:** S201
+**Current step:** S202
 
 ## Steps
 
@@ -254,7 +254,7 @@ Update after every step: tick the box, add the commit hash. At each phase gate, 
 - [x] S198 · CalDAV adapter — 88ba6b6
 - [x] S199 · Calendar settings and ghost blocks — 1c7722a
 - [x] S200 · Resource directory pack — 62d1714
-- [ ] S201 · Link checker
+- [x] S201 · Link checker — 23a4976
 - [ ] S202 · Library: materials
 - [ ] S203 · Research pack and maintainer tool
 - [ ] S204 · Library: research
@@ -556,6 +556,7 @@ Notes: v0.1 release gate. CHECK_E2E=1 scripts/check.sh passes: fmt, clippy -D wa
 - S191 performance (e2e/perf.spec.ts, demo household + a third student + 39 recurring weekday blocks; Windows 11 dev machine, debug server build, Chromium): 247 blocks on the week view; first render 133 ms from navigation (budget 1 s); drag drop → server-confirmed move 22 ms (budget 150 ms). CI writes the same numbers to `e2e/test-results/perf.json`.
 - S193: Settings → Household server had no screen (the S040s built only the `server.*` commands), so children could not be pointed at a tablet without editing settings by hand. Added a small section (status, port, Turn on/off, the address to open) so the user guide and drift question 4 hold.
 - S199: Settings → Calendars also lists the read-only ICS feed links (with copy and rotate), which v0.1 served but never showed. Calendar commands beyond §B4: `calendar.providers`, `calendar.remoteCalendars`, `calendar.links`, `calendar.addLink`, `calendar.removeLink`. Calendar tokens and CalDAV app passwords are kept out of exports.
+- S202: "Add to a course" stores the link in a new `course_resource` table (migration 0013, not in §B3) via `library.addToCourse`; cards show which courses use a resource.
 - Week planner sync note ("Google Calendar synced …") and the external legend item appear only once calendars are connected (S199).
 - There is no UI for creating a one-off manual assignment (the API `assignment.create` exists; the builder covers textbook work). The Gradebook mockup shows none, so none was added; e2e creates them through the API.
 - Books mockup shows publisher links ("Publisher’s free videos…", placement-test link) and a per-book placement line; Hearth has no per-book link data yet, so the links row shows "Edit structure" and "Up next on the shelf". Publisher links could come from a structure/resource pack later.

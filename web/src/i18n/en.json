@@ -855,5 +855,31 @@
     "stop": "Stop syncing",
     "syncNow": "Sync now",
     "syncing": "Syncing…"
+  },
+  "library": {
+    "eyebrow": "Curated packs · every link checked weekly",
+    "title": "Library",
+    "sections": "Library sections",
+    "tab_materials": "Materials",
+    "tab_research": "Research",
+    "search": "Search the library",
+    "searchHint": "Search by name, subject or format",
+    "subjects": "Subjects",
+    "subject_All": "All",
+    "subject_Math": "Math",
+    "subject_Reading": "Reading",
+    "subject_Books": "Books",
+    "subject_Placement": "Placement",
+    "noMatch": "Nothing matches that yet.",
+    "linkOk": "Link OK · checked {date}",
+    "linkDown": "Link not working · checked {date}",
+    "linkUnchecked": "Link not checked yet",
+    "addToCourse": "Add to a course",
+    "addTitle": "Add {name} to a course",
+    "course": "Course",
+    "add": "Add",
+    "inCourses": "In {list}",
+    "open": "Open",
+    "researchSoon": "Research studies load with the research pack."
   }
 }

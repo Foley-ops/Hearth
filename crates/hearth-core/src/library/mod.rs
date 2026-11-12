@@ -163,3 +163,81 @@ mod tests {
         );
     }
 }
+
+/// A resource with the household's courses that use it.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ResourceView {
+    #[serde(flatten)]
+    pub resource: Resource,
+    pub subjects: Vec<String>,
+    pub tags: Vec<String>,
+    pub courses: Vec<String>,
+}
+
+pub async fn resource_views(pool: &Pool, household_id: &str) -> CoreResult<Vec<ResourceView>> {
+    let mut out = Vec::new();
+    for r in resources(pool).await? {
+        let courses: Vec<String> = sqlx::query_scalar(
+            "SELECT c.title FROM course_resource cr JOIN course c ON c.id = cr.course_id
+             WHERE cr.resource_id = ? AND c.household_id = ? ORDER BY c.title",
+        )
+        .bind(&r.id)
+        .bind(household_id)
+        .fetch_all(pool)
+        .await?;
+        out.push(ResourceView {
+            subjects: serde_json::from_str(&r.subjects_json).unwrap_or_default(),
+            tags: serde_json::from_str(&r.formats_json).unwrap_or_default(),
+            courses,
+            resource: r,
+        });
+    }
+    Ok(out)
+}
+
+pub async fn add_to_course(
+    pool: &Pool,
+    actor: &crate::auth::Actor,
+    resource_id: &str,
+    course_id: &str,
+) -> CoreResult<()> {
+    actor.require_guardian()?;
+    crate::courses::get(pool, &actor.household_id, course_id).await?;
+    sqlx::query("INSERT OR IGNORE INTO course_resource (course_id, resource_id, added_at) VALUES (?,?,?)")
+        .bind(course_id)
+        .bind(resource_id)
+        .bind(crate::time::now_iso())
+        .execute(pool)
+        .await
+        .map_err(|_| CoreError::not_found("resource"))?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod course_tests {
+    use super::*;
+    use crate::courses::{self, CourseInput};
+    use crate::db::open_in_memory;
+    use crate::scheduler::testkit::week;
+
+    #[tokio::test]
+    async fn add_a_resource_to_a_course() {
+        let pool = open_in_memory().await.unwrap();
+        let w = week(&pool).await;
+        let c = courses::create(
+            &pool,
+            &w.actor,
+            CourseInput { title: "Math 5".into(), grading_scheme: "points".into(), ..Default::default() },
+        )
+        .await
+        .unwrap();
+        add_to_course(&pool, &w.actor, "core-resources:khan-academy", &c.row.id).await.unwrap();
+        add_to_course(&pool, &w.actor, "core-resources:khan-academy", &c.row.id).await.unwrap();
+        let v = resource_views(&pool, &w.actor.household_id).await.unwrap();
+        let khan = v.iter().find(|r| r.resource.name == "Khan Academy").unwrap();
+        assert_eq!(khan.courses, ["Math 5"]);
+        assert_eq!(khan.subjects, ["Math", "Reading"]);
+        assert!(add_to_course(&pool, &w.actor, "nope", &c.row.id).await.is_err());
+    }
+}
