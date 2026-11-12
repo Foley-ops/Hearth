@@ -111,3 +111,15 @@ async fn m0007_compliance() {
     ])
     .await;
 }
+
+#[tokio::test]
+async fn m0008_integrations() {
+    assert_tables(&[
+        "calendar_link",
+        "external_event",
+        "resource",
+        "study",
+        "pack",
+    ])
+    .await;
+}
