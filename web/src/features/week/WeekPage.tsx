@@ -11,6 +11,7 @@ import type { Category } from '../settings/CategoriesSettings';
 import type { Term } from '../settings/TermsSettings';
 import { call, type ApiError } from '../../api/call';
 import { AddBlockDialog } from './AddBlockDialog';
+import { AdoptDialog } from './AdoptDialog';
 import { NEXT_STATUS } from './Blocks';
 import { PlannerBoard } from './PlannerBoard';
 import { useScopeDialog } from './ScopeDialog';
@@ -102,6 +103,7 @@ export function WeekPage() {
   const qc = useQueryClient();
   const scope = useScopeDialog();
   const [adding, setAdding] = useState(false);
+  const [adopting, setAdopting] = useState<Occurrence | null>(null);
   const tray = useCommand<TrayItem[]>('schedule.unscheduled', {});
   const toast = useToast();
   const rangeKey = ['schedule.listRange', { from, to }];
@@ -263,6 +265,7 @@ export function WeekPage() {
           conflicts={conflicts.data ?? []}
           rangeKey={rangeKey}
           onCycle={(o) => void cycle(o)}
+          onAdopt={(o) => setAdopting(o)}
           requestScope={scope.request}
           aside={
             <aside className="week-aside">
@@ -279,6 +282,7 @@ export function WeekPage() {
         />
       )}
       {scope.dialog}
+      {adopting && <AdoptDialog occ={adopting} categories={categories.data ?? []} onClose={() => setAdopting(null)} />}
       {adding && (
         <AddBlockDialog
           open

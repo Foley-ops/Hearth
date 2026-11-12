@@ -95,3 +95,22 @@
 .simple-table tr.changed td {
   font-weight: 700;
 }
+
+.feed-row,
+.link-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 6px 0;
+}
+.feed-url {
+  font-size: 12px;
+  word-break: break-all;
+  flex: 1;
+  min-width: 200px;
+}
+.add-link {
+  align-items: flex-end;
+  margin-top: 8px;
+}

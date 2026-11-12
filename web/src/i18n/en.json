@@ -199,7 +199,12 @@
     "scheduleTitle": "Schedule {title}",
     "startTime": "Start time",
     "place": "Place it",
-    "placed": "{title} is on the planner."
+    "placed": "{title} is on the planner.",
+    "adopt": "Adopt",
+    "adoptTitle": "Adopt {title}",
+    "adoptBody": "This makes the event a Hearth block you can move and check off. It stops being read-only.",
+    "adopted": "{title} is now a Hearth block.",
+    "category": "Category"
   },
   "rhythms": {
     "title": "Day rhythms",
@@ -821,5 +826,34 @@
     "turnOff": "Turn off",
     "note": "Students sign in with their PIN. Keep this computer awake while they work.",
     "alreadyServer": "You're using Hearth through its household server at {origin}. Turn household mode on or off from the desktop app on the host computer."
+  },
+  "calendars": {
+    "feeds": "Calendar feeds (read-only)",
+    "feedsBody": "Subscribe to these links in any calendar app (phones too) to see Hearth's schedule there. Anyone with a link can read that calendar, so rotate it if it gets out.",
+    "household": "Household",
+    "copy": "Copy link",
+    "rotate": "Rotate link",
+    "name_google": "Google Calendar",
+    "name_microsoft": "Microsoft 365 / Outlook",
+    "name_caldav": "CalDAV (iCloud, Fastmail, Nextcloud)",
+    "notConfigured": "Not configured: this build of Hearth has no app registration for this calendar, so nothing is sent or attempted.",
+    "connect": "Connect",
+    "disconnect": "Disconnect",
+    "finishInBrowser": "Finish signing in in your browser. This page updates when you're done.",
+    "caldavForm": "Connect a CalDAV calendar",
+    "caldavUrl": "CalDAV address",
+    "caldavUser": "User name",
+    "caldavPassword": "App password",
+    "appPasswordHint": "Use an app-specific password from your provider, not your main password.",
+    "addCalendar": "Sync a calendar",
+    "calendar": "Calendar",
+    "belongsTo": "Shows in",
+    "push": "Also send Hearth's blocks to this calendar",
+    "add": "Sync it",
+    "twoWay": "two-way",
+    "readOnly": "events come into Hearth",
+    "stop": "Stop syncing",
+    "syncNow": "Sync now",
+    "syncing": "Syncing…"
   }
 }

@@ -2,6 +2,7 @@ import { NavLink, Navigate, Route, Routes } from 'react-router';
 import { Card } from '../../components';
 import { t } from '../../i18n';
 import { BackupSettings } from './BackupSettings';
+import { CalendarSettings } from './CalendarSettings';
 import { CategoriesSettings } from './CategoriesSettings';
 import { CoursesSettings } from './CoursesSettings';
 import { ExportImport } from './ExportImport';
@@ -50,9 +51,20 @@ export function SettingsPage() {
         <Route path="export" element={<ExportImport />} />
         <Route path="backup" element={<BackupSettings />} />
         <Route path="server" element={<ServerSettings />} />
+        <Route path="calendars" element={<CalendarSettings />} />
         {SECTIONS.filter(
           (s) =>
-            !['students', 'terms', 'courses', 'categories', 'rhythms', 'export', 'backup', 'server'].includes(s.path),
+            ![
+              'students',
+              'terms',
+              'courses',
+              'categories',
+              'rhythms',
+              'export',
+              'backup',
+              'server',
+              'calendars',
+            ].includes(s.path),
         ).map((s) => (
           <Route key={s.path} path={s.path} element={<Card title={t(s.key)}>{t('settings.comingSoon')}</Card>} />
         ))}

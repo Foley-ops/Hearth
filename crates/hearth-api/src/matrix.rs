@@ -177,6 +177,15 @@ pub const ROWS: &[Row] = &[
     // calendar feeds
     ("calendar.icsUrl", r#"{"scope":"household"}"#, [A, D, D, D]),
     ("calendar.rotateIcsToken", r#"{"scope":"student","studentId":"$ELI"}"#, [A, D, D, D]),
+    ("calendar.providers", "{}", [A, D, D, D]),
+    ("calendar.connect", r#"{"provider":"google"}"#, [A, D, D, D]),
+    ("calendar.remoteCalendars", r#"{"provider":"caldav"}"#, [A, D, D, D]),
+    ("calendar.links", "{}", [A, D, D, D]),
+    ("calendar.addLink", r#"{"provider":"caldav","calendarId":"https://x/cal/","studentId":"$ELI"}"#, [A, D, D, D]),
+    ("calendar.removeLink", r#"{"id":"missing"}"#, [A, D, D, D]),
+    ("calendar.disconnect", r#"{"provider":"caldav"}"#, [A, D, D, D]),
+    ("calendar.sync", "{}", [A, D, D, D]),
+    ("calendar.adoptEvent", r#"{"externalEventId":"missing","categoryId":"x"}"#, [A, D, D, D]),
     // backups
     ("backup.now", "{}", [A, D, D, D]),
     ("backup.list", "{}", [A, D, D, D]),

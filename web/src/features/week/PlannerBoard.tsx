@@ -141,6 +141,7 @@ export function PlannerBoard({
   rangeKey,
   requestScope,
   onCycle,
+  onAdopt,
   aside,
 }: {
   geometry: GridGeometry;
@@ -154,6 +155,7 @@ export function PlannerBoard({
   /** Ask which occurrences a recurring move applies to (null = cancel). */
   requestScope?: (occ: Occurrence) => Promise<Scope | null>;
   onCycle?: (o: Occurrence) => void;
+  onAdopt?: (o: Occurrence) => void;
   /** Side panels rendered inside the drag context (the Unscheduled tray drags onto the grid). */
   aside?: ReactNode;
 }) {
@@ -343,6 +345,7 @@ export function PlannerBoard({
             categories={categories}
             conflicts={conflicts}
             onCycle={onCycle}
+            onAdopt={onAdopt}
             wrap={(p, content, style) => (
               <DraggableBlock
                 key={p.key}

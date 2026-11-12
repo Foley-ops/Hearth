@@ -73,11 +73,13 @@ export interface BlockViewProps {
   colors: { bg: string; fg: string; border: string };
   overlap: boolean;
   onCycle?: (o: Occurrence) => void;
+  /** Ghost events from another calendar can be adopted into Hearth. */
+  onAdopt?: (o: Occurrence) => void;
   /** Extra props (drag handlers, keyboard) supplied by the interactive layer. */
   wrap?: (content: ReactNode, style: CSSProperties) => ReactNode;
 }
 
-export function BlockView({ p, g, tz, colors, overlap, onCycle, wrap }: BlockViewProps) {
+export function BlockView({ p, g, tz, colors, overlap, onCycle, onAdopt, wrap }: BlockViewProps) {
   const o = p.occ;
   const external = o.source === 'external';
   const style: CSSProperties = {
@@ -118,6 +120,11 @@ export function BlockView({ p, g, tz, colors, overlap, onCycle, wrap }: BlockVie
       </div>
       {o.durationMin >= 2 * SLOT_MIN && <span className="block-time">{timeRange(o.start, o.durationMin, tz)}</span>}
       {overlap && <span className="overlap-chip">{t('week.overlap')}</span>}
+      {external && onAdopt && (
+        <button type="button" className="adopt-btn" onClick={() => onAdopt(o)}>
+          {t('week.adopt')} <span className="visually-hidden">{o.title}</span>
+        </button>
+      )}
     </>
   );
   if (wrap && !external) return <>{wrap(content, style)}</>;
@@ -140,6 +147,7 @@ export function BlocksLayer({
   categories,
   conflicts,
   onCycle,
+  onAdopt,
   wrap,
 }: {
   g: GridGeometry;
@@ -148,6 +156,7 @@ export function BlocksLayer({
   categories: Category[];
   conflicts: Conflict[];
   onCycle?: (o: Occurrence) => void;
+  onAdopt?: (o: Occurrence) => void;
   wrap?: (p: Placement, content: ReactNode, style: CSSProperties) => ReactNode;
 }) {
   const cats = new Map(categories.map((c) => [c.id, c]));
@@ -163,6 +172,7 @@ export function BlocksLayer({
           colors={blockColors(p.occ, cats)}
           overlap={overlaps.has(occKey(p.occ))}
           onCycle={onCycle}
+          onAdopt={onAdopt}
           wrap={wrap ? (content, style) => wrap(p, content, style) : undefined}
         />
       ))}

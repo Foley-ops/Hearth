@@ -67,8 +67,10 @@ pub async fn snapshot(pool: &Pool) -> CoreResult<Export> {
         let cols = columns(pool, &t).await?;
         let pairs: Vec<String> = cols.iter().map(|c| format!("'{c}', \"{c}\"")).collect();
         let order = if cols.iter().any(|c| c == "id") { "ORDER BY id" } else { "ORDER BY rowid" };
+        // Calendar sign-in tokens and app passwords stay on this machine.
+        let only = if t == "setting" { "WHERE key NOT LIKE 'calendar_account:%'" } else { "" };
         let sql = format!(
-            "SELECT COALESCE(json_group_array(json(o)), '[]') FROM (SELECT json_object({}) AS o FROM \"{t}\" {order})",
+            "SELECT COALESCE(json_group_array(json(o)), '[]') FROM (SELECT json_object({}) AS o FROM \"{t}\" {only} {order})",
             pairs.join(", ")
         );
         let json: String = sqlx::query_scalar(sqlx::AssertSqlSafe(sql)).fetch_one(pool).await?;

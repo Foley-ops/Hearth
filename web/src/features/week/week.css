@@ -240,3 +240,15 @@
   align-self: flex-start;
   margin-top: 4px;
 }
+
+.adopt-btn {
+  margin-top: 2px;
+  align-self: flex-start;
+  font-size: 11px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  border: 1px solid currentColor;
+  background: #fff;
+  color: inherit;
+  cursor: pointer;
+}
