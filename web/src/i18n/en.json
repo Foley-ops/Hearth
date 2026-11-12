@@ -393,5 +393,29 @@
     "kind_problem_set": "Problem set",
     "kind_page_range": "Pages",
     "kind_lesson_step": "Step"
+  },
+  "reading": {
+    "thisTerm": "{n} books this term",
+    "readingNow": "Reading now",
+    "pageOf": "p. {n} of {total}",
+    "pagesRead": "{n} pages read",
+    "startedOn": "started {date}",
+    "together": "read together",
+    "nothingNow": "Nothing in progress. Add a book to start the log.",
+    "days": "{n} days",
+    "checkWaiting": "Check waiting",
+    "checked": "Checked",
+    "narrated": "Narrated",
+    "logSession": "Log reading",
+    "logTitle": "Log reading · {title}",
+    "date": "Date",
+    "minutes": "Minutes",
+    "pages": "Pages",
+    "chapters": "Chapters",
+    "log": "Log it",
+    "finish": "Finished",
+    "finishTitle": "Finished · {title}",
+    "finishedOn": "Finished on",
+    "rating": "Rating (1–5)"
   }
 }

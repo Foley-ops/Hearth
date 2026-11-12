@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, fill in the drift checklist from `IDEA.md` §7.
 
-**Current step:** S113
+**Current step:** S114
 
 ## Steps
 
@@ -142,7 +142,7 @@ Update after every step: tick the box, add the commit hash. At each phase gate, 
 - [x] S110 · Book commands — c92f7ff
 - [x] S111 · Books page: textbooks tab — e64c995
 - [x] S112 · Add book dialog — 5111a1b
-- [ ] S113 · Structure editor
+- [x] S113 · Structure editor — 84f9526
 - [ ] S114 · Books page: reading log tab
 - [ ] S115 · Demo seed: books
 - [ ] S116 · Phase gate 7

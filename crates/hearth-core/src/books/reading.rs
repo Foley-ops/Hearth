@@ -47,6 +47,7 @@ pub struct EntryView {
     pub chapters_read: i64,
     pub days_to_finish: Option<i64>,
     pub sessions: Vec<Session>,
+    pub checks: Vec<super::checks::Check>,
 }
 
 /// Load an entry the actor may touch (students: their own only).
@@ -195,6 +196,10 @@ pub async fn list(pool: &Pool, actor: &Actor, student_id: &str) -> CoreResult<Ve
                 .then(|| entry.finished_on.as_deref().and_then(|f| days_between(&entry.started_on, f)))
                 .flatten(),
             sessions,
+            checks: sqlx::query_as("SELECT * FROM comprehension_check WHERE reading_entry_id=? ORDER BY rowid")
+                .bind(&entry.id)
+                .fetch_all(pool)
+                .await?,
             entry,
         });
     }

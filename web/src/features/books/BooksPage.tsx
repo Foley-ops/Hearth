@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router';
 import { Button, TabPanel, Tabs } from '../../components';
 import { t } from '../../i18n';
 import { AddBookDialog } from './AddBookDialog';
+import { ReadingTab } from './ReadingTab';
 import { TextbooksTab } from './TextbooksTab';
 import './books.css';
 
@@ -38,7 +39,9 @@ export function BooksPage() {
       <TabPanel idPrefix="books" value={tab}>
         {tab === 'textbooks' ? (
           <TextbooksTab onAddTextbook={(courseId) => setAdding({ kind: 'textbook', courseId })} />
-        ) : null}
+        ) : (
+          <ReadingTab />
+        )}
       </TabPanel>
       {adding && <AddBookDialog kind={adding.kind} courseId={adding.courseId} onClose={() => setAdding(null)} />}
     </main>
