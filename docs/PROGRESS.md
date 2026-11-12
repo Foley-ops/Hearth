@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, fill in the drift checklist from `IDEA.md` §7.
 
-**Current step:** S054
+**Current step:** S055
 
 ## Steps
 
@@ -71,7 +71,7 @@ Update after every step: tick the box, add the commit hash. At each phase gate, 
 - [x] S051 · Server as an embeddable library — b546d73
 - [x] S052 · Household-server toggle — 54040b5
 - [x] S053 · mDNS (optional) — 496b9eb
-- [ ] S054 · Desktop packaging smoke test
+- [x] S054 · Desktop packaging smoke test — 7baad40
 - [ ] S055 · Phase gate 3
 
 ### Phase 4 — Web foundation (guardian shell, setup, settings)
@@ -358,6 +358,21 @@ Gate: S046  Date: 2026-11-12
 9 every feature traces to R1–R21 / non-negotiables: yes
 10 everything exportable: yes
 Notes: Re-read IDEA.md. Server binds 127.0.0.1 by default; no outbound network calls exist. Authorization is enforced in core/registry (students see only themselves in student.list; matrix test covers every command as guardian, co-teacher, own student, sibling). Session cookies HttpOnly+SameSite=Strict, CSRF on all mutating commands. Uploads sniffed by content. No UI yet (4/5/8 trivially hold). Seed dates computed from today.
+```
+
+```
+Gate: S055  Date: 2026-11-12
+1 offline ok: yes
+2 data local unless guardian enabled sync: yes
+3 students blocked from siblings/guardian data: yes
+4 every student feature works in browser + tablet, no phone: yes
+5 schedule changes by drag and drop, undoable: yes
+6 program dates from feed/pack with source + last checked: yes
+7 no textbook text or problems stored or shipped: yes
+8 screens match mockups: yes
+9 every feature traces to R1–R21 / non-negotiables: yes
+10 everything exportable: yes
+Notes: Re-read IDEA.md. Desktop app runs the core in-process (self-deployable, offline). Household server is off by default and only listens when the guardian turns it on (persisted setting); mDNS is opt-in at build time. IPC and HTTP share one registry, so student restrictions apply identically. NSIS installer builds unsigned (signing deferred). No screens yet.
 ```
 
 ## Noticed (not in the current step)
