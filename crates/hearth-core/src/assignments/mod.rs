@@ -56,7 +56,7 @@ pub struct Assignment {
     pub course_title: String,
 }
 
-#[derive(Debug, Clone, Default, Deserialize, Serialize)]
+#[derive(Debug, Clone, Default, Deserialize, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct ItemInput {
     pub label: String,
