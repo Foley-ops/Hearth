@@ -27,6 +27,11 @@ enum Command {
         #[arg(long, global = true, default_value = "feeds")]
         feeds: PathBuf,
     },
+    /// Compliance pack maintenance.
+    Pack {
+        #[command(subcommand)]
+        command: PackCommand,
+    },
     /// Research pack maintenance.
     Research {
         #[command(subcommand)]
@@ -79,6 +84,19 @@ enum FeedCommand {
 }
 
 #[derive(Subcommand)]
+enum PackCommand {
+    /// Create an empty, unverified compliance pack for a state (no requirements: a maintainer writes them).
+    NewState {
+        /// e.g. US-CA
+        code: String,
+        #[arg(long)]
+        name: String,
+        #[arg(long, default_value = "packs/compliance/_drafts")]
+        dir: PathBuf,
+    },
+}
+
+#[derive(Subcommand)]
 enum ResearchCommand {
     /// Draft a study from OpenAlex by DOI into packs/research/_drafts.json for a maintainer to verify.
     Add {
@@ -127,6 +145,10 @@ async fn main() -> anyhow::Result<()> {
                 println!("OK: {} version {} ({} window(s))", feed.jurisdiction, feed.version, feed.windows.len());
             }
         },
+        Command::Pack { command: PackCommand::NewState { code, name, dir } } => {
+            let f = hearth_cli::packs::write_state(&dir, &code, &name)?;
+            println!("Wrote {} (unverified draft; hidden from the jurisdiction picker).", f.display());
+        }
         Command::Research { command: ResearchCommand::Add { doi, drafts } } => {
             let work = hearth_cli::research::fetch_work(&doi).await?;
             let d = hearth_cli::research::add_from_work(&work, &drafts)?;

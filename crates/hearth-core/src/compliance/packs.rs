@@ -77,8 +77,9 @@ pub fn validate(p: &Pack) -> CoreResult<()> {
         return Err(bad("jurisdiction and version are required"));
     }
     parse_date(&p.last_verified).map_err(|_| bad("last_verified must be a date (YYYY-MM-DD)"))?;
-    if p.sources.is_empty() {
-        return Err(bad("A pack must list its sources"));
+    // A verified pack must cite its sources; an unverified draft may not have any yet.
+    if p.verified && p.sources.is_empty() {
+        return Err(bad("A verified pack must list its sources"));
     }
     if let Some(s) = p.sources.iter().find(|s| !s.starts_with("https://")) {
         return Err(bad(format!("Source must be an https link: {s}")));
@@ -281,10 +282,25 @@ requirements:
         assert_eq!(picker.iter().map(|j| j.name.as_str()).collect::<Vec<_>>(), ["Texas"]);
     }
 
+    /// S208: the five state drafts load as hidden drafts; only Texas is ever offered.
+    #[tokio::test]
+    async fn drafts_never_appear_in_the_picker() {
+        let pool = open_in_memory().await.unwrap();
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs/compliance/_drafts");
+        let (loaded, errors) = load_dir(&pool, &dir).await.unwrap();
+        assert!(errors.is_empty(), "{errors:?}");
+        assert_eq!(loaded.len(), 5);
+        assert!(loaded.iter().all(|p| !p.verified && p.requirements.is_empty()));
+        let picker = super::super::selectable_jurisdictions(&pool).await.unwrap();
+        assert_eq!(picker.iter().map(|j| j.id.as_str()).collect::<Vec<_>>(), ["US-TX"]);
+    }
+
     #[test]
     fn rejects_bad_packs() {
         let no_sources = VALID.replace("sources:\n  - https://example.org/homeschool\n", "");
-        assert!(parse(&no_sources).unwrap_err().to_string().contains("sources"));
+        assert!(parse(&no_sources).is_ok(), "an unverified draft may lack sources");
+        let verified_no_sources = no_sources.replace("verified: false", "verified: true");
+        assert!(parse(&verified_no_sources).unwrap_err().to_string().contains("sources"));
         assert!(parse(&VALID.replace("https://example.org", "http://example.org")).is_err());
         assert!(
             parse(&VALID.replace("kind: annual\n    level: required", "kind: weekly\n    level: required")).is_err()

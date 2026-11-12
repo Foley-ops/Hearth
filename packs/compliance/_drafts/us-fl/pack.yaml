@@ -1,0 +1,11 @@
+# Florida compliance pack: DRAFT.
+# A maintainer must research the state's homeschool law, cite official sources, write each
+# requirement, set last_verified, and only then set verified: true. Until then Hearth never
+# offers this jurisdiction.
+jurisdiction: US-FL
+name: Florida
+version: 0.0.0
+last_verified: 2026-11-12
+verified: false
+sources: []
+requirements: []
