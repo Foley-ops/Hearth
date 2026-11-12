@@ -23,9 +23,9 @@
   cursor: pointer;
 }
 .pills button[aria-pressed='true'] {
-  background: var(--color-text);
+  background: var(--color-ink);
   color: #fff;
-  border-color: var(--color-text);
+  border-color: var(--color-ink);
 }
 .banner {
   display: flex;
@@ -240,7 +240,7 @@
 .source-row .who a {
   font-size: 14px;
   font-weight: 600;
-  color: var(--color-text);
+  color: var(--color-ink);
 }
 .source-row .when {
   display: flex;

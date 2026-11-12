@@ -121,7 +121,8 @@ test('Day view shows one day; Month view shows counts and opens a day', async ()
   fireEvent.click(screen.getByRole('button', { name: 'Month' }));
   expect(await screen.findByRole('heading', { name: 'November 2026' })).toBeInTheDocument();
   expect(await screen.findByText('4 blocks · 1 done')).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: 'Open 2026-11-10' }));
+  const tenth = screen.getAllByRole('button').find((b) => b.textContent?.startsWith('10 Tuesday, November 10'));
+  fireEvent.click(tenth!);
   expect(await screen.findByRole('heading', { name: 'Tuesday, November 10' })).toBeInTheDocument();
 });
 

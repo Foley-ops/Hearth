@@ -36,12 +36,14 @@ export function MonthView({
     c.done += o.status === 'done' ? 1 : 0;
     counts.set(d, c);
   }
+  const longDay = (d: string) =>
+    new Date(`${d}T12:00:00`).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' });
   const heads = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
   return (
     <section aria-label={t('week.monthLabel')} className="card-flat" style={{ padding: 12 }}>
-      <div className="month-grid" role="row" style={{ marginBottom: 6 }}>
+      <div className="month-grid" aria-hidden="true" style={{ marginBottom: 6 }}>
         {heads.map((h) => (
-          <div key={h} className="muted small" role="columnheader" style={{ fontWeight: 600 }}>
+          <div key={h} className="muted small" style={{ fontWeight: 600 }}>
             {h}
           </div>
         ))}
@@ -54,14 +56,9 @@ export function MonthView({
             .filter(Boolean)
             .join(' ');
           return (
-            <button
-              key={d}
-              type="button"
-              className={cls}
-              onClick={() => onPick(d)}
-              aria-label={t('week.openDay', { date: d })}
-            >
+            <button key={d} type="button" className={cls} onClick={() => onPick(d)}>
               <span className="num">{Number(d.slice(8))}</span>
+              <span className="visually-hidden"> {longDay(d)}</span>
               {c && <span className="counts">{t('week.monthCounts', { total: c.total, done: c.done })}</span>}
             </button>
           );

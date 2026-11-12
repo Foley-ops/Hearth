@@ -22,6 +22,6 @@
   cursor: pointer;
 }
 .pill-toggle[aria-pressed='true'] {
-  border-color: var(--color-text);
+  border-color: var(--color-ink);
   font-weight: 700;
 }

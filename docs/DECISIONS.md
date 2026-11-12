@@ -162,3 +162,8 @@ Reason: PROJECT §9; `VACUUM INTO` gives a consistent copy of a live database wi
 Date: 2026-11-12
 Decision: The `sqlcipher` cargo feature is declared but deliberately fails to compile with an explanation; encryption at rest is logged in DEFERRED.md. Default builds are unchanged.
 Reason: `libsqlite3-sys` with SQLCipher needs OpenSSL compiled for every target and a start-up flow where the desktop stays locked until a guardian signs in. A placeholder that silently does nothing would be worse than none.
+
+## ADR-031: Accessibility sweep with @axe-core/playwright
+Date: 2026-11-12
+Decision: `e2e/a11y.spec.ts` runs axe (WCAG 2.0/2.1 A and AA tags) via `@axe-core/playwright` on every guardian route, the student portal (Eli) and the younger-student layout (June), at 1280×800, 820×1180 and 390×844. Fixes from the first run: a missing `--color-text` token (now `--color-ink`), visible text included in accessible names (label-in-name), the month grid's header row made presentational with the date spoken on each day button, and horizontally scrolling tables made focusable regions.
+Reason: PROJECT §B10 / BUILD_PLAN S190: zero WCAG AA violations on every route and viewport.

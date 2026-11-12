@@ -36,7 +36,7 @@ test('attach proof of delivery, then mark the task done with it as evidence', as
   expect([form.get('ownerType'), form.get('ownerId')]).toEqual(['compliance_task', 't1']);
   expect(await axeViolations(container)).toEqual([]);
 
-  fireEvent.click(screen.getByRole('button', { name: 'Mark Eli done' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Mark done for Eli' }));
   await waitFor(() =>
     expect(calls.find((c) => c.command === 'compliance.completeTask')?.payload).toEqual({
       id: 't1',

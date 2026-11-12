@@ -236,7 +236,13 @@ export function GradebookPage() {
             actions={<span className="muted small">{weightsText(course)}</span>}
             className="assignments-card"
           >
-            <div className="table-wrap">
+            {/* Scrolls sideways on phones, so it takes keyboard focus. */}
+            <div
+              className="table-wrap"
+              tabIndex={0}
+              role="region"
+              aria-label={t('common.tableOf', { name: t('gradebook.assignmentsTitle', { course: course.title }) })}
+            >
               <table className="table">
                 <thead>
                   <tr>

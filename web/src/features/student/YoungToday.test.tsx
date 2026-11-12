@@ -120,7 +120,7 @@ test('younger student: big tiles, steps read aloud, I did it turns the work in',
   expect(await screen.findByText('Do practice pages 34 to 37')).toBeInTheDocument();
   expect(screen.getByText('Math 1')).toBeInTheDocument();
 
-  fireEvent.click(screen.getByRole('button', { name: 'Hear today’s plan' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Hear it: today’s plan' }));
   expect(spoken[0]).toContain('2. Do practice pages 34 to 37');
 
   fireEvent.click(screen.getByRole('button', { name: /Drawing/ }));

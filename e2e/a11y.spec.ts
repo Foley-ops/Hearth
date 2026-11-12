@@ -1,0 +1,104 @@
+// S190: axe (WCAG 2.1 A/AA) on every route, at desktop, tablet and phone sizes.
+import AxeBuilder from '@axe-core/playwright';
+import type { Page } from '@playwright/test';
+import { api, expect, signInDemo, test, type HearthServer } from './fixtures';
+
+test.use({ demo: true });
+test.setTimeout(240_000);
+
+const VIEWPORTS = {
+  desktop: { width: 1280, height: 800 },
+  tablet: { width: 820, height: 1180 },
+  phone: { width: 390, height: 844 },
+};
+
+interface Found {
+  where: string;
+  id: string;
+  help: string;
+  targets: string[];
+}
+
+async function scan(page: Page, where: string, out: Found[]) {
+  await page.waitForLoadState('networkidle');
+  await page.waitForTimeout(150);
+  const r = await new AxeBuilder({ page }).withTags(['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa']).analyze();
+  for (const v of r.violations) {
+    out.push({ where, id: v.id, help: v.help, targets: v.nodes.map((n) => n.target.join(' ')) });
+  }
+}
+
+async function signOut(page: Page) {
+  await page.evaluate(async () => {
+    const st = await fetch('/api/auth.status', { method: 'POST', body: '{}' }).then((r) => r.json());
+    await fetch('/api/auth.logout', {
+      method: 'POST',
+      body: '{}',
+      headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': st.me?.csrfToken ?? '' },
+    });
+  });
+}
+
+async function signInStudent(page: Page, server: HearthServer, name: string, pin: string) {
+  await page.goto(`${server.url}/login?student=1`);
+  await page.getByRole('group', { name: 'Pick your name' }).getByRole('button', { name }).click();
+  for (const d of pin) await page.getByRole('button', { name: d, exact: true }).click();
+  await page.getByRole('button', { name: 'Go' }).click();
+  await page.waitForURL(/\/student\//);
+}
+
+for (const [label, viewport] of Object.entries(VIEWPORTS)) {
+  test(`no WCAG A/AA violations · ${label}`, async ({ page, server }) => {
+    await page.setViewportSize(viewport);
+    const found: Found[] = [];
+    await page.goto(`${server.url}/login`);
+    await scan(page, `${label} /login`, found);
+
+    await signInDemo(page, server);
+    const students = await api<{ id: string; displayName: string }[]>(page, 'student.list', {});
+    const eli = students.find((s) => s.displayName === 'Eli')!.id;
+    const books = await api<{ id: string }[]>(page, 'textbook.list', {});
+    const routes = [
+      '/today',
+      '/week',
+      '/week?view=month',
+      '/lessons',
+      '/gradebook',
+      '/books',
+      '/books?tab=reading',
+      `/books/textbooks/${books[0].id}/structure`,
+      `/books/textbooks/${books[0].id}/builder`,
+      '/compliance',
+      '/library',
+      '/review/missing',
+      `/portfolio/${eli}`,
+      '/settings/students',
+      '/settings/terms',
+      '/settings/courses',
+      '/settings/categories',
+      '/settings/rhythms',
+      '/settings/backup',
+      '/settings/export',
+      '/settings/calendars',
+      '/community',
+      '/plugins',
+      '/no-such-page',
+    ];
+    for (const r of routes) {
+      await page.goto(`${server.url}${r}`);
+      await scan(page, `${label} ${r}`, found);
+    }
+    await signOut(page);
+
+    await signInStudent(page, server, 'Eli', '1111');
+    for (const r of ['/student/today', '/student/work', '/student/books', '/student/grades', '/student/portfolio']) {
+      await page.goto(`${server.url}${r}`);
+      await scan(page, `${label} Eli ${r}`, found);
+    }
+    await signOut(page);
+    await signInStudent(page, server, 'June', '2222');
+    await scan(page, `${label} June /student/today`, found);
+
+    expect(found, JSON.stringify(found, null, 2)).toEqual([]);
+  });
+}

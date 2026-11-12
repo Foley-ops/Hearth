@@ -171,7 +171,6 @@ function NodeRow({ node, textbookId, depth }: { node: StructureNode; textbookId:
         {child && (
           <Button
             size="small"
-            aria-label={t('structure.addChildTo', { label })}
             onClick={() =>
               upsert.mutate({
                 textbookId,
@@ -187,6 +186,7 @@ function NodeRow({ node, textbookId, depth }: { node: StructureNode; textbookId:
             }
           >
             + {t(`structure.kind_${child}`)}
+            <span className="visually-hidden"> {t('structure.inLabel', { label })}</span>
           </Button>
         )}
         <Button

@@ -29,7 +29,12 @@ export function AnswerKeyGrid({ textbookId, labels }: { textbookId: string; labe
   const set = (l: string, patch: Partial<KeyEntry>) => setRows((r) => ({ ...r, [l]: { ...r[l], ...patch } }));
   return (
     <Card title={t('answerKey.title')} actions={<span className="muted small">{t('answerKey.private')}</span>}>
-      <div className="table-wrap">
+      <div
+        className="table-wrap"
+        tabIndex={0}
+        role="region"
+        aria-label={t('common.tableOf', { name: t('answerKey.title') })}
+      >
         <table className="table">
           <thead>
             <tr>

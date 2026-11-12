@@ -359,7 +359,7 @@
   border: 3px solid #efe4d4;
   background: #fff;
   font: inherit;
-  color: var(--color-text);
+  color: var(--color-ink);
   display: flex;
   align-items: center;
   gap: 16px;

@@ -150,7 +150,12 @@ export function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
             <h2>{t('student.exercises')}</h2>
             <span className="small muted">{t(`student.mode_${a.answerMode}`)}</span>
           </div>
-          <div className="table-wrap">
+          <div
+            className="table-wrap"
+            tabIndex={0}
+            role="region"
+            aria-label={t('common.tableOf', { name: t('student.exercises') })}
+          >
             <table className="table">
               <thead>
                 <tr>

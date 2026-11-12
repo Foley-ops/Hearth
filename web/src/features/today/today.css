@@ -131,6 +131,6 @@
   cursor: pointer;
 }
 .pill-radio.on {
-  border-color: var(--color-text);
+  border-color: var(--color-ink);
   font-weight: 700;
 }

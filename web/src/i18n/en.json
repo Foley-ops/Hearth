@@ -7,7 +7,8 @@
     "add": "Add",
     "edit": "Edit",
     "delete": "Delete",
-    "undo": "Undo"
+    "undo": "Undo",
+    "tableOf": "{name}, table"
   },
   "nav": {
     "today": "Today",
@@ -109,7 +110,7 @@
     "breakName": "Break name",
     "breakStart": "First day off",
     "breakEnd": "Last day off",
-    "removeBreak": "Remove {name}",
+    "removeBreak": "Delete {name}",
     "schoolDaysFor": "School days for {name}"
   },
   "categories": {
@@ -184,11 +185,11 @@
     "doneOf": "{done} of {total} blocks",
     "ownLessons": "{name}, own lessons",
     "totalsNote": "Totals update as you move blocks.",
-    "prevLabel_week": "Previous week",
+    "prevLabel_week": "Prev week",
     "nextLabel_week": "Next week",
-    "prevLabel_day": "Previous day",
+    "prevLabel_day": "Prev day",
     "nextLabel_day": "Next day",
-    "prevLabel_month": "Previous month",
+    "prevLabel_month": "Prev month",
     "nextLabel_month": "Next month",
     "monthLabel": "Month",
     "openDay": "Open {date}",
@@ -434,7 +435,8 @@
     "kind_section": "Section",
     "kind_problem_set": "Problem set",
     "kind_page_range": "Pages",
-    "kind_lesson_step": "Step"
+    "kind_lesson_step": "Step",
+    "inLabel": "in {label}"
   },
   "reading": {
     "thisTerm": "{n} books this term",
@@ -552,7 +554,7 @@
     "hi": "Hi, {name}!",
     "doneOf": "{day} · {done} of {total} done today",
     "hear": "Hear it",
-    "hearAria": "Hear today’s plan",
+    "hearAria": "Hear it: today’s plan",
     "noSpeech": "This device can’t read aloud.",
     "doneForNow": "Done for now",
     "myDay": "My day",
@@ -687,7 +689,7 @@
     "attachProof": "Attach proof",
     "forTask": "for {label}",
     "markDone": "Mark done",
-    "markDoneFor": "Mark {label} done",
+    "markDoneFor": "Mark done for {label}",
     "household": "Household"
   },
   "portfolio": {
