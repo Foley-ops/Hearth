@@ -34,6 +34,14 @@ pub const ROWS: &[Row] = &[
     ("student.update", r#"{"id":"$ELI","gradeLabel":"5th"}"#, [A, D, D, D]),
     ("student.setPin", r#"{"id":"$ELI","pin":"1234"}"#, [A, D, D, D]),
     ("student.archive", r#"{"id":"$ELI","archived":false}"#, [A, D, D, D]),
+    // categories
+    ("category.list", "{}", [A, A, A, A]),
+    (
+        "category.create",
+        r##"{"label":"Music","kind":"enrichment","colorBg":"#FFFFFF","colorFg":"#000000"}"##,
+        [A, D, D, D],
+    ),
+    ("category.update", r#"{"id":"x"}"#, [A, D, D, D]),
     // terms
     ("term.list", "{}", [A, D, D, D]),
     ("term.create", r#"{"name":"Fall","startDate":"2026-08-17","endDate":"2026-12-18"}"#, [A, D, D, D]),

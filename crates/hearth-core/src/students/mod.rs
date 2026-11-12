@@ -123,7 +123,9 @@ pub async fn create(pool: &Pool, actor: &Actor, s: NewStudent) -> CoreResult<Stu
     .await?;
     audit::record(pool, Some(actor), "student.create", &id, serde_json::json!({ "name": s.display_name.trim() }))
         .await?;
-    get(pool, &id).await
+    let created = get(pool, &id).await?;
+    crate::categories::ensure_student_category(pool, &created).await?;
+    Ok(created)
 }
 
 pub async fn get(pool: &Pool, id: &str) -> CoreResult<Student> {
@@ -192,7 +194,9 @@ pub async fn update(pool: &Pool, actor: &Actor, id: &str, p: StudentPatch) -> Co
     .execute(pool)
     .await?;
     audit::record(pool, Some(actor), "student.update", id, serde_json::json!({})).await?;
-    get(pool, id).await
+    let updated = get(pool, id).await?;
+    crate::categories::sync_student_category(pool, &updated).await?;
+    Ok(updated)
 }
 
 pub async fn archive(pool: &Pool, actor: &Actor, id: &str, archived: bool) -> CoreResult<Student> {

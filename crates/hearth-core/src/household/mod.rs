@@ -57,6 +57,7 @@ pub async fn create(pool: &Pool, name: &str, jurisdiction_id: &str, timezone: &s
         .bind(&now)
         .execute(pool)
         .await?;
+    crate::categories::seed_defaults(pool, &id).await?;
     get(pool, &id).await
 }
 

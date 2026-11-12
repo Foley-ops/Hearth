@@ -110,5 +110,18 @@
     "breakEnd": "Last day off",
     "removeBreak": "Remove {name}",
     "schoolDaysFor": "School days for {name}"
+  },
+  "categories": {
+    "title": "Categories",
+    "intro": "Every block on the calendar has a category. Map a category to compliance subjects only where your state counts it.",
+    "editTitle": "Edit {name}",
+    "label": "Label",
+    "studentHint": "A student's own category follows their name and color.",
+    "background": "Background",
+    "text": "Text",
+    "subjects": "Counts toward subjects",
+    "subjectsHint": "Comma-separated, e.g. physical_education, health",
+    "countsAs": "Counts as {list}",
+    "noSubjects": "Not counted toward any compliance subject"
   }
 }
