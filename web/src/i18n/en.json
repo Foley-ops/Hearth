@@ -281,5 +281,13 @@
     "total": "Total {sum}%",
     "weightsSum": "Weights must add up to 100 (now {sum})",
     "students": "Students"
+  },
+  "queue": {
+    "title": "Needs grading",
+    "count": "{n} open",
+    "empty": "All caught up.",
+    "toCheck": "{n} to check",
+    "grade": "Grade",
+    "gradeLabel": "Grade {title}"
   }
 }
