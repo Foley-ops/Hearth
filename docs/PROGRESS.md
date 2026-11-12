@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, fill in the drift checklist from `IDEA.md` §7.
 
-**Current step:** S163
+**Current step:** S164
 
 ## Steps
 
@@ -204,7 +204,7 @@ Update after every step: tick the box, add the commit hash. At each phase gate, 
 ### Phase 11 — Program-feed watcher (service side)
 
 - [x] S162 · Watcher crate — 2d9af28
-- [ ] S163 · Fetcher and snapshots
+- [x] S163 · Fetcher and snapshots — f958d5d
 - [ ] S164 · Date extraction
 - [ ] S165 · Diff to pending
 - [ ] S166 · Keys
