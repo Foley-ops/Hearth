@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, fill in the drift checklist from `IDEA.md` §7.
 
-**Current step:** S099
+**Current step:** S100
 
 ## Steps
 
@@ -125,7 +125,7 @@ Update after every step: tick the box, add the commit hash. At each phase gate, 
 - [x] S096 · Gradebook page — 2e42019
 - [x] S097 · Lessons page — e7e7ea0
 - [x] S098 · Course editor — 5c2685b
-- [ ] S099 · Grading queue component
+- [x] S099 · Grading queue component — d2ed6b4
 - [ ] S100 · Gradebook end-to-end
 - [ ] S101 · Phase gate 6
 
@@ -410,3 +410,4 @@ Notes: Compared /week with Main.dc.html: header (term · week N, Week of …), P
 - S072/S082: added `schedule.unscheduled` (tray query) — not listed in §B4 but required by the tray in S082.
 - S090: every block move/resize now offers Undo in its toast (drift question 5); "this and following" undo moves the new series back rather than re-merging the two series.
 - Week planner sync note ("Google Calendar synced …") and the external legend item appear only once calendars are connected (S199).
+- There is no UI for creating a one-off manual assignment (the API `assignment.create` exists; the builder covers textbook work). The Gradebook mockup shows none, so none was added; e2e creates them through the API.

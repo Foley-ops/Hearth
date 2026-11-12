@@ -82,3 +82,20 @@ export async function signInDemo(page: Page, server: HearthServer) {
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('navigation', { name: 'Main' })).toBeVisible();
 }
+
+/** Call a command from inside the signed-in page (uses the session cookie and CSRF token). */
+export async function api<T = unknown>(page: Page, command: string, payload: unknown): Promise<T> {
+  return page.evaluate(
+    async ({ command, payload }) => {
+      const st = await fetch('/api/auth.status', { method: 'POST', body: '{}', headers: { 'Content-Type': 'application/json' } }).then((r) => r.json());
+      const r = await fetch('/api/' + command, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': st.me.csrfToken },
+        body: JSON.stringify(payload),
+      });
+      if (!r.ok) throw new Error(command + ' failed: ' + (await r.text()));
+      return r.json();
+    },
+    { command, payload },
+  ) as Promise<T>;
+}
