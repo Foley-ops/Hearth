@@ -109,6 +109,7 @@ pub async fn seed_demo(pool: &Pool) -> CoreResult<Demo> {
         )
         .await?;
     }
+    crate::seed_rhythms::seed_rhythms(pool, &actor, &eli.id, &june.id).await?;
     users::set_student_pin(pool, &actor, &eli.id, "1111").await?;
     users::set_student_pin(pool, &actor, &june.id, "2222").await?;
     Ok(Demo { actor, eli: eli.id, june: june.id })

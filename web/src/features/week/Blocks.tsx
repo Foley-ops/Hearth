@@ -85,6 +85,8 @@ export function BlockView({ p, g, tz, colors, overlap, onCycle, wrap }: BlockVie
     background: colors.bg,
     color: colors.fg,
     border: colors.border,
+    // Overlaps are allowed: lane blocks sit above together blocks, external events on top.
+    zIndex: external ? 3 : o.together ? 1 : 2,
   };
   const status = o.status;
   const content = (
