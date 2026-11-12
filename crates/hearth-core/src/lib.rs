@@ -1,5 +1,6 @@
 //! Hearth core: domain, storage, services and engines. No HTTP, no Tauri.
 
+pub mod blobs;
 pub mod db;
 pub mod error;
 pub mod household;
