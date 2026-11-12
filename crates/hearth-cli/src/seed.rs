@@ -1,0 +1,148 @@
+//! `hearth-cli seed --demo`: a demo household for trying Hearth and for end-to-end tests.
+//! Dates are computed from today, never hard-coded.
+
+use chrono::{Datelike, Duration, NaiveDate, Weekday};
+use hearth_core::CoreResult;
+use hearth_core::auth::Actor;
+use hearth_core::auth::users::{self, SetupGuardian};
+use hearth_core::db::Pool;
+use hearth_core::students::{self, NewStudent};
+use hearth_core::terms::{self, NewTerm};
+use hearth_core::time::{format_date, today};
+
+/// Demo guardian credentials (documented in the user guide; demo data only).
+pub const DEMO_LOGIN: &str = "demo";
+pub const DEMO_PASSWORD: &str = "demo-password";
+
+pub struct Demo {
+    pub actor: Actor,
+    pub eli: String,
+    pub june: String,
+}
+
+fn nth_weekday(year: i32, month: u32, weekday: Weekday, n: u8) -> NaiveDate {
+    NaiveDate::from_weekday_of_month_opt(year, month, weekday, n).expect("valid nth weekday")
+}
+
+fn years_ago(d: NaiveDate, years: i32) -> NaiveDate {
+    d.with_year(d.year() - years).unwrap_or_else(|| d - Duration::days(365 * years as i64))
+}
+
+/// Fall term for the school year containing `on`: third Monday of August to the third Friday
+/// of December, with Thanksgiving week (the week of the fourth Thursday of November) as a break.
+pub fn fall_term(on: NaiveDate) -> (NaiveDate, NaiveDate, NaiveDate, NaiveDate) {
+    let year = if on.month() >= 7 { on.year() } else { on.year() - 1 };
+    let start = nth_weekday(year, 8, Weekday::Mon, 3);
+    let end = nth_weekday(year, 12, Weekday::Fri, 3);
+    let thanksgiving = nth_weekday(year, 11, Weekday::Thu, 4);
+    (start, end, thanksgiving - Duration::days(3), thanksgiving + Duration::days(1))
+}
+
+pub async fn seed_demo(pool: &Pool) -> CoreResult<Demo> {
+    let tz_name = "America/Chicago";
+    let (_, user) = users::setup_guardian(
+        pool,
+        SetupGuardian {
+            guardian_name: "Demo Parent".into(),
+            login: DEMO_LOGIN.into(),
+            password: DEMO_PASSWORD.into(),
+            household_name: "Demo Homeschool".into(),
+            jurisdiction_id: "US-TX".into(),
+            timezone: tz_name.into(),
+        },
+    )
+    .await?;
+    let actor = user.actor()?;
+    let now = today(hearth_core::time::parse_tz(tz_name)?);
+    let eli = students::create(
+        pool,
+        &actor,
+        NewStudent {
+            display_name: "Eli".into(),
+            birthdate: format_date(years_ago(now, 11) - Duration::days(30)),
+            grade_label: Some("5th grade".into()),
+            color: Some("blue".into()),
+            ..Default::default()
+        },
+    )
+    .await?;
+    let june = students::create(
+        pool,
+        &actor,
+        NewStudent {
+            display_name: "June".into(),
+            birthdate: format_date(years_ago(now, 6) - Duration::days(60)),
+            grade_label: Some("1st grade".into()),
+            color: Some("amber".into()),
+            simplified_mode: true,
+            ..Default::default()
+        },
+    )
+    .await?;
+    let (start, end, brk_start, brk_end) = fall_term(now);
+    let fall = terms::create(
+        pool,
+        &actor,
+        NewTerm {
+            name: "Fall term".into(),
+            start_date: format_date(start),
+            end_date: format_date(end),
+            school_days: None,
+        },
+    )
+    .await?;
+    terms::add_break(pool, &actor, &fall.id, "Thanksgiving week", &format_date(brk_start), &format_date(brk_end))
+        .await?;
+    if now > end {
+        // Keep the current week inside a term so the planner demo has school days.
+        let spring_start = nth_weekday(end.year() + 1, 1, Weekday::Mon, 2);
+        let spring_end = nth_weekday(end.year() + 1, 5, Weekday::Fri, 4);
+        terms::create(
+            pool,
+            &actor,
+            NewTerm {
+                name: "Spring term".into(),
+                start_date: format_date(spring_start),
+                end_date: format_date(spring_end),
+                school_days: None,
+            },
+        )
+        .await?;
+    }
+    users::set_student_pin(pool, &actor, &eli.id, "1111").await?;
+    users::set_student_pin(pool, &actor, &june.id, "2222").await?;
+    Ok(Demo { actor, eli: eli.id, june: june.id })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use hearth_core::time::parse_date;
+
+    #[test]
+    fn fall_term_dates_follow_the_calendar() {
+        let (s, e, bs, be) = fall_term(parse_date("2026-11-12").unwrap());
+        assert_eq!(format_date(s), "2026-08-17");
+        assert_eq!(format_date(e), "2026-12-18");
+        assert_eq!((format_date(bs), format_date(be)), ("2026-11-23".into(), "2026-11-27".into()));
+        let (s2, ..) = fall_term(parse_date("2027-03-01").unwrap());
+        assert_eq!(s2.year(), 2026);
+    }
+
+    #[tokio::test]
+    async fn seed_then_student_list_returns_two() {
+        let dir = std::env::temp_dir().join(format!("hearth-seed-{}", hearth_core::ids::new_id()));
+        let pool = hearth_core::db::open(&dir).await.unwrap();
+        let demo = seed_demo(&pool).await.unwrap();
+        let mut config = hearth_core::config::Config::default();
+        config.storage.data_dir = dir.to_string_lossy().to_string();
+        let app = hearth_api::App::new(pool, config);
+        let ctx = hearth_api::Ctx { app, actor: Some(demo.actor), session_id: None };
+        let list = hearth_api::registry().call(ctx, "student.list", serde_json::json!({})).await.unwrap();
+        let names: Vec<_> =
+            list.as_array().unwrap().iter().map(|s| s["displayName"].as_str().unwrap().to_string()).collect();
+        assert_eq!(names, vec!["Eli", "June"]);
+        assert_eq!(list[0]["age"], 11);
+        assert_eq!(list[1]["age"], 6);
+    }
+}

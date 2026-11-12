@@ -1,1 +1,3 @@
-//! hearth-cli
+//! hearth-cli library: seeding and admin operations used by the binary.
+
+pub mod seed;

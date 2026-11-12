@@ -62,3 +62,8 @@ Reason: §B5 requires argon2id; RustCrypto crates are pure Rust and cross-platfo
 Date: 2026-11-12
 Decision: Session id travels only in the `hearth_session` cookie (`HttpOnly; SameSite=Strict`, `Secure` when HTTPS). Login commands return `csrfToken` in the body; `auth.status`/`auth.me` return it again after reload. Every non-exempt `POST /api/{command}` must send it in `X-CSRF-Token`. Handlers hand sessions to the transport via a private `_session` key the server strips before responding.
 Reason: §B5; one handler implementation serves both the HTTP server and desktop IPC.
+
+## ADR-011: clap for the admin CLI; demo credentials
+Date: 2026-11-12
+Decision: `hearth-cli` uses clap (derive). `seed --demo` creates guardian `demo` / `demo-password` and student PINs 1111 (Eli) and 2222 (June); demo data only. All demo dates are computed from today (fall term = third Monday of August to third Friday of December, Thanksgiving week off).
+Reason: The demo and e2e tests need a sign-in; no program dates are involved and nothing is hard-coded to a year.
