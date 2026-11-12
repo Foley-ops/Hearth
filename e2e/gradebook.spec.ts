@@ -7,7 +7,7 @@ test('weighted course: enter scores, the average shows the expected value', asyn
   await page.goto(server.url + '/settings/courses');
   await page.getByRole('button', { name: 'New course' }).click();
   const dialog = page.getByRole('dialog', { name: 'New course' });
-  await dialog.getByLabel('Course title').fill('Math 5');
+  await dialog.getByLabel('Course title').fill('Weighted math');
   await dialog.getByLabel('Eli').check();
   await dialog.getByRole('button', { name: 'Save' }).click();
   await expect(dialog).toBeHidden();
@@ -15,7 +15,7 @@ test('weighted course: enter scores, the average shows the expected value', asyn
   const students = await api<{ id: string; displayName: string }[]>(page, 'student.list', {});
   const eli = students.find((s) => s.displayName === 'Eli')!.id;
   const courses = await api<{ id: string; title: string }[]>(page, 'course.list', {});
-  const course = courses.find((c) => c.title === 'Math 5')!.id;
+  const course = courses.find((c) => c.title === 'Weighted math')!.id;
   for (const [title, category, points] of [
     ['Fractions test', 'Test', 50],
     ['Adding unlike denominators', 'Practice', 20],
@@ -24,13 +24,14 @@ test('weighted course: enter scores, the average shows the expected value', asyn
   }
 
   await page.goto(server.url + '/gradebook');
-  const card = page.getByRole('button', { name: /Math 5/ });
+  const card = page.getByRole('button', { name: /Weighted math/ });
   await expect(card).toContainText('–');
+  await card.click();
   await page.getByLabel('Fractions test score').fill('45');
   await expect(card).toContainText('90% A-');
   await page.getByLabel('Adding unlike denominators score').fill('15');
   // Test 90% × 40 + Practice 75% × 30, over the 70 points of weight that have scores.
   await expect(card).toContainText('84% B');
   await page.reload();
-  await expect(page.getByRole('button', { name: /Math 5/ })).toContainText('84% B');
+  await expect(page.getByRole('button', { name: /Weighted math/ })).toContainText('84% B');
 });

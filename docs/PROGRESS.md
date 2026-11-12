@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, fill in the drift checklist from `IDEA.md` §7.
 
-**Current step:** S160
+**Current step:** S161
 
 ## Steps
 
@@ -198,7 +198,7 @@ Update after every step: tick the box, add the commit hash. At each phase gate, 
 - [x] S157 · Compliance page — e943705
 - [x] S158 · Evidence on tasks — 9e55d35
 - [x] S159 · Feed fixtures for UI and e2e — 8547f96
-- [ ] S160 · Compliance end-to-end
+- [x] S160 · Compliance end-to-end — ef7889e
 - [ ] S161 · Phase gate 10
 
 ### Phase 11 — Program-feed watcher (service side)
@@ -463,6 +463,21 @@ Gate: S145  Date: 2026-11-12
 9 every feature traces to R1–R21 / non-negotiables: yes
 10 everything exportable: yes
 Notes: Layouts vs mockups: StudentWeb (desktop tabs Today/Assignments/Books/My grades/Portfolio), StudentTablet (young: Hi + Hear it + Done for now, My day tiles ≥76px, Now card with numbered steps, Take a photo / I did it at 88px, Story time with Tell what happened), KidPortal (phone header + Switch, Today with 'n of m done', bottom tabs Today / My work / Reading). Q3 checked with care: matrix rows for every student command as own/sibling, new unfiltered-list leak test (found and fixed course.list sibling ids + textbook.list shelf), sibling attachment download 403 over HTTP, kiosk window cannot sign out or run guardian commands. Q4: student e2e passes at 820×1180 touch; recorder and photo fall back to file inputs on desktop; no feature needs a phone.
+```
+
+```
+Gate: S161  Date: 2026-11-12
+1 offline ok: yes
+2 data local unless guardian enabled sync: yes
+3 students blocked from siblings/guardian data: yes
+4 every student feature works in browser + tablet, no phone: yes
+5 schedule changes by drag and drop, undoable: yes
+6 program dates from feed/pack with source + last checked: yes
+7 no textbook text or problems stored or shipped: yes
+8 screens match mockups: yes
+9 every feature traces to R1–R21 / non-negotiables: yes
+10 everything exportable: yes
+Notes: Q6 checked with care: program dates appear only in the signed feed (fixtures/feeds for tests); a sweep of web/src and non-test Rust found no hard-coded program dates (only doc comments and test data). The compliance pack refuses literal dates in a requirement window (only { feed: … }). The window card shows every source with its checked time, the feed version and 'signature verified', and on a failed check keeps the last verified state and shows the error (e2e). Q8: Compliance page follows Compliance.dc.html (header line, filter pills, green banner with TEA/THSC links, window card with pill/headline/sub/timeline/legend/sources/actions/history, requirement cards with coverage table and gap, letter preview). Full e2e suite passes (gradebook spec now uses its own course name; the demo seed already has Math 5).
 ```
 
 ## Noticed (not in the current step)
