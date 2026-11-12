@@ -185,8 +185,8 @@ function NodeRow({ node, textbookId, depth }: { node: StructureNode; textbookId:
               })
             }
           >
-            + {t(`structure.kind_${child}`)}
-            <span className="visually-hidden"> {t('structure.inLabel', { label })}</span>
+            + {t(`structure.kind_${child}`)}{' '}
+            <span className="visually-hidden">{t('structure.inLabel', { label })}</span>
           </Button>
         )}
         <Button

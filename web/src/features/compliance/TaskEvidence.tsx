@@ -34,8 +34,7 @@ export function TaskEvidence({ task, label }: { task: Task; label: string }) {
       {!done && (
         <>
           <label className="btn btn-small">
-            {t('compliance.attachProof')}
-            <span className="visually-hidden"> {t('compliance.forTask', { label })}</span>
+            {t('compliance.attachProof')} <span className="visually-hidden">{t('compliance.forTask', { label })}</span>
             <input
               className="visually-hidden"
               type="file"

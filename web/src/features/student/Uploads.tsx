@@ -59,8 +59,8 @@ export function PhotoButton({
   const toast = useToast();
   return (
     <label className={disabled ? 'btn btn-small btn-disabled' : 'btn btn-small'}>
-      {count > 0 ? t('student.photoAdded') : t('student.addPhoto')}
-      <span className="visually-hidden"> {t('student.forProblem', { label })}</span>
+      {count > 0 ? t('student.photoAdded') : t('student.addPhoto')}{' '}
+      <span className="visually-hidden">{t('student.forProblem', { label })}</span>
       <input
         className="visually-hidden"
         type="file"

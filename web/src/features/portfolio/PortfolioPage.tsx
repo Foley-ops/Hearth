@@ -66,7 +66,12 @@ export function StarButton({
     >
       <span aria-hidden="true">{starred ? '★ ' : '☆ '}</span>
       {starred ? t('portfolio.inPortfolio') : t('portfolio.star')}
-      {context && <span className="visually-hidden"> {context}</span>}
+      {context && (
+        <>
+          {' '}
+          <span className="visually-hidden">{context}</span>
+        </>
+      )}
     </Button>
   );
 }

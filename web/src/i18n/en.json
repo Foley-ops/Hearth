@@ -194,7 +194,12 @@
     "monthLabel": "Month",
     "openDay": "Open {date}",
     "monthCounts": "{total} blocks · {done} done",
-    "moved": "Moved {title}."
+    "moved": "Moved {title}.",
+    "scheduleItem": "Schedule…",
+    "scheduleTitle": "Schedule {title}",
+    "startTime": "Start time",
+    "place": "Place it",
+    "placed": "{title} is on the planner."
   },
   "rhythms": {
     "title": "Day rhythms",

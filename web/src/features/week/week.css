@@ -235,3 +235,8 @@
   font-size: 12px;
   color: var(--color-text2);
 }
+
+.tray-schedule {
+  align-self: flex-start;
+  margin-top: 4px;
+}

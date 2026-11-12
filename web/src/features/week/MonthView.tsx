@@ -57,8 +57,7 @@ export function MonthView({
             .join(' ');
           return (
             <button key={d} type="button" className={cls} onClick={() => onPick(d)}>
-              <span className="num">{Number(d.slice(8))}</span>
-              <span className="visually-hidden"> {longDay(d)}</span>
+              <span className="num">{Number(d.slice(8))}</span> <span className="visually-hidden">{longDay(d)}</span>
               {c && <span className="counts">{t('week.monthCounts', { total: c.total, done: c.done })}</span>}
             </button>
           );
