@@ -524,5 +524,15 @@
     "selfCheckNow": "Now check with your solutions manual and fix anything that's off.",
     "typedLabel": "Your work",
     "uploadAudio": "Upload a recording"
+  },
+  "typed": {
+    "formatting": "Formatting",
+    "bold": "Bold",
+    "italic": "Italic",
+    "numbered": "Numbered list",
+    "attach": "Attach file",
+    "words": "{n} words · your parent can comment right on the text",
+    "saving": "Saving…",
+    "savedNow": "Saved just now"
   }
 }

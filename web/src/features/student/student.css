@@ -212,6 +212,23 @@
   flex-direction: column;
   gap: 8px;
 }
+.typed-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.field-label {
+  font-size: 13px;
+  font-weight: 600;
+}
+.editor-area {
+  min-height: 160px;
+  padding: 10px 12px;
+  border: 1px solid var(--color-border-input);
+  border-radius: var(--radius-input);
+  background: var(--color-surface);
+  line-height: 1.5;
+}
 .btn-disabled {
   opacity: 0.55;
 }
