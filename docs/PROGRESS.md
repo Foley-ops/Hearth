@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, fill in the drift checklist from `IDEA.md` §7.
 
-**Current step:** S141
+**Current step:** S142
 
 ## Steps
 
@@ -176,7 +176,7 @@ Update after every step: tick the box, add the commit hash. At each phase gate, 
 - [x] S138 · Phone layout — ea21b62
 - [x] S139 · Student books — 0016176
 - [x] S140 · Student grades and portfolio — 6c18c67
-- [ ] S141 · Guardian submission review
+- [x] S141 · Guardian submission review — 99eb636
 - [ ] S142 · Kiosk mode
 - [ ] S143 · Student authorization sweep
 - [ ] S144 · Student portal end-to-end

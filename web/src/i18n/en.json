@@ -613,5 +613,14 @@
     "whatToFix": "What should be fixed?",
     "return": "Return for revision",
     "returned": "Returned for revision."
+  },
+  "kiosk": {
+    "title": "Leaving the student window",
+    "body": "Ask a grown-up to type their password.",
+    "password": "Guardian password",
+    "stay": "Stay here",
+    "leave": "Leave",
+    "openTitle": "Open student window",
+    "openBody": "Opens a window that shows only this student's portal. Closing it needs your password."
   }
 }

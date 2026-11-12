@@ -1,4 +1,5 @@
 import { Navigate, NavLink, Outlet } from 'react-router';
+import { OpenStudentWindow } from '../features/student/Kiosk';
 import { isTauri } from '../api/call';
 import { useCommand } from '../api/hooks';
 import type { Student } from '../api/types';
@@ -79,6 +80,7 @@ export function GuardianShell() {
     <div className="shell">
       <Sidebar householdName={s.me.household.name} />
       <Outlet />
+      {s.me.role === 'guardian' && <OpenStudentWindow />}
     </div>
   );
 }

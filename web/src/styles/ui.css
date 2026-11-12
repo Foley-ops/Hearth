@@ -478,6 +478,11 @@ table.table td {
   background: var(--color-surface-subtle);
   font-size: 12px;
 }
+.kiosk-pick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
 .thumb-btn {
   padding: 0;
   border: none;

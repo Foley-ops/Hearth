@@ -6,6 +6,7 @@ import type { Me } from '../../api/types';
 import { useSession } from '../../app/session';
 import { Avatar, Button } from '../../components';
 import { t } from '../../i18n';
+import { isKiosk, KioskUnlock } from './Kiosk';
 import './student.css';
 
 export type StudentLayout = 'desktop' | 'tablet' | 'phone' | 'young';
@@ -58,6 +59,8 @@ export const STUDENT_TABS: { to: string; key: string; phone?: boolean }[] = [
 export function SignOut({ label, className }: { label: string; className?: string }) {
   const qc = useQueryClient();
   const navigate = useNavigate();
+  // A desktop student window is left with a guardian password, not a sign-out button.
+  if (isKiosk()) return null;
   return (
     <Button
       size={className ? 'normal' : 'small'}
@@ -91,6 +94,7 @@ export function StudentShell() {
     return (
       <Ctx.Provider value={ctx}>
         <div className="student-app young" data-layout="young">
+          <KioskUnlock />
           <Outlet />
         </div>
       </Ctx.Provider>
@@ -100,6 +104,7 @@ export function StudentShell() {
     return (
       <Ctx.Provider value={ctx}>
         <div className="student-app phone" data-layout="phone">
+          <KioskUnlock />
           <header className="phone-head">
             <Avatar name={student.displayName} color={student.color} size={40} />
             <div className="who">
@@ -125,6 +130,7 @@ export function StudentShell() {
   return (
     <Ctx.Provider value={ctx}>
       <div className={`student-app ${layout}`} data-layout={layout}>
+        <KioskUnlock />
         <header className="portal-bar">
           <div className="brand">
             <span className="wordmark">Hearth</span>
