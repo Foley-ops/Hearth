@@ -226,5 +226,52 @@ pub fn router(state: ServerState) -> Router {
     r.with_state(state)
 }
 
+/// A running server; dropping it does not stop it, call [`Handle::stop`].
+pub struct Handle {
+    pub addr: std::net::SocketAddr,
+    shutdown: Option<tokio::sync::oneshot::Sender<()>>,
+    task: tokio::task::JoinHandle<()>,
+}
+
+impl Handle {
+    /// `http://<addr>`.
+    pub fn url(&self) -> String {
+        format!("http://{}", self.addr)
+    }
+
+    /// Stop accepting connections and wait for the server task to finish.
+    pub async fn stop(mut self) {
+        if let Some(tx) = self.shutdown.take() {
+            let _ = tx.send(());
+        }
+        let _ = self.task.await;
+    }
+}
+
+/// Start the server for `app` on `config.server.bind:port` (port 0 picks a free port).
+pub async fn start(app: Arc<App>) -> hearth_core::CoreResult<Handle> {
+    let addr = format!("{}:{}", app.config.server.bind, app.config.server.port);
+    let mut state = ServerState::new(app);
+    state.web_dir = default_web_dir();
+    start_with(state, &addr).await
+}
+
+pub async fn start_with(state: ServerState, addr: &str) -> hearth_core::CoreResult<Handle> {
+    let listener = tokio::net::TcpListener::bind(addr)
+        .await
+        .map_err(|e| CoreError::Unavailable(format!("could not listen on {addr}: {e}")))?;
+    let addr = listener.local_addr().map_err(CoreError::internal)?;
+    let (tx, rx) = tokio::sync::oneshot::channel::<()>();
+    let router = router(state);
+    let task = tokio::spawn(async move {
+        let _ = axum::serve(listener, router)
+            .with_graceful_shutdown(async move {
+                let _ = rx.await;
+            })
+            .await;
+    });
+    Ok(Handle { addr, shutdown: Some(tx), task })
+}
+
 #[cfg(test)]
 mod tests;

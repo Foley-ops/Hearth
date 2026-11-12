@@ -120,3 +120,19 @@ async fn healthz_reports_version() {
     assert_eq!(v["ok"], true);
     assert_eq!(v["version"], env!("CARGO_PKG_VERSION"));
 }
+
+#[tokio::test]
+async fn start_and_stop_twice_on_random_ports() {
+    for _ in 0..2 {
+        let app = App::in_memory().await;
+        let mut config = app.config.clone();
+        config.server.port = 0;
+        let app = App::new(app.pool.clone(), config);
+        let handle = start(app).await.unwrap();
+        let url = handle.url();
+        let ok = reqwest::get(format!("{url}/healthz")).await.unwrap();
+        assert_eq!(ok.status(), 200);
+        handle.stop().await;
+        assert!(reqwest::get(format!("{url}/healthz")).await.is_err(), "server must be stopped");
+    }
+}
