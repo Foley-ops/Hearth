@@ -52,3 +52,8 @@ Reason: §B2 requires ULID strings; sortable and URL-safe.
 Date: 2026-11-12
 Decision: `sqlx` (SQLite, tokio runtime) with embedded migrations via `sqlx::migrate!`; queries use the runtime `query`/`query_as` API, not the compile-time-checked macros.
 Reason: Compile-time checking needs a live database during builds (or an offline cache to maintain); runtime queries keep the build hermetic. Schema drift is caught by the schema snapshot test (S025) and per-repository tests.
+
+## ADR-009: argon2 crate (argon2id defaults) for passwords and PINs
+Date: 2026-11-12
+Decision: RustCrypto `argon2` with default argon2id parameters, PHC-string storage, salts from `getrandom`.
+Reason: §B5 requires argon2id; RustCrypto crates are pure Rust and cross-platform.

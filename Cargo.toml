@@ -14,8 +14,3 @@ publish = false
 
 [workspace.lints.clippy]
 all = { level = "warn", priority = -1 }
-
-[workspace.dependencies]
-hearth-core = { path = "crates/hearth-core" }
-hearth-api = { path = "crates/hearth-api" }
-hearth-server = { path = "crates/hearth-server" }
