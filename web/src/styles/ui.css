@@ -402,6 +402,18 @@ a:hover {
   min-height: 32px;
 }
 
+/* Offline indicator */
+.offline-banner {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  padding: 10px 16px;
+  background: var(--status-warn-bg);
+  color: var(--status-warn-fg);
+  font-weight: 600;
+  text-align: center;
+}
+
 /* Tables */
 .table-wrap {
   overflow-x: auto;

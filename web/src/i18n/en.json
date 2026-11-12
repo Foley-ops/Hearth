@@ -123,5 +123,12 @@
     "subjectsHint": "Comma-separated, e.g. physical_education, health",
     "countsAs": "Counts as {list}",
     "noSubjects": "Not counted toward any compliance subject"
+  },
+  "errors": {
+    "generic": "Something went wrong",
+    "offline": "We can't reach Hearth right now. Your changes will be saved when it's back.",
+    "crashTitle": "Something went wrong",
+    "crashBody": "Hearth hit an unexpected problem on this page. Your data is safe.",
+    "reload": "Reload Hearth"
   }
 }
