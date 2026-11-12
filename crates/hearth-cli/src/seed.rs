@@ -174,3 +174,35 @@ mod tests {
         );
     }
 }
+
+#[cfg(test)]
+mod today_tests {
+    use super::*;
+    use chrono::{Datelike, Duration, Utc};
+
+    /// S183: the Today aggregate against the demo household (Wednesday of the current week).
+    #[tokio::test]
+    async fn today_summary_on_the_demo_seed() {
+        let dir = std::env::temp_dir().join(format!("hearth-today-{}", hearth_core::ids::new_id()));
+        let pool = hearth_core::db::open(&dir).await.unwrap();
+        let demo = seed_demo(&pool).await.unwrap();
+        let now = Utc::now();
+        let monday = now.date_naive() - Duration::days(now.weekday().num_days_from_monday() as i64);
+        let wednesday = (monday + Duration::days(2)).and_hms_opt(16, 10, 0).unwrap().and_utc();
+        let s = hearth_core::today::summary(&pool, &demo.actor, wednesday).await.unwrap();
+        let names: Vec<_> = s.students.iter().map(|d| d.display_name.as_str()).collect();
+        assert_eq!(names, ["Eli", "June"]);
+        assert!(s.students.iter().all(|d| d.total > 0), "the demo rhythms fill the current week");
+        let term = s.term.clone().expect("the demo fall term");
+        assert_eq!(term.name, "Fall term");
+        assert!(term.day >= 0 && term.day <= term.of && term.of > 60);
+        let c = s.compliance.clone().unwrap();
+        assert_eq!(c.jurisdiction, "Texas");
+        // Both demo students left a public school; their withdrawal tasks are still open.
+        assert!(!c.compliant && c.open_required >= 1);
+        assert!(s.needs_you.iter().any(|n| n.kind == "compliance"));
+        assert_eq!(s.reading.len(), 2);
+        assert!(s.students.iter().any(|d| d.reading.is_some()), "the demo reading log has a book in progress");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}

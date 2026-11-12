@@ -31,6 +31,7 @@ pub mod telemetry;
 pub mod templates;
 pub mod terms;
 pub mod time;
+pub mod today;
 
 #[cfg(test)]
 pub(crate) mod testutil;
