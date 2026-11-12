@@ -18,3 +18,4 @@ desktop.ini
 # Delivered kit archive (contents are in docs/)
 /hearth-project-kit.zip
 feeds/snapshots/
+feeds/pending/*.json

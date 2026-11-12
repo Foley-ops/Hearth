@@ -10,6 +10,7 @@ workspace = true
 [dependencies]
 anyhow = "1.0.104"
 chrono = "0.4.45"
+chrono-tz = "0.10.4"
 hearth-core = { version = "0.1.0", path = "../hearth-core" }
 regex = "1.13.1"
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls"] }
