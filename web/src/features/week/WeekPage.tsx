@@ -7,7 +7,8 @@ import { t } from '../../i18n';
 import { addDays, mondayOf, parseHm, todayIn, weekTitle, zonedToUtc } from '../../lib/time';
 import type { Category } from '../settings/CategoriesSettings';
 import type { Term } from '../settings/TermsSettings';
-import type { Household, Occurrence } from './types';
+import { BlocksLayer } from './Blocks';
+import type { Conflict, Household, Occurrence } from './types';
 import { WeekGrid, type GridGeometry } from './WeekGrid';
 import './week.css';
 
@@ -82,8 +83,9 @@ export function WeekPage() {
   const monday = params.get('week') ?? mondayOf(today);
   const students = useCommand<Student[]>('student.list', {});
   const terms = useCommand<Term[]>('term.list', {});
-  useCommand<Category[]>('category.list', {});
-  const { occurrences } = useWeekData(monday, 5);
+  const categories = useCommand<Category[]>('category.list', {});
+  const { occurrences, from, to } = useWeekData(monday, 5);
+  const conflicts = useCommand<Conflict[]>('schedule.conflicts', { from, to }, { enabled: !!household.data });
 
   const go = (next: Partial<{ week: string; view: View; day: string }>) => {
     const p = new URLSearchParams(params);
@@ -135,7 +137,15 @@ export function WeekPage() {
       </header>
       <Legend students={students.data ?? []} showExternal={showExternal} />
       <div className="week-layout">
-        <WeekGrid geometry={geometry} today={today} />
+        <WeekGrid geometry={geometry} today={today}>
+          <BlocksLayer
+            g={geometry}
+            tz={tz}
+            occurrences={occurrences.data ?? []}
+            categories={categories.data ?? []}
+            conflicts={conflicts.data ?? []}
+          />
+        </WeekGrid>
       </div>
     </main>
   );
