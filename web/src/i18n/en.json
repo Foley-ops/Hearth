@@ -73,7 +73,8 @@
     "server": "Household server",
     "backup": "Backup",
     "export": "Export / Import",
-    "packs": "Packs"
+    "packs": "Packs",
+    "comingSoon": "This section arrives in a later build step."
   },
   "students": {
     "title": "Students",
@@ -95,5 +96,19 @@
     "pinHint": "4 to 6 digits. Used on the student sign-in keypad.",
     "savePin": "Save PIN",
     "pinSaved": "{name}'s PIN is saved."
+  },
+  "terms": {
+    "addTerm": "Add a term",
+    "name": "Term name",
+    "start": "First day",
+    "end": "Last day",
+    "breaks": "Breaks",
+    "noBreaks": "No breaks yet.",
+    "addBreak": "Add break",
+    "breakName": "Break name",
+    "breakStart": "First day off",
+    "breakEnd": "Last day off",
+    "removeBreak": "Remove {name}",
+    "schoolDaysFor": "School days for {name}"
   }
 }

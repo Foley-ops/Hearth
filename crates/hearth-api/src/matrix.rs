@@ -34,6 +34,12 @@ pub const ROWS: &[Row] = &[
     ("student.update", r#"{"id":"$ELI","gradeLabel":"5th"}"#, [A, D, D, D]),
     ("student.setPin", r#"{"id":"$ELI","pin":"1234"}"#, [A, D, D, D]),
     ("student.archive", r#"{"id":"$ELI","archived":false}"#, [A, D, D, D]),
+    // terms
+    ("term.list", "{}", [A, D, D, D]),
+    ("term.create", r#"{"name":"Fall","startDate":"2026-08-17","endDate":"2026-12-18"}"#, [A, D, D, D]),
+    ("term.update", r#"{"id":"x"}"#, [A, D, D, D]),
+    ("term.addBreak", r#"{"termId":"x","name":"B","startDate":"2026-11-23","endDate":"2026-11-27"}"#, [A, D, D, D]),
+    ("term.removeBreak", r#"{"id":"x"}"#, [A, D, D, D]),
 ];
 
 fn fill(k: &Kit, s: &str) -> Value {

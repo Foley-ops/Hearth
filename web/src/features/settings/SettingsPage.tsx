@@ -1,7 +1,8 @@
 import { NavLink, Navigate, Route, Routes } from 'react-router';
-import { Placeholder } from '../../app/Placeholder';
+import { Card } from '../../components';
 import { t } from '../../i18n';
 import { StudentsSettings } from './StudentsSettings';
+import { TermsSettings } from './TermsSettings';
 import './settings.css';
 
 export const SECTIONS: { path: string; key: string }[] = [
@@ -39,8 +40,13 @@ export function SettingsPage() {
       <Routes>
         <Route index element={<Navigate to="students" replace />} />
         <Route path="students" element={<StudentsSettings />} />
-        {SECTIONS.filter((s) => s.path !== 'students').map((s) => (
-          <Route key={s.path} path={s.path} element={<Placeholder title={t(s.key)} />} />
+        <Route path="terms" element={<TermsSettings />} />
+        {SECTIONS.filter((s) => !['students', 'terms'].includes(s.path)).map((s) => (
+          <Route
+            key={s.path}
+            path={s.path}
+            element={<Card title={t(s.key)}>{t('settings.comingSoon')}</Card>}
+          />
         ))}
       </Routes>
     </main>

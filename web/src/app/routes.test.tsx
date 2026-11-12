@@ -18,6 +18,7 @@ const cases: [string, string][] = [
   ['/review/s1', 'Review'],
   ['/portfolio/s1', 'Portfolio'],
   ['/settings/students', 'Settings'],
+  ['/settings/terms', 'Settings'],
   ['/community', 'Community'],
   ['/plugins', 'Plugins'],
   ['/student/today', 'Today'],
