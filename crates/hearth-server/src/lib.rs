@@ -202,6 +202,24 @@ async fn download(State(state): State<ServerState>, Path(id): Path<String>, head
     }
 }
 
+/// `GET /ics/{token}.ics`: a read-only calendar feed. The token is the only credential, so
+/// calendar apps on the LAN (household mode) can subscribe without signing in.
+async fn ics(State(state): State<ServerState>, Path(file): Path<String>) -> Response {
+    let Some(token) = file.strip_suffix(".ics") else { return StatusCode::NOT_FOUND.into_response() };
+    match hearth_core::calendar::ics::render(&state.app.pool, token).await {
+        Ok(Some(body)) => (
+            [
+                (header::CONTENT_TYPE, "text/calendar; charset=utf-8".to_string()),
+                (header::CACHE_CONTROL, "private, max-age=300".to_string()),
+            ],
+            body,
+        )
+            .into_response(),
+        Ok(None) => StatusCode::NOT_FOUND.into_response(),
+        Err(e) => error_response(&e),
+    }
+}
+
 async fn healthz() -> axum::Json<Value> {
     axum::Json(serde_json::json!({ "ok": true, "version": env!("CARGO_PKG_VERSION") }))
 }
@@ -231,6 +249,7 @@ pub fn router(state: ServerState) -> Router {
             post(|s, h, b| api(s, Path("import.apply".to_string()), h, b)).layer(DefaultBodyLimit::max(IMPORT_LIMIT)),
         )
         .route("/api/{command}", post(api))
+        .route("/ics/{file}", get(ics))
         .route("/healthz", get(healthz));
     if let Some(dir) = web_dir {
         let index = dir.join("index.html");

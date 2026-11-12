@@ -167,6 +167,41 @@ async fn sibling_attachments_are_not_downloadable() {
     assert_eq!(anon.status(), 403);
 }
 
+/// A calendar app subscribes with only the token; rotating the token cuts it off.
+#[tokio::test]
+async fn ics_feed_by_token() {
+    let (base, c) = spawn().await;
+    let csrf = signed_in(&base, &c).await;
+    let (_, eli) =
+        post(&c, &base, "student.create", json!({ "displayName": "Eli", "birthdate": "2015-09-01" }), Some(&csrf))
+            .await;
+    let (_, cats) = post(&c, &base, "category.list", json!({}), Some(&csrf)).await;
+    let together = cats.as_array().unwrap().iter().find(|c| c["kind"] == "together").unwrap()["id"].clone();
+    let block = json!({ "title": "Read-aloud", "categoryId": together, "startAt": "2026-11-09T15:00:00Z",
+        "durationMin": 30, "rrule": "FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR", "together": true });
+    let (s, v) = post(&c, &base, "schedule.createBlock", block, Some(&csrf)).await;
+    assert_eq!(s, 200, "{v}");
+    let (_, feed) =
+        post(&c, &base, "calendar.icsUrl", json!({ "scope": "student", "studentId": eli["id"] }), Some(&csrf)).await;
+    let path = feed["path"].as_str().unwrap().to_string();
+
+    // No cookies: a calendar app.
+    let app = reqwest::Client::new();
+    let r = app.get(format!("{base}{path}")).send().await.unwrap();
+    assert_eq!(r.status(), 200);
+    assert!(r.headers()["content-type"].to_str().unwrap().starts_with("text/calendar"));
+    let body = r.text().await.unwrap();
+    assert!(body.starts_with("BEGIN:VCALENDAR"));
+    assert!(body.contains("SUMMARY:Read-aloud") && body.contains("RRULE:FREQ=WEEKLY;BYDAY=MO,TU,WE,TH,FR"));
+
+    let (_, rotated) =
+        post(&c, &base, "calendar.rotateIcsToken", json!({ "scope": "student", "studentId": eli["id"] }), Some(&csrf))
+            .await;
+    assert_eq!(app.get(format!("{base}{path}")).send().await.unwrap().status(), 404);
+    assert_eq!(app.get(format!("{base}{}", rotated["path"].as_str().unwrap())).send().await.unwrap().status(), 200);
+    assert_eq!(app.get(format!("{base}/ics/nope.ics")).send().await.unwrap().status(), 404);
+}
+
 #[tokio::test]
 async fn healthz_reports_version() {
     let (base, c) = spawn().await;
