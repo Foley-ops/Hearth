@@ -6,6 +6,7 @@ pub mod household;
 pub mod ids;
 pub mod students;
 pub mod telemetry;
+pub mod terms;
 pub mod time;
 
 pub use error::{CoreError, CoreResult};
