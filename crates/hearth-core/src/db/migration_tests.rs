@@ -67,3 +67,18 @@ async fn m0004_schedule() {
     );
     insert(30).execute(&pool).await.unwrap();
 }
+
+#[tokio::test]
+async fn m0005_work() {
+    assert_tables(&[
+        "assignment",
+        "assignment_item",
+        "answer_key",
+        "submission",
+        "submission_answer",
+        "attachment",
+        "grade",
+        "comment",
+    ])
+    .await;
+}
