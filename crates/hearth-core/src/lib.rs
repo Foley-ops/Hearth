@@ -7,6 +7,7 @@ pub mod blobs;
 pub mod categories;
 pub mod compliance;
 pub mod config;
+pub mod courses;
 pub mod db;
 pub mod error;
 pub mod household;
