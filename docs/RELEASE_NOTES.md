@@ -1,5 +1,15 @@
 # Release notes
 
+## v0.2.0
+
+**Calendars.** Two-way sync with Google Calendar, Microsoft 365 and CalDAV (iCloud, Fastmail, Nextcloud): Hearth's blocks are pushed, other calendars' events come in as dashed read-only ghosts you can **Adopt**. Incremental (sync tokens and etags). Google and Microsoft need an app registration (see DEFERRED.md); until then they show "Not configured" and nothing is attempted. Settings → Calendars also shows the read-only ICS feed links with copy and rotate.
+
+**Library.** Materials: the curated resource directory with subject chips, search, cost, tags, "Add to a course", and a weekly link check so dead links are never shown as live. Research: studies by category with an honest evidence label (peer-reviewed journal, government report, advocacy organization), "Peer-reviewed only", and `hearth-cli research add --doi` for maintainers.
+
+**Plugins.** Content packs (`.hpack`, data only) add courses, templates, resources, research, calendar dates, textbook structures or a compliance draft; enable, disable and uninstall from the Plugins page. An example faith-studies pack ships as a fixture.
+
+**Compliance drafts.** `hearth-cli pack new-state` creates empty, unverified state packs; five drafts (CA, FL, NY, PA, OH) exist with no requirements and never appear in the jurisdiction picker until a maintainer verifies them.
+
 ## v0.1.0 (MVP)
 
 The first release that runs a two-student homeschool for a month without spreadsheets.

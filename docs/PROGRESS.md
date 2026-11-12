@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, fill in the drift checklist from `IDEA.md` §7.
 
-**Current step:** S208
+**Current step:** S209
 
 ## Steps
 
@@ -261,7 +261,7 @@ Update after every step: tick the box, add the commit hash. At each phase gate, 
 - [x] S205 · Content-pack plugins — 34d1163
 - [x] S206 · Example faith-studies pack — 6a0cf94
 - [x] S207 · Plugins page — 319abff
-- [ ] S208 · Draft state packs
+- [x] S208 · Draft state packs — 92e2992
 - [ ] S209 · v0.2 gate
 
 ### Phase 16 — v0.3: self-hosting and assessment
@@ -538,6 +538,21 @@ Gate: S194  Date: 2026-11-12
 9 every feature traces to R1–R21 / non-negotiables: yes
 10 everything exportable: yes
 Notes: v0.1 release gate. CHECK_E2E=1 scripts/check.sh passes: fmt, clippy -D warnings, all Rust tests, web lint/typecheck, 129 component tests, 11 Playwright specs (first-run, week, gradebook, builder, student portal on tablet, compliance windows, a11y on 3 viewports, perf). MVP screens vs mockups: Today (Today.dc.html), Week planner day/week/month (Main.dc.html), Gradebook, Books (textbooks + reading log), Assignment builder, Compliance, Student portal desktop (StudentWeb), younger-student tablet (StudentTablet) and phone (KidPortal) all follow their mockups in layout, wording and behavior; Library is v0.2. Q1 offline: yes (feeds/calendar off by default). Q2 local data: yes. Q3 sibling/guardian isolation: matrix + leak test + sibling download test. Q4 browser + tablet, no phone needed: yes (tablet e2e; household server screen added). Q5 drag + undo + keyboard: yes (tray keyboard path added). Q6 program dates from the signed feed with sources and last-checked: yes. Q7 no textbook text: yes. Q8 mockups: yes. Q9 traceable to R1–R21: yes (notes, backups, ICS, portfolio under R-export/R21/R3). Q10 exportable: yes. Installer: target/release/bundle/nsis/Hearth_0.1.0_x64-setup.exe (unsigned). Release notes: docs/RELEASE_NOTES.md.
+```
+
+```
+Gate: S209  Date: 2026-11-12
+1 offline ok: yes
+2 data local unless guardian enabled sync: yes
+3 students blocked from siblings/guardian data: yes
+4 every student feature works in browser + tablet, no phone: yes
+5 schedule changes by drag and drop, undoable: yes
+6 program dates from feed/pack with source + last checked: yes
+7 no textbook text or problems stored or shipped: yes
+8 screens match mockups: yes
+9 every feature traces to R1–R21 / non-negotiables: yes
+10 everything exportable: yes
+Notes: v0.2 gate. CHECK_E2E=1 scripts/check.sh passes (Rust tests incl. calendar adapters against mocked HTTP and a CalDAV fixture responder, plugins, library, link checker; 134 component tests; 11 Playwright specs incl. a11y on desktop/tablet/phone over /library, /plugins and /settings/calendars). Q1/Q2: calendar sync and link checks only run when a guardian connects an account or opens the library's packs; OAuth providers are 'Not configured' without an app registration, so nothing is attempted; tokens and app passwords stay local and are excluded from exports. Q3: calendar, pack and library commands are guardian/adult only (matrix). Q6: overlay dates from packs are labeled with the pack; program windows still come only from the signed feed. Q7: structure files in packs are validated (text keys refused). Q8: Library follows Library.dc.html (header line, tabs, search, subject chips, cards with cost pill/tags/link status/Add to a course/Open; research categories with counts, Peer-reviewed only, evidence and design chips, empty-category message). Q9: R3 two-way calendars, library and plugins are in PROJECT's v0.2 row. Q10: new tables (course_resource) export via the generic exporter; compliance drafts and packs are files. Versions bumped to 0.2.0.
 ```
 
 ## Noticed (not in the current step)
