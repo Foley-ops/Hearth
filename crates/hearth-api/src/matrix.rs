@@ -87,6 +87,7 @@ pub const ROWS: &[Row] = &[
     ("assignment.delete", r#"{"id":"$ELI_ASSIGNMENT"}"#, [A, D, D, D]),
     ("grade.set", r#"{"assignmentId":"$ELI_ASSIGNMENT","score":5}"#, [A, A, D, D]),
     ("grade.reportCard", r#"{"studentId":"$ELI"}"#, [A, A, D, D]),
+    ("attendance.summary", r#"{"studentId":"$ELI"}"#, [A, A, D, D]),
     ("gradebook.course", r#"{"courseId":"$COURSE","studentId":"$ELI"}"#, [A, A, A, D]),
     // books, reading, textbooks, structure
     ("book.lookupIsbn", r#"{"isbn":"9781934124215"}"#, [A, A, D, D]),

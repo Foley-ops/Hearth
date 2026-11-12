@@ -98,3 +98,67 @@ pub async fn summary(
     out.days = days.len() as i64;
     Ok(out)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::categories::{self, CategoryPatch};
+    use crate::db::open_in_memory;
+    use crate::scheduler::blocks::{self, NewBlock};
+    use crate::scheduler::ops;
+    use crate::scheduler::testkit::week;
+
+    #[tokio::test]
+    async fn days_and_hours_from_done_blocks() {
+        let pool = open_in_memory().await.unwrap();
+        let w = week(&pool).await;
+        let tz: Tz = "America/Chicago".parse().unwrap();
+        // Gardening counts as science once its category is mapped.
+        categories::update(
+            &pool,
+            &w.actor,
+            &w.cat_life,
+            CategoryPatch { compliance_subjects: Some(vec!["science".into()]), ..Default::default() },
+        )
+        .await
+        .unwrap();
+        let block = |title: &str, cat: &str, start: &str, min: i64, students: Vec<String>, together: bool| NewBlock {
+            title: title.into(),
+            category_id: cat.into(),
+            start_at: start.into(),
+            duration_min: min,
+            student_ids: students,
+            together,
+            ..Default::default()
+        };
+        let eli = vec![w.eli.clone()];
+        let made = [
+            // Mon Nov 9: Eli's math (academic, own lane) and a together read-aloud.
+            (block("Math", &w.cat_eli, "2026-11-09T14:30:00Z", 60, eli.clone(), false), true),
+            (block("Read-aloud", &w.cat_together, "2026-11-09T14:00:00Z", 30, vec![], true), true),
+            // Tue Nov 10: gardening (mapped life block) done; meal (unmapped) done but not counted.
+            (block("Gardening", &w.cat_life, "2026-11-10T15:00:00Z", 45, eli.clone(), false), true),
+            (block("Lunch", &w.cat_meal, "2026-11-10T18:00:00Z", 30, vec![], true), true),
+            // Wed Nov 11: math planned, not done.
+            (block("Math", &w.cat_eli, "2026-11-11T14:30:00Z", 60, eli.clone(), false), false),
+            // June's own block: not Eli's.
+            (block("Phonics", &w.cat_june, "2026-11-11T15:00:00Z", 30, vec![w.june.clone()], false), true),
+        ];
+        for (b, done) in made {
+            let start = b.start_at.clone();
+            let created = blocks::insert(&pool, &w.actor.household_id, &b).await.unwrap();
+            if done {
+                ops::set_status(&pool, &w.actor, &created.row.id, &start, "done").await.unwrap();
+            }
+        }
+        let from = NaiveDate::from_ymd_opt(2026, 11, 9).unwrap();
+        let to = NaiveDate::from_ymd_opt(2026, 11, 13).unwrap();
+        let s = summary(&pool, &w.actor.household_id, tz, &w.eli, from, to).await.unwrap();
+        assert_eq!(s.days, 2);
+        assert_eq!(s.minutes, 60 + 30 + 45);
+        assert_eq!(s.by_subject.get("science"), Some(&45));
+        assert_eq!(s.by_subject.get("other"), Some(&90), "math and read-aloud have no mapped subject here");
+        let june = summary(&pool, &w.actor.household_id, tz, &w.june, from, to).await.unwrap();
+        assert_eq!((june.days, june.minutes), (2, 30 + 30), "the together read-aloud counts for June too");
+    }
+}

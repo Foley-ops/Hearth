@@ -267,7 +267,42 @@ async fn report_card(ctx: Ctx, v: Value) -> CoreResult<Value> {
     }))
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct AttendanceReq {
+    student_id: String,
+    from: Option<String>,
+    to: Option<String>,
+}
+
+/// Days and hours from done blocks; defaults to the current term up to today.
+async fn attendance_summary(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    use hearth_core::time::parse_date;
+    let actor = ctx.actor()?.clone();
+    let r: AttendanceReq = parse(v)?;
+    students::get_in(ctx.pool(), &actor, &r.student_id).await?;
+    let hh = hearth_core::household::get(ctx.pool(), &actor.household_id).await?;
+    let today = hearth_core::time::today(hh.tz());
+    let terms = hearth_core::terms::list(ctx.pool(), &actor.household_id).await?;
+    let current = terms.iter().find(|t| {
+        t.term.start_date.as_str() <= today.to_string().as_str()
+            && t.term.end_date.as_str() >= today.to_string().as_str()
+    });
+    let from = match &r.from {
+        Some(d) => parse_date(d)?,
+        None => {
+            current.map(|t| parse_date(&t.term.start_date)).transpose()?.unwrap_or(today - chrono::Duration::days(120))
+        }
+    };
+    let to = match &r.to {
+        Some(d) => parse_date(d)?,
+        None => today,
+    };
+    ok(hearth_core::attendance::summary(ctx.pool(), &actor.household_id, hh.tz(), &r.student_id, from, to).await?)
+}
+
 pub fn register(r: &mut Registry) {
+    r.add("attendance.summary", MinRole::Adult, attendance_summary);
     r.add("grade.reportCard", MinRole::Adult, report_card);
     r.add("course.list", MinRole::Member, course_list);
     r.add("course.create", MinRole::Guardian, course_create);
