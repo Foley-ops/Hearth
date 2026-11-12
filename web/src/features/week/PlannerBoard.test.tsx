@@ -1,4 +1,4 @@
-import { act, fireEvent, waitFor } from '@testing-library/react';
+import { act, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { mockApi, renderAt } from '../../test/render';
 import { categories, weekOccurrences } from './fixtures';
@@ -13,6 +13,38 @@ test('dropTarget keeps the grab offset and snaps to rows', () => {
   const math = weekOccurrences[1]; // Thu 8:30 CST
   expect(dropTarget(g, TZ, math, '2026-11-13', 34 * 2 + 5)).toBe('2026-11-13T15:30:00Z');
   expect(dropTarget(g, TZ, math, '2026-11-12', -1000)).toBe('2026-11-12T14:00:00Z');
+});
+
+test('keyboard only: Enter picks up, arrows move, Enter drops', async () => {
+  const calls = mockApi({ 'schedule.moveOccurrence': {} });
+  const { container } = renderAt(
+    <PlannerBoard
+      geometry={g}
+      tz={TZ}
+      today="2026-11-12"
+      occurrences={weekOccurrences}
+      categories={categories}
+      conflicts={[]}
+      rangeKey={['schedule.listRange', {}]}
+    />,
+  );
+  const math = container.querySelector('[data-block^="math"]') as HTMLElement;
+  math.focus();
+  fireEvent.keyDown(math, { key: 'Enter' });
+  expect(math).toHaveClass('picked');
+  fireEvent.keyDown(math, { key: 'ArrowRight' });
+  fireEvent.keyDown(math, { key: 'ArrowDown' });
+  fireEvent.keyDown(math, { key: 'ArrowDown' });
+  expect(screen.getByText(/Friday, November 13, 9:30–10:30/)).toBeInTheDocument();
+  fireEvent.keyDown(math, { key: 'Enter' });
+  await waitFor(() => expect(calls.length).toBe(1));
+  expect(calls[0].payload).toMatchObject({ blockId: 'math', newStart: '2026-11-13T15:30:00Z', scope: 'this' });
+  // Escape cancels without saving.
+  fireEvent.keyDown(math, { key: 'Enter' });
+  fireEvent.keyDown(math, { key: 'ArrowLeft' });
+  fireEvent.keyDown(math, { key: 'Escape' });
+  expect(math).not.toHaveClass('picked');
+  expect(calls.length).toBe(1);
 });
 
 test('dragging the bottom edge resizes in 30-minute steps', async () => {

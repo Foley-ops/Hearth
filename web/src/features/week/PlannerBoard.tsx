@@ -15,10 +15,18 @@ import { useState, type CSSProperties, type ReactNode } from 'react';
 import { call, type ApiError } from '../../api/call';
 import { useToast } from '../../components';
 import { t } from '../../i18n';
-import { minutesOfDay, timeRange, zoned, zonedToUtc } from '../../lib/time';
+import { clock, longDate, minutesOfDay, timeRange, zoned, zonedToUtc } from '../../lib/time';
 import type { Category } from '../settings/CategoriesSettings';
 import { BlocksLayer, type Placement } from './Blocks';
-import { ROW_H, SLOT_MIN, WeekGrid, type GridGeometry } from './WeekGrid';
+import { ROW_H, SLOT_MIN, TIME_COL, WeekGrid, type GridGeometry } from './WeekGrid';
+
+/** A block picked up with the keyboard: offsets in days, 30-minute rows, and its duration. */
+export interface KeyMove {
+  key: string;
+  days: number;
+  rows: number;
+  dur: number;
+}
 import type { Conflict, Occurrence } from './types';
 
 export type Scope = 'this' | 'following' | 'all';
@@ -48,12 +56,19 @@ function DraggableBlock({
   style,
   dragging,
   onResize,
+  keyMove,
+  onKeyDown,
+  lanes,
 }: {
   p: Placement;
   content: ReactNode;
   style: CSSProperties;
   dragging: boolean;
   onResize: (o: Occurrence, newDuration: number) => void;
+  /** Pending keyboard move for this block, if it is picked up. */
+  keyMove: KeyMove | null;
+  onKeyDown: (e: React.KeyboardEvent, p: Placement) => void;
+  lanes: number;
 }) {
   const [preview, setPreview] = useState<number | null>(null);
   const startResize = (e: React.MouseEvent) => {
@@ -73,8 +88,15 @@ function DraggableBlock({
     document.addEventListener('mousemove', move);
     document.addEventListener('mouseup', up);
   };
-  const height = preview === null ? style.height : (preview / SLOT_MIN) * ROW_H - 4;
+  const dur = keyMove ? keyMove.dur : preview;
+  const height = dur === null ? style.height : (dur / SLOT_MIN) * ROW_H - 4;
   const { setNodeRef, listeners, attributes } = useDraggable({ id: p.key, data: { placement: p } });
+  const shifted: CSSProperties = keyMove
+    ? {
+        top: (style.top as number) + keyMove.rows * ROW_H,
+        left: `calc(${style.left} + (100% - ${TIME_COL}px) * ${keyMove.days * lanes} / ${lanes * 5})`,
+      }
+    : {};
   return (
     <div
       ref={setNodeRef}
@@ -83,8 +105,9 @@ function DraggableBlock({
       role="group"
       aria-roledescription={t('week.blockRole')}
       aria-label={p.occ.title}
-      className={dragging ? 'block dragging' : 'block'}
-      style={{ ...style, height, pointerEvents: dragging ? 'none' : undefined }}
+      className={dragging ? 'block dragging' : keyMove ? 'block picked' : 'block'}
+      style={{ ...style, ...shifted, height, pointerEvents: dragging ? 'none' : undefined }}
+      onKeyDown={(e) => onKeyDown(e, p)}
       data-block={p.key}
       data-col={p.col}
       data-top={p.top}
@@ -131,6 +154,68 @@ export function PlannerBoard({
   const qc = useQueryClient();
   const toast = useToast();
   const [dragging, setDragging] = useState<string | null>(null);
+  const [keyMove, setKeyMove] = useState<KeyMove | null>(null);
+  const [announce, setAnnounce] = useState('');
+  const lanes = Math.max(1, geometry.students.length);
+
+  const describe = (p: Placement, m: KeyMove) => {
+    const day = geometry.days[p.dayIdx + m.days];
+    const startMin = minutesOfDay(p.occ.start, tz) + m.rows * SLOT_MIN;
+    return t('week.kbPosition', {
+      title: p.occ.title,
+      day: day ? longDate(day) : '',
+      time: `${clock(startMin)}–${clock(startMin + m.dur)}`,
+    });
+  };
+
+  /** Enter picks up / drops; arrows move by slot or day; Shift+arrows resize; Escape cancels. */
+  const onBlockKey = (e: React.KeyboardEvent, p: Placement) => {
+    const picked = keyMove?.key === p.key ? keyMove : null;
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      if (!picked) {
+        const m = { key: p.key, days: 0, rows: 0, dur: p.occ.durationMin };
+        setKeyMove(m);
+        setAnnounce(t('week.kbPicked', { title: p.occ.title }) + ' ' + describe(p, m));
+        return;
+      }
+      setKeyMove(null);
+      const day = geometry.days[p.dayIdx + picked.days];
+      const newStart = zonedToUtc(day, minutesOfDay(p.occ.start, tz) + picked.rows * SLOT_MIN, tz);
+      setAnnounce(t('week.kbDropped', { title: p.occ.title }) + ' ' + describe(p, picked));
+      if (newStart !== p.occ.start || picked.dur !== p.occ.durationMin) {
+        void commitMove({
+          occ: p.occ,
+          newStart,
+          ...(picked.dur !== p.occ.durationMin ? { newDuration: picked.dur } : {}),
+        });
+      }
+      return;
+    }
+    if (!picked) return;
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      setKeyMove(null);
+      setAnnounce(t('week.kbCancelled', { title: p.occ.title }));
+      return;
+    }
+    const startMin = minutesOfDay(p.occ.start, tz);
+    let next = { ...picked };
+    if (e.shiftKey && e.key === 'ArrowDown') next.dur += SLOT_MIN;
+    else if (e.shiftKey && e.key === 'ArrowUp') next.dur = Math.max(SLOT_MIN, next.dur - SLOT_MIN);
+    else if (e.key === 'ArrowDown') next.rows += 1;
+    else if (e.key === 'ArrowUp') next.rows -= 1;
+    else if (e.key === 'ArrowRight') next.days += 1;
+    else if (e.key === 'ArrowLeft') next.days -= 1;
+    else return;
+    e.preventDefault();
+    const dayIdx = p.dayIdx + next.days;
+    const s = startMin + next.rows * SLOT_MIN;
+    if (dayIdx < 0 || dayIdx >= geometry.days.length || s < geometry.dayStartMin || s + next.dur > geometry.dayEndMin)
+      next = picked;
+    setKeyMove(next);
+    setAnnounce(describe(p, next));
+  };
   const sensors = useSensors(
     useSensor(MouseSensor, { activationConstraint: { distance: 4 } }),
     useSensor(TouchSensor, { activationConstraint: { delay: 150, tolerance: 6 } }),
@@ -209,10 +294,16 @@ export function PlannerBoard({
               style={style}
               dragging={dragging === p.key}
               onResize={(o, d) => void commitMove({ occ: o, newStart: o.start, newDuration: d })}
+              keyMove={keyMove?.key === p.key ? keyMove : null}
+              onKeyDown={onBlockKey}
+              lanes={lanes}
             />
           )}
         />
       </WeekGrid>
+      <div className="visually-hidden" role="status" aria-live="assertive">
+        {announce}
+      </div>
     </DndContext>
   );
 }
