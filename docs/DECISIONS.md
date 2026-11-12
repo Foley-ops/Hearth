@@ -137,3 +137,8 @@ Reason: Agencies sometimes open early or close windows; maintainers publish that
 Date: 2026-11-12
 Decision: The program-feed watcher is a separate binary crate (`crates/hearth-feedwatch`) using `reqwest` (rustls), `regex` 1.x and `serde_yaml_ng` for `feeds/sources/*.yaml`. It only fetches, snapshots, extracts and writes pending proposals; approving, signing and projecting are `hearth-cli feed …` commands that reuse its library.
 Reason: PROJECT §B9 separates the unattended watcher from maintainer actions; installs never run it.
+
+## ADR-026: Pure-Rust PDF writer instead of embedded Typst
+Date: 2026-11-12
+Decision: PDFs (portfolio, letters, report cards) are written with `pdf-writer` 0.15 through a small layout layer (`hearth_core::pdf::Doc`): US Letter pages, the standard Helvetica/Helvetica-Bold/Times-Roman fonts with WinAnsi encoding and AFM widths for wrapping, simple tables, JPEG pass-through (DCT) and PNG decoded with `png` 0.18 and re-compressed with `miniz_oxide` (alpha flattened on white).
+Reason: PROJECT §B2 allows Typst or a pure-Rust writer. Embedding Typst would add a large dependency tree, bundled font files and a `World` implementation with frequent API changes; the documents Hearth makes are simple flowing layouts. Trade-off: characters outside WinAnsi print as "?" (acceptable for v0.x English documents; revisit with an embedded font if localization arrives).

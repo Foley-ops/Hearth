@@ -17,6 +17,7 @@ pub mod grading;
 pub mod household;
 pub mod ids;
 pub mod lessons;
+pub mod pdf;
 pub mod portfolio;
 pub mod programs;
 pub mod scheduler;

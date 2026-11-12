@@ -1811,10 +1811,13 @@ dependencies = [
  "getrandom 0.4.3",
  "hex",
  "infer",
+ "miniz_oxide 0.9.1",
  "num-bigint",
  "num-integer",
  "num-rational",
  "num-traits",
+ "pdf-writer",
+ "png",
  "reqwest",
  "rrule",
  "serde",
@@ -3143,6 +3146,18 @@ checksum = "aab41826031698d6ffcd9cff78ef56ef998e39dc7e5067cdfebe373842d4723b"
 dependencies = [
  "getrandom 0.4.3",
  "phc",
+]
+
+[[package]]
+name = "pdf-writer"
+version = "0.15.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "f5e456864a7a304047bff84977dc6fb162bd956475d40ba50b2dcecaada7f753"
+dependencies = [
+ "bitflags 2.13.2",
+ "itoa",
+ "memchr",
+ "ryu",
 ]
 
 [[package]]
