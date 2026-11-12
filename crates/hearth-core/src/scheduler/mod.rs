@@ -4,6 +4,7 @@ pub mod blocks;
 pub mod conflicts;
 pub mod expand;
 pub mod ops;
+pub mod rhythms;
 pub mod shift;
 
 #[cfg(test)]
