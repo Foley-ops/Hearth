@@ -27,6 +27,9 @@ pub struct Student {
     pub can_see_grades: bool,
     pub can_self_mark: bool,
     pub archived: bool,
+    /// Enrolled in a public school before homeschooling (drives one-time withdrawal tasks).
+    pub previously_enrolled: bool,
+    pub homeschool_start: Option<String>,
     pub created_at: String,
     pub updated_at: String,
 }
@@ -42,6 +45,9 @@ pub struct NewStudent {
     pub simplified_mode: bool,
     pub can_see_grades: Option<bool>,
     pub can_self_mark: Option<bool>,
+    #[serde(default)]
+    pub previously_enrolled: bool,
+    pub homeschool_start: Option<String>,
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -54,6 +60,8 @@ pub struct StudentPatch {
     pub simplified_mode: Option<bool>,
     pub can_see_grades: Option<bool>,
     pub can_self_mark: Option<bool>,
+    pub previously_enrolled: Option<bool>,
+    pub homeschool_start: Option<Option<String>>,
 }
 
 /// Whole years between `birthdate` and `on`.
@@ -105,8 +113,8 @@ pub async fn create(pool: &Pool, actor: &Actor, s: NewStudent) -> CoreResult<Stu
     let id = new_id();
     let now = now_iso();
     sqlx::query(
-        "INSERT INTO student (id,household_id,display_name,birthdate,grade_label,color,simplified_mode,can_see_grades,can_self_mark,created_at,updated_at)
-         VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+        "INSERT INTO student (id,household_id,display_name,birthdate,grade_label,color,simplified_mode,can_see_grades,can_self_mark,previously_enrolled,homeschool_start,created_at,updated_at)
+         VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
     )
     .bind(&id)
     .bind(household_id)
@@ -117,6 +125,8 @@ pub async fn create(pool: &Pool, actor: &Actor, s: NewStudent) -> CoreResult<Stu
     .bind(s.simplified_mode)
     .bind(s.can_see_grades.unwrap_or(true))
     .bind(s.can_self_mark.unwrap_or(true))
+    .bind(s.previously_enrolled)
+    .bind(s.homeschool_start.filter(|d| parse_date(d).is_ok()))
     .bind(&now)
     .bind(&now)
     .execute(pool)
@@ -178,9 +188,19 @@ pub async fn update(pool: &Pool, actor: &Actor, id: &str, p: StudentPatch) -> Co
     if let Some(v) = p.can_self_mark {
         s.can_self_mark = v;
     }
+    if let Some(v) = p.previously_enrolled {
+        s.previously_enrolled = v;
+    }
+    if let Some(v) = p.homeschool_start {
+        if let Some(d) = &v {
+            crate::time::parse_date(d)
+                .map_err(|_| CoreError::invalid("homeschoolStart", "Use a date like 2026-08-17"))?;
+        }
+        s.homeschool_start = v;
+    }
     validate(&s.display_name, &s.birthdate, &s.color)?;
     sqlx::query(
-        "UPDATE student SET display_name=?, birthdate=?, grade_label=?, color=?, simplified_mode=?, can_see_grades=?, can_self_mark=?, updated_at=? WHERE id=?",
+        "UPDATE student SET display_name=?, birthdate=?, grade_label=?, color=?, simplified_mode=?, can_see_grades=?, can_self_mark=?, previously_enrolled=?, homeschool_start=?, updated_at=? WHERE id=?",
     )
     .bind(&s.display_name)
     .bind(&s.birthdate)
@@ -189,6 +209,8 @@ pub async fn update(pool: &Pool, actor: &Actor, id: &str, p: StudentPatch) -> Co
     .bind(s.simplified_mode)
     .bind(s.can_see_grades)
     .bind(s.can_self_mark)
+    .bind(s.previously_enrolled)
+    .bind(&s.homeschool_start)
     .bind(now_iso())
     .bind(id)
     .execute(pool)
