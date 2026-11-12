@@ -74,7 +74,8 @@
     "backup": "Backup",
     "export": "Export / Import",
     "packs": "Packs",
-    "comingSoon": "This section arrives in a later build step."
+    "comingSoon": "This section arrives in a later build step.",
+    "courses": "Courses"
   },
   "students": {
     "title": "Students",
@@ -259,5 +260,26 @@
     "cardRole": "draggable lesson",
     "moveTo": "Move {title} to {column}",
     "moveShort": "→ {column}"
+  },
+  "courses": {
+    "title": "Courses",
+    "new": "New course",
+    "edit": "Edit {name}",
+    "titleField": "Course title",
+    "subject": "Subject",
+    "noSubject": "No subject",
+    "newSubject": "New subject…",
+    "newSubjectName": "New subject name",
+    "gradeBand": "Grade band",
+    "scheme": "Grading",
+    "textbook": "Textbook",
+    "noTextbook": "No textbook",
+    "weights": "Category weights",
+    "category": "Category {n}",
+    "percent": "Weight {n} (%)",
+    "addCategory": "Add a category",
+    "total": "Total {sum}%",
+    "weightsSum": "Weights must add up to 100 (now {sum})",
+    "students": "Students"
   }
 }

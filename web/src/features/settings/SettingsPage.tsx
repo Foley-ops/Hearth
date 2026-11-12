@@ -2,6 +2,7 @@ import { NavLink, Navigate, Route, Routes } from 'react-router';
 import { Card } from '../../components';
 import { t } from '../../i18n';
 import { CategoriesSettings } from './CategoriesSettings';
+import { CoursesSettings } from './CoursesSettings';
 import { RhythmsSettings } from './RhythmsSettings';
 import { StudentsSettings } from './StudentsSettings';
 import { TermsSettings } from './TermsSettings';
@@ -10,6 +11,7 @@ import './settings.css';
 export const SECTIONS: { path: string; key: string }[] = [
   { path: 'students', key: 'settings.students' },
   { path: 'terms', key: 'settings.terms' },
+  { path: 'courses', key: 'settings.courses' },
   { path: 'categories', key: 'settings.categories' },
   { path: 'rhythms', key: 'settings.rhythms' },
   { path: 'calendars', key: 'settings.calendars' },
@@ -40,10 +42,13 @@ export function SettingsPage() {
         <Route path="students" element={<StudentsSettings />} />
         <Route path="terms" element={<TermsSettings />} />
         <Route path="categories" element={<CategoriesSettings />} />
+        <Route path="courses" element={<CoursesSettings />} />
         <Route path="rhythms" element={<RhythmsSettings />} />
-        {SECTIONS.filter((s) => !['students', 'terms', 'categories', 'rhythms'].includes(s.path)).map((s) => (
-          <Route key={s.path} path={s.path} element={<Card title={t(s.key)}>{t('settings.comingSoon')}</Card>} />
-        ))}
+        {SECTIONS.filter((s) => !['students', 'terms', 'courses', 'categories', 'rhythms'].includes(s.path)).map(
+          (s) => (
+            <Route key={s.path} path={s.path} element={<Card title={t(s.key)}>{t('settings.comingSoon')}</Card>} />
+          ),
+        )}
       </Routes>
     </main>
   );
