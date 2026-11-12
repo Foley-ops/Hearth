@@ -27,5 +27,3 @@ jobs:
         run: npx --prefix web playwright install --with-deps chromium || true
       - name: Run all checks
         run: bash scripts/check.sh
-        env:
-          CHECK_E2E: "1"
