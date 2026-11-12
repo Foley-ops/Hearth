@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, fill in the drift checklist from `IDEA.md` §7.
 
-**Current step:** S026
+**Current step:** S027
 
 ## Steps
 
@@ -37,7 +37,7 @@ Update after every step: tick the box, add the commit hash. At each phase gate, 
 - [x] S023 · Migration 0007 compliance — 16733e6
 - [x] S024 · Migration 0008 integrations — a40fe68
 - [x] S025 · Schema snapshot test — 1f9c041
-- [ ] S026 · Household repository
+- [x] S026 · Household repository — 381b1ef
 - [ ] S027 · Students and derived age
 - [ ] S028 · Terms and breaks
 - [ ] S029 · Blob store

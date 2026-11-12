@@ -4,6 +4,7 @@ pub mod db;
 pub mod error;
 pub mod household;
 pub mod ids;
+pub mod students;
 pub mod telemetry;
 pub mod time;
 
