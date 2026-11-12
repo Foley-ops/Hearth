@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, fill in the drift checklist from `IDEA.md` §7.
 
-**Current step:** S048
+**Current step:** S049
 
 ## Steps
 
@@ -65,7 +65,7 @@ Update after every step: tick the box, add the commit hash. At each phase gate, 
 ### Phase 3 — Desktop shell and household server
 
 - [x] S047 · Tauri app scaffold — 8de97cc
-- [ ] S048 · Desktop data directory and startup
+- [x] S048 · Desktop data directory and startup — 04b06f3
 - [ ] S049 · Desktop IPC bridge
 - [ ] S050 · Web API client
 - [ ] S051 · Server as an embeddable library

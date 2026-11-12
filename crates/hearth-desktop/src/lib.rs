@@ -1,5 +1,6 @@
 //! Hearth desktop shell (Tauri 2). The core runs in-process; the UI talks to it over IPC.
 
+pub mod bridge;
 pub mod startup;
 
 use tauri::Manager;
@@ -13,9 +14,10 @@ pub fn run() {
             let config_dir = paths.app_config_dir()?;
             let data_dir = paths.app_data_dir()?;
             let hearth = tauri::async_runtime::block_on(startup::startup(&config_dir, &data_dir))?;
-            app.manage(hearth);
+            app.manage(bridge::DesktopState::new(hearth));
             Ok(())
         })
+        .invoke_handler(tauri::generate_handler![bridge::invoke_api])
         .run(tauri::generate_context!())
         .expect("error while running Hearth");
 }
