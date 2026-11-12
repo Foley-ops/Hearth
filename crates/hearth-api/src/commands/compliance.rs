@@ -55,6 +55,8 @@ async fn cover(ctx: Ctx, _: Value) -> CoreResult<Value> {
 struct DocReq {
     requirement_key: String,
     student_id: Option<String>,
+    /// `pdf` adds the file, base64-encoded.
+    format: Option<String>,
 }
 
 async fn generate_document(ctx: Ctx, v: Value) -> CoreResult<Value> {
@@ -63,7 +65,15 @@ async fn generate_document(ctx: Ctx, v: Value) -> CoreResult<Value> {
     let hh = household::get(ctx.pool(), &actor.household_id).await?;
     match r.requirement_key.as_str() {
         "tx-withdrawal-letter" => {
-            ok(documents::withdrawal_letter(ctx.pool(), &actor, r.student_id.as_deref(), today(hh.tz())).await?)
+            let doc = documents::withdrawal_letter(ctx.pool(), &actor, r.student_id.as_deref(), today(hh.tz())).await?;
+            let mut v = serde_json::to_value(&doc).map_err(CoreError::internal)?;
+            if r.format.as_deref() == Some("pdf") {
+                use base64::Engine;
+                v["fileName"] = json!("withdrawal-letter.pdf");
+                v["mime"] = json!("application/pdf");
+                v["dataBase64"] = json!(base64::engine::general_purpose::STANDARD.encode(documents::letter_pdf(&doc)));
+            }
+            Ok(v)
         }
         other => Err(CoreError::not_found(format!("document for {other}"))),
     }

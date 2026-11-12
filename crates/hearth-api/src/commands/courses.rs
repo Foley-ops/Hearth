@@ -242,7 +242,33 @@ async fn gradebook_course(ctx: Ctx, v: Value) -> CoreResult<Value> {
     ok(store::gradebook(ctx.pool(), &actor.household_id, &r.course_id, &r.student_id).await?)
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ReportCardReq {
+    student_id: String,
+    term_id: Option<String>,
+}
+
+/// A report card PDF for one student and term, base64-encoded.
+async fn report_card(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    use base64::Engine;
+    let actor = ctx.actor()?.clone();
+    let r: ReportCardReq = parse(v)?;
+    let hh = hearth_core::household::get(ctx.pool(), &actor.household_id).await?;
+    let today = hearth_core::time::today(hh.tz());
+    let bytes =
+        hearth_core::grading::report_card::build(ctx.pool(), &actor, &r.student_id, r.term_id.as_deref(), today)
+            .await?;
+    let s = students::get(ctx.pool(), &r.student_id).await?;
+    ok(serde_json::json!({
+        "fileName": format!("{}-report-card.pdf", s.display_name.to_lowercase().replace(' ', "-")),
+        "mime": "application/pdf",
+        "dataBase64": base64::engine::general_purpose::STANDARD.encode(bytes),
+    }))
+}
+
 pub fn register(r: &mut Registry) {
+    r.add("grade.reportCard", MinRole::Adult, report_card);
     r.add("course.list", MinRole::Member, course_list);
     r.add("course.create", MinRole::Guardian, course_create);
     r.add("course.update", MinRole::Guardian, course_update);

@@ -167,3 +167,36 @@ mod tests {
         assert!(withdrawal_letter(&pool, &june, None, today).await.is_err());
     }
 }
+
+/// The letter as a printable PDF (serif body, blank lines between paragraphs, the note at the foot).
+pub fn letter_pdf(doc: &Document) -> Vec<u8> {
+    use crate::pdf::{Doc, Font};
+    let mut pdf = Doc::new(&doc.title);
+    pdf.space(36.0);
+    for para in doc.markdown.split("\n\n") {
+        pdf.text(para, 12.0, Font::Serif);
+        pdf.space(10.0);
+    }
+    pdf.space(24.0);
+    pdf.muted(&doc.note, 8.5);
+    pdf.finish()
+}
+
+#[cfg(test)]
+mod pdf_tests {
+    use super::*;
+
+    #[test]
+    fn letter_pdf_has_the_letter() {
+        let d = Document {
+            requirement_key: "tx-withdrawal-letter".into(),
+            title: "Withdrawal letter".into(),
+            markdown: "August 14, 2026\n\n[PRINCIPAL NAME], Principal\n[SCHOOL NAME]\n\nDear [PRINCIPAL NAME],".into(),
+            note: "Filled from household data.".into(),
+        };
+        let bytes = letter_pdf(&d);
+        assert!(bytes.starts_with(b"%PDF"));
+        let text = String::from_utf8_lossy(&bytes);
+        assert!(text.contains("(Dear [PRINCIPAL NAME],)") && text.contains("/Times-Roman"));
+    }
+}
