@@ -197,5 +197,23 @@
     "lane": "Lane",
     "remove": "Remove block",
     "addBlock": "Add a block"
+  },
+  "addBlock": {
+    "title": "Add block",
+    "name": "Title",
+    "category": "Category",
+    "pick": "Pick a category",
+    "lanes": "Who",
+    "date": "Date",
+    "start": "Starts at",
+    "duration": "Minutes",
+    "repeat": "Repeat",
+    "repeatNone": "Does not repeat",
+    "repeatWeekdays": "Every weekday",
+    "repeatWeekly": "Weekly on chosen days",
+    "repeatCustom": "Custom (RRULE)",
+    "repeatOn": "Repeat on",
+    "rrule": "Repeat rule",
+    "rruleHint": "RFC 5545 rule, the same language other calendars use."
   }
 }

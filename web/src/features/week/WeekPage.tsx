@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { useCommand } from '../../api/hooks';
 import type { Student } from '../../api/types';
@@ -9,6 +9,7 @@ import { addDays, mondayOf, parseHm, todayIn, weekTitle, zonedToUtc } from '../.
 import type { Category } from '../settings/CategoriesSettings';
 import type { Term } from '../settings/TermsSettings';
 import { call, type ApiError } from '../../api/call';
+import { AddBlockDialog } from './AddBlockDialog';
 import { NEXT_STATUS } from './Blocks';
 import { PlannerBoard } from './PlannerBoard';
 import { useScopeDialog } from './ScopeDialog';
@@ -94,6 +95,7 @@ export function WeekPage() {
   const { occurrences, from, to } = useWeekData(monday, 5);
   const qc = useQueryClient();
   const scope = useScopeDialog();
+  const [adding, setAdding] = useState(false);
   const tray = useCommand<TrayItem[]>('schedule.unscheduled', {});
   const toast = useToast();
   const rangeKey = ['schedule.listRange', { from, to }];
@@ -195,7 +197,9 @@ export function WeekPage() {
             ]}
           />
           <Button onClick={() => void shiftForward()}>{t('week.shift')}</Button>
-          <Button variant="primary">{t('week.addBlock')}</Button>
+          <Button variant="primary" onClick={() => setAdding(true)}>
+            {t('week.addBlock')}
+          </Button>
         </div>
       </header>
       <Legend students={students.data ?? []} showExternal={showExternal} />
@@ -218,6 +222,17 @@ export function WeekPage() {
         }
       />
       {scope.dialog}
+      {adding && (
+        <AddBlockDialog
+          open
+          onClose={() => setAdding(false)}
+          students={students.data ?? []}
+          categories={categories.data ?? []}
+          defaultDate={monday <= today && today <= addDays(monday, 4) ? today : monday}
+          dayStart={household.data?.dayStart ?? '08:00'}
+          tz={tz}
+        />
+      )}
     </main>
   );
 }
