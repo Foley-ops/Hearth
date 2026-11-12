@@ -172,3 +172,8 @@ Reason: PROJECT §B10 / BUILD_PLAN S190: zero WCAG AA violations on every route 
 Date: 2026-11-12
 Decision: A `Provider` trait (`changes` since a sync token, `upsert`, `delete`) behind each adapter. Hearth owns its blocks: local blocks in the link's lane are pushed, and a per-link map of block → (remote id, fingerprint) in `calendar_link.config_json` means only changed blocks are re-sent and deleted blocks are removed remotely. Providers own their events: they arrive as read-only `external_event` ghosts (etag compared per event, Hearth's own pushed copies skipped), shown dashed on the planner; adopting one creates a Hearth block and hides the ghost.
 Reason: PROJECT §8 calendar sync phase 2; clear ownership avoids edit loops between two systems.
+
+## ADR-033: Content packs are data, applied and retracted
+Date: 2026-11-12
+Decision: `.hpack` files are zips with `manifest.json` (§B8) and only data files; nothing executes. Install validates the manifest (reverse-DNS id, known `provides`, every provided kind has a file, `min_hearth`), stores the file in the blob store, and applies each kind with the existing loaders: templates (tagged with the pack id), resources/studies (as sub-packs `<id>#resources` / `<id>#research`), a calendar overlay (pinned, together-lane "program" blocks), compliance (always forced unverified, so it stays out of the jurisdiction picker), structures (validated; text keys refused). Disable retracts everything but created courses; enable re-applies from the stored file; uninstall also removes created courses nothing has used.
+Reason: PROJECT §8.13: plugins are content packs; keeping the original file makes enable/disable lossless.

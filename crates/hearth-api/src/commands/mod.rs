@@ -10,6 +10,7 @@ pub mod compliance;
 pub mod courses;
 pub mod export;
 pub mod library;
+pub mod pack;
 pub mod people;
 pub mod portfolio;
 pub mod schedule;
@@ -22,6 +23,7 @@ use crate::Registry;
 pub fn register_all(r: &mut Registry) {
     auth::register(r);
     people::register(r);
+    pack::register(r);
     portfolio::register(r);
     terms::register(r);
     today::register(r);
