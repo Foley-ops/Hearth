@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, fill in the drift checklist from `IDEA.md` §7.
 
-**Current step:** S170
+**Current step:** S171
 
 ## Steps
 
@@ -211,7 +211,7 @@ Update after every step: tick the box, add the commit hash. At each phase gate, 
 - [x] S167 · Approve, sign, verify — 6665d92
 - [x] S168 · Projections — 09239f0
 - [x] S169 · Pipeline test — f689dc4
-- [ ] S170 · Operations guide
+- [x] S170 · Operations guide — ee56d8e
 - [ ] S171 · Phase gate 11
 
 ### Phase 12 — Portfolio, PDFs and export
@@ -478,6 +478,21 @@ Gate: S161  Date: 2026-11-12
 9 every feature traces to R1–R21 / non-negotiables: yes
 10 everything exportable: yes
 Notes: Q6 checked with care: program dates appear only in the signed feed (fixtures/feeds for tests); a sweep of web/src and non-test Rust found no hard-coded program dates (only doc comments and test data). The compliance pack refuses literal dates in a requirement window (only { feed: … }). The window card shows every source with its checked time, the feed version and 'signature verified', and on a failed check keeps the last verified state and shows the error (e2e). Q8: Compliance page follows Compliance.dc.html (header line, filter pills, green banner with TEA/THSC links, window card with pill/headline/sub/timeline/legend/sources/actions/history, requirement cards with coverage table and gap, letter preview). Full e2e suite passes (gradebook spec now uses its own course name; the demo seed already has Math 5).
+```
+
+```
+Gate: S171  Date: 2026-11-12
+1 offline ok: yes
+2 data local unless guardian enabled sync: yes
+3 students blocked from siblings/guardian data: yes
+4 every student feature works in browser + tablet, no phone: yes
+5 schedule changes by drag and drop, undoable: yes
+6 program dates from feed/pack with source + last checked: yes
+7 no textbook text or problems stored or shipped: yes
+8 screens match mockups: yes
+9 every feature traces to R1–R21 / non-negotiables: yes
+10 everything exportable: yes
+Notes: Phase 11 is maintainer tooling (hearth-feedwatch, hearth-cli feed …); installs never run it. Q1/Q2: an install only downloads the public signed feed (no household data is sent; sync is off unless feeds.url is set) and works offline with its last verified state. Q6: dates enter the feed only through a reviewed pending proposal approved by a named maintainer, then signed; projections are labeled estimates with their basis. Q7: the watcher stores snapshots of program pages only, never textbook content. Q10: the feed itself is open JSON. Secret-key guard test runs in check.sh.
 ```
 
 ## Noticed (not in the current step)
