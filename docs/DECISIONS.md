@@ -112,3 +112,8 @@ Reason: PROJECT §8.15 ("compares by value, not string"); exact arithmetic avoid
 Date: 2026-11-12
 Decision: Typed work from the rich-text editor is sanitized on the server with `ammonia`, keeping only b/strong/i/em/ol/ul/li/p/br/div/span; the web editor sanitizes too before saving.
 Reason: Student text is shown to guardians as HTML; server-side sanitizing makes that safe regardless of client.
+
+## ADR-021: Kiosk windows with per-window sessions
+Date: 2026-11-12
+Decision: The desktop keeps one session per Tauri window label. "Open student window" (guardian, main window only) creates a student session for a `kiosk-N` window, guarded by a pure `KioskLock` state machine: close is refused until a guardian password is accepted (5 wrong tries → 30 s cooldown), navigation outside `/student/*` is refused, and sign-in/sign-out commands are blocked in that window. The main window keeps the guardian's session.
+Reason: PROJECT §8.13 kiosk mode; a pure state machine is testable without a GUI, and per-window sessions keep the student and guardian from sharing one identity.

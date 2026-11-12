@@ -32,6 +32,10 @@ pub struct Kit {
     pub book: String,
     /// Eli's draft submission for `eli_assignment`.
     pub eli_submission: String,
+    /// A photo on Eli's submission.
+    pub eli_attachment: String,
+    /// A narration check on Eli's reading entry.
+    pub eli_check: String,
 }
 
 /// Call `command` on `registry` as `actor` (None = signed out).
@@ -219,7 +223,36 @@ impl Kit {
             .unwrap()
             .submission
             .id;
+        let png = include_bytes!("../../../fixtures/uploads/tiny.png");
+        let eli_attachment = hearth_core::attachments::create(
+            &app.pool,
+            &app.blobs,
+            &guardian,
+            "submission",
+            &eli_submission,
+            png,
+            Some("image/png"),
+            Some("page.png"),
+        )
+        .await
+        .unwrap()
+        .id;
+        let eli_check = hearth_core::books::checks::add(
+            &app.pool,
+            &guardian,
+            hearth_core::books::checks::CheckInput {
+                entry_id: eli_reading.clone(),
+                kind: "narration_text".into(),
+                prompt: None,
+                submission_id: None,
+            },
+        )
+        .await
+        .unwrap()
+        .id;
         Self {
+            eli_attachment,
+            eli_check,
             eli_submission,
             app,
             registry,

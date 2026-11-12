@@ -102,8 +102,10 @@ pub const ROWS: &[Row] = &[
     ("reading.addCheck", r#"{"entryId":"$ELI_READING","kind":"narration_text"}"#, [A, A, D, D]),
     ("reading.checks", r#"{"entryId":"$ELI_READING"}"#, [A, A, A, D]),
     ("reading.submitCheck", r#"{"id":"x"}"#, [A, A, A, A]),
+    ("reading.submitCheck", r#"{"id":"$ELI_CHECK"}"#, [A, A, A, D]),
     ("reading.markChecked", r#"{"id":"x"}"#, [A, A, D, D]),
     ("textbook.list", "{}", [A, A, A, A]),
+    ("textbook.list", r#"{"studentId":"$ELI"}"#, [A, A, A, D]),
     ("textbook.add", "{}", [A, D, D, D]),
     ("textbook.update", r#"{"id":"$ELI_TEXTBOOK","paceUnitsPerWeek":5}"#, [A, D, D, D]),
     ("textbook.setStatus", r#"{"id":"$ELI_TEXTBOOK","status":"in_use"}"#, [A, D, D, D]),
@@ -139,11 +141,13 @@ pub const ROWS: &[Row] = &[
     ("submission.saveDraft", r#"{"id":"$ELI_SUBMISSION","textBody":"hi"}"#, [A, A, A, D]),
     ("submission.submit", r#"{"id":"$ELI_SUBMISSION"}"#, [A, A, A, D]),
     ("submission.list", "{}", [A, A, A, A]),
+    ("submission.list", r#"{"studentId":"$ELI"}"#, [A, A, A, A]),
     ("submission.get", r#"{"id":"$ELI_SUBMISSION"}"#, [A, A, A, D]),
     ("submission.return", r#"{"id":"$ELI_SUBMISSION","feedback":"Show work"}"#, [A, A, D, D]),
     ("submission.markFixed", r#"{"id":"$ELI_SUBMISSION","itemIds":[]}"#, [A, A, A, D]),
     ("attachment.list", r#"{"ownerType":"submission","ownerId":"$ELI_SUBMISSION"}"#, [A, A, A, D]),
     ("attachment.delete", r#"{"id":"missing"}"#, [A, A, A, A]),
+    ("attachment.delete", r#"{"id":"$ELI_ATTACHMENT"}"#, [A, A, A, D]),
     (
         "attachment.upload",
         r#"{"ownerType":"submission","ownerId":"$ELI_SUBMISSION","name":"a.png","mime":"image/png","dataBase64":"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="}"#,
@@ -170,7 +174,9 @@ fn fill(k: &Kit, s: &str) -> Value {
         .replace("$ELI_NODE", &k.eli_node)
         .replace("$ELI_READING", &k.eli_reading)
         .replace("$BOOK", &k.book)
-        .replace("$ELI_SUBMISSION", &k.eli_submission);
+        .replace("$ELI_SUBMISSION", &k.eli_submission)
+        .replace("$ELI_ATTACHMENT", &k.eli_attachment)
+        .replace("$ELI_CHECK", &k.eli_check);
     serde_json::from_str(&s.replace("$ELI", &k.eli).replace("$JUNE", &k.june)).expect("matrix payload json")
 }
 
@@ -221,6 +227,42 @@ mod tests {
     async fn matrix_holds() {
         let bad = run(ROWS).await;
         assert!(bad.is_empty(), "authorization matrix mismatches:\n{}", bad.join("\n"));
+    }
+
+    /// Allowed calls without a student filter must still never return a sibling's records.
+    #[tokio::test]
+    async fn unfiltered_lists_never_leak_a_sibling() {
+        let k = Kit::new().await;
+        let june = k.student_actor(&k.june);
+        let eli_ids = [
+            &k.eli,
+            &k.eli_block,
+            &k.eli_assignment,
+            &k.eli_textbook,
+            &k.eli_reading,
+            &k.eli_submission,
+            &k.eli_attachment,
+            &k.eli_lesson,
+        ];
+        let calls = [
+            ("student.list", "{}"),
+            ("schedule.listRange", r#"{"from":"2026-11-09T00:00:00Z","to":"2026-11-14T00:00:00Z"}"#),
+            ("textbook.list", "{}"),
+            ("submission.list", "{}"),
+            ("submission.list", r#"{"studentId":"$ELI"}"#),
+            ("course.list", "{}"),
+            ("auth.me", "{}"),
+        ];
+        for (cmd, payload) in calls {
+            let out = k.as_actor(&june, cmd, fill(&k, payload)).await.unwrap().to_string();
+            for id in eli_ids {
+                assert!(!out.contains(id.as_str()), "{cmd} as June leaked Eli's {id}: {out}");
+            }
+        }
+        // And Eli still sees his own.
+        let eli = k.student_actor(&k.eli);
+        let mine = k.as_actor(&eli, "textbook.list", serde_json::json!({})).await.unwrap().to_string();
+        assert!(mine.contains(k.eli_textbook.as_str()));
     }
 
     #[tokio::test]

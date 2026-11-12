@@ -33,7 +33,24 @@ async fn course_list(ctx: Ctx, v: Value) -> CoreResult<Value> {
     let actor = ctx.actor()?.clone();
     let f: StudentFilter = parse(v)?;
     let sid = own_student(&actor, f.student_id)?;
-    ok(courses::list(ctx.pool(), &actor.household_id, sid.as_deref()).await?)
+    let mut list = courses::list(ctx.pool(), &actor.household_id, sid.as_deref()).await?;
+    if actor.is_student() {
+        // A shared course must not reveal who else is enrolled, or a sibling's textbook.
+        let me = actor.student_id.clone().unwrap_or_default();
+        for c in &mut list {
+            c.student_ids.retain(|s| *s == me);
+            if let Some(tb) = c.row.textbook_id.clone() {
+                let owner: Option<String> = sqlx::query_scalar("SELECT student_id FROM textbook WHERE id=?")
+                    .bind(&tb)
+                    .fetch_optional(ctx.pool())
+                    .await?;
+                if owner.as_deref() != Some(me.as_str()) {
+                    c.row.textbook_id = None;
+                }
+            }
+        }
+    }
+    ok(list)
 }
 
 async fn course_create(ctx: Ctx, v: Value) -> CoreResult<Value> {

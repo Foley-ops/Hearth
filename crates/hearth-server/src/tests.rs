@@ -113,6 +113,60 @@ async fn upload_png_and_reject_disguised_exe() {
     assert_eq!(s, 403);
 }
 
+/// A student can download their own attachment but never a sibling's.
+#[tokio::test]
+async fn sibling_attachments_are_not_downloadable() {
+    let (base, g) = spawn().await;
+    let csrf = signed_in(&base, &g).await;
+    let mut ids = Vec::new();
+    for (name, birth, pin) in [("Eli", "2015-09-01", "1111"), ("June", "2020-03-01", "2222")] {
+        let (_, s) =
+            post(&g, &base, "student.create", json!({ "displayName": name, "birthdate": birth }), Some(&csrf)).await;
+        let id = s["id"].as_str().unwrap().to_string();
+        let (st, v) = post(&g, &base, "student.setPin", json!({ "id": id, "pin": pin }), Some(&csrf)).await;
+        assert_eq!(st, 200, "{v}");
+        ids.push(id);
+    }
+    let (_, book) = post(&g, &base, "book.create", json!({ "title": "Heidi", "kind": "reading" }), Some(&csrf)).await;
+    let (_, entry) = post(
+        &g,
+        &base,
+        "reading.start",
+        json!({ "studentId": ids[0], "bookId": book["id"], "startedOn": "2026-11-10" }),
+        Some(&csrf),
+    )
+    .await;
+    let png = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../fixtures/uploads/tiny.png")).unwrap();
+    let part = reqwest::multipart::Part::bytes(png.clone()).file_name("narration.png").mime_str("image/png").unwrap();
+    let form = reqwest::multipart::Form::new()
+        .text("ownerType", "reading_entry")
+        .text("ownerId", entry["id"].as_str().unwrap().to_string())
+        .part("file", part);
+    let r = g.post(format!("{base}/api/upload")).header("X-CSRF-Token", &csrf).multipart(form).send().await.unwrap();
+    assert_eq!(r.status(), 200);
+    let att: Value = r.json().await.unwrap();
+    let url = format!("{base}/api/attachment/{}", att["id"].as_str().unwrap());
+
+    let as_student = |id: String, pin: &'static str| {
+        let base = base.clone();
+        async move {
+            let c = reqwest::Client::builder().cookie_store(true).build().unwrap();
+            let (s, v) = post(&c, &base, "auth.loginStudentPin", json!({ "studentId": id, "pin": pin }), None).await;
+            assert_eq!(s, 200, "{v}");
+            c
+        }
+    };
+    let june = as_student(ids[1].clone(), "2222").await;
+    let r = june.get(&url).send().await.unwrap();
+    assert_eq!(r.status(), 403, "a sibling must not download Eli's file");
+    let eli = as_student(ids[0].clone(), "1111").await;
+    let r = eli.get(&url).send().await.unwrap();
+    assert_eq!(r.status(), 200);
+    assert_eq!(r.bytes().await.unwrap().to_vec(), png);
+    let anon = reqwest::Client::new().get(&url).send().await.unwrap();
+    assert_eq!(anon.status(), 403);
+}
+
 #[tokio::test]
 async fn healthz_reports_version() {
     let (base, c) = spawn().await;
