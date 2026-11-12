@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, fill in the drift checklist from `IDEA.md` §7.
 
-**Current step:** S115
+**Current step:** S116
 
 ## Steps
 
@@ -144,7 +144,7 @@ Update after every step: tick the box, add the commit hash. At each phase gate, 
 - [x] S112 · Add book dialog — 5111a1b
 - [x] S113 · Structure editor — 84f9526
 - [x] S114 · Books page: reading log tab — 244f2d0
-- [ ] S115 · Demo seed: books
+- [x] S115 · Demo seed: books — 0cdf2d9
 - [ ] S116 · Phase gate 7
 
 ### Phase 8 — Assignment builder
@@ -420,9 +420,25 @@ Gate: S101  Date: 2026-11-12
 Notes: Courses, lessons, assignments and the gradebook are local SQLite data. Students: course/lesson/assignment lists are pinned to their own id; gradebook.course is refused for a sibling and hidden when can_see_grades is off (matrix rows cover every new command for guardian, co-teacher, own student and sibling). Gradebook matches Gradebook.dc.html (student pills, course cards with averages, assignments table with status chips and score inputs, blank-not-zero note, lessons side panel). Lessons board drags between columns with button alternatives. No program dates involved.
 ```
 
+```
+Gate: S116  Date: 2026-11-12
+1 offline ok: yes
+2 data local unless guardian enabled sync: yes
+3 students blocked from siblings/guardian data: yes
+4 every student feature works in browser + tablet, no phone: yes
+5 schedule changes by drag and drop, undoable: yes
+6 program dates from feed/pack with source + last checked: yes
+7 no textbook text or problems stored or shipped: yes
+8 screens match mockups: yes
+9 every feature traces to R1–R21 / non-negotiables: yes
+10 everything exportable: yes
+Notes: Compared /books with Books.dc.html: eyebrow, Books, Textbooks | Reading log tabs, 'Add a book · scan ISBN'; textbook cards with spine, student/course chips, 'In use since', publisher/authors/pages/ISBN, companions, 'Build assignments', chapter strip (done/current/todo), sections-done count, 2–6 pace slider, projected finish '(breaks included)', 'Up next on the shelf'; dashed 'has no textbook yet' card; Textbook shelf with In use/Finished/Queued pills and the structure-only note; reading log cards. Q7 checked with care: structure packs reject text/problem_text/content/solution/body anywhere (tested); exports omit answer keys (tested); the demo seed stores chapter numbers only (titles blank) and public-domain reading titles; Open Library fixtures hold metadata only. ISBN lookup is the only network call and falls back to manual entry.
+```
+
 ## Noticed (not in the current step)
 
 - S072/S082: added `schedule.unscheduled` (tray query) — not listed in §B4 but required by the tray in S082.
 - S090: every block move/resize now offers Undo in its toast (drift question 5); "this and following" undo moves the new series back rather than re-merging the two series.
 - Week planner sync note ("Google Calendar synced …") and the external legend item appear only once calendars are connected (S199).
 - There is no UI for creating a one-off manual assignment (the API `assignment.create` exists; the builder covers textbook work). The Gradebook mockup shows none, so none was added; e2e creates them through the API.
+- Books mockup shows publisher links ("Publisher’s free videos…", placement-test link) and a per-book placement line; Hearth has no per-book link data yet, so the links row shows "Edit structure" and "Up next on the shelf". Publisher links could come from a structure/resource pack later.
