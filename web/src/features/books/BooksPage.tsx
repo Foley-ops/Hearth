@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { useSearchParams } from 'react-router';
 import { Button, TabPanel, Tabs } from '../../components';
 import { t } from '../../i18n';
+import { AddBookDialog } from './AddBookDialog';
 import { TextbooksTab } from './TextbooksTab';
 import './books.css';
 
@@ -11,7 +12,6 @@ export function BooksPage() {
   const [params, setParams] = useSearchParams();
   const tab: Tab = params.get('tab') === 'reading' ? 'reading' : 'textbooks';
   const [adding, setAdding] = useState<{ kind: 'reading' | 'textbook'; courseId?: string } | null>(null);
-  void adding;
   return (
     <main className="page">
       <header className="page-header">
@@ -40,6 +40,7 @@ export function BooksPage() {
           <TextbooksTab onAddTextbook={(courseId) => setAdding({ kind: 'textbook', courseId })} />
         ) : null}
       </TabPanel>
+      {adding && <AddBookDialog kind={adding.kind} courseId={adding.courseId} onClose={() => setAdding(null)} />}
     </main>
   );
 }
