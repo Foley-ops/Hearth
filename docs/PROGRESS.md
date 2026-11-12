@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, fill in the drift checklist from `IDEA.md` §7.
 
-**Current step:** S066
+**Current step:** S067
 
 ## Steps
 
@@ -86,7 +86,7 @@ Update after every step: tick the box, add the commit hash. At each phase gate, 
 - [x] S063 · Default block categories — f09cd9f
 - [x] S064 · Errors, toasts, offline indicator — ee953e5
 - [x] S065 · End-to-end harness — 415e136
-- [ ] S066 · Phase gate 4
+- [x] S066 · Phase gate 4 — 7fcc360
 
 ### Phase 5 — Scheduler and the week planner
 

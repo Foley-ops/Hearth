@@ -92,3 +92,8 @@ Reason: Avoids a separate global `cargo tauri` install; S054 produced `Hearth_0.
 Date: 2026-11-12
 Decision: `e2e/` is its own npm package (Playwright + Chromium). A fixture starts `target/debug/hearth-server` on a random port with a fresh temp data dir per test (optionally `hearth-cli seed --demo` first) and reads the bound URL from the server log. `scripts/check.sh` runs it when `CHECK_E2E=1`; CI sets that.
 Reason: Isolated, order-independent tests against the real server and built UI; no network beyond localhost.
+
+## ADR-017: rrule 0.14 for recurrence
+Date: 2026-11-12
+Decision: Expand RRULEs with the `rrule` crate, anchoring DTSTART with the household TZID so local times survive DST. Stored RRULE text is passed through verbatim (normalized only by stripping a leading `RRULE:`).
+Reason: §B2; lossless round-trip with external calendars.
