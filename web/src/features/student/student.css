@@ -274,3 +274,242 @@
   flex-direction: column;
   flex: 1;
 }
+
+/* Younger-student tablet layout (StudentTablet mockup). Targets ≥ 56px. */
+.student-app.young {
+  background: #fff9f0;
+  min-height: 100vh;
+}
+.young-page {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+}
+.young-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 22px 32px 14px;
+}
+.young-head .who {
+  display: flex;
+  flex-direction: column;
+}
+.young-hi {
+  font-family: var(--font-heading);
+  font-size: 32px;
+  font-weight: 700;
+}
+.young-sub {
+  font-size: 16px;
+  color: #5a4a3a;
+}
+.young-sub.strong {
+  font-weight: 700;
+}
+.young-btn {
+  min-height: 56px;
+  padding: 0 20px;
+  border-radius: 16px;
+  font-size: 16px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  background: #fff;
+}
+.young-btn.hear {
+  margin-left: auto;
+  border: 2px solid #e9b572;
+  color: #7a4106;
+  cursor: pointer;
+}
+.young-btn.quiet {
+  border: 2px solid #e9dcc9;
+  color: #3c4556;
+}
+.young-body {
+  flex: 1;
+  display: flex;
+  gap: 24px;
+  padding: 8px 32px 28px;
+}
+.young-day {
+  flex: 0 0 400px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.young-day h1,
+.young-task h2 {
+  margin: 0;
+  font-family: var(--font-heading);
+}
+.young-day h1 {
+  font-size: 22px;
+}
+.young-tile {
+  min-height: 76px;
+  padding: 12px 18px;
+  border-radius: 18px;
+  border: 3px solid #efe4d4;
+  background: #fff;
+  font: inherit;
+  color: var(--color-text);
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  text-align: left;
+}
+button.young-tile {
+  cursor: pointer;
+}
+.young-tile.now {
+  border-color: #f2a541;
+  background: #fff1dc;
+}
+.young-tile.done {
+  background: #f3f7f1;
+}
+.young-tile .ring {
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  border: 3px solid #b9a58c;
+  color: #fff;
+  font-size: 22px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+.young-tile.done .ring {
+  border-color: #1c5432;
+  background: #1c5432;
+}
+.young-tile .txt,
+.young-story .txt {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.young-tile .ttl {
+  font-size: 20px;
+  font-weight: 700;
+}
+.young-main {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.young-task {
+  background: #fff;
+  border: 3px solid #f2a541;
+  border-radius: 24px;
+  padding: 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.young-task h2 {
+  font-size: 30px;
+}
+.young-task ol {
+  margin: 0;
+  padding-left: 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  font-size: 20px;
+  line-height: 1.4;
+}
+.young-now {
+  font-size: 14px;
+  font-weight: 800;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: #f2a541;
+  color: #3d2103;
+}
+.young-actions {
+  display: flex;
+  gap: 14px;
+}
+.young-big {
+  flex: 1;
+  min-height: 88px;
+  border-radius: 20px;
+  font: inherit;
+  font-size: 22px;
+  font-weight: 800;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+.young-big.photo {
+  background: #f2a541;
+  color: #3d2103;
+}
+.young-big.photo.added {
+  background: #ddf0e4;
+  color: #1c5432;
+}
+.young-big.finish {
+  border: 3px solid #f2a541;
+  background: #fff;
+  color: #7a4106;
+}
+.young-big.finish.done {
+  border-color: #1c5432;
+  background: #1c5432;
+  color: #fff;
+}
+.young-story {
+  background: #fff;
+  border: 2px solid #e9dcc9;
+  border-radius: 24px;
+  padding: 20px 24px;
+  display: flex;
+  align-items: center;
+  gap: 20px;
+}
+.young-story .txt {
+  flex: 1;
+  min-width: 0;
+}
+.young-story .ttl {
+  font-size: 22px;
+  font-weight: 700;
+}
+.young-story .cover {
+  flex: none;
+  width: 64px;
+  height: 84px;
+  border-radius: 8px;
+  background: #ddf0e4;
+  color: #1c5432;
+  display: flex;
+  align-items: flex-end;
+  padding: 6px;
+  box-sizing: border-box;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.15;
+  overflow: hidden;
+}
+.young-story .recorder .btn {
+  min-height: 76px;
+  padding: 0 24px;
+  border-radius: 20px;
+  font-size: 20px;
+  font-weight: 800;
+}
+.young-story .recorder {
+  flex-direction: column;
+  align-items: flex-end;
+}

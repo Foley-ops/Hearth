@@ -55,12 +55,13 @@ export const STUDENT_TABS: { to: string; key: string; phone?: boolean }[] = [
   { to: '/student/portfolio', key: 'portal.portfolio' },
 ];
 
-function SignOut({ label }: { label: string }) {
+export function SignOut({ label, className }: { label: string; className?: string }) {
   const qc = useQueryClient();
   const navigate = useNavigate();
   return (
     <Button
-      size="small"
+      size={className ? 'normal' : 'small'}
+      className={className}
       onClick={async () => {
         await call('auth.logout', {}).catch(() => undefined);
         await qc.invalidateQueries();

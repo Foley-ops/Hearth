@@ -545,5 +545,22 @@
     "saved": "Saved! A grown-up will listen later.",
     "recording": "Recording…",
     "noMic": "The microphone isn't available. Try uploading a recording instead."
+  },
+  "young": {
+    "hi": "Hi, {name}!",
+    "doneOf": "{day} · {done} of {total} done today",
+    "hear": "Hear it",
+    "hearAria": "Hear today’s plan",
+    "noSpeech": "This device can’t read aloud.",
+    "doneForNow": "Done for now",
+    "myDay": "My day",
+    "doneBang": "done!",
+    "takePhoto": "Take a photo",
+    "didIt": "I did it",
+    "greatJob": "Great job!",
+    "allDone": "All done for today!",
+    "storyTime": "Story time",
+    "storyHint": "Read together, then tell what happened.",
+    "tell": "Tell what happened"
   }
 }

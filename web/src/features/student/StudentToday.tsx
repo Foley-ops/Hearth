@@ -6,6 +6,7 @@ import { t } from '../../i18n';
 import { addDays, timeRange, todayIn, zonedToUtc } from '../../lib/time';
 import type { Occurrence } from '../week/types';
 import { useStudent } from './StudentShell';
+import { YoungToday } from './YoungToday';
 
 export function isNow(o: Occurrence, now = Date.now()): boolean {
   return o.status === 'now' || (o.status !== 'done' && Date.parse(o.start) <= now && now < Date.parse(o.end));
@@ -45,6 +46,11 @@ export function useCheckOff() {
 
 export function StudentToday() {
   const { layout } = useStudent();
+  if (layout === 'young') return <YoungToday />;
+  return <RegularToday layout={layout} />;
+}
+
+function RegularToday({ layout }: { layout: string }) {
   const { data, tz } = useStudentDay();
   const { toggle, can } = useCheckOff();
   const list = (data ?? []).filter((o) => o.source !== 'external' || o.studentIds.length > 0);
