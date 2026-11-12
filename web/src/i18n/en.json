@@ -537,5 +537,13 @@
     "words": "{n} words · your parent can comment right on the text",
     "saving": "Saving…",
     "savedNow": "Saved just now"
+  },
+  "recorder": {
+    "record": "Record",
+    "stop": "Stop",
+    "again": "Record again",
+    "saved": "Saved! A grown-up will listen later.",
+    "recording": "Recording…",
+    "noMic": "The microphone isn't available. Try uploading a recording instead."
   }
 }
