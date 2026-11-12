@@ -186,6 +186,8 @@ pub async fn sync(pool: &Pool, client: Option<&FeedClient>, jurisdiction: &str) 
                 .bind(jurisdiction)
                 .execute(pool)
                 .await?;
+            // Followed windows move on the calendar when their dates change.
+            super::follow::refresh_all(pool, jurisdiction, chrono::Utc::now()).await?;
         }
         Err(e) => {
             tracing::warn!("program feed {jurisdiction}: {e}");
