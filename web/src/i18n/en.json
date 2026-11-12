@@ -485,6 +485,10 @@
     "booksShort": "Reading",
     "hi": "Hi, {name}",
     "switch": "Switch",
-    "signOut": "Sign out"
+    "signOut": "Sign out",
+    "schedule": "Today",
+    "now": "Now",
+    "nothingToday": "Nothing on the schedule today.",
+    "markDone": "Mark {title} done"
   }
 }

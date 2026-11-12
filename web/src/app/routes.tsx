@@ -10,6 +10,7 @@ import { BooksPage } from '../features/books/BooksPage';
 import { StructurePage } from '../features/books/StructurePage';
 import { BuilderPage } from '../features/builder/BuilderPage';
 import { StudentShell } from '../features/student/StudentShell';
+import { StudentToday } from '../features/student/StudentToday';
 import { Placeholder } from './Placeholder';
 
 /** Every route in PROJECT §B6. Screens replace their placeholder as they are built. */
@@ -41,7 +42,7 @@ export const routes: RouteObject[] = [
     element: <StudentShell />,
     children: [
       { index: true, element: <Navigate to="/student/today" replace /> },
-      { path: 'today', element: <Placeholder title="Today" /> },
+      { path: 'today', element: <StudentToday /> },
       { path: 'work', element: <Placeholder title="My work" /> },
       { path: 'work/:assignmentId', element: <Placeholder title="Assignment" /> },
       { path: 'books', element: <Placeholder title="Books" /> },
