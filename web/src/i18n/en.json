@@ -884,5 +884,24 @@
     "peerOnly": "Peer-reviewed only",
     "categories": "Research categories",
     "noStudies": "No studies loaded in this category yet. Category curation is part of the research pack roadmap."
+  },
+  "plugins": {
+    "eyebrow": "Content packs",
+    "title": "Plugins",
+    "body": "Packs add courses, assignment templates, library resources, research, calendar dates or textbook structures. They are data only: nothing in a pack runs as a program. Compliance rules from a pack stay hidden until a maintainer verifies them.",
+    "install": "Install from file",
+    "installing": "Installing…",
+    "installed": "{title} is installed.",
+    "none": "No packs installed yet.",
+    "enabled": "On",
+    "provides": "Adds:",
+    "uninstall": "Uninstall",
+    "kind_courses": "Courses",
+    "kind_templates": "Templates",
+    "kind_resources": "Resources",
+    "kind_studies": "Research",
+    "kind_calendar_overlay": "Calendar dates",
+    "kind_compliance": "Compliance (hidden draft)",
+    "kind_structure": "Textbook structures"
   }
 }

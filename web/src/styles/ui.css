@@ -558,3 +558,11 @@ table.table td {
   object-fit: cover;
   border-radius: 8px;
 }
+
+.tag-chip {
+  font-size: 12px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--color-surface-subtle);
+  color: var(--color-text2);
+}

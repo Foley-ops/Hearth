@@ -12,6 +12,7 @@ import { BuilderPage } from '../features/builder/BuilderPage';
 import { AssignmentDetail } from '../features/student/AssignmentDetail';
 import { CompliancePage } from '../features/compliance/CompliancePage';
 import { LibraryPage } from '../features/library/LibraryPage';
+import { PluginsPage } from '../features/plugins/PluginsPage';
 import { PortfolioPage } from '../features/portfolio/PortfolioPage';
 import { ReviewPage } from '../features/review/ReviewPage';
 import { TodayPage } from '../features/today/TodayPage';
@@ -43,7 +44,7 @@ export const routes: RouteObject[] = [
       { path: '/portfolio/:studentId', element: <PortfolioPage /> },
       { path: '/settings/*', element: <SettingsPage /> },
       { path: '/community/*', element: <Placeholder title="Community" /> },
-      { path: '/plugins', element: <Placeholder title="Plugins" /> },
+      { path: '/plugins', element: <PluginsPage /> },
     ],
   },
   {

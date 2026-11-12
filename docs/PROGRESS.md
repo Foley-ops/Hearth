@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, fill in the drift checklist from `IDEA.md` §7.
 
-**Current step:** S206
+**Current step:** S207
 
 ## Steps
 
@@ -259,7 +259,7 @@ Update after every step: tick the box, add the commit hash. At each phase gate, 
 - [x] S203 · Research pack and maintainer tool — ab34676
 - [x] S204 · Library: research — 2f635f1
 - [x] S205 · Content-pack plugins — 34d1163
-- [ ] S206 · Example faith-studies pack
+- [x] S206 · Example faith-studies pack — 6a0cf94
 - [ ] S207 · Plugins page
 - [ ] S208 · Draft state packs
 - [ ] S209 · v0.2 gate
