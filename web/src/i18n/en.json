@@ -880,6 +880,9 @@
     "add": "Add",
     "inCourses": "In {list}",
     "open": "Open",
-    "researchSoon": "Research studies load with the research pack."
+    "researchSoon": "Research studies load with the research pack.",
+    "peerOnly": "Peer-reviewed only",
+    "categories": "Research categories",
+    "noStudies": "No studies loaded in this category yet. Category curation is part of the research pack roadmap."
   }
 }

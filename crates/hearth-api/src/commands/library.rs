@@ -25,7 +25,23 @@ async fn add_to_course(ctx: Ctx, v: Value) -> CoreResult<Value> {
     ok(json!({ "ok": true }))
 }
 
+async fn studies(ctx: Ctx, _: Value) -> CoreResult<Value> {
+    ctx.actor()?;
+    let (categories, studies) = library::research::studies(ctx.pool()).await?;
+    let studies: Vec<Value> = studies
+        .into_iter()
+        .map(|s| {
+            let cats: Vec<String> = serde_json::from_str(&s.categories_json).unwrap_or_default();
+            let mut v = serde_json::to_value(&s).unwrap_or(Value::Null);
+            v["categories"] = json!(cats);
+            v
+        })
+        .collect();
+    ok(json!({ "categories": categories, "studies": studies }))
+}
+
 pub fn register(r: &mut Registry) {
+    r.add("library.studies", MinRole::Adult, studies);
     r.add("library.resources", MinRole::Adult, resources);
     r.add("library.addToCourse", MinRole::Guardian, add_to_course);
 }
