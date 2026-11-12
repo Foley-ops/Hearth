@@ -140,10 +140,10 @@ CREATE TABLE subject (id TEXT PRIMARY KEY, household_id TEXT NOT NULL REFERENCES
 CREATE TABLE submission (id TEXT PRIMARY KEY, assignment_id TEXT NOT NULL REFERENCES assignment(id),
   student_id TEXT NOT NULL REFERENCES student(id), text_body TEXT, steps_done_json TEXT NOT NULL DEFAULT '[]',
   status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','submitted','returned','graded')),
-  submitted_at TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+  submitted_at TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL, self_check TEXT CHECK (self_check IN ('checking','done')));
 CREATE TABLE submission_answer (id TEXT PRIMARY KEY, submission_id TEXT NOT NULL REFERENCES submission(id) ON DELETE CASCADE,
   assignment_item_id TEXT NOT NULL REFERENCES assignment_item(id), value TEXT,
-  auto_result TEXT NOT NULL DEFAULT 'unchecked' CHECK (auto_result IN ('correct','incorrect','unchecked')));
+  auto_result TEXT NOT NULL DEFAULT 'unchecked' CHECK (auto_result IN ('correct','incorrect','unchecked')), fixed INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE term (id TEXT PRIMARY KEY, household_id TEXT NOT NULL REFERENCES household(id),
   name TEXT NOT NULL, start_date TEXT NOT NULL, end_date TEXT NOT NULL, school_days TEXT NOT NULL DEFAULT 'MO,TU,WE,TH,FR',
   created_at TEXT NOT NULL, updated_at TEXT NOT NULL);

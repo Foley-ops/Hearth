@@ -28,6 +28,8 @@ pub struct Submission {
     pub submitted_at: Option<String>,
     pub created_at: String,
     pub updated_at: String,
+    /// Self-check stage: none, `checking` (student compares with their solutions), `done`.
+    pub self_check: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow, PartialEq)]
@@ -38,6 +40,8 @@ pub struct Answer {
     pub assignment_item_id: String,
     pub value: Option<String>,
     pub auto_result: String,
+    /// Marked fixed by the student during self-check.
+    pub fixed: bool,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
