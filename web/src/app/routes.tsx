@@ -9,6 +9,7 @@ import { LessonsPage } from '../features/lessons/LessonsPage';
 import { BooksPage } from '../features/books/BooksPage';
 import { StructurePage } from '../features/books/StructurePage';
 import { BuilderPage } from '../features/builder/BuilderPage';
+import { MyWork } from '../features/student/MyWork';
 import { StudentShell } from '../features/student/StudentShell';
 import { StudentToday } from '../features/student/StudentToday';
 import { Placeholder } from './Placeholder';
@@ -43,7 +44,7 @@ export const routes: RouteObject[] = [
     children: [
       { index: true, element: <Navigate to="/student/today" replace /> },
       { path: 'today', element: <StudentToday /> },
-      { path: 'work', element: <Placeholder title="My work" /> },
+      { path: 'work', element: <MyWork /> },
       { path: 'work/:assignmentId', element: <Placeholder title="Assignment" /> },
       { path: 'books', element: <Placeholder title="Books" /> },
       { path: 'grades', element: <Placeholder title="My grades" /> },

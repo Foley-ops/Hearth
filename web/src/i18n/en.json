@@ -489,6 +489,13 @@
     "schedule": "Today",
     "now": "Now",
     "nothingToday": "Nothing on the schedule today.",
-    "markDone": "Mark {title} done"
+    "markDone": "Mark {title} done",
+    "myWork": "My work",
+    "overdue": "Overdue",
+    "dueToday": "Due today",
+    "thisWeek": "Due this week",
+    "nothingDueToday": "Nothing due today.",
+    "nothingThisWeek": "Nothing else due this week.",
+    "due": "due {date}"
   }
 }
