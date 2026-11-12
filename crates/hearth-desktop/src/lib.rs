@@ -2,6 +2,8 @@
 
 pub mod bridge;
 pub mod household;
+#[cfg(feature = "mdns")]
+pub mod mdns;
 pub mod startup;
 
 use tauri::Manager;

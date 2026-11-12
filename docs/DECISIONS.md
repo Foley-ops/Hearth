@@ -77,3 +77,8 @@ Reason: §6.3/§B1; keeps the workspace flat.
 Date: 2026-11-12
 Decision: React Router 8 (library mode), TanStack Query 5 for command caching (`useCommand` keyed by command + payload; `useMutationCommand` invalidates by command prefix), zod 4 for form validation, `@tauri-apps/api` 2 for IPC. The transport is chosen at runtime (`__TAURI_INTERNALS__` present → IPC).
 Reason: §B2 stack; one UI for desktop and household-server browsers.
+
+## ADR-014: mdns-sd for optional hearth.local
+Date: 2026-11-12
+Decision: Feature `mdns` on `hearth-desktop` pulls in `mdns-sd` and advertises `_http._tcp` "Hearth" at `hearth.local` while household mode is on. Off by default; failures only log.
+Reason: §B5 makes mDNS optional; pure-Rust daemon, no system service needed.

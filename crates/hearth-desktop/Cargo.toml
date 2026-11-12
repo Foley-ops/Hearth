@@ -22,6 +22,7 @@ tauri-build = "2.7.4"
 hearth-api = { version = "0.1.0", path = "../hearth-api" }
 hearth-core = { version = "0.1.0", path = "../hearth-core" }
 hearth-server = { version = "0.1.0", path = "../hearth-server" }
+mdns-sd = { version = "0.21.7", optional = true }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = "1.0.154"
 sqlx = { version = "0.9.0", default-features = false, features = ["sqlite", "runtime-tokio"] }
@@ -32,7 +33,8 @@ tracing = "0.1.44"
 [features]
 default = []
 # Advertise hearth.local while household mode is on.
-mdns = []
+mdns = ["dep:mdns-sd"]
+mdns-sd = ["dep:mdns-sd"]
 
 [dev-dependencies]
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls"] }
