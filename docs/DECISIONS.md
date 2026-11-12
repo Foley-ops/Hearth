@@ -82,3 +82,8 @@ Reason: §B2 stack; one UI for desktop and household-server browsers.
 Date: 2026-11-12
 Decision: Feature `mdns` on `hearth-desktop` pulls in `mdns-sd` and advertises `_http._tcp` "Hearth" at `hearth.local` while household mode is on. Off by default; failures only log.
 Reason: §B5 makes mDNS optional; pure-Rust daemon, no system service needed.
+
+## ADR-015: Desktop packaging with the Tauri CLI (npm)
+Date: 2026-11-12
+Decision: `@tauri-apps/cli` is a dev dependency of `web/`; installers are built from `crates/hearth-desktop` with `tauri build` (NSIS on Windows). Tauri's before-build commands run from `crates/`, so they use `npm --prefix ../web`.
+Reason: Avoids a separate global `cargo tauri` install; S054 produced `Hearth_0.1.0_x64-setup.exe` (debug).
