@@ -11,3 +11,4 @@ Tests never touch the live network. Everything a test needs from outside lives h
 | `structure/` | Textbook structure packs (`hearth-structure/1`) — structure only, never book text |
 | `uploads/` | Tiny files for upload tests (`tiny.png`, `tiny.pdf`) |
 | `openlibrary/` | Open Library `api/books?jscmd=data` responses by ISBN-13 (metadata only; `key` is a placeholder) |
+| `openalex/` | An OpenAlex work record shaped like the API response (a made-up example, not a real paper) for the research-pack CLI test |

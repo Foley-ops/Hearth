@@ -1,0 +1,79 @@
+{
+  "format": "hearth-research/1",
+  "id": "core-research",
+  "version": "2026.11.0",
+  "title": "Core research",
+  "categories": [
+    "Overviews & reviews",
+    "Academic outcomes",
+    "Social & emotional",
+    "Demographics & trends",
+    "Teaching approaches",
+    "Reading instruction",
+    "Math instruction",
+    "Special education",
+    "Policy & regulation"
+  ],
+  "studies": [
+    {
+      "id": "kunzman-gaither-2020",
+      "title": "Homeschooling: An Updated Comprehensive Survey of the Research",
+      "authors": "Kunzman & Gaither",
+      "venue": "Other Education 9(1)",
+      "year": 2020,
+      "evidence": "Peer-reviewed journal",
+      "design": "Systematic review",
+      "categories": [
+        "Overviews & reviews"
+      ],
+      "summary": "Pulls together the English-language research on homeschooling and sorts it by topic: demographics, motivation, curricula, academic achievement, socialization, health and more, with attention to which studies are methodologically sound. Best starting point.",
+      "url": null,
+      "doi": null
+    },
+    {
+      "id": "kunzman-gaither-2013",
+      "title": "Homeschooling: A Comprehensive Survey of the Research",
+      "authors": "Kunzman & Gaither",
+      "venue": "Other Education 2(2)",
+      "year": 2013,
+      "evidence": "Peer-reviewed journal",
+      "design": "Systematic review",
+      "categories": [
+        "Overviews & reviews"
+      ],
+      "summary": "The original survey that the 2020 article updates. Useful for seeing how conclusions shifted as newer studies came in.",
+      "url": null,
+      "doi": null
+    },
+    {
+      "id": "princiotta-bielick-2006",
+      "title": "Homeschooling in the United States: 2003",
+      "authors": "Princiotta & Bielick",
+      "venue": "NCES",
+      "year": 2006,
+      "evidence": "Government report",
+      "design": "National survey",
+      "categories": [
+        "Demographics & trends"
+      ],
+      "summary": "Federal survey estimate of how many U.S. children were homeschooled and the reasons parents gave.",
+      "url": null,
+      "doi": null
+    },
+    {
+      "id": "ray-2018",
+      "title": "Homeschooling growing: Multiple data points show increase 2012 to 2016 and later",
+      "authors": "Ray",
+      "venue": "NHERI",
+      "year": 2018,
+      "evidence": "Advocacy organization",
+      "design": "Data compilation",
+      "categories": [
+        "Demographics & trends"
+      ],
+      "summary": "Argues the homeschool population grew over this period using several data sources. Published by a homeschool-advocacy research group; not peer-reviewed.",
+      "url": null,
+      "doi": null
+    }
+  ]
+}

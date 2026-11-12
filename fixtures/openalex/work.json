@@ -1,0 +1,15 @@
+{
+  "id": "https://openalex.org/W0000000000",
+  "doi": "https://doi.org/10.0000/example.0001",
+  "display_name": "An Example Study of Home Learning (test fixture, not a real paper)",
+  "publication_year": 2021,
+  "type": "article",
+  "authorships": [
+    { "author": { "display_name": "A. Example" } },
+    { "author": { "display_name": "B. Sample" } }
+  ],
+  "primary_location": {
+    "landing_page_url": "https://example.org/papers/0001",
+    "source": { "display_name": "Journal of Examples", "type": "journal" }
+  }
+}

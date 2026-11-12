@@ -1803,6 +1803,7 @@ dependencies = [
  "hearth-api",
  "hearth-core",
  "hearth-feedwatch",
+ "reqwest",
  "serde_json",
  "tokio",
 ]

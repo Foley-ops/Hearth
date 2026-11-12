@@ -27,6 +27,11 @@ enum Command {
         #[arg(long, global = true, default_value = "feeds")]
         feeds: PathBuf,
     },
+    /// Research pack maintenance.
+    Research {
+        #[command(subcommand)]
+        command: ResearchCommand,
+    },
     /// Fill a fresh data directory with sample data.
     Seed {
         /// The demo household (Eli and June, a fall term, rhythms, books).
@@ -73,6 +78,17 @@ enum FeedCommand {
     Verify { file: PathBuf },
 }
 
+#[derive(Subcommand)]
+enum ResearchCommand {
+    /// Draft a study from OpenAlex by DOI into packs/research/_drafts.json for a maintainer to verify.
+    Add {
+        #[arg(long)]
+        doi: String,
+        #[arg(long, default_value = "packs/research/_drafts.json")]
+        drafts: PathBuf,
+    },
+}
+
 #[tokio::main]
 async fn main() -> anyhow::Result<()> {
     hearth_core::telemetry::init("warn");
@@ -111,6 +127,14 @@ async fn main() -> anyhow::Result<()> {
                 println!("OK: {} version {} ({} window(s))", feed.jurisdiction, feed.version, feed.windows.len());
             }
         },
+        Command::Research { command: ResearchCommand::Add { doi, drafts } } => {
+            let work = hearth_cli::research::fetch_work(&doi).await?;
+            let d = hearth_cli::research::add_from_work(&work, &drafts)?;
+            println!("Drafted \"{}\" in {}.", d.title, drafts.display());
+            println!(
+                "Read the paper, set the evidence label, design, categories and summary, then move it into the pack."
+            );
+        }
         Command::Seed { demo, data_dir } => {
             anyhow::ensure!(demo, "only --demo is supported");
             let pool = hearth_core::db::open(&data_dir).await.context("opening database")?;
