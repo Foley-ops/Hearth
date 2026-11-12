@@ -27,7 +27,8 @@ static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("./migrations");
 
 async fn migrate(pool: &Pool) -> CoreResult<()> {
     MIGRATOR.run(pool).await.map_err(|e| CoreError::Internal(format!("migration failed: {e}")))?;
-    crate::templates::ensure_builtin(pool).await
+    crate::templates::ensure_builtin(pool).await?;
+    crate::compliance::packs::ensure_builtin(pool).await
 }
 
 /// Open (creating if needed) `<data_dir>/hearth.db` with WAL and foreign keys, then migrate.

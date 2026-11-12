@@ -117,3 +117,8 @@ Reason: Student text is shown to guardians as HTML; server-side sanitizing makes
 Date: 2026-11-12
 Decision: The desktop keeps one session per Tauri window label. "Open student window" (guardian, main window only) creates a student session for a `kiosk-N` window, guarded by a pure `KioskLock` state machine: close is refused until a guardian password is accepted (5 wrong tries → 30 s cooldown), navigation outside `/student/*` is refused, and sign-in/sign-out commands are blocked in that window. The main window keeps the guardian's session.
 Reason: PROJECT §8.13 kiosk mode; a pure state machine is testable without a GUI, and per-window sessions keep the student and guardian from sharing one identity.
+
+## ADR-022: serde_yaml_ng for compliance packs
+Date: 2026-11-12
+Decision: Compliance packs are parsed with `serde_yaml_ng` 0.10 (maintained fork of the archived `serde_yaml`). Packs are validated on load: https sources required, `last_verified` a date, known kinds/levels, unique ids, and a `window` may only name a program feed (`{ feed: … }`), never literal dates. Built-in packs are compiled in and upserted at database open; unverified packs load as hidden drafts.
+Reason: PROJECT §8.12 specifies YAML packs; `serde_yaml` is no longer maintained.

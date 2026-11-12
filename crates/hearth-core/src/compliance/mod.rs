@@ -1,5 +1,7 @@
 //! Compliance engine: jurisdiction packs, evaluation, coverage, documents.
 
+pub mod packs;
+
 use serde::Serialize;
 
 use crate::CoreResult;
