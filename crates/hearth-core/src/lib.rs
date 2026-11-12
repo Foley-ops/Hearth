@@ -8,6 +8,7 @@ pub mod audit;
 pub mod auth;
 pub mod blobs;
 pub mod books;
+pub mod calendar;
 pub mod categories;
 pub mod compliance;
 pub mod config;

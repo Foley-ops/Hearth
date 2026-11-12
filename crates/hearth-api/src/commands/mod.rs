@@ -3,6 +3,7 @@
 pub mod auth;
 pub mod books;
 pub mod builder;
+pub mod calendar;
 pub mod categories;
 pub mod compliance;
 pub mod courses;
@@ -27,5 +28,6 @@ pub fn register_all(r: &mut Registry) {
     export::register(r);
     books::register(r);
     builder::register(r);
+    calendar::register(r);
     work::register(r);
 }

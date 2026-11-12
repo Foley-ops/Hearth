@@ -171,6 +171,9 @@ pub const ROWS: &[Row] = &[
     ("program.syncNow", "{}", [A, D, D, D]),
     ("program.follow", r#"{"windowId":"missing"}"#, [A, D, D, D]),
     ("program.unfollow", r#"{"windowId":"missing"}"#, [A, D, D, D]),
+    // calendar feeds
+    ("calendar.icsUrl", r#"{"scope":"household"}"#, [A, D, D, D]),
+    ("calendar.rotateIcsToken", r#"{"scope":"student","studentId":"$ELI"}"#, [A, D, D, D]),
     // export and import
     ("export.json", "{}", [A, D, D, D]),
     ("export.csv", "{}", [A, D, D, D]),

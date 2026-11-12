@@ -17,6 +17,7 @@ chrono-tz = "0.10.4"
 ed25519-dalek = "3.0.0"
 getrandom = "0.4.3"
 hex = "0.4.3"
+icalendar = { version = "0.17.17", features = ["parser"] }
 infer = "0.22.0"
 miniz_oxide = "0.9.1"
 num-bigint = "0.4"

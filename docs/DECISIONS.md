@@ -147,3 +147,8 @@ Reason: PROJECT §B2 allows Typst or a pure-Rust writer. Embedding Typst would a
 Date: 2026-11-12
 Decision: `export.json` produces a zip (`zip` 9.x, deflate) with `export.json` (`hearth-export/1`: schema version and every table except `_sqlx_migrations` and `session`, rows rendered by SQLite's `json_object`) and `blobs/<sha256>`. Import works only on an install with no household (first run): blobs are re-hashed and checked, rows are inserted with `INSERT OR IGNORE … SELECT json_extract(…) FROM json_each(?)` with foreign keys off, then `PRAGMA foreign_key_check` must pass before commit. Built-in templates now have stable ids (`builtin:<key>`) so two installs agree. `import.*` are public and CSRF-exempt only so first-run restore works; once a household exists they require its guardian, and only `/api/import.*` accept bodies up to 1 GiB.
 Reason: PROJECT §B (export) and R-export: open, complete, restorable; generic table handling keeps new tables exportable without code changes.
+
+## ADR-028: icalendar for ICS feeds
+Date: 2026-11-12
+Decision: ICS output uses `icalendar` 0.17 (with its parser for tests). Each feed is a `calendar_link` row (`provider = 'ics_out'`, scope in `config_json`, a 52-character random `secret_token`). Recurring blocks keep their RRULE with TZID-local DTSTART; cancelled occurrences are EXDATEs; moved ones are extra VEVENTs with the same UID and a RECURRENCE-ID. Student feeds include their own lane and the together lane; external events are not re-published.
+Reason: PROJECT §B2 names `icalendar`; RRULE + exceptions keep subscribed calendars faithful without expanding occurrences.
