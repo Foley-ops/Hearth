@@ -5,6 +5,7 @@ pub mod diff;
 pub mod extract;
 pub mod fetch;
 pub mod keys;
+pub mod project;
 pub mod publish;
 pub mod run;
 pub mod sources;

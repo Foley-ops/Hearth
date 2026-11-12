@@ -59,6 +59,16 @@ enum FeedCommand {
         #[arg(default_value = "US-TX")]
         jurisdiction: String,
     },
+    /// Add a projected (estimate) window for the next cycle from the previous cycle's dates.
+    Project {
+        /// Program id, e.g. us-tx/tefa.
+        program: String,
+        /// The cycle to project, e.g. 2027-28.
+        #[arg(long)]
+        cycle: String,
+        #[arg(long, default_value = "US-TX")]
+        jurisdiction: String,
+    },
     /// Check a feed file against its .sig and public.key.
     Verify { file: PathBuf },
 }
@@ -90,6 +100,11 @@ async fn main() -> anyhow::Result<()> {
                 hearth_feedwatch::publish::verify_file(&file, &feeds.join("public.key"))
                     .context("the signature does not match public.key")?;
                 println!("Signed {} -> {}", file.display(), sig.display());
+            }
+            FeedCommand::Project { program, cycle, jurisdiction } => {
+                let path =
+                    hearth_feedwatch::project::project(&feeds, &jurisdiction, &program, &cycle, chrono::Utc::now())?;
+                println!("Projected {program}/{cycle} in {}. Sign it next: hearth-cli feed sign", path.display());
             }
             FeedCommand::Verify { file } => {
                 let feed = hearth_feedwatch::publish::verify_file(&file, &feeds.join("public.key"))?;
