@@ -1,0 +1,175 @@
+//! `hearth.toml` configuration (PROJECT §B11). Every key can be overridden by an environment
+//! variable `HEARTH_<SECTION>_<KEY>` (nested sections joined with `_`, e.g.
+//! `HEARTH_CALENDAR_GOOGLE_CLIENT_ID`).
+
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+
+use crate::{CoreError, CoreResult};
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Config {
+    pub storage: Storage,
+    pub server: Server,
+    pub feeds: Feeds,
+    pub calendar: Calendar,
+    pub ai: Ai,
+    pub backup: Backup,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Storage {
+    pub data_dir: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Server {
+    pub bind: String,
+    pub port: u16,
+    pub max_upload_mb: u32,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Feeds {
+    /// Base URL of published program feeds; empty disables feed sync.
+    pub url: String,
+    pub poll_hours: u32,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Calendar {
+    pub google: OAuthApp,
+    pub microsoft: OAuthApp,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct OAuthApp {
+    pub client_id: String,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Ai {
+    pub endpoint: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Backup {
+    /// Empty = `<data_dir>/backups`.
+    pub dir: String,
+    pub keep_daily: u32,
+}
+
+impl Default for Storage {
+    fn default() -> Self {
+        Self { data_dir: "./data".into() }
+    }
+}
+impl Default for Server {
+    fn default() -> Self {
+        Self { bind: "127.0.0.1".into(), port: 8737, max_upload_mb: 25 }
+    }
+}
+impl Default for Feeds {
+    fn default() -> Self {
+        Self { url: String::new(), poll_hours: 24 }
+    }
+}
+impl Default for Backup {
+    fn default() -> Self {
+        Self { dir: String::new(), keep_daily: 14 }
+    }
+}
+
+fn apply_env(value: &mut toml::Value, path: &mut Vec<String>, env: &dyn Fn(&str) -> Option<String>) -> CoreResult<()> {
+    if let toml::Value::Table(t) = value {
+        for (k, v) in t.iter_mut() {
+            path.push(k.to_ascii_uppercase());
+            apply_env(v, path, env)?;
+            path.pop();
+        }
+        return Ok(());
+    }
+    let name = format!("HEARTH_{}", path.join("_"));
+    if let Some(raw) = env(&name) {
+        *value = match value {
+            toml::Value::Integer(_) => toml::Value::Integer(
+                raw.trim().parse().map_err(|_| CoreError::invalid(name.clone(), "expected an integer"))?,
+            ),
+            toml::Value::Boolean(_) => toml::Value::Boolean(
+                raw.trim().parse().map_err(|_| CoreError::invalid(name.clone(), "expected true or false"))?,
+            ),
+            _ => toml::Value::String(raw),
+        };
+    }
+    Ok(())
+}
+
+impl Config {
+    /// Parse TOML text, then apply overrides from `env`.
+    pub fn from_toml_with_env(text: &str, env: &dyn Fn(&str) -> Option<String>) -> CoreResult<Self> {
+        let parsed: Config = toml::from_str(text).map_err(|e| CoreError::invalid("config", e.to_string()))?;
+        let mut value = toml::Value::try_from(&parsed).map_err(CoreError::internal)?;
+        apply_env(&mut value, &mut Vec::new(), env)?;
+        value.try_into().map_err(|e: toml::de::Error| CoreError::invalid("config", e.to_string()))
+    }
+
+    /// Load from `path` (missing file = defaults), with process environment overrides.
+    pub fn load(path: Option<&Path>) -> CoreResult<Self> {
+        let text = match path {
+            Some(p) if p.exists() => std::fs::read_to_string(p).map_err(CoreError::internal)?,
+            _ => String::new(),
+        };
+        Self::from_toml_with_env(&text, &|k| std::env::var(k).ok())
+    }
+
+    pub fn data_dir(&self) -> PathBuf {
+        PathBuf::from(&self.storage.data_dir)
+    }
+
+    pub fn backup_dir(&self) -> PathBuf {
+        if self.backup.dir.is_empty() { self.data_dir().join("backups") } else { PathBuf::from(&self.backup.dir) }
+    }
+
+    pub fn max_upload_bytes(&self) -> usize {
+        self.server.max_upload_mb as usize * 1024 * 1024
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn env_overrides_file_value() {
+        let text = "[server]\nport = 9000\n[feeds]\nurl = \"https://example.invalid/feeds\"\n";
+        let env = |k: &str| match k {
+            "HEARTH_SERVER_PORT" => Some("9100".to_string()),
+            "HEARTH_CALENDAR_GOOGLE_CLIENT_ID" => Some("abc".to_string()),
+            _ => None,
+        };
+        let c = Config::from_toml_with_env(text, &env).unwrap();
+        assert_eq!(c.server.port, 9100);
+        assert_eq!(c.server.bind, "127.0.0.1");
+        assert_eq!(c.feeds.url, "https://example.invalid/feeds");
+        assert_eq!(c.calendar.google.client_id, "abc");
+        assert_eq!(c.backup.keep_daily, 14);
+        let bad = Config::from_toml_with_env("", &|k| (k == "HEARTH_SERVER_PORT").then(|| "lots".to_string()));
+        assert!(bad.is_err());
+    }
+
+    #[test]
+    fn example_file_parses_to_defaults() {
+        let text = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../hearth.example.toml")).unwrap();
+        let c = Config::from_toml_with_env(&text, &|_| None).unwrap();
+        assert_eq!(c, Config::default());
+    }
+}
