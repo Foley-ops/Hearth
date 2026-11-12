@@ -82,3 +82,17 @@ async fn m0005_work() {
     ])
     .await;
 }
+
+#[tokio::test]
+async fn m0006_books() {
+    assert_tables(&[
+        "book",
+        "reading_entry",
+        "reading_session",
+        "comprehension_check",
+        "textbook",
+        "structure_node",
+        "assignment_template",
+    ])
+    .await;
+}
