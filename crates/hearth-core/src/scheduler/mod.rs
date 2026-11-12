@@ -6,6 +6,7 @@ pub mod expand;
 pub mod ops;
 pub mod rhythms;
 pub mod shift;
+pub mod totals;
 
 #[cfg(test)]
 pub(crate) mod testkit;
