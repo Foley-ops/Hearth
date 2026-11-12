@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, fill in the drift checklist from `IDEA.md` §7.
 
-**Current step:** S046
+**Current step:** S047
 
 ## Steps
 
@@ -60,7 +60,7 @@ Update after every step: tick the box, add the commit hash. At each phase gate, 
 - [x] S043 · Configuration loading — e10c5a2
 - [x] S044 · Health endpoint and server binary — c63c3d8
 - [x] S045 · CLI basics and demo seed — b8fefed
-- [ ] S046 · Phase gate 2
+- [x] S046 · Phase gate 2 — 07d52cf
 
 ### Phase 3 — Desktop shell and household server
 

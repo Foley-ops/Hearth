@@ -5,6 +5,15 @@ cd "$(dirname "$0")/.."
 
 step() { printf '\n==> %s\n' "$*"; }
 
+if [ ! -d web/node_modules ]; then
+  step "npm ci (web)"
+  npm --prefix web ci --no-audit --no-fund
+fi
+if [ ! -f web/dist/index.html ]; then
+  step "web build (desktop shell embeds web/dist)"
+  npm --prefix web run build --silent
+fi
+
 step "cargo fmt --check"
 cargo fmt --all --check
 step "cargo clippy -D warnings"
@@ -12,10 +21,6 @@ cargo clippy --workspace --all-targets -- -D warnings
 step "cargo test"
 cargo test --workspace --quiet
 
-if [ ! -d web/node_modules ]; then
-  step "npm ci (web)"
-  npm --prefix web ci --no-audit --no-fund
-fi
 step "web lint"
 npm --prefix web run lint --silent
 step "web typecheck"

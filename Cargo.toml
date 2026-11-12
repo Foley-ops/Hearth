@@ -5,6 +5,7 @@ members = [
   "crates/hearth-api",
   "crates/hearth-server",
   "crates/hearth-cli",
+  "crates/hearth-desktop",
 ]
 
 [workspace.package]

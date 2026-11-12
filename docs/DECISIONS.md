@@ -67,3 +67,8 @@ Reason: §B5; one handler implementation serves both the HTTP server and desktop
 Date: 2026-11-12
 Decision: `hearth-cli` uses clap (derive). `seed --demo` creates guardian `demo` / `demo-password` and student PINs 1111 (Eli) and 2222 (June); demo data only. All demo dates are computed from today (fall term = third Monday of August to third Friday of December, Thanksgiving week off).
 Reason: The demo and e2e tests need a sign-in; no program dates are involved and nothing is hard-coded to a year.
+
+## ADR-012: Tauri 2.12 desktop shell
+Date: 2026-11-12
+Decision: `crates/hearth-desktop` is the Tauri 2 app crate itself (no nested `src-tauri`), loading the Vite dev server in dev and embedding `web/dist` in release. `scripts/check.sh` builds `web/dist` first when it is missing, because `tauri::generate_context!` embeds it at compile time. Placeholder icons are generated (no brand assets yet; name is a placeholder per PROJECT §13).
+Reason: §6.3/§B1; keeps the workspace flat.
