@@ -12,6 +12,7 @@ import { call, type ApiError } from '../../api/call';
 import { NEXT_STATUS } from './Blocks';
 import { PlannerBoard } from './PlannerBoard';
 import { useScopeDialog } from './ScopeDialog';
+import { RhythmsPanel } from './RhythmsPanel';
 import { Tray, type TrayItem } from './Tray';
 import type { Conflict, Household, Occurrence, ShiftMove } from './types';
 import type { GridGeometry } from './WeekGrid';
@@ -210,6 +211,7 @@ export function WeekPage() {
         aside={
           <aside className="week-aside">
             <Tray items={tray.data ?? []} students={students.data ?? []} />
+            <RhythmsPanel monday={monday} />
           </aside>
         }
       />

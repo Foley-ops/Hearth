@@ -171,6 +171,26 @@
     "trayEmpty": "Everything is on the calendar.",
     "trayRole": "draggable item",
     "shiftNone": "Nothing unfinished to shift.",
-    "shiftDone": "Shifted {n} unfinished items forward."
+    "shiftDone": "Shifted {n} unfinished items forward.",
+    "rhythms": "Day rhythms",
+    "blocksCount": "{n} blocks",
+    "apply": "Apply",
+    "applyRhythm": "Apply {name}",
+    "rhythmApplied": "Applied {name}: {n} blocks added.",
+    "noRhythms": "No day rhythms yet. Make one in Settings → Day rhythms."
+  },
+  "rhythms": {
+    "title": "Day rhythms",
+    "new": "New rhythm",
+    "edit": "Edit {name}",
+    "name": "Rhythm name",
+    "blockN": "Block {n}",
+    "title2": "Title",
+    "category": "Category",
+    "start": "Starts",
+    "minutes": "Minutes",
+    "lane": "Lane",
+    "remove": "Remove block",
+    "addBlock": "Add a block"
   }
 }

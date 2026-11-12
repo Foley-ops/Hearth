@@ -2,6 +2,7 @@ import { NavLink, Navigate, Route, Routes } from 'react-router';
 import { Card } from '../../components';
 import { t } from '../../i18n';
 import { CategoriesSettings } from './CategoriesSettings';
+import { RhythmsSettings } from './RhythmsSettings';
 import { StudentsSettings } from './StudentsSettings';
 import { TermsSettings } from './TermsSettings';
 import './settings.css';
@@ -39,7 +40,8 @@ export function SettingsPage() {
         <Route path="students" element={<StudentsSettings />} />
         <Route path="terms" element={<TermsSettings />} />
         <Route path="categories" element={<CategoriesSettings />} />
-        {SECTIONS.filter((s) => !['students', 'terms', 'categories'].includes(s.path)).map((s) => (
+        <Route path="rhythms" element={<RhythmsSettings />} />
+        {SECTIONS.filter((s) => !['students', 'terms', 'categories', 'rhythms'].includes(s.path)).map((s) => (
           <Route key={s.path} path={s.path} element={<Card title={t(s.key)}>{t('settings.comingSoon')}</Card>} />
         ))}
       </Routes>
