@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, fill in the drift checklist from `IDEA.md` §7.
 
-**Current step:** S140
+**Current step:** S141
 
 ## Steps
 
@@ -175,7 +175,7 @@ Update after every step: tick the box, add the commit hash. At each phase gate, 
 - [x] S137 · Younger-student tablet layout — eb33c83
 - [x] S138 · Phone layout — ea21b62
 - [x] S139 · Student books — 0016176
-- [ ] S140 · Student grades and portfolio
+- [x] S140 · Student grades and portfolio — 6c18c67
 - [ ] S141 · Guardian submission review
 - [ ] S142 · Kiosk mode
 - [ ] S143 · Student authorization sweep
@@ -454,6 +454,8 @@ Notes: Compared /books/textbooks/:id/builder with AssignmentBuilder.dc.html: Bac
 
 - S072/S082: added `schedule.unscheduled` (tray query) — not listed in §B4 but required by the tray in S082.
 - S090: every block move/resize now offers Undo in its toast (drift question 5); "this and following" undo moves the new series back rather than re-merging the two series.
+- S139: `textbook.list` with no filter returned the whole household shelf to a student; core now pins students to their own shelf (test in textbooks.rs).
+- S140: added a read-only `portfolio.list` ahead of S172 so the student portfolio view has data; starring and nudges stay in S172.
 - Week planner sync note ("Google Calendar synced …") and the external legend item appear only once calendars are connected (S199).
 - There is no UI for creating a one-off manual assignment (the API `assignment.create` exists; the builder covers textbook work). The Gradebook mockup shows none, so none was added; e2e creates them through the API.
 - Books mockup shows publisher links ("Publisher’s free videos…", placement-test link) and a per-book placement line; Hearth has no per-book link data yet, so the links row shows "Edit structure" and "Up next on the shelf". Publisher links could come from a structure/resource pack later.

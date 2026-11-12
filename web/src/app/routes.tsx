@@ -10,6 +10,7 @@ import { BooksPage } from '../features/books/BooksPage';
 import { StructurePage } from '../features/books/StructurePage';
 import { BuilderPage } from '../features/builder/BuilderPage';
 import { AssignmentDetail } from '../features/student/AssignmentDetail';
+import { ReviewPage } from '../features/review/ReviewPage';
 import { StudentBooks } from '../features/student/StudentBooks';
 import { StudentGrades, StudentPortfolio } from '../features/student/StudentGrades';
 import { MyWork } from '../features/student/MyWork';
@@ -34,7 +35,7 @@ export const routes: RouteObject[] = [
       { path: '/books/textbooks/:id/structure', element: <StructurePage /> },
       { path: '/compliance', element: <Placeholder title="Compliance" /> },
       { path: '/library', element: <Placeholder title="Library" /> },
-      { path: '/review/:submissionId', element: <Placeholder title="Review" /> },
+      { path: '/review/:submissionId', element: <ReviewPage /> },
       { path: '/portfolio/:studentId', element: <Placeholder title="Portfolio" /> },
       { path: '/settings/*', element: <SettingsPage /> },
       { path: '/community/*', element: <Placeholder title="Community" /> },

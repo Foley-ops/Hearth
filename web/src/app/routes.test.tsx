@@ -9,7 +9,6 @@ const cases: [string, string][] = [
   ['/today', 'Today'],
   ['/compliance', 'Compliance'],
   ['/library', 'Library'],
-  ['/review/s1', 'Review'],
   ['/portfolio/s1', 'Portfolio'],
   ['/settings/students', 'Settings'],
   ['/settings/terms', 'Settings'],

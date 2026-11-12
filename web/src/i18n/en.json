@@ -587,5 +587,31 @@
   "sportfolio": {
     "empty": "Nothing in your portfolio yet. A grown-up stars your best work to save it here.",
     "sample": "Work sample"
+  },
+  "review": {
+    "back": "← Back to gradebook",
+    "answers": "Answers",
+    "autoCheck": "Auto-check",
+    "correct": "Correct",
+    "incorrect": "Check this",
+    "unchecked": "No key",
+    "files": "Photos and recordings",
+    "zoom": "Zoom in on {name}",
+    "recording": "Recording",
+    "typed": "Typed work",
+    "comments": "Comments",
+    "comment": "Comment",
+    "addComment": "Add comment",
+    "onSelection": "On “{quote}”",
+    "grade": "Grade",
+    "level": "Mastery level",
+    "score": "Score",
+    "outOf": "Out of",
+    "feedback": "Feedback (optional)",
+    "saveGrade": "Save grade",
+    "returnTitle": "Return for revision",
+    "whatToFix": "What should be fixed?",
+    "return": "Return for revision",
+    "returned": "Returned for revision."
   }
 }
