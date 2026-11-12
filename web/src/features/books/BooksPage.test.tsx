@@ -93,11 +93,13 @@ test('moving the pace slider changes the projected date', async () => {
       projectedFinish: p.pace >= 5 ? '2026-11-17' : '2026-11-19',
     }),
     'textbook.update': {},
+    'answerKey.list': [{ problemLabel: '1.1.1', answer: '7', requireLowestTerms: false }],
   });
   const { container } = renderAt(<BooksPage />, '/books');
   const card = await screen.findByRole('article', { name: 'Prealgebra' });
   expect(within(card).getByText('Eli · Math 5')).toBeInTheDocument();
   expect(within(card).getByText('In use since Aug 17')).toBeInTheDocument();
+  expect(await within(card).findByText(/answer key entered by you, kept private/)).toBeInTheDocument();
   expect(await within(card).findByText('Chapter 2 · Exponents')).toBeInTheDocument();
   expect(within(card).getByText('3 of 5 sections done')).toBeInTheDocument();
   expect(await within(card).findByText('Nov 19, 2026')).toBeInTheDocument();

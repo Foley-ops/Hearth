@@ -74,7 +74,8 @@ function TextbookCard({ tb, student, shelf }: { tb: Textbook; student?: Student;
   ]
     .filter(Boolean)
     .join(' · ');
-  const hasKey = false;
+  const keys = useCommand<unknown[]>('answerKey.list', { textbookId: tb.id }, { retry: false });
+  const hasKey = (keys.data?.length ?? 0) > 0;
   const series = tb.series ? shelf.filter((x) => x.series === tb.series && x.studentId === tb.studentId) : [];
   const upNext = shelf.find(
     (x) => x.studentId === tb.studentId && x.status === 'queued' && (!tb.series || x.series === tb.series),

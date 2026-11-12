@@ -458,5 +458,17 @@
     "finishTitle": "Finished · {title}",
     "finishedOn": "Finished on",
     "rating": "Rating (1–5)"
+  },
+  "answerKey": {
+    "title": "Answer key",
+    "private": "Private to you; students never see it.",
+    "problem": "Problem",
+    "answer": "Answer",
+    "lowest": "Lowest terms",
+    "answerFor": "Answer for {label}",
+    "lowestFor": "{label} must be in lowest terms",
+    "save": "Save answer key",
+    "saved": "Answer key saved.",
+    "note": "Type answers from your own solutions manual. Fractions, decimals and mixed numbers are compared by value."
   }
 }

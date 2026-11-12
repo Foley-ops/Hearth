@@ -9,6 +9,7 @@ import { chapterStates } from '../books/TextbooksTab';
 import type { StructureNode, Textbook } from '../books/types';
 import '../gradebook/gradebook.css';
 import './builder.css';
+import { AnswerKeyGrid } from './AnswerKeyGrid';
 
 export interface TemplateDef {
   key: string;
@@ -404,6 +405,9 @@ export function BuilderPage() {
           {tb?.startedOn && <span className="visually-hidden">{shortDate(tb.startedOn)}</span>}
         </Card>
       </div>
+      {tpl?.range?.type === 'problem_numbers' && draft && (
+        <AnswerKeyGrid textbookId={id} labels={draft.items.map((i) => i.label)} />
+      )}
     </main>
   );
 }
