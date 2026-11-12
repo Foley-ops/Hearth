@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, fill in the drift checklist from `IDEA.md` §7.
 
-**Current step:** S193
+**Current step:** S194
 
 ## Steps
 
@@ -243,7 +243,7 @@ Update after every step: tick the box, add the commit hash. At each phase gate, 
 - [x] S190 · Accessibility sweep — 5146f6d
 - [x] S191 · Performance check — 9ce390f
 - [x] S192 · Desktop installers — fd84099
-- [ ] S193 · User guide
+- [x] S193 · User guide — ac480bf
 - [ ] S194 · v0.1 release gate
 
 ### Phase 15 — v0.2: calendars, library, plugins
@@ -523,6 +523,21 @@ Gate: S186  Date: 2026-11-12
 9 every feature traces to R1–R21 / non-negotiables: yes
 10 everything exportable: yes
 Notes: Q1/Q2: ICS feeds are served by this install (LAN in household mode) at secret-token URLs; nothing is sent anywhere. Q3: today.summary, note.* and calendar.* are adult/guardian-only (matrix); student ICS feeds contain only that student's lane plus the together lane; a rotated token stops the old URL. Q6: 'Needs you' program items come from feed-synced windows. Q8: Today follows Today.dc.html (term line, quick actions, student cards with Now/Next and progress, Needs you with tags and actions, Compliance card, Coming up, Reading this term). Q10: notes are a table, so the generic export includes them. Full e2e suite passes (7).
+```
+
+```
+Gate: S194  Date: 2026-11-12
+1 offline ok: yes
+2 data local unless guardian enabled sync: yes
+3 students blocked from siblings/guardian data: yes
+4 every student feature works in browser + tablet, no phone: yes
+5 schedule changes by drag and drop, undoable: yes
+6 program dates from feed/pack with source + last checked: yes
+7 no textbook text or problems stored or shipped: yes
+8 screens match mockups: yes
+9 every feature traces to R1–R21 / non-negotiables: yes
+10 everything exportable: yes
+Notes: v0.1 release gate. CHECK_E2E=1 scripts/check.sh passes: fmt, clippy -D warnings, all Rust tests, web lint/typecheck, 129 component tests, 11 Playwright specs (first-run, week, gradebook, builder, student portal on tablet, compliance windows, a11y on 3 viewports, perf). MVP screens vs mockups: Today (Today.dc.html), Week planner day/week/month (Main.dc.html), Gradebook, Books (textbooks + reading log), Assignment builder, Compliance, Student portal desktop (StudentWeb), younger-student tablet (StudentTablet) and phone (KidPortal) all follow their mockups in layout, wording and behavior; Library is v0.2. Q1 offline: yes (feeds/calendar off by default). Q2 local data: yes. Q3 sibling/guardian isolation: matrix + leak test + sibling download test. Q4 browser + tablet, no phone needed: yes (tablet e2e; household server screen added). Q5 drag + undo + keyboard: yes (tray keyboard path added). Q6 program dates from the signed feed with sources and last-checked: yes. Q7 no textbook text: yes. Q8 mockups: yes. Q9 traceable to R1–R21: yes (notes, backups, ICS, portfolio under R-export/R21/R3). Q10 exportable: yes. Installer: target/release/bundle/nsis/Hearth_0.1.0_x64-setup.exe (unsigned). Release notes: docs/RELEASE_NOTES.md.
 ```
 
 ## Noticed (not in the current step)
