@@ -3,6 +3,7 @@
 pub mod auth;
 pub mod categories;
 pub mod people;
+pub mod schedule;
 pub mod terms;
 
 use crate::Registry;
@@ -12,4 +13,5 @@ pub fn register_all(r: &mut Registry) {
     people::register(r);
     terms::register(r);
     categories::register(r);
+    schedule::register(r);
 }

@@ -42,6 +42,28 @@ pub const ROWS: &[Row] = &[
         [A, D, D, D],
     ),
     ("category.update", r#"{"id":"x"}"#, [A, D, D, D]),
+    // schedule
+    ("schedule.listRange", r#"{"from":"2026-11-09T00:00:00Z","to":"2026-11-14T00:00:00Z"}"#, [A, A, A, A]),
+    ("schedule.createBlock", "{}", [A, D, D, D]),
+    ("schedule.updateBlock", r#"{"id":"$ELI_BLOCK","title":"Maths"}"#, [A, D, D, D]),
+    (
+        "schedule.moveOccurrence",
+        r#"{"blockId":"$ELI_BLOCK","occurrenceStart":"2026-11-10T15:00:00Z","newStart":"2026-11-11T15:00:00Z"}"#,
+        [A, D, D, D],
+    ),
+    (
+        "schedule.setStatus",
+        r#"{"blockId":"$ELI_BLOCK","occurrenceStart":"2026-11-10T15:00:00Z","status":"done"}"#,
+        [A, A, A, D],
+    ),
+    ("schedule.deleteBlock", r#"{"id":"$ELI_BLOCK"}"#, [A, D, D, D]),
+    ("schedule.shiftForward", r#"{"studentId":"$ELI","fromDate":"2026-11-10"}"#, [A, D, D, D]),
+    ("schedule.conflicts", r#"{"from":"2026-11-09T00:00:00Z","to":"2026-11-14T00:00:00Z"}"#, [A, A, D, D]),
+    ("schedule.totals", r#"{"from":"2026-11-09T00:00:00Z","to":"2026-11-14T00:00:00Z"}"#, [A, A, D, D]),
+    ("rhythm.list", "{}", [A, D, D, D]),
+    ("rhythm.create", r#"{"name":"Day","blocks":[]}"#, [A, D, D, D]),
+    ("rhythm.update", r#"{"id":"x","name":"Day","blocks":[]}"#, [A, D, D, D]),
+    ("rhythm.apply", r#"{"rhythmId":"x","dates":[]}"#, [A, D, D, D]),
     // terms
     ("term.list", "{}", [A, D, D, D]),
     ("term.create", r#"{"name":"Fall","startDate":"2026-08-17","endDate":"2026-12-18"}"#, [A, D, D, D]),
@@ -51,6 +73,7 @@ pub const ROWS: &[Row] = &[
 ];
 
 fn fill(k: &Kit, s: &str) -> Value {
+    let s = s.replace("$ELI_BLOCK", &k.eli_block).replace("$JUNE_BLOCK", &k.june_block);
     serde_json::from_str(&s.replace("$ELI", &k.eli).replace("$JUNE", &k.june)).expect("matrix payload json")
 }
 

@@ -1,0 +1,236 @@
+//! schedule.* and rhythm.* commands.
+
+use hearth_core::scheduler::blocks::{self, BlockPatch, NewBlock};
+use hearth_core::scheduler::conflicts::{all_occurrences, conflicts};
+use hearth_core::scheduler::ops::{self, Scope};
+use hearth_core::scheduler::rhythms::{self, RhythmInput};
+use hearth_core::scheduler::{shift, totals};
+use hearth_core::time::{parse_date, parse_iso};
+use hearth_core::{CoreError, CoreResult, students};
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+use crate::registry::{Ctx, MinRole, Registry, ok, parse};
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RangeReq {
+    from: String,
+    to: String,
+    student_ids: Option<Vec<String>>,
+}
+
+async fn list_range(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let actor = ctx.actor()?.clone();
+    let r: RangeReq = parse(v)?;
+    let (from, to) = (parse_iso(&r.from)?, parse_iso(&r.to)?);
+    let mut occ = all_occurrences(ctx.pool(), &actor.household_id, from, to).await?;
+    if actor.is_student() {
+        // A student sees their own lanes and the together lane, nothing of a sibling's.
+        let me = actor.student_id.clone().unwrap_or_default();
+        occ.retain(|o| o.together || o.student_ids.contains(&me));
+        for o in occ.iter_mut() {
+            o.student_ids.retain(|s| *s == me);
+        }
+    } else if let Some(ids) = r.student_ids {
+        occ.retain(|o| o.together || o.student_ids.iter().any(|s| ids.contains(s)));
+    }
+    ok(occ)
+}
+
+async fn create_block(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let actor = ctx.actor()?.clone();
+    ok(blocks::create(ctx.pool(), &actor, parse::<NewBlock>(v)?).await?)
+}
+
+#[derive(Deserialize)]
+struct UpdateReq {
+    id: String,
+    #[serde(flatten)]
+    patch: BlockPatch,
+}
+
+async fn update_block(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let actor = ctx.actor()?.clone();
+    let r: UpdateReq = parse(v)?;
+    ok(blocks::update(ctx.pool(), &actor, &r.id, r.patch).await?)
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct MoveReq {
+    block_id: String,
+    occurrence_start: String,
+    new_start: String,
+    new_duration: Option<i64>,
+    #[serde(default = "this_scope")]
+    scope: Scope,
+}
+
+fn this_scope() -> Scope {
+    Scope::This
+}
+
+async fn move_occurrence(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let actor = ctx.actor()?.clone();
+    let r: MoveReq = parse(v)?;
+    ok(ops::move_occurrence(
+        ctx.pool(),
+        &actor,
+        &r.block_id,
+        &r.occurrence_start,
+        &r.new_start,
+        r.new_duration,
+        r.scope,
+    )
+    .await?)
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct StatusReq {
+    block_id: String,
+    occurrence_start: String,
+    status: String,
+}
+
+async fn set_status(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let actor = ctx.actor()?.clone();
+    let r: StatusReq = parse(v)?;
+    if actor.is_student() {
+        let me = actor.student_id.clone().unwrap_or_default();
+        let student = students::get(ctx.pool(), &me).await?;
+        if !student.can_self_mark {
+            return Err(CoreError::forbidden("Ask a grown-up to mark this done"));
+        }
+        let b = blocks::get(ctx.pool(), &actor.household_id, &r.block_id).await?;
+        if b.together || !b.student_ids.contains(&me) {
+            return Err(CoreError::forbidden("students can only mark their own blocks"));
+        }
+    } else {
+        actor.require_adult()?;
+    }
+    ops::set_status(ctx.pool(), &actor, &r.block_id, &r.occurrence_start, &r.status).await?;
+    ok(json!({ "ok": true }))
+}
+
+#[derive(Deserialize)]
+struct IdReq {
+    id: String,
+}
+
+async fn delete_block(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let actor = ctx.actor()?.clone();
+    let r: IdReq = parse(v)?;
+    blocks::delete(ctx.pool(), &actor, &r.id).await?;
+    ok(json!({ "ok": true }))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ShiftReq {
+    course_id: Option<String>,
+    student_id: Option<String>,
+    from_date: String,
+}
+
+async fn shift_forward(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let actor = ctx.actor()?.clone();
+    let r: ShiftReq = parse(v)?;
+    let moves = shift::shift_forward(
+        ctx.pool(),
+        &actor,
+        r.course_id.as_deref(),
+        r.student_id.as_deref(),
+        parse_date(&r.from_date)?,
+    )
+    .await?;
+    ok(json!({ "moves": moves }))
+}
+
+#[derive(Deserialize)]
+struct SpanReq {
+    from: String,
+    to: String,
+}
+
+async fn conflicts_cmd(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let r: SpanReq = parse(v)?;
+    ok(conflicts(ctx.pool(), &ctx.actor()?.household_id, parse_iso(&r.from)?, parse_iso(&r.to)?).await?)
+}
+
+async fn totals_cmd(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let r: SpanReq = parse(v)?;
+    ok(totals::totals(ctx.pool(), &ctx.actor()?.household_id, parse_iso(&r.from)?, parse_iso(&r.to)?).await?)
+}
+
+async fn rhythm_list(ctx: Ctx, _v: Value) -> CoreResult<Value> {
+    ok(rhythms::list(ctx.pool(), &ctx.actor()?.household_id).await?)
+}
+
+async fn rhythm_create(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let actor = ctx.actor()?.clone();
+    ok(rhythms::create(ctx.pool(), &actor, parse::<RhythmInput>(v)?).await?)
+}
+
+#[derive(Deserialize)]
+struct RhythmUpdateReq {
+    id: String,
+    #[serde(flatten)]
+    rhythm: RhythmInput,
+}
+
+async fn rhythm_update(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let actor = ctx.actor()?.clone();
+    let r: RhythmUpdateReq = parse(v)?;
+    ok(rhythms::update(ctx.pool(), &actor, &r.id, r.rhythm).await?)
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ApplyReq {
+    rhythm_id: String,
+    dates: Vec<String>,
+    student_ids: Option<Vec<String>>,
+}
+
+async fn rhythm_apply(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let actor = ctx.actor()?.clone();
+    let r: ApplyReq = parse(v)?;
+    let created = rhythms::apply(ctx.pool(), &actor, &r.rhythm_id, &r.dates, r.student_ids.as_deref()).await?;
+    ok(json!({ "created": created }))
+}
+
+pub fn register(r: &mut Registry) {
+    r.add("schedule.listRange", MinRole::Member, list_range);
+    r.add("schedule.createBlock", MinRole::Guardian, create_block);
+    r.add("schedule.updateBlock", MinRole::Guardian, update_block);
+    r.add("schedule.moveOccurrence", MinRole::Guardian, move_occurrence);
+    r.add("schedule.setStatus", MinRole::Member, set_status);
+    r.add("schedule.deleteBlock", MinRole::Guardian, delete_block);
+    r.add("schedule.shiftForward", MinRole::Guardian, shift_forward);
+    r.add("schedule.conflicts", MinRole::Adult, conflicts_cmd);
+    r.add("schedule.totals", MinRole::Adult, totals_cmd);
+    r.add("rhythm.list", MinRole::Guardian, rhythm_list);
+    r.add("rhythm.create", MinRole::Guardian, rhythm_create);
+    r.add("rhythm.update", MinRole::Guardian, rhythm_update);
+    r.add("rhythm.apply", MinRole::Guardian, rhythm_apply);
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::testkit::Kit;
+    use serde_json::json;
+
+    #[tokio::test]
+    async fn student_sees_own_and_together_lanes_only() {
+        let k = Kit::new().await;
+        let range = json!({ "from": "2026-11-09T00:00:00Z", "to": "2026-11-14T00:00:00Z" });
+        let all = k.guardian("schedule.listRange", range.clone()).await.unwrap();
+        assert_eq!(all.as_array().unwrap().len(), 3);
+        let june = k.as_student(&k.june, "schedule.listRange", range.clone()).await.unwrap();
+        let titles: Vec<_> = june.as_array().unwrap().iter().map(|o| o["title"].as_str().unwrap()).collect();
+        assert_eq!(titles, vec!["Read-aloud", "Phonics"]);
+        assert!(june.as_array().unwrap().iter().all(|o| !o["studentIds"].to_string().contains(&k.eli)));
+    }
+}

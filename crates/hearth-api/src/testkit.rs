@@ -17,6 +17,9 @@ pub struct Kit {
     pub eli: String,
     pub june: String,
     pub student_users: Vec<(String, String)>,
+    /// Fixture blocks on Tue 2026-11-10: Eli's Math, June's Phonics, a together Read-aloud.
+    pub eli_block: String,
+    pub june_block: String,
 }
 
 /// Call `command` on `registry` as `actor` (None = signed out).
@@ -70,7 +73,36 @@ impl Kit {
             let u = hearth_core::auth::users::student_user(&app.pool, sid).await.unwrap().unwrap();
             student_users.push((sid.clone(), u.id));
         }
-        Self { app, registry, guardian, coteacher, eli, june, student_users }
+        let block = |title: &str, cat: String, start: &str, lanes: Vec<String>, together: bool| {
+            hearth_core::scheduler::blocks::NewBlock {
+                title: title.into(),
+                category_id: cat,
+                start_at: start.into(),
+                duration_min: 45,
+                student_ids: lanes,
+                together,
+                ..Default::default()
+            }
+        };
+        let cat = |key: String| {
+            let pool = app.pool.clone();
+            let hid = h.id.clone();
+            async move { hearth_core::categories::by_key(&pool, &hid, &key).await.unwrap().id }
+        };
+        let c_eli = cat(hearth_core::categories::student_key(&eli)).await;
+        let c_june = cat(hearth_core::categories::student_key(&june)).await;
+        let c_tog = cat("together".into()).await;
+        let mk = |b: hearth_core::scheduler::blocks::NewBlock| {
+            let pool = app.pool.clone();
+            let hid = h.id.clone();
+            async move { hearth_core::scheduler::blocks::insert(&pool, &hid, &b).await }
+        };
+        let eli_block =
+            mk(block("Math", c_eli, "2026-11-10T15:00:00Z", vec![eli.clone()], false)).await.unwrap().row.id;
+        let june_block =
+            mk(block("Phonics", c_june, "2026-11-10T16:00:00Z", vec![june.clone()], false)).await.unwrap().row.id;
+        mk(block("Read-aloud", c_tog, "2026-11-10T14:00:00Z", vec![], true)).await.unwrap();
+        Self { app, registry, guardian, coteacher, eli, june, student_users, eli_block, june_block }
     }
 
     pub fn student_actor(&self, student_id: &str) -> Actor {
