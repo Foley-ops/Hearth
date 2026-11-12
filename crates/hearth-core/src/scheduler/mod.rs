@@ -2,6 +2,7 @@
 
 pub mod blocks;
 pub mod expand;
+pub mod ops;
 
 #[cfg(test)]
 pub(crate) mod testkit;
