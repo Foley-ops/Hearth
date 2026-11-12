@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, fill in the drift checklist from `IDEA.md` §7.
 
-**Current step:** S192
+**Current step:** S193
 
 ## Steps
 
@@ -242,7 +242,7 @@ Update after every step: tick the box, add the commit hash. At each phase gate, 
 - [x] S189 · Encryption at rest (optional) — 5c872e1
 - [x] S190 · Accessibility sweep — 5146f6d
 - [x] S191 · Performance check — 9ce390f
-- [ ] S192 · Desktop installers
+- [x] S192 · Desktop installers — fd84099
 - [ ] S193 · User guide
 - [ ] S194 · v0.1 release gate
 
