@@ -72,3 +72,8 @@ Reason: The demo and e2e tests need a sign-in; no program dates are involved and
 Date: 2026-11-12
 Decision: `crates/hearth-desktop` is the Tauri 2 app crate itself (no nested `src-tauri`), loading the Vite dev server in dev and embedding `web/dist` in release. `scripts/check.sh` builds `web/dist` first when it is missing, because `tauri::generate_context!` embeds it at compile time. Placeholder icons are generated (no brand assets yet; name is a placeholder per PROJECT §13).
 Reason: §6.3/§B1; keeps the workspace flat.
+
+## ADR-013: Web data layer
+Date: 2026-11-12
+Decision: React Router 8 (library mode), TanStack Query 5 for command caching (`useCommand` keyed by command + payload; `useMutationCommand` invalidates by command prefix), zod 4 for form validation, `@tauri-apps/api` 2 for IPC. The transport is chosen at runtime (`__TAURI_INTERNALS__` present → IPC).
+Reason: §B2 stack; one UI for desktop and household-server browsers.
