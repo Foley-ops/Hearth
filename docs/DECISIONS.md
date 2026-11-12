@@ -167,3 +167,8 @@ Reason: `libsqlite3-sys` with SQLCipher needs OpenSSL compiled for every target 
 Date: 2026-11-12
 Decision: `e2e/a11y.spec.ts` runs axe (WCAG 2.0/2.1 A and AA tags) via `@axe-core/playwright` on every guardian route, the student portal (Eli) and the younger-student layout (June), at 1280×800, 820×1180 and 390×844. Fixes from the first run: a missing `--color-text` token (now `--color-ink`), visible text included in accessible names (label-in-name), the month grid's header row made presentational with the date spoken on each day button, and horizontally scrolling tables made focusable regions.
 Reason: PROJECT §B10 / BUILD_PLAN S190: zero WCAG AA violations on every route and viewport.
+
+## ADR-032: Calendar sync model
+Date: 2026-11-12
+Decision: A `Provider` trait (`changes` since a sync token, `upsert`, `delete`) behind each adapter. Hearth owns its blocks: local blocks in the link's lane are pushed, and a per-link map of block → (remote id, fingerprint) in `calendar_link.config_json` means only changed blocks are re-sent and deleted blocks are removed remotely. Providers own their events: they arrive as read-only `external_event` ghosts (etag compared per event, Hearth's own pushed copies skipped), shown dashed on the planner; adopting one creates a Hearth block and hides the ghost.
+Reason: PROJECT §8 calendar sync phase 2; clear ownership avoids edit loops between two systems.
