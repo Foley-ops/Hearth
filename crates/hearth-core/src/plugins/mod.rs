@@ -482,3 +482,46 @@ mod tests {
         assert!(install(&pool, &blobs, &student, &m(base)).await.is_err());
     }
 }
+
+#[cfg(test)]
+mod example_pack {
+    use super::*;
+    use crate::db::open_in_memory;
+    use crate::scheduler::testkit::week;
+
+    fn dir() -> std::path::PathBuf {
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/packs")
+    }
+
+    /// S206: the example pack installs and its course appears (`UPDATE_PACK_FIXTURES=1` rebuilds it).
+    #[tokio::test]
+    async fn example_faith_pack() {
+        let src = dir().join("example-faith");
+        if std::env::var("UPDATE_PACK_FIXTURES").is_ok() {
+            let read = |n: &str| std::fs::read_to_string(src.join(n)).unwrap();
+            let (m, c, o) = (read("manifest.json"), read("courses.json"), read("overlay.ics"));
+            let bytes = build(&[("manifest.json", &m), ("courses.json", &c), ("overlay.ics", &o)]);
+            std::fs::write(dir().join("example-faith.hpack"), bytes).unwrap();
+        }
+        let bytes = std::fs::read(dir().join("example-faith.hpack")).expect("fixtures/packs/example-faith.hpack");
+        let pool = open_in_memory().await.unwrap();
+        let w = week(&pool).await;
+        let blobs = BlobStore::new(&std::env::temp_dir().join(format!("hearth-example-{}", crate::ids::new_id())));
+        let v = install(&pool, &blobs, &w.actor, &bytes).await.unwrap();
+        assert_eq!(v.title, "Example Faith Studies (example pack)");
+        let list = courses::list(&pool, &w.actor.household_id, None).await.unwrap();
+        assert!(list.iter().any(|c| c.row.title == "Faith Studies (example)"));
+        let lessons: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM lesson WHERE title LIKE 'Placeholder lesson %'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(lessons, 3);
+        let dates: Vec<String> = sqlx::query_scalar(
+            "SELECT title FROM schedule_block WHERE external_event_id LIKE 'pack:%' ORDER BY start_at",
+        )
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+        assert_eq!(dates, ["Example observance (placeholder date)", "Example celebration (placeholder date)"]);
+    }
+}

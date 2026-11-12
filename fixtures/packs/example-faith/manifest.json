@@ -1,0 +1,16 @@
+{
+  "id": "org.hearth.example.faith-studies",
+  "version": "0.1.0",
+  "kind": "content-pack",
+  "title": "Example Faith Studies (example pack)",
+  "provides": [
+    "courses",
+    "calendar-overlay"
+  ],
+  "min_hearth": "0.2.0",
+  "license": "CC0-1.0",
+  "files": {
+    "courses": "courses.json",
+    "calendar-overlay": "overlay.ics"
+  }
+}
