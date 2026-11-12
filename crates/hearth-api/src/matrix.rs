@@ -65,6 +65,28 @@ pub const ROWS: &[Row] = &[
     ("rhythm.create", r#"{"name":"Day","blocks":[]}"#, [A, D, D, D]),
     ("rhythm.update", r#"{"id":"x","name":"Day","blocks":[]}"#, [A, D, D, D]),
     ("rhythm.apply", r#"{"rhythmId":"x","dates":[]}"#, [A, D, D, D]),
+    // courses, lessons, assignments, grades
+    ("course.list", "{}", [A, A, A, A]),
+    ("course.create", r#"{"title":"Art","gradingScheme":"complete"}"#, [A, D, D, D]),
+    ("course.update", r#"{"id":"$COURSE","title":"Math 5","gradingScheme":"points"}"#, [A, D, D, D]),
+    ("course.enroll", r#"{"id":"$COURSE","studentIds":["$ELI"]}"#, [A, D, D, D]),
+    ("subject.list", "{}", [A, A, D, D]),
+    ("subject.create", r#"{"name":"Math"}"#, [A, D, D, D]),
+    ("subject.update", r#"{"id":"x","name":"Math"}"#, [A, D, D, D]),
+    ("unit.list", r#"{"courseId":"$COURSE"}"#, [A, A, D, D]),
+    ("unit.create", r#"{"courseId":"$COURSE","title":"U2"}"#, [A, D, D, D]),
+    ("lesson.list", r#"{"studentId":"$ELI"}"#, [A, A, A, D]),
+    ("lesson.create", r#"{"unitId":"$UNIT","title":"4.2"}"#, [A, D, D, D]),
+    ("lesson.update", r#"{"id":"$ELI_LESSON","title":"4.1b"}"#, [A, D, D, D]),
+    ("lesson.setStatus", r#"{"id":"$ELI_LESSON","status":"in_progress"}"#, [A, A, D, D]),
+    ("lesson.board", r#"{"studentId":"$ELI"}"#, [A, A, A, D]),
+    ("assignment.list", r#"{"studentId":"$ELI"}"#, [A, A, A, D]),
+    ("assignment.get", r#"{"id":"$ELI_ASSIGNMENT"}"#, [A, A, A, D]),
+    ("assignment.create", "{}", [A, D, D, D]),
+    ("assignment.update", r#"{"id":"$ELI_ASSIGNMENT"}"#, [A, D, D, D]),
+    ("assignment.delete", r#"{"id":"$ELI_ASSIGNMENT"}"#, [A, D, D, D]),
+    ("grade.set", r#"{"assignmentId":"$ELI_ASSIGNMENT","score":5}"#, [A, A, D, D]),
+    ("gradebook.course", r#"{"courseId":"$COURSE","studentId":"$ELI"}"#, [A, A, A, D]),
     // terms
     ("term.list", "{}", [A, D, D, D]),
     ("term.create", r#"{"name":"Fall","startDate":"2026-08-17","endDate":"2026-12-18"}"#, [A, D, D, D]),
@@ -75,6 +97,11 @@ pub const ROWS: &[Row] = &[
 
 fn fill(k: &Kit, s: &str) -> Value {
     let s = s.replace("$ELI_BLOCK", &k.eli_block).replace("$JUNE_BLOCK", &k.june_block);
+    let s = s
+        .replace("$COURSE", &k.course)
+        .replace("$UNIT", &k.unit)
+        .replace("$ELI_LESSON", &k.eli_lesson)
+        .replace("$ELI_ASSIGNMENT", &k.eli_assignment);
     serde_json::from_str(&s.replace("$ELI", &k.eli).replace("$JUNE", &k.june)).expect("matrix payload json")
 }
 

@@ -1,0 +1,250 @@
+//! course.*, subject.*, unit.*, lesson.*, assignment.* (manual), grade.set, gradebook.course.
+
+use hearth_core::assignments::{self, AssignmentInput, ListFilter};
+use hearth_core::auth::Actor;
+use hearth_core::courses::{self, CourseInput, SubjectInput};
+use hearth_core::grading::store::{self, GradeInput};
+use hearth_core::lessons::{self, LessonInput, LessonPatch};
+use hearth_core::{CoreError, CoreResult, students};
+use serde::Deserialize;
+use serde_json::{Value, json};
+
+use crate::registry::{Ctx, MinRole, Registry, ok, parse};
+
+#[derive(Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+struct StudentFilter {
+    student_id: Option<String>,
+    course_id: Option<String>,
+}
+
+/// Students are always pinned to their own id; adults may filter.
+fn own_student(actor: &Actor, requested: Option<String>) -> CoreResult<Option<String>> {
+    if actor.is_student() {
+        if let Some(r) = &requested {
+            actor.require_student_scope(r)?;
+        }
+        return Ok(actor.student_id.clone());
+    }
+    Ok(requested)
+}
+
+async fn course_list(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let actor = ctx.actor()?.clone();
+    let f: StudentFilter = parse(v)?;
+    let sid = own_student(&actor, f.student_id)?;
+    ok(courses::list(ctx.pool(), &actor.household_id, sid.as_deref()).await?)
+}
+
+async fn course_create(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let actor = ctx.actor()?.clone();
+    ok(courses::create(ctx.pool(), &actor, parse::<CourseInput>(v)?).await?)
+}
+
+#[derive(Deserialize)]
+struct CourseUpdate {
+    id: String,
+    #[serde(flatten)]
+    course: CourseInput,
+}
+
+async fn course_update(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let actor = ctx.actor()?.clone();
+    let r: CourseUpdate = parse(v)?;
+    ok(courses::update(ctx.pool(), &actor, &r.id, r.course).await?)
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct EnrollReq {
+    id: String,
+    student_ids: Vec<String>,
+}
+
+async fn course_enroll(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let actor = ctx.actor()?.clone();
+    let r: EnrollReq = parse(v)?;
+    ok(courses::enroll(ctx.pool(), &actor, &r.id, &r.student_ids).await?)
+}
+
+async fn subject_list(ctx: Ctx, _v: Value) -> CoreResult<Value> {
+    ok(courses::list_subjects(ctx.pool(), &ctx.actor()?.household_id).await?)
+}
+
+async fn subject_create(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let actor = ctx.actor()?.clone();
+    ok(courses::create_subject(ctx.pool(), &actor, parse::<SubjectInput>(v)?).await?)
+}
+
+#[derive(Deserialize)]
+struct SubjectUpdate {
+    id: String,
+    #[serde(flatten)]
+    subject: SubjectInput,
+}
+
+async fn subject_update(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let actor = ctx.actor()?.clone();
+    let r: SubjectUpdate = parse(v)?;
+    ok(courses::update_subject(ctx.pool(), &actor, &r.id, r.subject).await?)
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct UnitReq {
+    course_id: String,
+    title: Option<String>,
+}
+
+async fn unit_list(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let r: UnitReq = parse(v)?;
+    ok(lessons::list_units(ctx.pool(), &ctx.actor()?.household_id, &r.course_id).await?)
+}
+
+async fn unit_create(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let actor = ctx.actor()?.clone();
+    let r: UnitReq = parse(v)?;
+    ok(lessons::create_unit(ctx.pool(), &actor, &r.course_id, r.title.as_deref().unwrap_or("")).await?)
+}
+
+async fn lesson_list(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let actor = ctx.actor()?.clone();
+    let f: StudentFilter = parse(v)?;
+    let sid = own_student(&actor, f.student_id)?;
+    ok(lessons::list(ctx.pool(), &actor.household_id, sid.as_deref(), f.course_id.as_deref()).await?)
+}
+
+async fn lesson_create(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let actor = ctx.actor()?.clone();
+    ok(lessons::create(ctx.pool(), &actor, parse::<LessonInput>(v)?).await?)
+}
+
+#[derive(Deserialize)]
+struct LessonUpdate {
+    id: String,
+    #[serde(flatten)]
+    patch: LessonPatch,
+}
+
+async fn lesson_update(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let actor = ctx.actor()?.clone();
+    let r: LessonUpdate = parse(v)?;
+    ok(lessons::update(ctx.pool(), &actor, &r.id, r.patch).await?)
+}
+
+#[derive(Deserialize)]
+struct StatusReq {
+    id: String,
+    status: String,
+}
+
+async fn lesson_set_status(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let actor = ctx.actor()?.clone();
+    let r: StatusReq = parse(v)?;
+    ok(lessons::set_status(ctx.pool(), &actor, &r.id, &r.status).await?)
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct BoardReq {
+    student_id: String,
+    course_id: Option<String>,
+}
+
+async fn lesson_board(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let actor = ctx.actor()?.clone();
+    let r: BoardReq = parse(v)?;
+    actor.require_student_scope(&r.student_id)?;
+    ok(lessons::board(ctx.pool(), &actor.household_id, &r.student_id, r.course_id.as_deref()).await?)
+}
+
+async fn assignment_list(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let actor = ctx.actor()?.clone();
+    let mut f: ListFilter = parse(v)?;
+    f.student_id = own_student(&actor, f.student_id)?;
+    ok(assignments::list(ctx.pool(), &actor.household_id, &f).await?)
+}
+
+#[derive(Deserialize)]
+struct IdReq {
+    id: String,
+}
+
+async fn assignment_get(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let actor = ctx.actor()?.clone();
+    let r: IdReq = parse(v)?;
+    let a = assignments::get(ctx.pool(), &actor.household_id, &r.id).await?;
+    actor.require_student_scope(&a.row.student_id)?;
+    ok(a)
+}
+
+async fn assignment_create(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let actor = ctx.actor()?.clone();
+    ok(assignments::create(ctx.pool(), &actor, parse::<AssignmentInput>(v)?).await?)
+}
+
+#[derive(Deserialize)]
+struct AssignmentUpdate {
+    id: String,
+    #[serde(flatten)]
+    a: AssignmentInput,
+}
+
+async fn assignment_update(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let actor = ctx.actor()?.clone();
+    let r: AssignmentUpdate = parse(v)?;
+    ok(assignments::update(ctx.pool(), &actor, &r.id, r.a).await?)
+}
+
+async fn assignment_delete(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let actor = ctx.actor()?.clone();
+    let r: IdReq = parse(v)?;
+    assignments::delete(ctx.pool(), &actor, &r.id).await?;
+    ok(json!({ "ok": true }))
+}
+
+async fn grade_set(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let actor = ctx.actor()?.clone();
+    ok(store::set(ctx.pool(), &actor, parse::<GradeInput>(v)?).await?)
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct GradebookReq {
+    course_id: String,
+    student_id: String,
+}
+
+async fn gradebook_course(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let actor = ctx.actor()?.clone();
+    let r: GradebookReq = parse(v)?;
+    actor.require_student_scope(&r.student_id)?;
+    if actor.is_student() && !students::get(ctx.pool(), &r.student_id).await?.can_see_grades {
+        return Err(CoreError::forbidden("Grades are hidden for now"));
+    }
+    ok(store::gradebook(ctx.pool(), &actor.household_id, &r.course_id, &r.student_id).await?)
+}
+
+pub fn register(r: &mut Registry) {
+    r.add("course.list", MinRole::Member, course_list);
+    r.add("course.create", MinRole::Guardian, course_create);
+    r.add("course.update", MinRole::Guardian, course_update);
+    r.add("course.enroll", MinRole::Guardian, course_enroll);
+    r.add("subject.list", MinRole::Adult, subject_list);
+    r.add("subject.create", MinRole::Guardian, subject_create);
+    r.add("subject.update", MinRole::Guardian, subject_update);
+    r.add("unit.list", MinRole::Adult, unit_list);
+    r.add("unit.create", MinRole::Guardian, unit_create);
+    r.add("lesson.list", MinRole::Member, lesson_list);
+    r.add("lesson.create", MinRole::Guardian, lesson_create);
+    r.add("lesson.update", MinRole::Guardian, lesson_update);
+    r.add("lesson.setStatus", MinRole::Adult, lesson_set_status);
+    r.add("lesson.board", MinRole::Member, lesson_board);
+    r.add("assignment.list", MinRole::Member, assignment_list);
+    r.add("assignment.get", MinRole::Member, assignment_get);
+    r.add("assignment.create", MinRole::Guardian, assignment_create);
+    r.add("assignment.update", MinRole::Guardian, assignment_update);
+    r.add("assignment.delete", MinRole::Guardian, assignment_delete);
+    r.add("grade.set", MinRole::Adult, grade_set);
+    r.add("gradebook.course", MinRole::Member, gradebook_course);
+}

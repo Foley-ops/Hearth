@@ -20,6 +20,11 @@ pub struct Kit {
     /// Fixture blocks on Tue 2026-11-10: Eli's Math, June's Phonics, a together Read-aloud.
     pub eli_block: String,
     pub june_block: String,
+    /// Math 5 (Eli and June enrolled), one unit, a lesson and an assignment for Eli.
+    pub course: String,
+    pub unit: String,
+    pub eli_lesson: String,
+    pub eli_assignment: String,
 }
 
 /// Call `command` on `registry` as `actor` (None = signed out).
@@ -102,7 +107,68 @@ impl Kit {
         let june_block =
             mk(block("Phonics", c_june, "2026-11-10T16:00:00Z", vec![june.clone()], false)).await.unwrap().row.id;
         mk(block("Read-aloud", c_tog, "2026-11-10T14:00:00Z", vec![], true)).await.unwrap();
-        Self { app, registry, guardian, coteacher, eli, june, student_users, eli_block, june_block }
+        let course = hearth_core::courses::create(
+            &app.pool,
+            &guardian,
+            hearth_core::courses::CourseInput {
+                title: "Math 5".into(),
+                grading_scheme: "points".into(),
+                student_ids: vec![eli.clone(), june.clone()],
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap()
+        .row
+        .id;
+        let unit = hearth_core::lessons::create_unit(&app.pool, &guardian, &course, "Ratios").await.unwrap().id;
+        let eli_lesson = hearth_core::lessons::create(
+            &app.pool,
+            &guardian,
+            hearth_core::lessons::LessonInput {
+                unit_id: unit.clone(),
+                title: "4.1".into(),
+                student_id: Some(eli.clone()),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap()
+        .id;
+        let eli_assignment = hearth_core::assignments::create(
+            &app.pool,
+            &guardian,
+            hearth_core::assignments::AssignmentInput {
+                course_id: course.clone(),
+                student_id: eli.clone(),
+                title: "Section 4.3".into(),
+                answer_mode: Some("answer".into()),
+                points_possible: Some(6.0),
+                items: (1..=6)
+                    .map(|n| hearth_core::assignments::ItemInput { label: format!("4.3.{n}"), ..Default::default() })
+                    .collect(),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap()
+        .row
+        .id;
+        Self {
+            app,
+            registry,
+            guardian,
+            coteacher,
+            eli,
+            june,
+            student_users,
+            eli_block,
+            june_block,
+            course,
+            unit,
+            eli_lesson,
+            eli_assignment,
+        }
     }
 
     pub fn student_actor(&self, student_id: &str) -> Actor {
