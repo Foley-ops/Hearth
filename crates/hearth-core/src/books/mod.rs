@@ -4,6 +4,7 @@ pub mod checks;
 pub mod isbn;
 pub mod openlibrary;
 pub mod reading;
+pub mod structure;
 pub mod textbooks;
 
 use serde::{Deserialize, Serialize};
