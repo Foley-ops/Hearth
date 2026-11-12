@@ -356,5 +356,42 @@
     "companionsHint": "Comma-separated, e.g. Solutions Manual (owned), Practice book.",
     "addTextbook": "Add textbook",
     "addReading": "Add to reading log"
+  },
+  "builder": {
+    "back": "Back to Books"
+  },
+  "structure": {
+    "title": "Structure · {book}",
+    "quickTitle": "Quick entry",
+    "quickIntro": "Type the shape of the book from its table of contents. Hearth stores the structure only, never the book's text or problems.",
+    "chapters": "Chapters",
+    "sectionsPer": "Sections per chapter",
+    "exercisesPer": "Exercises per section",
+    "listHint": "One number, or a list in order (the last number repeats).",
+    "endSets": "Problem sets at the end of every chapter",
+    "titles": "Chapter titles (optional, one per line)",
+    "replace": "Replace the structure already entered",
+    "build": "Build structure",
+    "treeTitle": "Chapters and sections",
+    "empty": "No structure yet. Use quick entry above or add chapters one by one.",
+    "export": "Export structure pack",
+    "import": "Import structure pack",
+    "imported": "Structure imported.",
+    "badJson": "That file is not a structure pack.",
+    "titleOf": "Title of {label}",
+    "countOf": "Problem count of {label}",
+    "statusOf": "Status of {label}",
+    "titlePlaceholder": "Title (optional)",
+    "addChildTo": "Add to {label}",
+    "deleteLabel": "Delete {label}",
+    "todo": "To do",
+    "inProgress": "In progress",
+    "done": "Done",
+    "kind_part": "Part",
+    "kind_chapter": "Chapter",
+    "kind_section": "Section",
+    "kind_problem_set": "Problem set",
+    "kind_page_range": "Pages",
+    "kind_lesson_step": "Step"
   }
 }

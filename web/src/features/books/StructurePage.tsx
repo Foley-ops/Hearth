@@ -1,0 +1,295 @@
+import { useState, type FormEvent } from 'react';
+import { Link, useParams } from 'react-router';
+import { call, type ApiError } from '../../api/call';
+import { useCommand, useMutationCommand } from '../../api/hooks';
+import { Button, Card, Checkbox, EmptyState, Field, useToast } from '../../components';
+import { t } from '../../i18n';
+import type { StructureNode, Textbook } from './types';
+
+const nums = (s: string) =>
+  s
+    .split(/[,\s]+/)
+    .map((x) => Number(x))
+    .filter((n) => Number.isFinite(n) && n >= 0);
+
+function QuickEntryForm({ textbookId, hasNodes }: { textbookId: string; hasNodes: boolean }) {
+  const quick = useMutationCommand('structure.quickEntry', ['structure.', 'textbook.']);
+  const [chapters, setChapters] = useState('');
+  const [titles, setTitles] = useState('');
+  const [sections, setSections] = useState('');
+  const [exercises, setExercises] = useState('');
+  const [endSets, setEndSets] = useState('Review Problems, Challenge Problems');
+  const [replace, setReplace] = useState(!hasNodes);
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    quick.mutate({
+      textbookId,
+      chapters: Number(chapters),
+      chapterTitles: titles.split('\n'),
+      sectionsPerChapter: nums(sections),
+      exercisesPerSection: nums(exercises),
+      chapterEndSets: endSets
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean),
+      replace,
+    });
+  };
+  return (
+    <Card title={t('structure.quickTitle')}>
+      <p className="muted small" style={{ margin: 0 }}>
+        {t('structure.quickIntro')}
+      </p>
+      <form className="auth-form" onSubmit={submit}>
+        <div className="form-grid">
+          <Field
+            label={t('structure.chapters')}
+            type="number"
+            min={1}
+            max={200}
+            value={chapters}
+            onChange={(e) => setChapters(e.target.value)}
+          />
+          <Field
+            label={t('structure.sectionsPer')}
+            value={sections}
+            onChange={(e) => setSections(e.target.value)}
+            hint={t('structure.listHint')}
+            placeholder="7, 5, 8"
+          />
+          <Field
+            label={t('structure.exercisesPer')}
+            value={exercises}
+            onChange={(e) => setExercises(e.target.value)}
+            hint={t('structure.listHint')}
+            placeholder="6"
+          />
+          <Field label={t('structure.endSets')} value={endSets} onChange={(e) => setEndSets(e.target.value)} />
+        </div>
+        <div className="field">
+          <label htmlFor="chapter-titles">{t('structure.titles')}</label>
+          <textarea
+            id="chapter-titles"
+            className="input"
+            rows={4}
+            value={titles}
+            onChange={(e) => setTitles(e.target.value)}
+          />
+        </div>
+        <Checkbox label={t('structure.replace')} checked={replace} onChange={(e) => setReplace(e.target.checked)} />
+        {quick.error && (
+          <p className="error" role="alert">
+            {quick.error.message}
+          </p>
+        )}
+        <div className="row">
+          <Button type="submit" variant="primary" disabled={!chapters}>
+            {t('structure.build')}
+          </Button>
+        </div>
+      </form>
+    </Card>
+  );
+}
+
+const CHILD_KIND: Record<string, StructureNode['kind'] | null> = {
+  part: 'chapter',
+  chapter: 'section',
+  section: 'problem_set',
+  problem_set: null,
+  page_range: null,
+  lesson_step: null,
+};
+
+function NodeRow({ node, textbookId, depth }: { node: StructureNode; textbookId: string; depth: number }) {
+  const upsert = useMutationCommand('structure.upsertNode', ['structure.', 'textbook.']);
+  const del = useMutationCommand('structure.deleteNode', ['structure.', 'textbook.']);
+  const [title, setTitle] = useState(node.title ?? '');
+  const [count, setCount] = useState(node.problemCount?.toString() ?? '');
+  const save = (patch: Partial<StructureNode>) =>
+    upsert.mutate({
+      id: node.id,
+      textbookId,
+      parentId: node.parentId,
+      kind: node.kind,
+      position: node.position,
+      number: node.number,
+      title: node.title,
+      numbering: node.numbering,
+      problemCount: node.problemCount,
+      pageFrom: node.pageFrom,
+      pageTo: node.pageTo,
+      status: node.status,
+      ...patch,
+    });
+  const child = CHILD_KIND[node.kind];
+  const label = `${t(`structure.kind_${node.kind}`)} ${node.number ?? ''}`.trim();
+  return (
+    <li>
+      <div className="structure-row" style={{ marginLeft: depth * 20 }}>
+        <span className="kind">{label}</span>
+        <label className="visually-hidden" htmlFor={`title-${node.id}`}>
+          {t('structure.titleOf', { label })}
+        </label>
+        <input
+          id={`title-${node.id}`}
+          className="input"
+          value={title}
+          placeholder={t('structure.titlePlaceholder')}
+          onChange={(e) => setTitle(e.target.value)}
+          onBlur={() => title !== (node.title ?? '') && save({ title: title || null })}
+        />
+        {node.kind === 'problem_set' && (
+          <>
+            <label className="visually-hidden" htmlFor={`count-${node.id}`}>
+              {t('structure.countOf', { label: node.title ?? label })}
+            </label>
+            <input
+              id={`count-${node.id}`}
+              className="input count"
+              type="number"
+              min={0}
+              value={count}
+              onChange={(e) => setCount(e.target.value)}
+              onBlur={() => save({ problemCount: count === '' ? null : Number(count) })}
+            />
+          </>
+        )}
+        <label className="visually-hidden" htmlFor={`status-${node.id}`}>
+          {t('structure.statusOf', { label })}
+        </label>
+        <select
+          id={`status-${node.id}`}
+          className="input status"
+          value={node.status}
+          onChange={(e) => save({ status: e.target.value as StructureNode['status'] })}
+        >
+          <option value="todo">{t('structure.todo')}</option>
+          <option value="in_progress">{t('structure.inProgress')}</option>
+          <option value="done">{t('structure.done')}</option>
+        </select>
+        {child && (
+          <Button
+            size="small"
+            aria-label={t('structure.addChildTo', { label })}
+            onClick={() =>
+              upsert.mutate({
+                textbookId,
+                parentId: node.id,
+                kind: child,
+                number:
+                  child === 'section'
+                    ? `${node.number}.${node.children.filter((c) => c.kind === 'section').length + 1}`
+                    : null,
+                title: child === 'problem_set' ? 'Exercises' : null,
+                numbering: child === 'problem_set' && node.number ? `${node.number}.{n}` : null,
+              })
+            }
+          >
+            + {t(`structure.kind_${child}`)}
+          </Button>
+        )}
+        <Button
+          size="small"
+          aria-label={t('structure.deleteLabel', { label })}
+          onClick={() => del.mutate({ id: node.id })}
+        >
+          {t('common.delete')}
+        </Button>
+      </div>
+      {node.children.length > 0 && (
+        <ul className="structure-tree">
+          {node.children.map((c) => (
+            <NodeRow key={c.id} node={c} textbookId={textbookId} depth={depth + 1} />
+          ))}
+        </ul>
+      )}
+    </li>
+  );
+}
+
+export function StructurePage() {
+  const { id = '' } = useParams();
+  const toast = useToast();
+  const tb = useCommand<Textbook[]>('textbook.list', {});
+  const tree = useCommand<StructureNode[]>('structure.get', { textbookId: id });
+  const book = tb.data?.find((x) => x.id === id);
+  const addChapter = useMutationCommand('structure.upsertNode', ['structure.', 'textbook.']);
+  const exportPack = async () => {
+    try {
+      const pack = await call('structure.exportPack', { textbookId: id });
+      const url = URL.createObjectURL(new Blob([JSON.stringify(pack, null, 2)], { type: 'application/json' }));
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${(book?.book.title ?? 'textbook').replace(/[^\w-]+/g, '-')}.structure.json`;
+      a.click();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      toast.show((err as ApiError).message, { tone: 'error' });
+    }
+  };
+  const importPack = async (file: File) => {
+    try {
+      await call('structure.importPack', { textbookId: id, pack: JSON.parse(await file.text()) });
+      await tree.refetch();
+      toast.show(t('structure.imported'));
+    } catch (err) {
+      toast.show(err instanceof SyntaxError ? t('structure.badJson') : (err as ApiError).message, { tone: 'error' });
+    }
+  };
+  const nodes = tree.data ?? [];
+  return (
+    <main className="page">
+      <header className="page-header">
+        <div className="titles">
+          <Link to="/books" className="eyebrow">
+            {t('builder.back')}
+          </Link>
+          <h1>{t('structure.title', { book: book?.book.title ?? '' })}</h1>
+        </div>
+        <div className="row">
+          <Button onClick={() => void exportPack()} disabled={nodes.length === 0}>
+            {t('structure.export')}
+          </Button>
+          <label className="btn">
+            {t('structure.import')}
+            <input
+              className="visually-hidden"
+              type="file"
+              accept="application/json,.json"
+              onChange={(e) => e.target.files?.[0] && void importPack(e.target.files[0])}
+            />
+          </label>
+        </div>
+      </header>
+      <QuickEntryForm textbookId={id} hasNodes={nodes.length > 0} />
+      <Card title={t('structure.treeTitle')}>
+        {nodes.length === 0 ? (
+          <EmptyState>{t('structure.empty')}</EmptyState>
+        ) : (
+          <ul className="structure-tree">
+            {nodes.map((n) => (
+              <NodeRow key={n.id} node={n} textbookId={id} depth={0} />
+            ))}
+          </ul>
+        )}
+        <div className="row">
+          <Button
+            onClick={() =>
+              addChapter.mutate({
+                textbookId: id,
+                kind: 'chapter',
+                number: String(nodes.filter((n) => n.kind === 'chapter').length + 1),
+              })
+            }
+          >
+            + {t('structure.kind_chapter')}
+          </Button>
+        </div>
+        <p className="muted small" style={{ margin: 0 }}>
+          {t('books.structureNote')}
+        </p>
+      </Card>
+    </main>
+  );
+}
