@@ -172,6 +172,8 @@ pub const ROWS: &[Row] = &[
     ("program.follow", r#"{"windowId":"missing"}"#, [A, D, D, D]),
     ("program.unfollow", r#"{"windowId":"missing"}"#, [A, D, D, D]),
     ("today.summary", "{}", [A, A, D, D]),
+    ("note.create", r#"{"studentId":"$ELI","body":"Built a bird feeder"}"#, [A, A, D, D]),
+    ("note.list", r#"{"studentId":"$ELI"}"#, [A, A, D, D]),
     // calendar feeds
     ("calendar.icsUrl", r#"{"scope":"household"}"#, [A, D, D, D]),
     ("calendar.rotateIcsToken", r#"{"scope":"student","studentId":"$ELI"}"#, [A, D, D, D]),

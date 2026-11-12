@@ -91,12 +91,14 @@ async fn source_facts(
         }
         "attachment" => {
             sqlx::query_as(
-                "SELECT COALESCE(sub.student_id, r.student_id), c.subject_id, substr(at.created_at, 1, 10)
+                "SELECT COALESCE(sub.student_id, r.student_id, n.student_id), COALESCE(c.subject_id, n.subject_id),
+                        COALESCE(n.on_date, substr(at.created_at, 1, 10))
                  FROM attachment at
                  LEFT JOIN submission sub ON at.owner_type = 'submission' AND sub.id = at.owner_id
                  LEFT JOIN assignment a ON a.id = sub.assignment_id
                  LEFT JOIN course c ON c.id = a.course_id
                  LEFT JOIN reading_entry r ON at.owner_type = 'reading_entry' AND r.id = at.owner_id
+                 LEFT JOIN note n ON at.owner_type = 'note' AND n.id = at.owner_id
                  WHERE at.id = ? AND at.household_id = ?",
             )
             .bind(id)

@@ -6,6 +6,7 @@ import { useSession } from '../../app/session';
 import { Avatar, Button, EmptyState, studentColors } from '../../components';
 import { t } from '../../i18n';
 import { timeRange } from '../../lib/time';
+import { QuickCapture } from './QuickCapture';
 import './today.css';
 
 interface Slot {
@@ -56,7 +57,7 @@ export interface TodaySummary {
 const minutes = (s: Slot) => Math.round((Date.parse(s.end) - Date.parse(s.start)) / 60000);
 
 /** "Today 1:30", "Fri 10:00" or "Wed Nov 18 8:30" in the household time zone. */
-export function whenText(iso: string, tz: string, today: string, now = new Date()): string {
+export function whenText(iso: string, tz: string, today: string): string {
   const d = new Date(iso);
   const day = d.toLocaleDateString('en-CA', { timeZone: tz });
   const time = d
@@ -65,7 +66,6 @@ export function whenText(iso: string, tz: string, today: string, now = new Date(
   if (day === today) return t('today.todayAt', { time });
   const days = (Date.parse(day) - Date.parse(today)) / 86_400_000;
   const weekday = d.toLocaleDateString('en-US', { timeZone: tz, weekday: 'short' });
-  void now;
   if (days > 0 && days < 7) return `${weekday} ${time}`;
   return `${weekday} ${d.toLocaleDateString('en-US', { timeZone: tz, month: 'short', day: 'numeric' })} ${time}`;
 }
@@ -123,13 +123,13 @@ function StudentCard({ s, tz }: { s: StudentDay; tz: string }) {
 }
 
 /** `/today` (Today.dc.html). */
-export function TodayPage({ onCapture }: { onCapture?: () => void }) {
+export function TodayPage() {
   const navigate = useNavigate();
   const session = useSession();
   const tz = session.data?.me?.household.timezone ?? 'America/Chicago';
   const q = useCommand<TodaySummary>('today.summary', {});
   const students = new Map((q.data?.students ?? []).map((s) => [s.studentId, s.displayName]));
-  const [, setOpen] = useState(false);
+  const [capture, setCapture] = useState(false);
   const s = q.data;
   if (q.error) return <EmptyState>{q.error.message}</EmptyState>;
   if (!s) return <div className="shell-loading">{t('common.loading')}</div>;
@@ -144,6 +144,7 @@ export function TodayPage({ onCapture }: { onCapture?: () => void }) {
   const lastFinished = s.reading.find((r) => r.lastFinished);
   return (
     <main className="page today-page">
+      <QuickCapture open={capture} onClose={() => setCapture(false)} />
       <header className="page-header">
         <div className="titles">
           {s.term && (
@@ -153,14 +154,7 @@ export function TodayPage({ onCapture }: { onCapture?: () => void }) {
         </div>
         <div className="row wrap">
           <Button onClick={() => navigate('/books?tab=reading')}>{t('today.logReading')}</Button>
-          <Button
-            onClick={() => {
-              setOpen(true);
-              onCapture?.();
-            }}
-          >
-            {t('today.addNote')}
-          </Button>
+          <Button onClick={() => setCapture(true)}>{t('today.addNote')}</Button>
           <Link className="btn btn-primary" to="/week">
             {t('today.openWeek')}
           </Link>

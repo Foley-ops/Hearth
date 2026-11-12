@@ -766,5 +766,19 @@
     "booksBy": "books · {name}",
     "avgDays": "avg {n} days per book",
     "lastFinished": "Last finished:"
+  },
+  "capture": {
+    "title": "Add a note or photo",
+    "student": "Who is it about?",
+    "subject": "Subject",
+    "noSubject": "No subject",
+    "note": "Note",
+    "addPhoto": "Add a photo",
+    "photoChosen": "Photo: {name}",
+    "star": "Save to the portfolio",
+    "save": "Save",
+    "empty": "Write a note or add a photo.",
+    "saved": "Note saved.",
+    "savedStarred": "Saved to the portfolio."
   }
 }

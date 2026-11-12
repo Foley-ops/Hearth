@@ -1,4 +1,5 @@
 CREATE UNIQUE INDEX block_lane_uq ON block_lane(block_id, IFNULL(student_id, ''));
+CREATE INDEX note_student ON note(student_id, on_date);
 CREATE TABLE answer_key (id TEXT PRIMARY KEY, household_id TEXT NOT NULL REFERENCES household(id),
   textbook_id TEXT NOT NULL, problem_label TEXT NOT NULL, answer TEXT NOT NULL,
   require_lowest_terms INTEGER NOT NULL DEFAULT 0, UNIQUE (textbook_id, problem_label));
@@ -73,6 +74,9 @@ CREATE TABLE lesson (id TEXT PRIMARY KEY, unit_id TEXT NOT NULL REFERENCES unit(
   position INTEGER NOT NULL, title TEXT NOT NULL, objectives TEXT, est_minutes INTEGER,
   status TEXT NOT NULL DEFAULT 'planned' CHECK (status IN ('planned','in_progress','done','skipped')),
   created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE TABLE note (id TEXT PRIMARY KEY, household_id TEXT NOT NULL REFERENCES household(id),
+  student_id TEXT NOT NULL REFERENCES student(id), subject_id TEXT REFERENCES subject(id),
+  body TEXT NOT NULL DEFAULT '', on_date TEXT NOT NULL, created_by TEXT, created_at TEXT NOT NULL);
 CREATE TABLE pack (id TEXT PRIMARY KEY, kind TEXT NOT NULL, version TEXT NOT NULL, title TEXT NOT NULL,
   manifest_json TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 1, installed_at TEXT NOT NULL);
 CREATE TABLE portfolio_item (id TEXT PRIMARY KEY, student_id TEXT NOT NULL REFERENCES student(id),

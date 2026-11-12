@@ -20,6 +20,7 @@ pub mod grading;
 pub mod household;
 pub mod ids;
 pub mod lessons;
+pub mod notes;
 pub mod pdf;
 pub mod portfolio;
 pub mod programs;
