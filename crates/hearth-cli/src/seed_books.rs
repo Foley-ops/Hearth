@@ -71,6 +71,37 @@ pub async fn seed_books(pool: &Pool, actor: &Actor, eli: &str, june: &str) -> Co
         },
     )
     .await?;
+    // Coverage for the Texas subjects (Compliance mockup: June has nothing mapped to Grammar yet).
+    let reading = courses::create_subject(
+        pool,
+        actor,
+        SubjectInput { name: "Reading".into(), compliance_subjects: vec!["reading".into(), "spelling".into()] },
+    )
+    .await?;
+    let history = courses::create_subject(
+        pool,
+        actor,
+        SubjectInput { name: "History & civics".into(), compliance_subjects: vec!["good_citizenship".into()] },
+    )
+    .await?;
+    for (title, subject, who) in [
+        ("Civics block", &history.id, eli),
+        ("Reading 1", &reading.id, june),
+        ("Read-aloud & history", &history.id, june),
+    ] {
+        courses::create(
+            pool,
+            actor,
+            CourseInput {
+                title: title.into(),
+                subject_id: Some(subject.clone()),
+                grading_scheme: "complete".into(),
+                student_ids: vec![who.to_string()],
+                ..Default::default()
+            },
+        )
+        .await?;
+    }
     let math1 = courses::create(
         pool,
         actor,

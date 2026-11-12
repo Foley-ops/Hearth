@@ -62,6 +62,8 @@ pub async fn seed_demo(pool: &Pool) -> CoreResult<Demo> {
             birthdate: format_date(years_ago(now, 11) - Duration::days(30)),
             grade_label: Some("5th grade".into()),
             color: Some("blue".into()),
+            previously_enrolled: true,
+            homeschool_start: Some(format_date(fall_term(now).0)),
             ..Default::default()
         },
     )
@@ -75,6 +77,8 @@ pub async fn seed_demo(pool: &Pool) -> CoreResult<Demo> {
             grade_label: Some("1st grade".into()),
             color: Some("amber".into()),
             simplified_mode: true,
+            previously_enrolled: true,
+            homeschool_start: Some(format_date(fall_term(now).0)),
             ..Default::default()
         },
     )

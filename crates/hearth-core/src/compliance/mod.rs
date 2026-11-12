@@ -1,5 +1,6 @@
 //! Compliance engine: jurisdiction packs, evaluation, coverage, documents.
 
+pub mod coverage;
 pub mod evaluate;
 pub mod packs;
 
