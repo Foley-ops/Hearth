@@ -1,0 +1,141 @@
+{
+  "format": "hearth-resources/1",
+  "id": "core-resources",
+  "version": "2026.11.0",
+  "title": "Core resources",
+  "resources": [
+    {
+      "id": "khan-academy",
+      "name": "Khan Academy",
+      "url": "https://www.khanacademy.org",
+      "cost": "Free",
+      "subjects": [
+        "Math",
+        "Reading"
+      ],
+      "tags": [
+        "K–12",
+        "Online",
+        "Math",
+        "Science",
+        "Placement quizzes"
+      ],
+      "description": "Full online courses with unit quizzes and course challenges you can use as quick placement checks."
+    },
+    {
+      "id": "easy-peasy",
+      "name": "Easy Peasy All-in-One Homeschool",
+      "url": "https://allinonehomeschool.com",
+      "cost": "Free",
+      "subjects": [
+        "Placement",
+        "Math",
+        "Reading"
+      ],
+      "tags": [
+        "Multi-grade",
+        "Online",
+        "All subjects",
+        "Placement tests"
+      ],
+      "description": "Free day-by-day curriculum with placement tests across several subjects."
+    },
+    {
+      "id": "singapore-placement",
+      "name": "Singapore Math placement tests",
+      "url": "https://www.singaporemath.com",
+      "cost": "Free",
+      "subjects": [
+        "Math",
+        "Placement"
+      ],
+      "tags": [
+        "Elementary",
+        "Printable",
+        "Math"
+      ],
+      "description": "Publisher placement tests for choosing the right level before you buy a book."
+    },
+    {
+      "id": "readworks",
+      "name": "ReadWorks",
+      "url": "https://www.readworks.org",
+      "cost": "Free",
+      "subjects": [
+        "Reading"
+      ],
+      "tags": [
+        "K–12",
+        "Online",
+        "Comprehension"
+      ],
+      "description": "Reading passages with comprehension questions, sortable by grade and topic."
+    },
+    {
+      "id": "project-gutenberg",
+      "name": "Project Gutenberg",
+      "url": "https://www.gutenberg.org",
+      "cost": "Free",
+      "subjects": [
+        "Books",
+        "Reading"
+      ],
+      "tags": [
+        "All ages",
+        "Ebooks",
+        "Public domain"
+      ],
+      "description": "Public-domain classics to read on any device. Pairs with the reading tracker."
+    },
+    {
+      "id": "open-library",
+      "name": "Open Library",
+      "url": "https://openlibrary.org",
+      "cost": "Free",
+      "subjects": [
+        "Books",
+        "Reading"
+      ],
+      "tags": [
+        "All ages",
+        "Lending",
+        "ISBN lookup"
+      ],
+      "description": "Borrow digital books and look up editions. Hearth uses it to fill in book details."
+    },
+    {
+      "id": "map-growth-homeschool-boss",
+      "name": "MAP Growth via Homeschool Boss",
+      "url": "https://homeschoolboss.com/map-growth/",
+      "cost": "$60 / season",
+      "subjects": [
+        "Placement"
+      ],
+      "tags": [
+        "K–12",
+        "Adaptive test",
+        "Math",
+        "Reading"
+      ],
+      "description": "Remote, untimed adaptive tests with growth scores; results can be logged in Hearth."
+    },
+    {
+      "id": "lets-go-learn",
+      "name": "Let’s Go Learn",
+      "url": "https://www.letsgolearn.com",
+      "cost": "Low cost",
+      "subjects": [
+        "Placement",
+        "Math",
+        "Reading"
+      ],
+      "tags": [
+        "Diagnostic",
+        "Online",
+        "Math",
+        "Reading"
+      ],
+      "description": "Diagnostic assessments with skill-level reports in math and reading."
+    }
+  ]
+}
