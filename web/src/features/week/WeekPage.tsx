@@ -3,11 +3,13 @@ import { useMemo } from 'react';
 import { useSearchParams } from 'react-router';
 import { useCommand } from '../../api/hooks';
 import type { Student } from '../../api/types';
-import { Button, SegmentedControl, studentColors } from '../../components';
+import { Button, SegmentedControl, studentColors, useToast } from '../../components';
 import { t } from '../../i18n';
 import { addDays, mondayOf, parseHm, todayIn, weekTitle, zonedToUtc } from '../../lib/time';
 import type { Category } from '../settings/CategoriesSettings';
 import type { Term } from '../settings/TermsSettings';
+import { call, type ApiError } from '../../api/call';
+import { NEXT_STATUS } from './Blocks';
 import { PlannerBoard } from './PlannerBoard';
 import { useScopeDialog } from './ScopeDialog';
 import { Tray, type TrayItem } from './Tray';
@@ -91,9 +93,26 @@ export function WeekPage() {
   const qc = useQueryClient();
   const scope = useScopeDialog();
   const tray = useCommand<TrayItem[]>('schedule.unscheduled', {});
-  const cycle = (o: Occurrence) => {
-    void o;
-    void qc;
+  const toast = useToast();
+  const rangeKey = ['schedule.listRange', { from, to }];
+  /** Plan → Now → Done → Plan, saved per occurrence with an optimistic update. */
+  const cycle = async (o: Occurrence) => {
+    const status = NEXT_STATUS[o.status];
+    const before = qc.getQueryData<Occurrence[]>(rangeKey);
+    qc.setQueryData<Occurrence[]>(rangeKey, (list) =>
+      (list ?? []).map((x) =>
+        x.blockId === o.blockId && x.occurrenceStart === o.occurrenceStart ? { ...x, status } : x,
+      ),
+    );
+    try {
+      await call('schedule.setStatus', { blockId: o.blockId, occurrenceStart: o.occurrenceStart, status });
+    } catch (err) {
+      qc.setQueryData(rangeKey, before);
+      toast.show((err as ApiError).message, { tone: 'error' });
+    }
+    await qc.invalidateQueries({
+      predicate: (q) => ['schedule.totals', 'today.summary'].includes(String(q.queryKey[0])),
+    });
   };
   const conflicts = useCommand<Conflict[]>('schedule.conflicts', { from, to }, { enabled: !!household.data });
 
@@ -153,8 +172,8 @@ export function WeekPage() {
         occurrences={occurrences.data ?? []}
         categories={categories.data ?? []}
         conflicts={conflicts.data ?? []}
-        rangeKey={['schedule.listRange', { from, to }]}
-        onCycle={cycle}
+        rangeKey={rangeKey}
+        onCycle={(o) => void cycle(o)}
         requestScope={scope.request}
         aside={
           <aside className="week-aside">

@@ -1,4 +1,5 @@
-import { screen, within } from '@testing-library/react';
+import { fireEvent, screen, within } from '@testing-library/react';
+import { categories, weekOccurrences } from './fixtures';
 import { expect, test } from 'vitest';
 import { axeViolations } from '../../test/axe';
 import { renderAt, signedInGuardian } from '../../test/render';
@@ -46,6 +47,31 @@ export function weekApi(extra: Record<string, unknown> = {}) {
     ...extra,
   });
 }
+
+test('tapping the pill cycles Plan → Now → Done', async () => {
+  const occurrences = weekOccurrences.map((o) => ({ ...o }));
+  const calls = weekApi({
+    'schedule.listRange': () => occurrences,
+    'category.list': categories,
+    'schedule.setStatus': (p: { blockId: string; status: 'now' | 'done' | 'planned' }) => {
+      const o = occurrences.find((x) => x.blockId === p.blockId)!;
+      o.status = p.status;
+      return { ok: true };
+    },
+  });
+  renderAt(<WeekPage />, '/week?week=2026-11-09');
+  fireEvent.click(await screen.findByRole('button', { name: 'Phonics & reading: Plan. Change status' }));
+  expect(await screen.findByRole('button', { name: 'Phonics & reading: Now. Change status' })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Phonics & reading: Now. Change status' }));
+  expect(await screen.findByRole('button', { name: 'Phonics & reading: Done. Change status' })).toBeInTheDocument();
+  const sent = calls.filter((c) => c.command === 'schedule.setStatus').map((c) => c.payload.status);
+  expect(sent).toEqual(['now', 'done']);
+  expect(calls.find((c) => c.command === 'schedule.setStatus')?.payload).toEqual({
+    blockId: 'phonics',
+    occurrenceStart: '2026-11-12T14:30:00Z',
+    status: 'now',
+  });
+});
 
 test('renders header, lanes for two students and 14 rows for 8:00–15:00', async () => {
   weekApi();
