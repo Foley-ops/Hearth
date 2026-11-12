@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, fill in the drift checklist from `IDEA.md` §7.
 
-**Current step:** S144
+**Current step:** S145
 
 ## Steps
 
@@ -179,7 +179,7 @@ Update after every step: tick the box, add the commit hash. At each phase gate, 
 - [x] S141 · Guardian submission review — 99eb636
 - [x] S142 · Kiosk mode — 40039a2
 - [x] S143 · Student authorization sweep — 253915f
-- [ ] S144 · Student portal end-to-end
+- [x] S144 · Student portal end-to-end — 4dbfcfd
 - [ ] S145 · Phase gate 9
 
 ### Phase 10 — Compliance and program windows (client side)
@@ -448,6 +448,21 @@ Gate: S129  Date: 2026-11-12
 9 every feature traces to R1–R21 / non-negotiables: yes
 10 everything exportable: yes
 Notes: Compared /books/textbooks/:id/builder with AssignmentBuilder.dc.html: Back to Books, book toggle pills, template chips (all seven), structure panel with Done/Building/Next units and the structure-only note, form title, step checklist, range box with hint, 'How the student answers' and 'Grading' pills with the explanation sentence, Mon–Fri day toggles, plan sentence, 'Generate and schedule' and the green '… added to the week planner · view' link, 'What Eli sees' preview with numbered steps, problem rows, '+ n more' and the note. Added: Start on date, private answer-key grid. Q7: assignments reference problems by number/page only; the answer key is guardian-only (matrix: students denied) and never exported in structure packs. Q5: generated blocks are ordinary blocks (draggable, undoable). Q3: students cannot read keys, previews or generate.
+```
+
+```
+Gate: S145  Date: 2026-11-12
+1 offline ok: yes
+2 data local unless guardian enabled sync: yes
+3 students blocked from siblings/guardian data: yes
+4 every student feature works in browser + tablet, no phone: yes
+5 schedule changes by drag and drop, undoable: yes
+6 program dates from feed/pack with source + last checked: yes
+7 no textbook text or problems stored or shipped: yes
+8 screens match mockups: yes
+9 every feature traces to R1–R21 / non-negotiables: yes
+10 everything exportable: yes
+Notes: Layouts vs mockups: StudentWeb (desktop tabs Today/Assignments/Books/My grades/Portfolio), StudentTablet (young: Hi + Hear it + Done for now, My day tiles ≥76px, Now card with numbered steps, Take a photo / I did it at 88px, Story time with Tell what happened), KidPortal (phone header + Switch, Today with 'n of m done', bottom tabs Today / My work / Reading). Q3 checked with care: matrix rows for every student command as own/sibling, new unfiltered-list leak test (found and fixed course.list sibling ids + textbook.list shelf), sibling attachment download 403 over HTTP, kiosk window cannot sign out or run guardian commands. Q4: student e2e passes at 820×1180 touch; recorder and photo fall back to file inputs on desktop; no feature needs a phone.
 ```
 
 ## Noticed (not in the current step)
