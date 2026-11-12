@@ -6,6 +6,7 @@ import { call, type ApiError } from '../../api/call';
 import { useSession } from '../../app/session';
 import { Button, Card, Field, SelectField } from '../../components';
 import { t } from '../../i18n';
+import { ImportPanel } from '../settings/ExportImport';
 import './auth.css';
 
 const schema = z.object({
@@ -142,6 +143,10 @@ export function SetupPage() {
             {busy ? t('setup.working') : t('setup.submit')}
           </Button>
         </form>
+        <details className="restore">
+          <summary>{t('export.restoreInstead')}</summary>
+          <ImportPanel onRestored={() => navigate('/login', { replace: true })} />
+        </details>
       </Card>
     </main>
   );

@@ -51,13 +51,18 @@ export function Sidebar({ householdName }: { householdName: string }) {
       <div className="sidebar-students">
         <span className="overline">{t('shell.students')}</span>
         {(students.data ?? []).map((s) => (
-          <div key={s.id} className="sidebar-student">
+          <NavLink
+            key={s.id}
+            to={`/portfolio/${s.id}`}
+            className="sidebar-student"
+            title={t('portfolio.title', { name: s.displayName })}
+          >
             <Avatar name={s.displayName} color={s.color} size={28} />
             <div className="who">
               <span className="name">{s.displayName}</span>
               <span className="meta">{studentMeta(s)}</span>
             </div>
-          </div>
+          </NavLink>
         ))}
         <NavLink to="/login?student=1" className="portal-link">
           {t('shell.openPortal')}

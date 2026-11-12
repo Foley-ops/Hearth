@@ -11,6 +11,7 @@ import { StructurePage } from '../features/books/StructurePage';
 import { BuilderPage } from '../features/builder/BuilderPage';
 import { AssignmentDetail } from '../features/student/AssignmentDetail';
 import { CompliancePage } from '../features/compliance/CompliancePage';
+import { PortfolioPage } from '../features/portfolio/PortfolioPage';
 import { ReviewPage } from '../features/review/ReviewPage';
 import { StudentBooks } from '../features/student/StudentBooks';
 import { StudentGrades, StudentPortfolio } from '../features/student/StudentGrades';
@@ -37,7 +38,7 @@ export const routes: RouteObject[] = [
       { path: '/compliance', element: <CompliancePage /> },
       { path: '/library', element: <Placeholder title="Library" /> },
       { path: '/review/:submissionId', element: <ReviewPage /> },
-      { path: '/portfolio/:studentId', element: <Placeholder title="Portfolio" /> },
+      { path: '/portfolio/:studentId', element: <PortfolioPage /> },
       { path: '/settings/*', element: <SettingsPage /> },
       { path: '/community/*', element: <Placeholder title="Community" /> },
       { path: '/plugins', element: <Placeholder title="Plugins" /> },

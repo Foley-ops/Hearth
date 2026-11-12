@@ -1,0 +1,75 @@
+import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { afterEach, expect, test, vi } from 'vitest';
+import { axeViolations } from '../../test/axe';
+import { fixtures, renderAt, renderRoutes, signedInGuardian } from '../../test/render';
+import { PortfolioPage, StarButton } from './PortfolioPage';
+
+afterEach(() => vi.restoreAllMocks());
+
+const routes = [{ path: '/portfolio/:studentId', element: <PortfolioPage /> }];
+
+test('starred samples by term, nudges, remove, and Build PDF', async () => {
+  const calls = signedInGuardian({
+    'student.list': fixtures.students,
+    'term.list': [{ id: 'fall', name: 'Fall term', startDate: '2026-08-17', endDate: '2026-12-18' }],
+    'portfolio.list': [
+      {
+        id: 'p1',
+        onDate: '2026-11-09',
+        sourceType: 'attachment',
+        sourceId: 'f1',
+        caption: 'Long division, work shown',
+        subjectName: 'Mathematics',
+        mime: 'image/jpeg',
+        termId: 'fall',
+      },
+    ],
+    'portfolio.nudges': [{ studentId: 'eli', subjectName: 'Writing', count: 1, suggest: 2 }],
+    'portfolio.unstar': { ok: true },
+    'portfolio.buildPdf': { fileName: 'eli-portfolio.pdf', mime: 'application/pdf', dataBase64: 'JVBERg==' },
+  });
+  const created = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:x');
+  vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+  const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+  const { container } = renderRoutes(routes, '/portfolio/eli');
+  expect(await screen.findByRole('heading', { name: 'Eli’s portfolio' })).toBeInTheDocument();
+  expect(await screen.findByRole('img', { name: 'Long division, work shown' })).toHaveAttribute(
+    'src',
+    '/api/attachment/f1',
+  );
+  expect(screen.getByText('Writing: 1 saved this month. Add 2 or so.')).toBeInTheDocument();
+  expect(await axeViolations(container)).toEqual([]);
+
+  fireEvent.change(screen.getByLabelText('Term'), { target: { value: 'fall' } });
+  await waitFor(() =>
+    expect(
+      calls.some((c) => c.command === 'portfolio.list' && (c.payload as { termId?: string }).termId === 'fall'),
+    ).toBe(true),
+  );
+  fireEvent.click(screen.getByLabelText('Include grades'));
+  fireEvent.click(screen.getByRole('button', { name: 'Build PDF' }));
+  await waitFor(() => expect(click).toHaveBeenCalled());
+  expect(calls.find((c) => c.command === 'portfolio.buildPdf')?.payload).toEqual({
+    studentId: 'eli',
+    includeGrades: true,
+    termId: 'fall',
+  });
+  expect(created).toHaveBeenCalled();
+
+  fireEvent.click(screen.getByRole('button', { name: 'Remove Long division, work shown from the portfolio' }));
+  await waitFor(() => expect(calls.find((c) => c.command === 'portfolio.unstar')?.payload).toEqual({ id: 'p1' }));
+});
+
+test('star a submission from review', async () => {
+  const calls = signedInGuardian({ 'portfolio.star': { id: 'p9' } });
+  renderAt(<StarButton studentId="eli" sourceType="submission" sourceId="s1" />);
+  fireEvent.click(screen.getByRole('button', { name: 'Star to portfolio' }));
+  await waitFor(() =>
+    expect(calls.find((c) => c.command === 'portfolio.star')?.payload).toEqual({
+      studentId: 'eli',
+      sourceType: 'submission',
+      sourceId: 's1',
+    }),
+  );
+  expect(await screen.findByRole('button', { name: 'In portfolio' })).toHaveAttribute('aria-pressed', 'true');
+});

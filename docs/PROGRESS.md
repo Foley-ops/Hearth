@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, fill in the drift checklist from `IDEA.md` §7.
 
-**Current step:** S178
+**Current step:** S179
 
 ## Steps
 
@@ -222,7 +222,7 @@ Update after every step: tick the box, add the commit hash. At each phase gate, 
 - [x] S175 · Other PDFs — a3ec7f3
 - [x] S176 · Attendance and hours — 45ef722
 - [x] S177 · JSON export and import — 3211bab
-- [ ] S178 · CSV export
+- [x] S178 · CSV export — 1cfb46a
 - [ ] S179 · Portfolio and export UI
 - [ ] S180 · Phase gate 12
 
@@ -505,6 +505,7 @@ Notes: Phase 11 is maintainer tooling (hearth-feedwatch, hearth-cli feed …); i
 - S148: added migration 0010 (`student.previously_enrolled`, `student.homeschool_start`): the Texas withdrawal-letter trigger needs to know which students left a public school, and the letter needs the start date. Not in §B3.
 - S157: added migration 0011 (`jurisdiction.summary`, `jurisdiction.sources_json`) and an optional `summary` in compliance packs, so the compliance banner sentence and its source links come from the pack instead of the UI.
 - S175: added `grade.reportCard` (not in §B4) for the report-card PDF, and `format: "pdf"` on `compliance.generateDocument`. S174 added `portfolio.buildPdf`; all return `{ fileName, mime, dataBase64 }`. The attendance summary used by these PDFs (S176) was written in S174 because the portfolio PDF needs it.
+- S179: the first-run setup page has a "Restore from a Hearth export instead" panel, so `import.apply` (fresh installs only) is reachable from the UI; sidebar student rows open that student's portfolio.
 - Week planner sync note ("Google Calendar synced …") and the external legend item appear only once calendars are connected (S199).
 - There is no UI for creating a one-off manual assignment (the API `assignment.create` exists; the builder covers textbook work). The Gradebook mockup shows none, so none was added; e2e creates them through the API.
 - Books mockup shows publisher links ("Publisher’s free videos…", placement-test link) and a per-book placement line; Hearth has no per-book link data yet, so the links row shows "Edit structure" and "Up next on the shelf". Publisher links could come from a structure/resource pack later.

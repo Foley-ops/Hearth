@@ -3,6 +3,7 @@ import { Card } from '../../components';
 import { t } from '../../i18n';
 import { CategoriesSettings } from './CategoriesSettings';
 import { CoursesSettings } from './CoursesSettings';
+import { ExportImport } from './ExportImport';
 import { RhythmsSettings } from './RhythmsSettings';
 import { StudentsSettings } from './StudentsSettings';
 import { TermsSettings } from './TermsSettings';
@@ -44,11 +45,12 @@ export function SettingsPage() {
         <Route path="categories" element={<CategoriesSettings />} />
         <Route path="courses" element={<CoursesSettings />} />
         <Route path="rhythms" element={<RhythmsSettings />} />
-        {SECTIONS.filter((s) => !['students', 'terms', 'courses', 'categories', 'rhythms'].includes(s.path)).map(
-          (s) => (
-            <Route key={s.path} path={s.path} element={<Card title={t(s.key)}>{t('settings.comingSoon')}</Card>} />
-          ),
-        )}
+        <Route path="export" element={<ExportImport />} />
+        {SECTIONS.filter(
+          (s) => !['students', 'terms', 'courses', 'categories', 'rhythms', 'export'].includes(s.path),
+        ).map((s) => (
+          <Route key={s.path} path={s.path} element={<Card title={t(s.key)}>{t('settings.comingSoon')}</Card>} />
+        ))}
       </Routes>
     </main>
   );

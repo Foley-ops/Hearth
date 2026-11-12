@@ -7,6 +7,7 @@ import type { Student } from '../../api/types';
 import { Button, Card, Dialog, EmptyState, Field, Pill, useToast, type Tone } from '../../components';
 import { t } from '../../i18n';
 import type { Course } from '../gradebook/types';
+import { StarButton } from '../portfolio/PortfolioPage';
 import type { Attachment, SubmissionDetail } from '../student/AssignmentDetail';
 
 interface Comment {
@@ -170,6 +171,9 @@ export function ReviewPage() {
       </Link>
       <h1>{a.title}</h1>
       <p className="muted">{[student?.displayName, a.courseTitle].filter(Boolean).join(' · ')}</p>
+      <div className="row">
+        <StarButton studentId={sub.studentId} sourceType="submission" sourceId={sub.id} />
+      </div>
 
       {a.items.length > 0 && (
         <Card title={t('review.answers')}>
@@ -214,6 +218,12 @@ export function ReviewPage() {
                 >
                   <img src={attachmentUrl(f.id)} alt="" />
                 </button>
+                <StarButton
+                  studentId={sub.studentId}
+                  sourceType="attachment"
+                  sourceId={f.id}
+                  context={f.originalName ?? undefined}
+                />
               </li>
             ))}
           </ul>

@@ -689,5 +689,43 @@
     "markDone": "Mark done",
     "markDoneFor": "Mark {label} done",
     "household": "Household"
+  },
+  "portfolio": {
+    "eyebrow": "Work samples",
+    "title": "{name}’s portfolio",
+    "titlePlain": "Portfolio",
+    "term": "Term",
+    "allTerms": "All terms",
+    "includeGrades": "Include grades",
+    "buildPdf": "Build PDF",
+    "building": "Building…",
+    "thin": "Thin this month",
+    "nudge": "{subject}: {count} saved this month. Add {suggest} or so.",
+    "empty": "Nothing starred yet. Star a submission or a photo while you review work.",
+    "openWork": "Open the work",
+    "remove": "Remove",
+    "removeLabel": "Remove {name} from the portfolio",
+    "star": "Star to portfolio",
+    "inPortfolio": "In portfolio",
+    "starred": "Saved to the portfolio.",
+    "starWork": "Star this work to the portfolio",
+    "starPhoto": "Star {name} to the portfolio"
+  },
+  "export": {
+    "exportTitle": "Export",
+    "exportBody": "Everything Hearth knows about your household, in open formats: a JSON export with every photo and file, or one CSV file per table.",
+    "full": "Download full export (.zip)",
+    "csv": "Download CSV tables (.zip)",
+    "preparing": "Preparing…",
+    "importTitle": "Import",
+    "importBody": "Restore a Hearth export into a fresh install. Pick the file to see what it holds first.",
+    "pick": "Choose an export file",
+    "previewTitle": "What this export holds",
+    "previewLine": "{format} · schema {schema} · {files} files",
+    "table": "Table",
+    "rows": "Rows",
+    "restore": "Restore",
+    "restored": "Restored. Sign in with the accounts from the export.",
+    "restoreInstead": "Restore from a Hearth export instead"
   }
 }
