@@ -152,8 +152,11 @@ pub fn view(row: &WindowRow, sources: Vec<Source>, history: Vec<HistoryItem>, no
         row.projected_json.as_deref().and_then(|j| serde_json::from_str(j).ok()).unwrap_or(Value::Null);
     let links: Value = serde_json::from_str(&row.links_json).unwrap_or(Value::Null);
     let official = opens.is_some() && closes.is_some();
-    let status = match (opens, closes) {
-        _ if row.status == "closed" => "closed",
+    // The clock moves a window along its official dates; the feed can also move it (an agency may
+    // open early or close a window). Whichever is further along wins. Without official dates a
+    // window stays projected, whatever the feed says.
+    const ORDER: [&str; 4] = ["projected", "announced", "open", "closed"];
+    let by_clock = match (opens, closes) {
         (Some(o), Some(c)) => {
             if now < o {
                 "announced"
@@ -164,8 +167,10 @@ pub fn view(row: &WindowRow, sources: Vec<Source>, history: Vec<HistoryItem>, no
             }
         }
         _ => "projected",
-    }
-    .to_string();
+    };
+    let rank = |s: &str| ORDER.iter().position(|x| *x == s).unwrap_or(0);
+    let status = if official && rank(&row.status) > rank(by_clock) { row.status.as_str() } else { by_clock };
+    let status = if !official && row.status == "closed" { "closed" } else { status }.to_string();
     let y = years(&row.cycle);
     let day = |at: DateTime<Utc>| at.with_timezone(&tz).format("%b %-d").to_string();
     let long = |at: DateTime<Utc>| at.with_timezone(&tz).format("%a, %b %-d").to_string();

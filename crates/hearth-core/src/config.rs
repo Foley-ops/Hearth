@@ -39,6 +39,9 @@ pub struct Feeds {
     /// Base URL of published program feeds; empty disables feed sync.
     pub url: String,
     pub poll_hours: u32,
+    /// Base64 ed25519 key to verify feeds with instead of the bundled one (self-hosted feeds and
+    /// end-to-end tests). Empty = the key compiled into Hearth.
+    pub public_key: String,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
@@ -80,7 +83,7 @@ impl Default for Server {
 }
 impl Default for Feeds {
     fn default() -> Self {
-        Self { url: String::new(), poll_hours: 24 }
+        Self { url: String::new(), poll_hours: 24, public_key: String::new() }
     }
 }
 impl Default for Backup {

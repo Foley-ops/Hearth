@@ -127,3 +127,8 @@ Reason: PROJECT §8.12 specifies YAML packs; `serde_yaml` is no longer maintaine
 Date: 2026-11-12
 Decision: Feeds are verified with `ed25519-dalek` 3.0 (`verify_strict`) over the exact file bytes, signature base64 in `.json.sig`, against `feeds/public.key` compiled into the binary. Unsigned, tampered, malformed or older-version (dotted numeric compare) feeds are rejected. Until the signing-key ceremony happens, `feeds/public.key` holds a development key whose private half is not in the repository; tests use a deterministic test-only key and signed fixtures in `fixtures/feeds/` (stored byte-exact via `.gitattributes`).
 Reason: PROJECT §B (program feed) specifies ed25519; dalek is the standard pure-Rust implementation.
+
+## ADR-024: Program window status and the feed key override
+Date: 2026-11-12
+Decision: A window's shown status is whichever is further along of (a) the status derived from its official dates and the clock and (b) the status the signed feed states; without official dates it stays projected. `feeds.public_key` (env `HEARTH_FEEDS_PUBLIC_KEY`) may replace the bundled key for self-hosted feeds and end-to-end tests; an unusable key turns sync off with a logged reason.
+Reason: Agencies sometimes open early or close windows; maintainers publish that in the feed. The override lets e2e tests serve signed fixtures from a local server without weakening the shipped default.

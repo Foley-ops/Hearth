@@ -10,6 +10,7 @@ port = 8737
 max_upload_mb = 25
 
 [feeds]
+# public_key = ""        # base64 ed25519 key for a self-hosted feed; empty = the key built into Hearth
 url = ""                  # base URL of published program feeds; empty = feed sync disabled (UI says so)
 poll_hours = 24
 

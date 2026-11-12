@@ -38,7 +38,18 @@ impl Poller {
     }
 
     pub fn from_config(pool: Pool, feeds: &crate::config::Feeds) -> Self {
-        Self::new(pool, FeedClient::from_config(&feeds.url), feeds.poll_hours)
+        let client = if feeds.public_key.trim().is_empty() {
+            FeedClient::from_config(&feeds.url)
+        } else {
+            match super::verify::parse_key(&feeds.public_key) {
+                Ok(key) => FeedClient::with_key(&feeds.url, key),
+                Err(e) => {
+                    tracing::warn!("feeds.public_key is not usable ({e}); feed sync is off");
+                    None
+                }
+            }
+        };
+        Self::new(pool, client, feeds.poll_hours)
     }
 
     /// Jurisdictions in use by households on this install.
