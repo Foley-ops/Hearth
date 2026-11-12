@@ -1,0 +1,87 @@
+.settings-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 10px;
+  background: var(--status-neutral-bg);
+  align-self: flex-start;
+}
+.settings-nav a {
+  padding: 10px 14px;
+  border-radius: var(--radius-button);
+  text-decoration: none;
+  color: var(--color-text2);
+  font-size: var(--fs-body);
+}
+.settings-nav a.active {
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font-weight: 600;
+}
+.settings-nav + .page {
+  padding: 0;
+}
+.settings-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.settings-row {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--color-surface-subtle);
+  flex-wrap: wrap;
+}
+.settings-row .who {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.settings-row .who strong {
+  font-size: 15px;
+}
+.settings-row .actions {
+  margin-left: auto;
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.form-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px;
+}
+.palette {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.palette button {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: 3px solid transparent;
+  cursor: pointer;
+}
+.palette button[aria-pressed='true'] {
+  border-color: var(--color-ink);
+}
+.fieldset {
+  border: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.fieldset legend {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-ink-strong);
+  padding: 0;
+  margin-bottom: 6px;
+}

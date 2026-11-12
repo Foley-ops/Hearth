@@ -1,0 +1,48 @@
+import { NavLink, Navigate, Route, Routes } from 'react-router';
+import { Placeholder } from '../../app/Placeholder';
+import { t } from '../../i18n';
+import { StudentsSettings } from './StudentsSettings';
+import './settings.css';
+
+export const SECTIONS: { path: string; key: string }[] = [
+  { path: 'students', key: 'settings.students' },
+  { path: 'terms', key: 'settings.terms' },
+  { path: 'categories', key: 'settings.categories' },
+  { path: 'rhythms', key: 'settings.rhythms' },
+  { path: 'calendars', key: 'settings.calendars' },
+  { path: 'server', key: 'settings.server' },
+  { path: 'backup', key: 'settings.backup' },
+  { path: 'export', key: 'settings.export' },
+  { path: 'packs', key: 'settings.packs' },
+];
+
+export function SettingsPage() {
+  return (
+    <main className="page">
+      <header className="page-header">
+        <div className="titles">
+          <span className="eyebrow">{t('settings.eyebrow')}</span>
+          <h1>{t('settings.title')}</h1>
+        </div>
+      </header>
+      <nav aria-label={t('settings.title')} className="settings-nav">
+        {SECTIONS.map((s) => (
+          <NavLink
+            key={s.path}
+            to={`/settings/${s.path}`}
+            className={({ isActive }) => (isActive ? 'active' : '')}
+          >
+            {t(s.key)}
+          </NavLink>
+        ))}
+      </nav>
+      <Routes>
+        <Route index element={<Navigate to="students" replace />} />
+        <Route path="students" element={<StudentsSettings />} />
+        {SECTIONS.filter((s) => s.path !== 'students').map((s) => (
+          <Route key={s.path} path={s.path} element={<Placeholder title={t(s.key)} />} />
+        ))}
+      </Routes>
+    </main>
+  );
+}

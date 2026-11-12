@@ -61,5 +61,39 @@
     "digits": "{n} digits entered",
     "backspace": "Delete last digit",
     "go": "Go"
+  },
+  "settings": {
+    "eyebrow": "Household",
+    "title": "Settings",
+    "students": "Students",
+    "terms": "Terms",
+    "categories": "Categories",
+    "rhythms": "Day rhythms",
+    "calendars": "Calendars",
+    "server": "Household server",
+    "backup": "Backup",
+    "export": "Export / Import",
+    "packs": "Packs"
+  },
+  "students": {
+    "title": "Students",
+    "add": "Add a student",
+    "editTitle": "Edit {name}",
+    "name": "Name",
+    "birthdate": "Birthdate",
+    "age": "Age {age}",
+    "ageHint": "Age is worked out from the birthdate, so it never goes stale.",
+    "grade": "Grade (optional)",
+    "color": "Color",
+    "simplified": "Younger-student mode (big tiles, photos, read-aloud)",
+    "canSeeGrades": "Can see grades",
+    "canSelfMark": "Can mark own work done",
+    "setPin": "Set PIN",
+    "changePin": "Change PIN",
+    "setPinFor": "PIN for {name}",
+    "pin": "PIN",
+    "pinHint": "4 to 6 digits. Used on the student sign-in keypad.",
+    "savePin": "Save PIN",
+    "pinSaved": "{name}'s PIN is saved."
   }
 }

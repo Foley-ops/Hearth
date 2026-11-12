@@ -2,6 +2,7 @@ import { Navigate, type RouteObject } from 'react-router';
 import { GuardianShell } from './GuardianShell';
 import { SetupPage } from '../features/auth/SetupPage';
 import { LoginPage } from '../features/auth/LoginPage';
+import { SettingsPage } from '../features/settings/SettingsPage';
 import { Placeholder } from './Placeholder';
 
 /** Every route in PROJECT §B6. Screens replace their placeholder as they are built. */
@@ -23,7 +24,7 @@ export const routes: RouteObject[] = [
       { path: '/library', element: <Placeholder title="Library" /> },
       { path: '/review/:submissionId', element: <Placeholder title="Review" /> },
       { path: '/portfolio/:studentId', element: <Placeholder title="Portfolio" /> },
-      { path: '/settings/*', element: <Placeholder title="Settings" /> },
+      { path: '/settings/*', element: <SettingsPage /> },
       { path: '/community/*', element: <Placeholder title="Community" /> },
       { path: '/plugins', element: <Placeholder title="Plugins" /> },
     ],
