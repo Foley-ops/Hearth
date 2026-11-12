@@ -32,3 +32,8 @@ Reason: Reproducible builds; lint policy from BUILD_PLAN S004.
 Date: 2026-11-12
 Decision: Vite 8 + React 19 + TypeScript 7 (from `create-vite` react-ts template), `strict: true`. Node 26 LTS / npm 11. Versions pinned by `web/package-lock.json`.
 Reason: Latest stable at build start per §B2.
+
+## ADR-005: TypeScript 6.0 instead of 7, ESLint instead of oxlint
+Date: 2026-11-12
+Decision: Pin TypeScript ~6.0 and replace the template's oxlint with ESLint 10 + typescript-eslint 8, Prettier 3, Vitest 5 + jsdom + Testing Library + axe-core.
+Reason: §B2 names ESLint; typescript-eslint supports TypeScript < 6.1 only, so TS 7 would break linting.
