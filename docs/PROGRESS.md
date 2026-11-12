@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, fill in the drift checklist from `IDEA.md` §7.
 
-**Current step:** S011
+**Current step:** S012
 
 ## Steps
 
@@ -19,7 +19,7 @@ Update after every step: tick the box, add the commit hash. At each phase gate, 
 - [x] S008 · Continuous integration — 5ce330c
 - [x] S009 · Logging — 0d50bd9
 - [x] S010 · Design tokens and fonts in the web app — 4dd047a
-- [ ] S011 · Fixtures folder
+- [x] S011 · Fixtures folder — 1d9a10b
 - [ ] S012 · Phase gate 0
 
 ### Phase 1 — Core foundations and storage
@@ -313,6 +313,21 @@ Gate: S0xx  Date: ____
 9 every feature traces to R1–R21 / non-negotiables: yes/no
 10 everything exportable: yes/no
 Notes:
+```
+
+```
+Gate: S012  Date: 2026-11-12
+1 offline ok: yes
+2 data local unless guardian enabled sync: yes
+3 students blocked from siblings/guardian data: yes
+4 every student feature works in browser + tablet, no phone: yes
+5 schedule changes by drag and drop, undoable: yes
+6 program dates from feed/pack with source + last checked: yes
+7 no textbook text or problems stored or shipped: yes
+8 screens match mockups: yes
+9 every feature traces to R1–R21 / non-negotiables: yes
+10 everything exportable: yes
+Notes: Re-read IDEA.md. Only tooling exists (workspace, web scaffold, tokens, CI, fixtures); nothing networked, no data, no screens yet, so each question holds trivially. Fonts are bundled locally (no CDN).
 ```
 
 ## Noticed (not in the current step)
