@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, fill in the drift checklist from `IDEA.md` §7.
 
-**Current step:** S004
+**Current step:** S005
 
 ## Steps
 
@@ -12,7 +12,7 @@ Update after every step: tick the box, add the commit hash. At each phase gate, 
 - [x] S001 · Initialize the repository — a00f638
 - [x] S002 · Create the working logs — 35c20c1
 - [x] S003 · Cargo workspace — b004a38
-- [ ] S004 · Rust lint setup
+- [x] S004 · Rust lint setup — 17255d3
 - [ ] S005 · Web app scaffold
 - [ ] S006 · Web lint and test tooling
 - [ ] S007 · One command for all checks

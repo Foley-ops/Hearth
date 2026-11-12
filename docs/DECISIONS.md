@@ -27,3 +27,8 @@ Reason: The build machine has Visual Studio but no Windows SDK and no admin righ
 Date: 2026-11-12
 Decision: `rust-toolchain.toml` pins Rust 1.99.1 (latest stable at build start) with rustfmt and clippy. Workspace lints set `clippy::all = warn`; `scripts/check.sh` and CI run clippy with `-D warnings`.
 Reason: Reproducible builds; lint policy from BUILD_PLAN S004.
+
+## ADR-004: Web scaffold versions
+Date: 2026-11-12
+Decision: Vite 8 + React 19 + TypeScript 7 (from `create-vite` react-ts template), `strict: true`. Node 26 LTS / npm 11. Versions pinned by `web/package-lock.json`.
+Reason: Latest stable at build start per §B2.
