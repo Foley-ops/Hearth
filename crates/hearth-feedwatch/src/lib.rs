@@ -4,5 +4,6 @@
 pub mod diff;
 pub mod extract;
 pub mod fetch;
+pub mod keys;
 pub mod run;
 pub mod sources;

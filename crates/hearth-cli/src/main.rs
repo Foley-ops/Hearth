@@ -19,6 +19,14 @@ enum Command {
         #[arg(long, default_value = "./data")]
         data_dir: PathBuf,
     },
+    /// Program feed maintenance (keys, approving, signing, projections).
+    Feed {
+        #[command(subcommand)]
+        command: FeedCommand,
+        /// The feeds directory (sources/, pending/, published/, public.key).
+        #[arg(long, global = true, default_value = "feeds")]
+        feeds: PathBuf,
+    },
     /// Fill a fresh data directory with sample data.
     Seed {
         /// The demo household (Eli and June, a fall term, rhythms, books).
@@ -26,6 +34,16 @@ enum Command {
         demo: bool,
         #[arg(long, default_value = "./data")]
         data_dir: PathBuf,
+    },
+}
+
+#[derive(Subcommand)]
+enum FeedCommand {
+    /// Make a signing key pair: writes public.key and prints the secret once (store it as HEARTH_FEED_SK).
+    Keygen {
+        /// Replace an existing public.key (installs will stop trusting feeds signed with the old key).
+        #[arg(long)]
+        force: bool,
     },
 }
 
@@ -37,6 +55,14 @@ async fn main() -> anyhow::Result<()> {
             hearth_core::db::open(&data_dir).await.context("migrating")?;
             println!("Database ready in {}", data_dir.display());
         }
+        Command::Feed { command, feeds } => match command {
+            FeedCommand::Keygen { force } => {
+                let secret = hearth_feedwatch::keys::keygen(&feeds, force)?;
+                println!("Wrote {}.", feeds.join("public.key").display());
+                println!("Secret key (shown once; store it as HEARTH_FEED_SK, never commit it):");
+                println!("{secret}");
+            }
+        },
         Command::Seed { demo, data_dir } => {
             anyhow::ensure!(demo, "only --demo is supported");
             let pool = hearth_core::db::open(&data_dir).await.context("opening database")?;

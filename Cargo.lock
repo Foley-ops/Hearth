@@ -1792,6 +1792,7 @@ dependencies = [
  "clap",
  "hearth-api",
  "hearth-core",
+ "hearth-feedwatch",
  "serde_json",
  "tokio",
 ]
@@ -1852,8 +1853,11 @@ name = "hearth-feedwatch"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "base64 0.23.1",
  "chrono",
  "chrono-tz",
+ "ed25519-dalek",
+ "getrandom 0.4.3",
  "hearth-core",
  "regex",
  "reqwest",
