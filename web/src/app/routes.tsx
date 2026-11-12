@@ -1,13 +1,14 @@
 import { Navigate, type RouteObject } from 'react-router';
 import { GuardianShell } from './GuardianShell';
 import { SetupPage } from '../features/auth/SetupPage';
+import { LoginPage } from '../features/auth/LoginPage';
 import { Placeholder } from './Placeholder';
 
 /** Every route in PROJECT §B6. Screens replace their placeholder as they are built. */
 export const routes: RouteObject[] = [
   { path: '/', element: <Navigate to="/today" replace /> },
   { path: '/setup', element: <SetupPage /> },
-  { path: '/login', element: <Placeholder title="Sign in" /> },
+  { path: '/login', element: <LoginPage /> },
   {
     element: <GuardianShell />,
     children: [

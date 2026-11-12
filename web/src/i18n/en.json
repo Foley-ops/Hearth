@@ -48,5 +48,18 @@
       "password": "Password must be at least 8 characters",
       "household": "Household name is required"
     }
+  },
+  "login": {
+    "guardianTitle": "Guardian sign-in",
+    "login": "Login",
+    "password": "Password",
+    "signIn": "Sign in",
+    "studentTitle": "Student sign-in",
+    "noStudents": "No students can sign in yet. A guardian sets each student's PIN in Settings.",
+    "pickName": "Pick your name",
+    "enterPin": "Hi {name}! Enter your PIN.",
+    "digits": "{n} digits entered",
+    "backspace": "Delete last digit",
+    "go": "Go"
   }
 }
