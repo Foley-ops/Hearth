@@ -47,10 +47,7 @@ impl CoreError {
     }
 
     pub fn invalid(field: impl Into<String>, message: impl Into<String>) -> Self {
-        CoreError::Invalid {
-            field: field.into(),
-            message: message.into(),
-        }
+        CoreError::Invalid { field: field.into(), message: message.into() }
     }
 
     pub fn not_found(what: impl Into<String>) -> Self {

@@ -13,18 +13,13 @@ pub struct BlobStore {
 }
 
 fn valid_hash(hash: &str) -> bool {
-    hash.len() == 64
-        && hash
-            .bytes()
-            .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
+    hash.len() == 64 && hash.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
 }
 
 impl BlobStore {
     /// A store rooted at `<data_dir>/blobs`.
     pub fn new(data_dir: &Path) -> Self {
-        Self {
-            root: data_dir.join("blobs"),
-        }
+        Self { root: data_dir.join("blobs") }
     }
 
     pub fn root(&self) -> &Path {
@@ -47,8 +42,7 @@ impl BlobStore {
         let hash = Self::hash_of(bytes);
         let path = self.path_for(&hash)?;
         if !path.exists() {
-            std::fs::create_dir_all(path.parent().expect("blob path has a parent"))
-                .map_err(CoreError::internal)?;
+            std::fs::create_dir_all(path.parent().expect("blob path has a parent")).map_err(CoreError::internal)?;
             let tmp = path.with_extension("tmp");
             std::fs::write(&tmp, bytes).map_err(CoreError::internal)?;
             std::fs::rename(&tmp, &path).map_err(CoreError::internal)?;

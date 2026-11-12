@@ -3,6 +3,8 @@
 use chrono::{Datelike, NaiveDate, Weekday};
 use serde::{Deserialize, Serialize};
 
+use crate::audit;
+use crate::auth::Actor;
 use crate::db::Pool;
 use crate::ids::new_id;
 use crate::time::{now_iso, parse_date, parse_weekday_code, weekday_code};
@@ -66,31 +68,22 @@ fn normalize_days(s: &str) -> CoreResult<String> {
         }
     }
     if days.is_empty() {
-        return Err(CoreError::invalid(
-            "schoolDays",
-            "Pick at least one school day",
-        ));
+        return Err(CoreError::invalid("schoolDays", "Pick at least one school day"));
     }
     days.sort_by_key(|w| w.num_days_from_monday());
-    Ok(days
-        .iter()
-        .map(|w| weekday_code(*w))
-        .collect::<Vec<_>>()
-        .join(","))
+    Ok(days.iter().map(|w| weekday_code(*w)).collect::<Vec<_>>().join(","))
 }
 
 fn check_range(start: &str, end: &str) -> CoreResult<()> {
     let (s, e) = (parse_date(start)?, parse_date(end)?);
     if e < s {
-        return Err(CoreError::invalid(
-            "endDate",
-            "End date must be on or after the start date",
-        ));
+        return Err(CoreError::invalid("endDate", "End date must be on or after the start date"));
     }
     Ok(())
 }
 
-pub async fn create(pool: &Pool, household_id: &str, t: NewTerm) -> CoreResult<Term> {
+pub async fn create(pool: &Pool, actor: &Actor, t: NewTerm) -> CoreResult<Term> {
+    let household_id = actor.household_id.as_str();
     if t.name.trim().is_empty() {
         return Err(CoreError::invalid("name", "Name is required"));
     }
@@ -109,6 +102,7 @@ pub async fn create(pool: &Pool, household_id: &str, t: NewTerm) -> CoreResult<T
         .bind(&now)
         .execute(pool)
         .await?;
+    audit::record(pool, Some(actor), "term.create", &id, serde_json::json!({})).await?;
     get(pool, &id).await
 }
 
@@ -120,8 +114,8 @@ pub async fn get(pool: &Pool, id: &str) -> CoreResult<Term> {
         .ok_or_else(|| CoreError::not_found("term"))
 }
 
-pub async fn update(pool: &Pool, id: &str, p: TermPatch) -> CoreResult<Term> {
-    let mut t = get(pool, id).await?;
+pub async fn update(pool: &Pool, actor: &Actor, id: &str, p: TermPatch) -> CoreResult<Term> {
+    let mut t = get_in(pool, actor, id).await?;
     if let Some(v) = p.name {
         t.name = v.trim().to_string();
     }
@@ -135,26 +129,33 @@ pub async fn update(pool: &Pool, id: &str, p: TermPatch) -> CoreResult<Term> {
         t.school_days = normalize_days(&v)?;
     }
     check_range(&t.start_date, &t.end_date)?;
-    sqlx::query(
-        "UPDATE term SET name=?, start_date=?, end_date=?, school_days=?, updated_at=? WHERE id=?",
-    )
-    .bind(&t.name)
-    .bind(&t.start_date)
-    .bind(&t.end_date)
-    .bind(&t.school_days)
-    .bind(now_iso())
-    .bind(id)
-    .execute(pool)
-    .await?;
+    sqlx::query("UPDATE term SET name=?, start_date=?, end_date=?, school_days=?, updated_at=? WHERE id=?")
+        .bind(&t.name)
+        .bind(&t.start_date)
+        .bind(&t.end_date)
+        .bind(&t.school_days)
+        .bind(now_iso())
+        .bind(id)
+        .execute(pool)
+        .await?;
+    audit::record(pool, Some(actor), "term.update", id, serde_json::json!({})).await?;
     get(pool, id).await
 }
 
+/// A term in the actor's household.
+pub async fn get_in(pool: &Pool, actor: &Actor, id: &str) -> CoreResult<Term> {
+    let t = get(pool, id).await?;
+    if t.household_id != actor.household_id {
+        return Err(CoreError::not_found("term"));
+    }
+    Ok(t)
+}
+
 pub async fn list(pool: &Pool, household_id: &str) -> CoreResult<Vec<TermWithBreaks>> {
-    let terms: Vec<Term> =
-        sqlx::query_as("SELECT * FROM term WHERE household_id=? ORDER BY start_date")
-            .bind(household_id)
-            .fetch_all(pool)
-            .await?;
+    let terms: Vec<Term> = sqlx::query_as("SELECT * FROM term WHERE household_id=? ORDER BY start_date")
+        .bind(household_id)
+        .fetch_all(pool)
+        .await?;
     let mut out = Vec::with_capacity(terms.len());
     for term in terms {
         let breaks = sqlx::query_as("SELECT * FROM term_break WHERE term_id=? ORDER BY start_date")
@@ -168,12 +169,13 @@ pub async fn list(pool: &Pool, household_id: &str) -> CoreResult<Vec<TermWithBre
 
 pub async fn add_break(
     pool: &Pool,
+    actor: &Actor,
     term_id: &str,
     name: &str,
     start: &str,
     end: &str,
 ) -> CoreResult<TermBreak> {
-    get(pool, term_id).await?;
+    get_in(pool, actor, term_id).await?;
     if name.trim().is_empty() {
         return Err(CoreError::invalid("name", "Name is required"));
     }
@@ -187,20 +189,19 @@ pub async fn add_break(
         .bind(end)
         .execute(pool)
         .await?;
-    Ok(sqlx::query_as("SELECT * FROM term_break WHERE id=?")
-        .bind(&id)
-        .fetch_one(pool)
-        .await?)
+    audit::record(pool, Some(actor), "term.addBreak", &id, serde_json::json!({ "termId": term_id })).await?;
+    Ok(sqlx::query_as("SELECT * FROM term_break WHERE id=?").bind(&id).fetch_one(pool).await?)
 }
 
-pub async fn remove_break(pool: &Pool, break_id: &str) -> CoreResult<()> {
-    let r = sqlx::query("DELETE FROM term_break WHERE id=?")
-        .bind(break_id)
-        .execute(pool)
-        .await?;
+pub async fn remove_break(pool: &Pool, actor: &Actor, break_id: &str) -> CoreResult<()> {
+    if household_of_break(pool, break_id).await? != actor.household_id {
+        return Err(CoreError::not_found("break"));
+    }
+    let r = sqlx::query("DELETE FROM term_break WHERE id=?").bind(break_id).execute(pool).await?;
     if r.rows_affected() == 0 {
         return Err(CoreError::not_found("break"));
     }
+    audit::record(pool, Some(actor), "term.removeBreak", break_id, serde_json::json!({})).await?;
     Ok(())
 }
 
@@ -211,13 +212,11 @@ pub async fn household_of_term(pool: &Pool, term_id: &str) -> CoreResult<String>
 
 /// Household id that owns a break (for authorization).
 pub async fn household_of_break(pool: &Pool, break_id: &str) -> CoreResult<String> {
-    sqlx::query_scalar(
-        "SELECT t.household_id FROM term_break b JOIN term t ON t.id=b.term_id WHERE b.id=?",
-    )
-    .bind(break_id)
-    .fetch_optional(pool)
-    .await?
-    .ok_or_else(|| CoreError::not_found("break"))
+    sqlx::query_scalar("SELECT t.household_id FROM term_break b JOIN term t ON t.id=b.term_id WHERE b.id=?")
+        .bind(break_id)
+        .fetch_optional(pool)
+        .await?
+        .ok_or_else(|| CoreError::not_found("break"))
 }
 
 #[derive(Debug, Clone)]
@@ -248,13 +247,7 @@ impl SchoolCalendar {
             let breaks = t
                 .breaks
                 .iter()
-                .map(|b| {
-                    Ok((
-                        parse_date(&b.start_date)?,
-                        parse_date(&b.end_date)?,
-                        b.name.clone(),
-                    ))
-                })
+                .map(|b| Ok((parse_date(&b.start_date)?, parse_date(&b.end_date)?, b.name.clone())))
                 .collect::<CoreResult<Vec<_>>>()?;
             out.push(CalTerm {
                 start: parse_date(&t.term.start_date)?,
@@ -272,11 +265,7 @@ impl SchoolCalendar {
 
     /// The name of the break covering `d`, if any.
     pub fn break_on(&self, d: NaiveDate) -> Option<&str> {
-        self.terms
-            .iter()
-            .flat_map(|t| t.breaks.iter())
-            .find(|(s, e, _)| d >= *s && d <= *e)
-            .map(|(_, _, n)| n.as_str())
+        self.terms.iter().flat_map(|t| t.breaks.iter()).find(|(s, e, _)| d >= *s && d <= *e).map(|(_, _, n)| n.as_str())
     }
 
     /// True when `d` is inside a term, on one of its school days, and not in a break.
@@ -291,10 +280,7 @@ impl SchoolCalendar {
 
     /// School days in `[a, b]` inclusive.
     pub fn school_days_between(&self, a: NaiveDate, b: NaiveDate) -> u32 {
-        a.iter_days()
-            .take_while(|d| *d <= b)
-            .filter(|d| self.is_school_day(*d))
-            .count() as u32
+        a.iter_days().take_while(|d| *d <= b).filter(|d| self.is_school_day(*d)).count() as u32
     }
 
     /// The term containing `d`, by index in start order.
@@ -313,7 +299,7 @@ impl SchoolCalendar {
 mod tests {
     use super::*;
     use crate::db::open_in_memory;
-    use crate::household;
+    use crate::testutil;
 
     fn d(s: &str) -> NaiveDate {
         parse_date(s).unwrap()
@@ -322,12 +308,10 @@ mod tests {
     #[tokio::test]
     async fn term_with_one_week_break() {
         let pool = open_in_memory().await.unwrap();
-        let h = household::create(&pool, "H", "US-TX", "America/Chicago")
-            .await
-            .unwrap();
+        let (h, a) = testutil::guardian(&pool).await;
         let t = create(
             &pool,
-            &h.id,
+            &a,
             NewTerm {
                 name: "Fall term".into(),
                 start_date: "2026-08-17".into(),
@@ -338,15 +322,7 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(t.school_days, "MO,TU,WE,TH,FR");
-        add_break(
-            &pool,
-            &t.id,
-            "Thanksgiving week",
-            "2026-11-23",
-            "2026-11-27",
-        )
-        .await
-        .unwrap();
+        add_break(&pool, &a, &t.id, "Thanksgiving week", "2026-11-23", "2026-11-27").await.unwrap();
         let cal = SchoolCalendar::load(&pool, &h.id).await.unwrap();
         assert!(cal.is_school_day(d("2026-11-20")));
         assert!(!cal.is_school_day(d("2026-11-21"))); // Saturday
@@ -354,22 +330,17 @@ mod tests {
         assert!(!cal.is_school_day(d("2026-12-21"))); // after term
         assert_eq!(cal.break_on(d("2026-11-25")), Some("Thanksgiving week"));
         // Nov 16 – Dec 4: three weeks, one is a break -> 10 school days.
-        assert_eq!(
-            cal.school_days_between(d("2026-11-16"), d("2026-12-04")),
-            10
-        );
+        assert_eq!(cal.school_days_between(d("2026-11-16"), d("2026-12-04")), 10);
         assert_eq!(cal.school_day_number(d("2026-08-17")), Some(1));
     }
 
     #[tokio::test]
     async fn validation_and_updates() {
         let pool = open_in_memory().await.unwrap();
-        let h = household::create(&pool, "H", "US-TX", "America/Chicago")
-            .await
-            .unwrap();
+        let (_h, a) = testutil::guardian(&pool).await;
         let bad = create(
             &pool,
-            &h.id,
+            &a,
             NewTerm {
                 name: "X".into(),
                 start_date: "2026-12-01".into(),
@@ -381,7 +352,7 @@ mod tests {
         assert!(bad.is_err());
         let t = create(
             &pool,
-            &h.id,
+            &a,
             NewTerm {
                 name: "X".into(),
                 start_date: "2026-08-01".into(),
@@ -392,21 +363,12 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(t.school_days, "MO,TH");
-        let u = update(
-            &pool,
-            &t.id,
-            TermPatch {
-                school_days: Some("MO,TU,WE,TH".into()),
-                ..Default::default()
-            },
-        )
-        .await
-        .unwrap();
-        assert_eq!(u.school_days, "MO,TU,WE,TH");
-        let b = add_break(&pool, &t.id, "B", "2026-09-01", "2026-09-02")
+        let u = update(&pool, &a, &t.id, TermPatch { school_days: Some("MO,TU,WE,TH".into()), ..Default::default() })
             .await
             .unwrap();
-        remove_break(&pool, &b.id).await.unwrap();
-        assert!(remove_break(&pool, &b.id).await.is_err());
+        assert_eq!(u.school_days, "MO,TU,WE,TH");
+        let b = add_break(&pool, &a, &t.id, "B", "2026-09-01", "2026-09-02").await.unwrap();
+        remove_break(&pool, &a, &b.id).await.unwrap();
+        assert!(remove_break(&pool, &a, &b.id).await.is_err());
     }
 }

@@ -4,6 +4,8 @@ use chrono::{Datelike, NaiveDate};
 use chrono_tz::Tz;
 use serde::{Deserialize, Serialize};
 
+use crate::audit;
+use crate::auth::Actor;
 use crate::db::Pool;
 use crate::ids::new_id;
 use crate::time::{now_iso, parse_date, today};
@@ -65,9 +67,7 @@ pub fn age_on(birthdate: NaiveDate, on: NaiveDate) -> i32 {
 
 impl Student {
     pub fn age_today(&self, tz: Tz) -> i32 {
-        parse_date(&self.birthdate)
-            .map(|b| age_on(b, today(tz)))
-            .unwrap_or(0)
+        parse_date(&self.birthdate).map(|b| age_on(b, today(tz))).unwrap_or(0)
     }
 }
 
@@ -75,8 +75,7 @@ fn validate(name: &str, birthdate: &str, color: &str) -> CoreResult<()> {
     if name.trim().is_empty() {
         return Err(CoreError::invalid("displayName", "Name is required"));
     }
-    parse_date(birthdate)
-        .map_err(|_| CoreError::invalid("birthdate", "Birthdate must be YYYY-MM-DD"))?;
+    parse_date(birthdate).map_err(|_| CoreError::invalid("birthdate", "Birthdate must be YYYY-MM-DD"))?;
     if !PALETTE.contains(&color) {
         return Err(CoreError::invalid("color", "Pick a color from the palette"));
     }
@@ -85,11 +84,10 @@ fn validate(name: &str, birthdate: &str, color: &str) -> CoreResult<()> {
 
 /// Next palette color not used by an active student (wraps around).
 async fn next_color(pool: &Pool, household_id: &str) -> CoreResult<String> {
-    let used: Vec<String> =
-        sqlx::query_scalar("SELECT color FROM student WHERE household_id=? AND archived=0")
-            .bind(household_id)
-            .fetch_all(pool)
-            .await?;
+    let used: Vec<String> = sqlx::query_scalar("SELECT color FROM student WHERE household_id=? AND archived=0")
+        .bind(household_id)
+        .fetch_all(pool)
+        .await?;
     Ok(PALETTE
         .iter()
         .find(|c| !used.iter().any(|u| u == *c))
@@ -97,7 +95,8 @@ async fn next_color(pool: &Pool, household_id: &str) -> CoreResult<String> {
         .to_string())
 }
 
-pub async fn create(pool: &Pool, household_id: &str, s: NewStudent) -> CoreResult<Student> {
+pub async fn create(pool: &Pool, actor: &Actor, s: NewStudent) -> CoreResult<Student> {
+    let household_id = actor.household_id.as_str();
     let color = match s.color {
         Some(c) => c,
         None => next_color(pool, household_id).await?,
@@ -122,6 +121,8 @@ pub async fn create(pool: &Pool, household_id: &str, s: NewStudent) -> CoreResul
     .bind(&now)
     .execute(pool)
     .await?;
+    audit::record(pool, Some(actor), "student.create", &id, serde_json::json!({ "name": s.display_name.trim() }))
+        .await?;
     get(pool, &id).await
 }
 
@@ -133,25 +134,27 @@ pub async fn get(pool: &Pool, id: &str) -> CoreResult<Student> {
         .ok_or_else(|| CoreError::not_found("student"))
 }
 
+/// A student in the actor's household (other households read as not found).
+pub async fn get_in(pool: &Pool, actor: &Actor, id: &str) -> CoreResult<Student> {
+    let s = get(pool, id).await?;
+    if s.household_id != actor.household_id {
+        return Err(CoreError::not_found("student"));
+    }
+    Ok(s)
+}
+
 /// Students of a household, oldest first. Archived ones only when `include_archived`.
-pub async fn list(
-    pool: &Pool,
-    household_id: &str,
-    include_archived: bool,
-) -> CoreResult<Vec<Student>> {
+pub async fn list(pool: &Pool, household_id: &str, include_archived: bool) -> CoreResult<Vec<Student>> {
     let sql = if include_archived {
         "SELECT * FROM student WHERE household_id=? ORDER BY birthdate, display_name"
     } else {
         "SELECT * FROM student WHERE household_id=? AND archived=0 ORDER BY birthdate, display_name"
     };
-    Ok(sqlx::query_as(sql)
-        .bind(household_id)
-        .fetch_all(pool)
-        .await?)
+    Ok(sqlx::query_as(sql).bind(household_id).fetch_all(pool).await?)
 }
 
-pub async fn update(pool: &Pool, id: &str, p: StudentPatch) -> CoreResult<Student> {
-    let mut s = get(pool, id).await?;
+pub async fn update(pool: &Pool, actor: &Actor, id: &str, p: StudentPatch) -> CoreResult<Student> {
+    let mut s = get_in(pool, actor, id).await?;
     if let Some(v) = p.display_name {
         s.display_name = v.trim().to_string();
     }
@@ -188,17 +191,19 @@ pub async fn update(pool: &Pool, id: &str, p: StudentPatch) -> CoreResult<Studen
     .bind(id)
     .execute(pool)
     .await?;
+    audit::record(pool, Some(actor), "student.update", id, serde_json::json!({})).await?;
     get(pool, id).await
 }
 
-pub async fn archive(pool: &Pool, id: &str, archived: bool) -> CoreResult<Student> {
-    get(pool, id).await?;
+pub async fn archive(pool: &Pool, actor: &Actor, id: &str, archived: bool) -> CoreResult<Student> {
+    get_in(pool, actor, id).await?;
     sqlx::query("UPDATE student SET archived=?, updated_at=? WHERE id=?")
         .bind(archived)
         .bind(now_iso())
         .bind(id)
         .execute(pool)
         .await?;
+    audit::record(pool, Some(actor), "student.archive", id, serde_json::json!({ "archived": archived })).await?;
     get(pool, id).await
 }
 
@@ -206,18 +211,14 @@ pub async fn archive(pool: &Pool, id: &str, archived: bool) -> CoreResult<Studen
 mod tests {
     use super::*;
     use crate::db::open_in_memory;
-    use crate::household;
+    use crate::testutil;
 
     fn d(s: &str) -> NaiveDate {
         parse_date(s).unwrap()
     }
 
     fn new(name: &str, birthdate: &str) -> NewStudent {
-        NewStudent {
-            display_name: name.into(),
-            birthdate: birthdate.into(),
-            ..Default::default()
-        }
+        NewStudent { display_name: name.into(), birthdate: birthdate.into(), ..Default::default() }
     }
 
     #[test]
@@ -233,38 +234,20 @@ mod tests {
     #[tokio::test]
     async fn crud_and_archive() {
         let pool = open_in_memory().await.unwrap();
-        let h = household::create(&pool, "H", "US-TX", "America/Chicago")
-            .await
-            .unwrap();
-        let eli = create(&pool, &h.id, new("Eli", "2015-09-01"))
-            .await
-            .unwrap();
-        let june = create(&pool, &h.id, new("June", "2020-03-01"))
-            .await
-            .unwrap();
+        let (h, a) = testutil::guardian(&pool).await;
+        let eli = create(&pool, &a, new("Eli", "2015-09-01")).await.unwrap();
+        let june = create(&pool, &a, new("June", "2020-03-01")).await.unwrap();
         assert_eq!(eli.color, "blue");
         assert_eq!(june.color, "amber");
         assert!(eli.can_see_grades && eli.can_self_mark);
-        let u = update(
-            &pool,
-            &june.id,
-            StudentPatch {
-                simplified_mode: Some(true),
-                ..Default::default()
-            },
-        )
-        .await
-        .unwrap();
-        assert!(u.simplified_mode);
-        archive(&pool, &june.id, true).await.unwrap();
-        let names: Vec<_> = list(&pool, &h.id, false)
+        let u = update(&pool, &a, &june.id, StudentPatch { simplified_mode: Some(true), ..Default::default() })
             .await
-            .unwrap()
-            .into_iter()
-            .map(|s| s.display_name)
-            .collect();
+            .unwrap();
+        assert!(u.simplified_mode);
+        archive(&pool, &a, &june.id, true).await.unwrap();
+        let names: Vec<_> = list(&pool, &h.id, false).await.unwrap().into_iter().map(|s| s.display_name).collect();
         assert_eq!(names, vec!["Eli"]);
         assert_eq!(list(&pool, &h.id, true).await.unwrap().len(), 2);
-        assert!(create(&pool, &h.id, new("X", "soon")).await.is_err());
+        assert!(create(&pool, &a, new("X", "soon")).await.is_err());
     }
 }

@@ -1,10 +1,7 @@
 //! Time helpers. Storage is UTC (ISO-8601 text); display and recurrence math use the
 //! household time zone (IANA name).
 
-use chrono::{
-    DateTime, Datelike, Duration, LocalResult, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Utc,
-    Weekday,
-};
+use chrono::{DateTime, Datelike, Duration, LocalResult, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Utc, Weekday};
 use chrono_tz::Tz;
 
 use crate::{CoreError, CoreResult};
@@ -45,14 +42,12 @@ pub fn format_date(d: NaiveDate) -> String {
 
 /// Parse `HH:MM`.
 pub fn parse_hm(s: &str) -> CoreResult<NaiveTime> {
-    NaiveTime::parse_from_str(s, "%H:%M")
-        .map_err(|_| CoreError::invalid("time", format!("not an HH:MM time: {s}")))
+    NaiveTime::parse_from_str(s, "%H:%M").map_err(|_| CoreError::invalid("time", format!("not an HH:MM time: {s}")))
 }
 
 /// Parse an IANA time-zone name.
 pub fn parse_tz(name: &str) -> CoreResult<Tz> {
-    name.parse::<Tz>()
-        .map_err(|_| CoreError::invalid("timezone", format!("unknown time zone: {name}")))
+    name.parse::<Tz>().map_err(|_| CoreError::invalid("timezone", format!("unknown time zone: {name}")))
 }
 
 /// UTC instant to local wall-clock time in `tz`.
@@ -110,21 +105,14 @@ pub fn parse_weekday_code(s: &str) -> CoreResult<Weekday> {
         "SA" => Weekday::Sat,
         "SU" => Weekday::Sun,
         other => {
-            return Err(CoreError::invalid(
-                "weekday",
-                format!("unknown weekday code: {other}"),
-            ));
+            return Err(CoreError::invalid("weekday", format!("unknown weekday code: {other}")));
         }
     })
 }
 
 /// Advance `n` school days from `from` (exclusive), using `is_school_day`. `n = 0` returns
 /// `from` itself. Gives up after ten years of non-school days.
-pub fn add_school_days(
-    from: NaiveDate,
-    n: u32,
-    is_school_day: impl Fn(NaiveDate) -> bool,
-) -> Option<NaiveDate> {
+pub fn add_school_days(from: NaiveDate, n: u32, is_school_day: impl Fn(NaiveDate) -> bool) -> Option<NaiveDate> {
     let mut d = from;
     let mut left = n;
     let mut guard = 0;
@@ -163,30 +151,12 @@ mod tests {
     fn dst_transition_america_chicago() {
         let tz = parse_tz("America/Chicago").unwrap();
         // 8:00 local before and after the 2026-11-01 fall-back keeps local 8:00 but shifts UTC.
-        let before = local_to_utc(
-            parse_date("2026-10-30")
-                .unwrap()
-                .and_hms_opt(8, 0, 0)
-                .unwrap(),
-            tz,
-        );
-        let after = local_to_utc(
-            parse_date("2026-11-02")
-                .unwrap()
-                .and_hms_opt(8, 0, 0)
-                .unwrap(),
-            tz,
-        );
+        let before = local_to_utc(parse_date("2026-10-30").unwrap().and_hms_opt(8, 0, 0).unwrap(), tz);
+        let after = local_to_utc(parse_date("2026-11-02").unwrap().and_hms_opt(8, 0, 0).unwrap(), tz);
         assert_eq!(format_iso(before), "2026-10-30T13:00:00Z");
         assert_eq!(format_iso(after), "2026-11-02T14:00:00Z");
         // Spring-forward gap: 02:30 on 2027-03-14 does not exist; resolves to 03:30 CDT.
-        let gap = local_to_utc(
-            parse_date("2027-03-14")
-                .unwrap()
-                .and_hms_opt(2, 30, 0)
-                .unwrap(),
-            tz,
-        );
+        let gap = local_to_utc(parse_date("2027-03-14").unwrap().and_hms_opt(2, 30, 0).unwrap(), tz);
         assert_eq!(format_iso(gap), "2027-03-14T08:30:00Z");
         // Late evening UTC is still the previous local day.
         let t = parse_iso("2026-11-13T03:00:00Z").unwrap();
@@ -202,14 +172,8 @@ mod tests {
     fn school_days() {
         let fri = parse_date("2026-11-13").unwrap();
         let weekdays = |d: NaiveDate| d.weekday().num_days_from_monday() < 5;
-        assert_eq!(
-            format_date(add_school_days(fri, 1, weekdays).unwrap()),
-            "2026-11-16"
-        );
-        assert_eq!(
-            format_date(add_school_days(fri, 0, weekdays).unwrap()),
-            "2026-11-13"
-        );
+        assert_eq!(format_date(add_school_days(fri, 1, weekdays).unwrap()), "2026-11-16");
+        assert_eq!(format_date(add_school_days(fri, 0, weekdays).unwrap()), "2026-11-13");
         assert_eq!(format_date(week_start(fri)), "2026-11-09");
     }
 }

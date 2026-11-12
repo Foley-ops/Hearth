@@ -14,12 +14,8 @@ impl From<sqlx::Error> for CoreError {
     fn from(e: sqlx::Error) -> Self {
         match &e {
             sqlx::Error::RowNotFound => CoreError::NotFound("row".into()),
-            sqlx::Error::Database(db) if db.is_unique_violation() => {
-                CoreError::Conflict(db.message().to_string())
-            }
-            sqlx::Error::Database(db)
-                if db.is_foreign_key_violation() || db.is_check_violation() =>
-            {
+            sqlx::Error::Database(db) if db.is_unique_violation() => CoreError::Conflict(db.message().to_string()),
+            sqlx::Error::Database(db) if db.is_foreign_key_violation() || db.is_check_violation() => {
                 CoreError::invalid("record", db.message().to_string())
             }
             _ => CoreError::Internal(e.to_string()),
@@ -30,10 +26,7 @@ impl From<sqlx::Error> for CoreError {
 static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("./migrations");
 
 async fn migrate(pool: &Pool) -> CoreResult<()> {
-    MIGRATOR
-        .run(pool)
-        .await
-        .map_err(|e| CoreError::Internal(format!("migration failed: {e}")))
+    MIGRATOR.run(pool).await.map_err(|e| CoreError::Internal(format!("migration failed: {e}")))
 }
 
 /// Open (creating if needed) `<data_dir>/hearth.db` with WAL and foreign keys, then migrate.
@@ -46,25 +39,16 @@ pub async fn open(data_dir: &Path) -> CoreResult<Pool> {
         .synchronous(SqliteSynchronous::Normal)
         .foreign_keys(true)
         .busy_timeout(std::time::Duration::from_secs(5));
-    let pool = SqlitePoolOptions::new()
-        .max_connections(8)
-        .connect_with(opts)
-        .await?;
+    let pool = SqlitePoolOptions::new().max_connections(8).connect_with(opts).await?;
     migrate(&pool).await?;
     Ok(pool)
 }
 
 /// A migrated in-memory database for tests (single connection so every query sees it).
 pub async fn open_in_memory() -> CoreResult<Pool> {
-    let opts = SqliteConnectOptions::from_str("sqlite::memory:")
-        .map_err(CoreError::internal)?
-        .foreign_keys(true);
-    let pool = SqlitePoolOptions::new()
-        .max_connections(1)
-        .idle_timeout(None)
-        .max_lifetime(None)
-        .connect_with(opts)
-        .await?;
+    let opts = SqliteConnectOptions::from_str("sqlite::memory:").map_err(CoreError::internal)?.foreign_keys(true);
+    let pool =
+        SqlitePoolOptions::new().max_connections(1).idle_timeout(None).max_lifetime(None).connect_with(opts).await?;
     migrate(&pool).await?;
     Ok(pool)
 }
@@ -74,10 +58,7 @@ mod tests {
     #[tokio::test]
     async fn in_memory_has_foreign_keys() {
         let pool = super::open_in_memory().await.unwrap();
-        let fk: i64 = sqlx::query_scalar("PRAGMA foreign_keys")
-            .fetch_one(&pool)
-            .await
-            .unwrap();
+        let fk: i64 = sqlx::query_scalar("PRAGMA foreign_keys").fetch_one(&pool).await.unwrap();
         assert_eq!(fk, 1);
     }
 
@@ -85,10 +66,7 @@ mod tests {
     async fn file_db_uses_wal() {
         let dir = std::env::temp_dir().join(format!("hearth-db-{}", crate::ids::new_id()));
         let pool = super::open(&dir).await.unwrap();
-        let mode: String = sqlx::query_scalar("PRAGMA journal_mode")
-            .fetch_one(&pool)
-            .await
-            .unwrap();
+        let mode: String = sqlx::query_scalar("PRAGMA journal_mode").fetch_one(&pool).await.unwrap();
         assert_eq!(mode.to_lowercase(), "wal");
         pool.close().await;
         let _ = std::fs::remove_dir_all(dir);

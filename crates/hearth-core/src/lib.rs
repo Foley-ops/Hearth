@@ -1,5 +1,7 @@
 //! Hearth core: domain, storage, services and engines. No HTTP, no Tauri.
 
+pub mod audit;
+pub mod auth;
 pub mod blobs;
 pub mod db;
 pub mod error;
@@ -9,5 +11,8 @@ pub mod students;
 pub mod telemetry;
 pub mod terms;
 pub mod time;
+
+#[cfg(test)]
+pub(crate) mod testutil;
 
 pub use error::{CoreError, CoreResult};
