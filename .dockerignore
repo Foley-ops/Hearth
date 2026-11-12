@@ -1,0 +1,9 @@
+target/
+**/node_modules/
+web/dist/
+e2e/
+data/
+feeds/*.sk
+feeds/snapshots/
+feeds/pending/
+.git/

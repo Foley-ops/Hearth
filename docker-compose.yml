@@ -1,0 +1,17 @@
+# Self-hosting Hearth. Put it behind HTTPS (a reverse proxy such as Caddy) before exposing it
+# beyond your home network.
+services:
+  hearth:
+    build: .
+    image: hearth:latest
+    restart: unless-stopped
+    ports:
+      - "8737:8737"
+    environment:
+      # HEARTH_FEEDS_URL: "https://feeds.example.org"   # program feed (optional)
+      TZ: America/Chicago
+    volumes:
+      - hearth-data:/data
+
+volumes:
+  hearth-data:

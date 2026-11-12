@@ -202,6 +202,61 @@ async fn ics_feed_by_token() {
     assert_eq!(app.get(format!("{base}/ics/nope.ics")).send().await.unwrap().status(), 404);
 }
 
+/// S210: Docker isn't available on every build machine, so the Dockerfile is checked here (CI
+/// also runs `docker build`).
+#[test]
+fn dockerfile_is_well_formed() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    let text = std::fs::read_to_string(root.join("Dockerfile")).unwrap();
+    const KNOWN: [&str; 12] = [
+        "FROM",
+        "WORKDIR",
+        "COPY",
+        "RUN",
+        "ENV",
+        "VOLUME",
+        "EXPOSE",
+        "USER",
+        "HEALTHCHECK",
+        "ENTRYPOINT",
+        "CMD",
+        "ARG",
+    ];
+    let mut stages = Vec::new();
+    let mut env = Vec::new();
+    let mut continued = false;
+    for line in text.lines() {
+        let l = line.trim();
+        if l.is_empty() || l.starts_with('#') {
+            continue;
+        }
+        if !continued {
+            let word = l.split_whitespace().next().unwrap();
+            assert!(KNOWN.contains(&word), "unknown instruction: {l}");
+            if word == "FROM" {
+                stages.push(l.rsplit(' ').next().unwrap().to_string());
+            }
+            if let Some(from) = l.strip_prefix("COPY --from=") {
+                let stage = from.split_whitespace().next().unwrap();
+                assert!(stages.iter().any(|s| s == stage), "COPY from unknown stage {stage}");
+            }
+        }
+        if l.starts_with("ENV ") || continued && l.contains('=') {
+            env.extend(l.trim_start_matches("ENV ").trim_end_matches('\\').split_whitespace().map(str::to_string));
+        }
+        continued = l.ends_with('\\');
+    }
+    assert_eq!(stages, ["web", "server", "runtime"]);
+    // The ENV names map onto real config keys.
+    let lookup = |k: &str| env.iter().find_map(|kv| kv.strip_prefix(&format!("{k}=")).map(str::to_string));
+    let config = hearth_core::config::Config::from_toml_with_env("", &lookup).unwrap();
+    assert_eq!((config.server.bind.as_str(), config.server.port), ("0.0.0.0", 8737));
+    assert_eq!(config.storage.data_dir, "/data");
+    assert!(text.contains(&format!("EXPOSE {}", config.server.port)));
+    let compose = std::fs::read_to_string(root.join("docker-compose.yml")).unwrap();
+    assert!(compose.contains("8737:8737") && compose.contains("hearth-data:/data"));
+}
+
 #[tokio::test]
 async fn healthz_reports_version() {
     let (base, c) = spawn().await;
