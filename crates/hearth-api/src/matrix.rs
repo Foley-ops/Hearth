@@ -97,6 +97,7 @@ pub const ROWS: &[Row] = &[
     ("portfolio.star", r#"{"studentId":"$ELI","sourceType":"submission","sourceId":"$ELI_SUBMISSION"}"#, [A, A, D, D]),
     ("portfolio.unstar", r#"{"id":"missing"}"#, [A, A, D, D]),
     ("portfolio.nudges", "{}", [A, A, D, D]),
+    ("portfolio.buildPdf", r#"{"studentId":"$ELI"}"#, [A, A, D, D]),
     ("reading.stats", r#"{"studentId":"$ELI"}"#, [A, A, A, D]),
     ("reading.start", r#"{"studentId":"$ELI","bookId":"$BOOK","startedOn":"2026-11-10"}"#, [A, A, A, D]),
     ("reading.logSession", r#"{"entryId":"$ELI_READING","onDate":"2026-11-10","minutes":20}"#, [A, A, A, D]),

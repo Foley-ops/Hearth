@@ -49,7 +49,31 @@ async fn nudges(ctx: Ctx, _: Value) -> CoreResult<Value> {
     ok(portfolio::nudges(ctx.pool(), &actor, today).await?)
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PdfReq {
+    student_id: String,
+    #[serde(flatten)]
+    options: portfolio::pdf::Options,
+}
+
+/// The portfolio PDF, base64-encoded for download (`{ fileName, mime, dataBase64 }`).
+async fn build_pdf(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    use base64::Engine;
+    let actor = ctx.actor()?.clone();
+    let r: PdfReq = parse(v)?;
+    let today = household_today(&ctx).await?;
+    let bytes = portfolio::pdf::build(ctx.pool(), &ctx.app.blobs, &actor, &r.student_id, &r.options, today).await?;
+    let student = hearth_core::students::get_in(ctx.pool(), &actor, &r.student_id).await?;
+    ok(json!({
+        "fileName": format!("{}-portfolio-{today}.pdf", student.display_name.to_lowercase().replace(' ', "-")),
+        "mime": "application/pdf",
+        "dataBase64": base64::engine::general_purpose::STANDARD.encode(bytes),
+    }))
+}
+
 pub fn register(r: &mut Registry) {
+    r.add("portfolio.buildPdf", MinRole::Adult, build_pdf);
     r.add("portfolio.list", MinRole::Member, list);
     r.add("portfolio.star", MinRole::Adult, star);
     r.add("portfolio.unstar", MinRole::Adult, unstar);

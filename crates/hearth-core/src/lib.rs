@@ -3,6 +3,7 @@
 pub mod answers;
 pub mod assignments;
 pub mod attachments;
+pub mod attendance;
 pub mod audit;
 pub mod auth;
 pub mod blobs;

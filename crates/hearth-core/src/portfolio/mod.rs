@@ -2,6 +2,8 @@
 //! monthly nudge when a subject is thin. PDFs are built in `portfolio::pdf`.
 
 use chrono::{Datelike, NaiveDate};
+
+pub mod pdf;
 use serde::{Deserialize, Serialize};
 
 use crate::auth::Actor;
