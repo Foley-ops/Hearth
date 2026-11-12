@@ -1,24 +1,8 @@
 import { screen } from '@testing-library/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { axeViolations } from '../../test/axe';
-import { fixtures, mockApi, renderRoutes } from '../../test/render';
+import { mockApi, renderRoutes, studentStatus } from '../../test/render';
 import { pickLayout, StudentShell } from './StudentShell';
-
-export function studentStatus(id: 'eli' | 'june', overrides: Record<string, unknown> = {}) {
-  const s = fixtures.students.find((x) => x.id === id)!;
-  return {
-    setupNeeded: false,
-    signedIn: true,
-    studentTiles: [],
-    householdName: 'Demo Homeschool',
-    me: {
-      ...fixtures.me,
-      role: 'student',
-      user: { id: 'u-' + id, displayName: s.displayName, role: 'student', studentId: id },
-      student: { ...s, ...overrides },
-    },
-  };
-}
 
 function setViewport(width: number, coarse = false) {
   Object.defineProperty(window, 'innerWidth', { configurable: true, value: width });

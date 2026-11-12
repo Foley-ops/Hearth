@@ -98,3 +98,20 @@ export function signedInGuardian(extra: Handlers = {}) {
     ...extra,
   });
 }
+
+/** `auth.status` for a signed-in student (fixtures Eli or June). */
+export function studentStatus(id: 'eli' | 'june', overrides: Record<string, unknown> = {}) {
+  const s = fixtures.students.find((x) => x.id === id)!;
+  return {
+    setupNeeded: false,
+    signedIn: true,
+    studentTiles: [],
+    householdName: 'Demo Homeschool',
+    me: {
+      ...fixtures.me,
+      role: 'student',
+      user: { id: 'u-' + id, displayName: s.displayName, role: 'student', studentId: id },
+      student: { ...s, ...overrides },
+    },
+  };
+}

@@ -1,10 +1,9 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react';
 import { expect, test } from 'vitest';
 import { axeViolations } from '../../test/axe';
-import { mockApi, renderRoutes } from '../../test/render';
+import { mockApi, renderRoutes, studentStatus } from '../../test/render';
 import { occ } from '../week/fixtures';
 import { StudentShell } from './StudentShell';
-import { studentStatus } from './StudentShell.test';
 import { isNow, StudentToday } from './StudentToday';
 
 const routes = [
