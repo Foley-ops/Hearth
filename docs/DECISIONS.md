@@ -102,3 +102,8 @@ Reason: §B2; lossless round-trip with external calendars.
 Date: 2026-11-12
 Decision: Outbound HTTP (Open Library lookup, program feed, link checker, calendar sync) uses `reqwest` with rustls. Each integration is a trait with an HTTP implementation and a fixture implementation; `App::in_memory()` (tests) wires the fixture ones, so tests never reach the network.
 Reason: §B2; "Tests never touch the live network".
+
+## ADR-019: Exact rationals for answer checking
+Date: 2026-11-12
+Decision: Final answers are parsed with a small recursive-descent parser into `num_rational::BigRational` (integers, decimals with thousands commas, fractions, mixed numbers, negatives, percents, + - * / ^, parentheses). Values compare exactly; a "lowest terms" key also requires any written fraction to be reduced. Non-numeric answers compare as whitespace-collapsed, case-folded text.
+Reason: PROJECT §8.15 ("compares by value, not string"); exact arithmetic avoids 0.1 + 0.2 style surprises.
