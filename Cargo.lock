@@ -1742,8 +1742,15 @@ dependencies = [
 name = "hearth-desktop"
 version = "0.1.0"
 dependencies = [
+ "hearth-api",
+ "hearth-core",
+ "hearth-server",
+ "serde_json",
+ "sqlx",
  "tauri",
  "tauri-build",
+ "tokio",
+ "tracing",
 ]
 
 [[package]]
