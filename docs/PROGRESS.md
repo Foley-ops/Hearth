@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, fill in the drift checklist from `IDEA.md` §7.
 
-**Current step:** S188
+**Current step:** S189
 
 ## Steps
 
@@ -238,7 +238,7 @@ Update after every step: tick the box, add the commit hash. At each phase gate, 
 ### Phase 14 — Backup, quality and the v0.1 release
 
 - [x] S187 · Automatic backups — 12ef4b2
-- [ ] S188 · Backup settings UI
+- [x] S188 · Backup settings UI — 1b79228
 - [ ] S189 · Encryption at rest (optional)
 - [ ] S190 · Accessibility sweep
 - [ ] S191 · Performance check

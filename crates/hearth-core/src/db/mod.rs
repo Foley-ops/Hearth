@@ -77,3 +77,9 @@ mod tests {
 
 #[cfg(test)]
 mod migration_tests;
+
+#[cfg(feature = "sqlcipher")]
+compile_error!(
+    "The `sqlcipher` feature is deferred (docs/DEFERRED.md): SQLCipher needs OpenSSL built for each target, and a \
+     database keyed by the guardian password cannot open before sign-in. Build without it."
+);

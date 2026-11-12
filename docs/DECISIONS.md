@@ -157,3 +157,8 @@ Reason: PROJECT §B2 names `icalendar`; RRULE + exceptions keep subscribed calen
 Date: 2026-11-12
 Decision: Each backup is `<backup dir>/<timestamp>/hearth.db` (SQLite `VACUUM INTO`) plus `manifest.json` (time, reason, schema version, row counts, blob hashes); attachment files are copied once into a shared content-addressed `<backup dir>/blobs/`. A background task makes one "daily" snapshot per day and prunes to the newest snapshot of each of the last `keep_daily` days (unreferenced blobs go too). Restore refuses newer-schema backups, takes a "before-restore" safety snapshot, then `ATTACH`es the backup and replaces every table except `_sqlx_migrations` and `session` in one transaction (foreign keys off, columns matched by name), then restores any missing blob files.
 Reason: PROJECT §9; `VACUUM INTO` gives a consistent copy of a live database without stopping the app, and restoring in place keeps the running pool valid.
+
+## ADR-030: Encryption at rest deferred
+Date: 2026-11-12
+Decision: The `sqlcipher` cargo feature is declared but deliberately fails to compile with an explanation; encryption at rest is logged in DEFERRED.md. Default builds are unchanged.
+Reason: `libsqlite3-sys` with SQLCipher needs OpenSSL compiled for every target and a start-up flow where the desktop stays locked until a guardian signs in. A placeholder that silently does nothing would be worse than none.
