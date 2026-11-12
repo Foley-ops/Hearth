@@ -1829,6 +1829,7 @@ dependencies = [
  "num-traits",
  "pdf-writer",
  "png",
+ "regex",
  "reqwest",
  "rrule",
  "serde",
