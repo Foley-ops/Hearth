@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, fill in the drift checklist from `IDEA.md` §7.
 
-**Current step:** S045
+**Current step:** S046
 
 ## Steps
 
@@ -59,7 +59,7 @@ Update after every step: tick the box, add the commit hash. At each phase gate, 
 - [x] S042 · Server: uploads — 71d8a5d
 - [x] S043 · Configuration loading — e10c5a2
 - [x] S044 · Health endpoint and server binary — c63c3d8
-- [ ] S045 · CLI basics and demo seed
+- [x] S045 · CLI basics and demo seed — b8fefed
 - [ ] S046 · Phase gate 2
 
 ### Phase 3 — Desktop shell and household server
@@ -343,6 +343,21 @@ Gate: S031  Date: 2026-11-12
 9 every feature traces to R1–R21 / non-negotiables: yes
 10 everything exportable: yes
 Notes: Re-read IDEA.md. Core storage only: SQLite file in the data dir, blobs on local disk, no network code. Student age is derived from birthdate (R1). Audit log records every mutation (non-negotiable 10, visible/reversible). No UI yet, so 4/5/8 hold trivially; export arrives in Phase 12 and the schema is plain SQLite (exportable).
+```
+
+```
+Gate: S046  Date: 2026-11-12
+1 offline ok: yes
+2 data local unless guardian enabled sync: yes
+3 students blocked from siblings/guardian data: yes
+4 every student feature works in browser + tablet, no phone: yes
+5 schedule changes by drag and drop, undoable: yes
+6 program dates from feed/pack with source + last checked: yes
+7 no textbook text or problems stored or shipped: yes
+8 screens match mockups: yes
+9 every feature traces to R1–R21 / non-negotiables: yes
+10 everything exportable: yes
+Notes: Re-read IDEA.md. Server binds 127.0.0.1 by default; no outbound network calls exist. Authorization is enforced in core/registry (students see only themselves in student.list; matrix test covers every command as guardian, co-teacher, own student, sibling). Session cookies HttpOnly+SameSite=Strict, CSRF on all mutating commands. Uploads sniffed by content. No UI yet (4/5/8 trivially hold). Seed dates computed from today.
 ```
 
 ## Noticed (not in the current step)
