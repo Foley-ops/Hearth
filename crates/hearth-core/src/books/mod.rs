@@ -4,6 +4,7 @@ pub mod checks;
 pub mod isbn;
 pub mod openlibrary;
 pub mod pack;
+pub mod projection;
 pub mod reading;
 pub mod structure;
 pub mod textbooks;
