@@ -5,7 +5,8 @@ import { useCommand } from '../../api/hooks';
 import type { Student } from '../../api/types';
 import { Button, SegmentedControl, studentColors, useToast } from '../../components';
 import { t } from '../../i18n';
-import { addDays, mondayOf, parseHm, todayIn, weekTitle, zonedToUtc } from '../../lib/time';
+import { addDays, longDate, mondayOf, monthName, parseHm, todayIn, weekTitle, zonedToUtc } from '../../lib/time';
+import { MonthView, monthRange } from './MonthView';
 import type { Category } from '../settings/CategoriesSettings';
 import type { Term } from '../settings/TermsSettings';
 import { call, type ApiError } from '../../api/call';
@@ -92,7 +93,12 @@ export function WeekPage() {
   const students = useCommand<Student[]>('student.list', {});
   const terms = useCommand<Term[]>('term.list', {});
   const categories = useCommand<Category[]>('category.list', {});
-  const { occurrences, from, to } = useWeekData(monday, 5);
+  const friday = addDays(monday, 4);
+  const day = params.get('day') ?? (monday <= today && today <= friday ? today : monday);
+  const month = monthRange(view === 'day' ? day : monday);
+  const [rangeStart, rangeDays] =
+    view === 'day' ? [day, 1] : view === 'month' ? [month.start, month.days] : [monday, 5];
+  const { occurrences, from, to } = useWeekData(rangeStart, rangeDays);
   const qc = useQueryClient();
   const scope = useScopeDialog();
   const [adding, setAdding] = useState(false);
@@ -158,14 +164,28 @@ export function WeekPage() {
     setParams(p);
   };
 
+  /** Prev/Next: a week, a day or a month depending on the view. */
+  const step = (dir: 1 | -1) => {
+    if (view === 'day') {
+      const d = addDays(day, dir);
+      return go({ day: d, week: mondayOf(d) });
+    }
+    if (view === 'month') {
+      const anchor = dir > 0 ? addDays(month.start, month.days + 7) : addDays(month.start, -1);
+      const first = anchor.slice(0, 8) + '01';
+      return go({ week: mondayOf(first), day: first });
+    }
+    go({ week: addDays(monday, 7 * dir) });
+  };
+
   const geometry: GridGeometry = useMemo(
     () => ({
-      days: [0, 1, 2, 3, 4].map((i) => addDays(monday, i)),
+      days: view === 'day' ? [day] : [0, 1, 2, 3, 4].map((i) => addDays(monday, i)),
       students: students.data ?? [],
       dayStartMin: parseHm(household.data?.dayStart ?? '08:00'),
       dayEndMin: parseHm(household.data?.dayEnd ?? '15:00'),
     }),
-    [monday, students.data, household.data],
+    [monday, day, view, students.data, household.data],
   );
 
   const eyebrow = termWeekLabel(terms.data ?? [], monday) ?? t('week.noTerm');
@@ -176,14 +196,16 @@ export function WeekPage() {
       <header className="page-header">
         <div className="titles">
           <span className="eyebrow">{eyebrow}</span>
-          <h1>{weekTitle(monday)}</h1>
+          <h1>
+            {view === 'day' ? longDate(day) : view === 'month' ? monthName(month.month + '-01') : weekTitle(monday)}
+          </h1>
         </div>
         <div className="row">
-          <Button aria-label={t('week.prevLabel')} onClick={() => go({ week: addDays(monday, -7) })}>
+          <Button aria-label={t(`week.prevLabel_${view}`)} onClick={() => step(-1)}>
             {t('week.prev')}
           </Button>
-          <Button onClick={() => go({ week: mondayOf(today) })}>{t('week.thisWeek')}</Button>
-          <Button aria-label={t('week.nextLabel')} onClick={() => go({ week: addDays(monday, 7) })}>
+          <Button onClick={() => go({ week: mondayOf(today), day: today })}>{t('week.thisWeek')}</Button>
+          <Button aria-label={t(`week.nextLabel_${view}`)} onClick={() => step(1)}>
             {t('week.next')}
           </Button>
           <SegmentedControl
@@ -203,24 +225,34 @@ export function WeekPage() {
         </div>
       </header>
       <Legend students={students.data ?? []} showExternal={showExternal} />
-      <PlannerBoard
-        geometry={geometry}
-        tz={tz}
-        today={today}
-        occurrences={occurrences.data ?? []}
-        categories={categories.data ?? []}
-        conflicts={conflicts.data ?? []}
-        rangeKey={rangeKey}
-        onCycle={(o) => void cycle(o)}
-        requestScope={scope.request}
-        aside={
-          <aside className="week-aside">
-            <Tray items={tray.data ?? []} students={students.data ?? []} />
-            <RhythmsPanel monday={monday} />
-            <TotalsPanel from={from} to={to} students={students.data ?? []} />
-          </aside>
-        }
-      />
+      {view === 'month' ? (
+        <MonthView
+          date={month.month + '-01'}
+          today={today}
+          tz={tz}
+          occurrences={occurrences.data ?? []}
+          onPick={(d) => go({ view: 'day', day: d, week: mondayOf(d) })}
+        />
+      ) : (
+        <PlannerBoard
+          geometry={geometry}
+          tz={tz}
+          today={today}
+          occurrences={occurrences.data ?? []}
+          categories={categories.data ?? []}
+          conflicts={conflicts.data ?? []}
+          rangeKey={rangeKey}
+          onCycle={(o) => void cycle(o)}
+          requestScope={scope.request}
+          aside={
+            <aside className="week-aside">
+              <Tray items={tray.data ?? []} students={students.data ?? []} />
+              <RhythmsPanel monday={monday} />
+              <TotalsPanel from={from} to={to} students={students.data ?? []} />
+            </aside>
+          }
+        />
+      )}
       {scope.dialog}
       {adding && (
         <AddBlockDialog

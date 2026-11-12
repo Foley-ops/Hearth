@@ -182,7 +182,16 @@
     "done": "Done",
     "doneOf": "{done} of {total} blocks",
     "ownLessons": "{name}, own lessons",
-    "totalsNote": "Totals update as you move blocks."
+    "totalsNote": "Totals update as you move blocks.",
+    "prevLabel_week": "Previous week",
+    "nextLabel_week": "Next week",
+    "prevLabel_day": "Previous day",
+    "nextLabel_day": "Next day",
+    "prevLabel_month": "Previous month",
+    "nextLabel_month": "Next month",
+    "monthLabel": "Month",
+    "openDay": "Open {date}",
+    "monthCounts": "{total} blocks · {done} done"
   },
   "rhythms": {
     "title": "Day rhythms",

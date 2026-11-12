@@ -60,6 +60,7 @@ function DraggableBlock({
   keyMove,
   onKeyDown,
   lanes,
+  dayCount,
 }: {
   p: Placement;
   content: ReactNode;
@@ -70,6 +71,7 @@ function DraggableBlock({
   keyMove: KeyMove | null;
   onKeyDown: (e: React.KeyboardEvent, p: Placement) => void;
   lanes: number;
+  dayCount: number;
 }) {
   const [preview, setPreview] = useState<number | null>(null);
   const startResize = (e: React.MouseEvent) => {
@@ -95,7 +97,7 @@ function DraggableBlock({
   const shifted: CSSProperties = keyMove
     ? {
         top: (style.top as number) + keyMove.rows * ROW_H,
-        left: `calc(${style.left} + (100% - ${TIME_COL}px) * ${keyMove.days * lanes} / ${lanes * 5})`,
+        left: `calc(${style.left} + (100% - ${TIME_COL}px) * ${keyMove.days * lanes} / ${lanes * dayCount})`,
       }
     : {};
   return (
@@ -330,6 +332,7 @@ export function PlannerBoard({
                 keyMove={keyMove?.key === p.key ? keyMove : null}
                 onKeyDown={onBlockKey}
                 lanes={lanes}
+                dayCount={geometry.days.length}
               />
             )}
           />

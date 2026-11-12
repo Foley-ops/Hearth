@@ -111,6 +111,20 @@ test('Shift unfinished forward calls the API and summarizes the moves', async ()
   });
 });
 
+test('Day view shows one day; Month view shows counts and opens a day', async () => {
+  weekApi({ 'schedule.listRange': weekOccurrences, 'category.list': categories });
+  const { container } = renderAt(<WeekPage />, '/week?week=2026-11-09&view=day&day=2026-11-12');
+  expect(await screen.findByRole('heading', { name: 'Thursday, November 12' })).toBeInTheDocument();
+  expect(await screen.findByText('Math (independent)')).toBeInTheDocument();
+  expect(container.querySelectorAll('[data-cell^="2026-11-12:0:"]')).toHaveLength(14);
+  expect(container.querySelectorAll('[data-cell^="2026-11-13:0:"]')).toHaveLength(0);
+  fireEvent.click(screen.getByRole('button', { name: 'Month' }));
+  expect(await screen.findByRole('heading', { name: 'November 2026' })).toBeInTheDocument();
+  expect(await screen.findByText('4 blocks · 1 done')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Open 2026-11-10' }));
+  expect(await screen.findByRole('heading', { name: 'Tuesday, November 10' })).toBeInTheDocument();
+});
+
 test('renders header, lanes for two students and 14 rows for 8:00–15:00', async () => {
   weekApi();
   const { container } = renderAt(<WeekPage />, '/week?week=2026-11-09');
