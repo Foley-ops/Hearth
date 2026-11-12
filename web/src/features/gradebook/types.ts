@@ -1,0 +1,69 @@
+export interface Course {
+  id: string;
+  title: string;
+  subjectId: string | null;
+  gradeBand: string | null;
+  gradingScheme: 'weighted' | 'points' | 'letter' | 'mastery4' | 'complete';
+  weights: Record<string, number>;
+  textbookId: string | null;
+  studentIds: string[];
+}
+
+export interface Item {
+  id: string;
+  position: number;
+  label: string;
+  answerMode: string;
+  points: number | null;
+}
+
+export interface Assignment {
+  id: string;
+  courseId: string;
+  studentId: string;
+  lessonId: string | null;
+  templateKey: string | null;
+  title: string;
+  steps: { id: string; label: string }[];
+  answerMode: string;
+  gradingMode: 'auto' | 'parent' | 'self';
+  category: string | null;
+  pointsPossible: number | null;
+  dueDate: string | null;
+  status: 'todo' | 'in_progress' | 'submitted' | 'graded' | 'returned';
+  items: Item[];
+  courseTitle: string;
+}
+
+export interface Grade {
+  score: number | null;
+  maxScore: number | null;
+  masteryLevel: number | null;
+  complete: boolean | null;
+  feedback: string | null;
+}
+
+export interface Gradebook {
+  course: Course;
+  rows: { assignment: Assignment; grade: Grade | null; chip: 'done' | 'in_progress' | 'todo' | 'needs_grading' }[];
+  average: { percent: number | null; letter: string | null; mastery: number | null; display: string };
+}
+
+export interface LessonView {
+  id: string;
+  title: string;
+  status: string;
+  unitId: string;
+  unitTitle: string;
+  courseId: string;
+  courseTitle: string;
+  studentId: string | null;
+  position: number;
+  estMinutes: number | null;
+}
+
+export interface Board {
+  todo: LessonView[];
+  inProgress: LessonView[];
+  done: LessonView[];
+}

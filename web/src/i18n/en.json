@@ -225,5 +225,30 @@
     "repeatOn": "Repeat on",
     "rrule": "Repeat rule",
     "rruleHint": "RFC 5545 rule, the same language other calendars use."
+  },
+  "gradebook": {
+    "title": "Gradebook",
+    "student": "Student",
+    "assignmentsTitle": "{course} · assignments",
+    "masteryScale": "Mastery scale: 1 beginning · 2 developing · 3 meeting · 4 exceeding",
+    "colAssignment": "Assignment",
+    "colCategory": "Category",
+    "colDue": "Due",
+    "colStatus": "Status",
+    "colScore": "Score",
+    "colGrade": "Grade",
+    "scoreFor": "{title} score",
+    "level": "Level {n}",
+    "complete": "Complete",
+    "notYet": "Not yet",
+    "fromBook": "From the textbook",
+    "note": "Type a score to see the course average update. Blank scores are excluded, not counted as zero.",
+    "lessons": "Lessons",
+    "pctDone": "{pct}% of lessons done",
+    "noLessons": "No lessons in this course yet.",
+    "todo": "To do",
+    "doing": "Doing",
+    "doneCol": "Done",
+    "seeOnPlanner": "See these lessons on the week planner"
   }
 }

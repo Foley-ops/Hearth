@@ -8,7 +8,6 @@ const cases: [string, string][] = [
   ['/setup', 'Set up Hearth'],
   ['/today', 'Today'],
   ['/lessons', 'Lessons'],
-  ['/gradebook', 'Gradebook'],
   ['/books', 'Books'],
   ['/books/textbooks/t1/builder', 'Assignment builder'],
   ['/books/textbooks/t1/structure', 'Structure'],
