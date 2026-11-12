@@ -23,6 +23,7 @@ async fn main() -> anyhow::Result<()> {
     let addr: SocketAddr =
         format!("{}:{}", config.server.bind, config.server.port).parse().context("server.bind/port")?;
     let app = hearth_api::App::new(pool, config);
+    app.start_background();
     let mut state = hearth_server::ServerState::new(app);
     state.web_dir = hearth_server::default_web_dir();
     let listener = tokio::net::TcpListener::bind(addr).await.with_context(|| format!("binding {addr}"))?;

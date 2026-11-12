@@ -42,6 +42,8 @@ pub fn run() {
             let config_dir = paths.app_config_dir()?;
             let data_dir = paths.app_data_dir()?;
             let hearth = tauri::async_runtime::block_on(startup::startup(&config_dir, &data_dir))?;
+            // Spawned on Tauri's tokio runtime; never blocks the window.
+            tauri::async_runtime::block_on(async { hearth.start_background() });
             let state = bridge::DesktopState::new(hearth);
             if let Err(e) = tauri::async_runtime::block_on(state.household.restore()) {
                 tracing::warn!("household server not restored: {e}");

@@ -2,5 +2,6 @@
 
 pub mod client;
 pub mod follow;
+pub mod poller;
 pub mod verify;
 pub mod window;

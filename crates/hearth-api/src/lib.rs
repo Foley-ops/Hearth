@@ -27,13 +27,17 @@ pub struct App {
     pub config: Config,
     /// Book lookup by ISBN (HTTP in the app, fixtures in tests).
     pub openlibrary: Arc<dyn hearth_core::books::openlibrary::OpenLibraryClient>,
+    /// Program feed polling (start it with `start_background`).
+    pub programs: Arc<hearth_core::programs::poller::Poller>,
 }
 
 impl App {
     pub fn new(pool: Pool, config: Config) -> Arc<Self> {
         let data_dir = config.data_dir();
+        let programs = Arc::new(hearth_core::programs::poller::Poller::from_config(pool.clone(), &config.feeds));
         Arc::new(Self {
             blobs: BlobStore::new(&data_dir),
+            programs,
             pool,
             data_dir,
             lockout: PinLockout::new(),
@@ -52,6 +56,14 @@ impl App {
         Arc::get_mut(&mut app).expect("fresh app").openlibrary =
             Arc::new(hearth_core::books::openlibrary::FixtureOpenLibrary::repo());
         app
+    }
+}
+
+impl App {
+    /// Background jobs: program feed polling (on start, then every `feeds.poll_hours`).
+    pub fn start_background(&self) {
+        let clock = Arc::new(hearth_core::programs::poller::SystemClock);
+        self.programs.clone().spawn(clock);
     }
 }
 
