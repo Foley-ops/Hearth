@@ -189,15 +189,10 @@ pub async fn update(pool: &Pool, actor: &Actor, id: &str, p: LessonPatch) -> Cor
     get(pool, &actor.household_id, id).await
 }
 
-/// Allowed transitions. `skipped` is terminal except that any lesson can return to planned.
+/// Allowed transitions: planned, in_progress and done move freely (the board lets a parent
+/// drag a lesson back); `skipped` is terminal except that it can return to planned.
 pub fn can_transition(from: &str, to: &str) -> bool {
-    match (from, to) {
-        (a, b) if a == b => true,
-        (_, "planned") => true,
-        ("planned", "in_progress" | "done" | "skipped") => true,
-        ("in_progress", "done" | "skipped") => true,
-        _ => false,
-    }
+    from == to || to == "planned" || from != "skipped"
 }
 
 pub async fn set_status(pool: &Pool, actor: &Actor, id: &str, status: &str) -> CoreResult<Lesson> {
@@ -309,7 +304,6 @@ mod tests {
         set_status(&pool, &w.actor, &b.id, "in_progress").await.unwrap();
         set_status(&pool, &w.actor, &p.id, "skipped").await.unwrap();
         assert!(set_status(&pool, &w.actor, &p.id, "done").await.is_err(), "skipped is terminal");
-        assert!(set_status(&pool, &w.actor, &a.id, "in_progress").await.is_err());
         set_status(&pool, &w.actor, &p.id, "planned").await.unwrap();
         let board = board(&pool, &w.actor.household_id, &w.eli, None).await.unwrap();
         let titles = |v: &Vec<LessonView>| v.iter().map(|l| l.lesson.title.clone()).collect::<Vec<_>>();

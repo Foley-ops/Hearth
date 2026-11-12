@@ -5,6 +5,7 @@ import { LoginPage } from '../features/auth/LoginPage';
 import { SettingsPage } from '../features/settings/SettingsPage';
 import { WeekPage } from '../features/week/WeekPage';
 import { GradebookPage } from '../features/gradebook/GradebookPage';
+import { LessonsPage } from '../features/lessons/LessonsPage';
 import { Placeholder } from './Placeholder';
 
 /** Every route in PROJECT §B6. Screens replace their placeholder as they are built. */
@@ -17,7 +18,7 @@ export const routes: RouteObject[] = [
     children: [
       { path: '/today', element: <Placeholder title="Today" /> },
       { path: '/week', element: <WeekPage /> },
-      { path: '/lessons', element: <Placeholder title="Lessons" /> },
+      { path: '/lessons', element: <LessonsPage /> },
       { path: '/gradebook', element: <GradebookPage /> },
       { path: '/books', element: <Placeholder title="Books" /> },
       { path: '/books/textbooks/:id/builder', element: <Placeholder title="Assignment builder" /> },

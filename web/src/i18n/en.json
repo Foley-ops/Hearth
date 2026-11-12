@@ -250,5 +250,14 @@
     "doing": "Doing",
     "doneCol": "Done",
     "seeOnPlanner": "See these lessons on the week planner"
+  },
+  "lessons": {
+    "eyebrow": "To do · doing · done",
+    "title": "Lessons",
+    "course": "Course",
+    "allCourses": "All courses",
+    "cardRole": "draggable lesson",
+    "moveTo": "Move {title} to {column}",
+    "moveShort": "→ {column}"
   }
 }
