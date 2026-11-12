@@ -60,15 +60,6 @@ impl App {
 }
 
 impl App {
-    /// Where backups go: `backup.dir`, else `<data_dir>/backups`.
-    pub fn backup_dir(&self) -> PathBuf {
-        if self.config.backup.dir.trim().is_empty() {
-            self.data_dir.join("backups")
-        } else {
-            PathBuf::from(&self.config.backup.dir)
-        }
-    }
-
     /// Background jobs: program feed polling (on start, then every `feeds.poll_hours`) and the
     /// daily backup (checked hourly; one snapshot per day, pruned to `backup.keep_daily`).
     pub fn start_background(self: &Arc<Self>) {
@@ -77,10 +68,12 @@ impl App {
         let app = self.clone();
         tokio::spawn(async move {
             loop {
-                let dir = app.backup_dir();
-                let keep = app.config.backup.keep_daily.max(1);
-                if let Err(e) = hearth_core::backup::daily(&app.pool, &app.blobs, &dir, keep, chrono::Utc::now()).await
-                {
+                let run = async {
+                    let s = hearth_core::backup::settings(&app.pool, &app.config).await?;
+                    let dir = PathBuf::from(&s.dir);
+                    hearth_core::backup::daily(&app.pool, &app.blobs, &dir, s.keep_daily, chrono::Utc::now()).await
+                };
+                if let Err(e) = run.await {
                     tracing::warn!("daily backup failed: {e}");
                 }
                 tokio::time::sleep(std::time::Duration::from_secs(3600)).await;

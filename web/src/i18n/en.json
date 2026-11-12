@@ -780,5 +780,27 @@
     "empty": "Write a note or add a photo.",
     "saved": "Note saved.",
     "savedStarred": "Saved to the portfolio."
+  },
+  "backup": {
+    "title": "Backups",
+    "body": "Hearth saves a copy of everything once a day: the database and every photo and file. Point it at an external drive or a synced folder to keep copies off this computer.",
+    "dir": "Save backups in",
+    "keep": "Daily backups to keep",
+    "savedSettings": "Saved.",
+    "history": "Saved backups",
+    "backUpNow": "Back up now",
+    "working": "Backing up…",
+    "none": "No backups yet.",
+    "reason_daily": "daily",
+    "reason_manual": "made by hand",
+    "reason_before_restore": "before a restore",
+    "restoreEllipsis": "Restore…",
+    "restoreFrom": "Restore the backup from {when}",
+    "restoreTitle": "Restore a backup",
+    "restoreBody": "This puts everything back the way it was at {when}. Hearth saves a backup of how things are now first.",
+    "now": "Now",
+    "inBackup": "In the backup",
+    "restore": "Restore",
+    "restored": "Restored. A backup of the previous state was saved first."
   }
 }

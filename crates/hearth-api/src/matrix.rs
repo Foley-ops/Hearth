@@ -180,6 +180,7 @@ pub const ROWS: &[Row] = &[
     // backups
     ("backup.now", "{}", [A, D, D, D]),
     ("backup.list", "{}", [A, D, D, D]),
+    ("backup.configure", r#"{"keepDaily":20}"#, [A, D, D, D]),
     ("backup.restorePreview", r#"{"id":"missing"}"#, [A, D, D, D]),
     ("backup.restore", r#"{"id":"missing"}"#, [A, D, D, D]),
     // export and import

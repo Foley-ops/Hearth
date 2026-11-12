@@ -314,3 +314,89 @@ mod tests {
         let _ = std::fs::remove_dir_all(dir);
     }
 }
+
+/// Where and how many: the guardian's choice (settings) over the config file.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Settings {
+    pub dir: String,
+    pub keep_daily: u32,
+}
+
+const SETTINGS_KEY: &str = "backup";
+
+pub async fn settings(pool: &Pool, config: &crate::config::Config) -> CoreResult<Settings> {
+    let saved: Option<Settings> = crate::settings::get(pool, SETTINGS_KEY).await?;
+    let default_dir = if config.backup.dir.trim().is_empty() {
+        config.data_dir().join("backups").display().to_string()
+    } else {
+        config.backup.dir.clone()
+    };
+    Ok(match saved {
+        Some(s) => {
+            Settings { dir: if s.dir.trim().is_empty() { default_dir } else { s.dir }, keep_daily: s.keep_daily.max(1) }
+        }
+        None => Settings { dir: default_dir, keep_daily: config.backup.keep_daily.max(1) },
+    })
+}
+
+/// Change the destination (an absolute folder Hearth can write to) and/or retention.
+pub async fn configure(
+    pool: &Pool,
+    actor: &crate::auth::Actor,
+    dir: Option<String>,
+    keep_daily: Option<u32>,
+    config: &crate::config::Config,
+) -> CoreResult<Settings> {
+    actor.require_guardian()?;
+    let mut s = settings(pool, config).await?;
+    if let Some(d) = dir {
+        let p = PathBuf::from(d.trim());
+        if !p.is_absolute() {
+            return Err(CoreError::invalid("dir", "Choose a full folder path, like D:/Hearth backups"));
+        }
+        std::fs::create_dir_all(&p).map_err(|e| CoreError::invalid("dir", format!("Hearth can't write there: {e}")))?;
+        s.dir = p.display().to_string();
+    }
+    if let Some(k) = keep_daily {
+        if !(1..=365).contains(&k) {
+            return Err(CoreError::invalid("keepDaily", "Keep between 1 and 365 daily backups"));
+        }
+        s.keep_daily = k;
+    }
+    crate::settings::set(pool, SETTINGS_KEY, &s).await?;
+    crate::audit::record(
+        pool,
+        Some(actor),
+        "backup.configure",
+        "backup",
+        serde_json::json!({ "keepDaily": s.keep_daily }),
+    )
+    .await?;
+    Ok(s)
+}
+
+#[cfg(test)]
+mod settings_tests {
+    use super::*;
+    use crate::db::open_in_memory;
+    use crate::scheduler::testkit::week;
+
+    #[tokio::test]
+    async fn settings_override_the_config() {
+        let pool = open_in_memory().await.unwrap();
+        let w = week(&pool).await;
+        let mut config = crate::config::Config::default();
+        config.storage.data_dir = std::env::temp_dir().join("hearth-cfg").display().to_string();
+        let s = settings(&pool, &config).await.unwrap();
+        assert!(s.dir.ends_with("backups"));
+        assert_eq!(s.keep_daily, 14);
+        let target = std::env::temp_dir().join(format!("hearth-dest-{}", crate::ids::new_id()));
+        let s = configure(&pool, &w.actor, Some(target.display().to_string()), Some(30), &config).await.unwrap();
+        assert_eq!((s.dir.clone(), s.keep_daily), (target.display().to_string(), 30));
+        assert_eq!(settings(&pool, &config).await.unwrap(), s);
+        assert!(configure(&pool, &w.actor, Some("relative/path".into()), None, &config).await.is_err());
+        assert!(configure(&pool, &w.actor, None, Some(0), &config).await.is_err());
+        let _ = std::fs::remove_dir_all(target);
+    }
+}

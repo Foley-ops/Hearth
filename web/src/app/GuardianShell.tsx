@@ -1,4 +1,5 @@
 import { Navigate, NavLink, Outlet } from 'react-router';
+import { backupTime, type BackupList } from '../features/settings/BackupSettings';
 import { OpenStudentWindow } from '../features/student/Kiosk';
 import { isTauri } from '../api/call';
 import { useCommand } from '../api/hooks';
@@ -24,17 +25,26 @@ export function studentMeta(s: Pick<Student, 'age' | 'gradeLabel'>): string {
   return s.gradeLabel ? `${s.age} · ${s.gradeLabel}` : `${s.age}`;
 }
 
-function StatusFooter() {
+function StatusFooter({ guardian }: { guardian: boolean }) {
   const mode = isTauri() ? t('shell.desktopMode') : t('shell.serverMode');
+  const backups = useCommand<BackupList>('backup.list', {}, { enabled: guardian, staleTime: 60_000 });
+  const last = backups.data?.last;
   return (
     <div className="shell-footer">
-      {mode} · {t('shell.lastBackup')} {t('shell.noBackup')}
+      {mode}
+      {guardian && (
+        <>
+          {' '}
+          · {t('shell.lastBackup')} {last ? backupTime(last.createdAt) : t('shell.noBackup')}
+        </>
+      )}
     </div>
   );
 }
 
 export function Sidebar({ householdName }: { householdName: string }) {
   const students = useCommand<Student[]>('student.list', {});
+  const role = useSession().data?.me?.role;
   return (
     <nav aria-label="Main" className="sidebar">
       <div className="brand">
@@ -68,7 +78,7 @@ export function Sidebar({ householdName }: { householdName: string }) {
           {t('shell.openPortal')}
         </NavLink>
       </div>
-      <StatusFooter />
+      <StatusFooter guardian={role === 'guardian'} />
     </nav>
   );
 }
