@@ -1,6 +1,7 @@
 //! Command handlers, one module per area.
 
 pub mod auth;
+pub mod books;
 pub mod categories;
 pub mod courses;
 pub mod people;
@@ -16,4 +17,5 @@ pub fn register_all(r: &mut Registry) {
     categories::register(r);
     schedule::register(r);
     courses::register(r);
+    books::register(r);
 }

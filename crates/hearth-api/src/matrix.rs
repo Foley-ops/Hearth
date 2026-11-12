@@ -87,6 +87,33 @@ pub const ROWS: &[Row] = &[
     ("assignment.delete", r#"{"id":"$ELI_ASSIGNMENT"}"#, [A, D, D, D]),
     ("grade.set", r#"{"assignmentId":"$ELI_ASSIGNMENT","score":5}"#, [A, A, D, D]),
     ("gradebook.course", r#"{"courseId":"$COURSE","studentId":"$ELI"}"#, [A, A, A, D]),
+    // books, reading, textbooks, structure
+    ("book.lookupIsbn", r#"{"isbn":"9781934124215"}"#, [A, A, D, D]),
+    ("book.create", r#"{"title":"Heidi","kind":"reading"}"#, [A, A, A, A]),
+    ("book.update", r#"{"id":"$BOOK","title":"Treasure Island","kind":"reading"}"#, [A, D, D, D]),
+    ("book.list", "{}", [A, A, A, A]),
+    ("reading.list", r#"{"studentId":"$ELI"}"#, [A, A, A, D]),
+    ("reading.stats", r#"{"studentId":"$ELI"}"#, [A, A, A, D]),
+    ("reading.start", r#"{"studentId":"$ELI","bookId":"$BOOK","startedOn":"2026-11-10"}"#, [A, A, A, D]),
+    ("reading.logSession", r#"{"entryId":"$ELI_READING","onDate":"2026-11-10","minutes":20}"#, [A, A, A, D]),
+    ("reading.finish", r#"{"id":"$ELI_READING","on":"2026-11-10"}"#, [A, A, A, D]),
+    ("reading.abandon", r#"{"id":"$ELI_READING","on":"2026-11-10"}"#, [A, A, D, D]),
+    ("reading.addCheck", r#"{"entryId":"$ELI_READING","kind":"narration_text"}"#, [A, A, D, D]),
+    ("reading.checks", r#"{"entryId":"$ELI_READING"}"#, [A, A, A, D]),
+    ("reading.submitCheck", r#"{"id":"x"}"#, [A, A, A, A]),
+    ("reading.markChecked", r#"{"id":"x"}"#, [A, A, D, D]),
+    ("textbook.list", "{}", [A, A, A, A]),
+    ("textbook.add", "{}", [A, D, D, D]),
+    ("textbook.update", r#"{"id":"$ELI_TEXTBOOK","paceUnitsPerWeek":5}"#, [A, D, D, D]),
+    ("textbook.setStatus", r#"{"id":"$ELI_TEXTBOOK","status":"in_use"}"#, [A, D, D, D]),
+    ("textbook.projection", r#"{"textbookId":"$ELI_TEXTBOOK"}"#, [A, A, A, D]),
+    ("structure.get", r#"{"textbookId":"$ELI_TEXTBOOK"}"#, [A, A, A, D]),
+    ("structure.quickEntry", r#"{"textbookId":"$ELI_TEXTBOOK","chapters":1}"#, [A, D, D, D]),
+    ("structure.upsertNode", r#"{"textbookId":"$ELI_TEXTBOOK","kind":"chapter"}"#, [A, D, D, D]),
+    ("structure.deleteNode", r#"{"id":"$ELI_NODE"}"#, [A, D, D, D]),
+    ("structure.setStatus", r#"{"id":"$ELI_NODE","status":"done"}"#, [A, A, D, D]),
+    ("structure.importPack", r#"{"textbookId":"$ELI_TEXTBOOK","pack":{}}"#, [A, D, D, D]),
+    ("structure.exportPack", r#"{"textbookId":"$ELI_TEXTBOOK"}"#, [A, D, D, D]),
     // terms
     ("term.list", "{}", [A, D, D, D]),
     ("term.create", r#"{"name":"Fall","startDate":"2026-08-17","endDate":"2026-12-18"}"#, [A, D, D, D]),
@@ -101,7 +128,11 @@ fn fill(k: &Kit, s: &str) -> Value {
         .replace("$COURSE", &k.course)
         .replace("$UNIT", &k.unit)
         .replace("$ELI_LESSON", &k.eli_lesson)
-        .replace("$ELI_ASSIGNMENT", &k.eli_assignment);
+        .replace("$ELI_ASSIGNMENT", &k.eli_assignment)
+        .replace("$ELI_TEXTBOOK", &k.eli_textbook)
+        .replace("$ELI_NODE", &k.eli_node)
+        .replace("$ELI_READING", &k.eli_reading)
+        .replace("$BOOK", &k.book);
     serde_json::from_str(&s.replace("$ELI", &k.eli).replace("$JUNE", &k.june)).expect("matrix payload json")
 }
 

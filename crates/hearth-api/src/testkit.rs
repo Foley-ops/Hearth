@@ -25,6 +25,11 @@ pub struct Kit {
     pub unit: String,
     pub eli_lesson: String,
     pub eli_assignment: String,
+    /// Eli's textbook (with a quick-entry structure) and a reading-log entry.
+    pub eli_textbook: String,
+    pub eli_node: String,
+    pub eli_reading: String,
+    pub book: String,
 }
 
 /// Call `command` on `registry` as `actor` (None = signed out).
@@ -154,6 +159,59 @@ impl Kit {
         .unwrap()
         .row
         .id;
+        use hearth_core::books;
+        let tb = books::textbooks::add(
+            &app.pool,
+            &guardian,
+            books::textbooks::TextbookInput {
+                book: Some(books::BookInput {
+                    title: "Sample Math 5".into(),
+                    kind: "textbook".into(),
+                    ..Default::default()
+                }),
+                student_id: eli.clone(),
+                course_id: Some(course.clone()),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        let eli_textbook = tb.row.id.clone();
+        let tree = books::structure::quick_entry(
+            &app.pool,
+            &guardian,
+            books::structure::QuickEntry {
+                textbook_id: eli_textbook.clone(),
+                chapters: 1,
+                sections_per_chapter: vec![2],
+                exercises_per_section: vec![6],
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        let eli_node = tree[0].children[0].node.id.clone();
+        let book = books::create(
+            &app.pool,
+            &guardian,
+            books::BookInput { title: "Treasure Island".into(), kind: "reading".into(), ..Default::default() },
+        )
+        .await
+        .unwrap()
+        .id;
+        let eli_reading = books::reading::start(
+            &app.pool,
+            &guardian,
+            books::reading::StartInput {
+                student_id: eli.clone(),
+                book_id: book.clone(),
+                started_on: "2026-11-01".into(),
+                read_together: false,
+            },
+        )
+        .await
+        .unwrap()
+        .id;
         Self {
             app,
             registry,
@@ -168,6 +226,10 @@ impl Kit {
             unit,
             eli_lesson,
             eli_assignment,
+            eli_textbook,
+            eli_node,
+            eli_reading,
+            book,
         }
     }
 
