@@ -8,6 +8,7 @@ use hearth_core::auth::lockout::PinLockout;
 use hearth_core::blobs::BlobStore;
 use hearth_core::db::Pool;
 
+pub mod commands;
 pub mod registry;
 
 pub use registry::{Ctx, MinRole, Registry};
@@ -35,5 +36,7 @@ impl App {
 
 /// The full registry of every command.
 pub fn registry() -> Registry {
-    Registry::new()
+    let mut r = Registry::new();
+    commands::register_all(&mut r);
+    r
 }
