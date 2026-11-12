@@ -1,0 +1,84 @@
+import { Navigate, NavLink, Outlet } from 'react-router';
+import { isTauri } from '../api/call';
+import { useCommand } from '../api/hooks';
+import type { Student } from '../api/types';
+import { Avatar } from '../components';
+import { t } from '../i18n';
+import { useSession } from './session';
+import './shell.css';
+
+export const NAV: { to: string; key: string }[] = [
+  { to: '/today', key: 'nav.today' },
+  { to: '/week', key: 'nav.week' },
+  { to: '/lessons', key: 'nav.lessons' },
+  { to: '/gradebook', key: 'nav.gradebook' },
+  { to: '/books', key: 'nav.books' },
+  { to: '/compliance', key: 'nav.compliance' },
+  { to: '/library', key: 'nav.library' },
+  { to: '/community', key: 'nav.community' },
+  { to: '/plugins', key: 'nav.plugins' },
+];
+
+export function studentMeta(s: Pick<Student, 'age' | 'gradeLabel'>): string {
+  return s.gradeLabel ? `${s.age} · ${s.gradeLabel}` : `${s.age}`;
+}
+
+function StatusFooter() {
+  const mode = isTauri() ? t('shell.desktopMode') : t('shell.serverMode');
+  return (
+    <div className="shell-footer">
+      {mode} · {t('shell.lastBackup')} {t('shell.noBackup')}
+    </div>
+  );
+}
+
+export function Sidebar({ householdName }: { householdName: string }) {
+  const students = useCommand<Student[]>('student.list', {});
+  return (
+    <nav aria-label="Main" className="sidebar">
+      <div className="brand">
+        <span className="wordmark">Hearth</span>
+        <span className="household">{householdName}</span>
+      </div>
+      <div className="nav-links">
+        {NAV.map((n) => (
+          <NavLink key={n.to} to={n.to} className={({ isActive }) => (isActive ? 'active' : '')}>
+            {t(n.key)}
+          </NavLink>
+        ))}
+      </div>
+      <div className="sidebar-students">
+        <span className="overline">{t('shell.students')}</span>
+        {(students.data ?? []).map((s) => (
+          <div key={s.id} className="sidebar-student">
+            <Avatar name={s.displayName} color={s.color} size={28} />
+            <div className="who">
+              <span className="name">{s.displayName}</span>
+              <span className="meta">{studentMeta(s)}</span>
+            </div>
+          </div>
+        ))}
+        <NavLink to="/login?student=1" className="portal-link">
+          {t('shell.openPortal')}
+        </NavLink>
+      </div>
+      <StatusFooter />
+    </nav>
+  );
+}
+
+/** Guardian/co-teacher layout: sidebar + page. Redirects when not signed in. */
+export function GuardianShell() {
+  const session = useSession();
+  if (session.isLoading) return <div className="shell-loading">{t('common.loading')}</div>;
+  const s = session.data;
+  if (s?.setupNeeded) return <Navigate to="/setup" replace />;
+  if (!s?.signedIn || !s.me) return <Navigate to="/login" replace />;
+  if (s.me.role === 'student') return <Navigate to="/student/today" replace />;
+  return (
+    <div className="shell">
+      <Sidebar householdName={s.me.household.name} />
+      <Outlet />
+    </div>
+  );
+}

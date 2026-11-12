@@ -1,0 +1,31 @@
+{
+  "common": {
+    "loading": "Loading…",
+    "save": "Save",
+    "cancel": "Cancel",
+    "close": "Close",
+    "add": "Add",
+    "edit": "Edit",
+    "delete": "Delete",
+    "undo": "Undo"
+  },
+  "nav": {
+    "today": "Today",
+    "week": "Week planner",
+    "lessons": "Lessons",
+    "gradebook": "Gradebook",
+    "books": "Books",
+    "compliance": "Compliance",
+    "library": "Library",
+    "community": "Community",
+    "plugins": "Plugins"
+  },
+  "shell": {
+    "students": "Students",
+    "openPortal": "Open student portal",
+    "desktopMode": "Desktop mode · data stored on this computer",
+    "serverMode": "Household server · data stored on the host computer",
+    "lastBackup": "last backup",
+    "noBackup": "not yet"
+  }
+}

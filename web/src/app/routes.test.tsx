@@ -1,6 +1,7 @@
 import { render, screen } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { expect, test } from 'vitest';
+import { wrap, signedInGuardian } from '../test/render';
 import { routes } from './routes';
 
 const cases: [string, string][] = [
@@ -29,7 +30,8 @@ const cases: [string, string][] = [
 ];
 
 test.each(cases)('%s renders its title', async (path, title) => {
+  signedInGuardian();
   const router = createMemoryRouter(routes, { initialEntries: [path] });
-  render(<RouterProvider router={router} />);
+  render(wrap(<RouterProvider router={router} />));
   expect(await screen.findByRole('heading', { level: 1, name: title })).toBeInTheDocument();
 });

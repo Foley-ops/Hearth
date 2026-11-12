@@ -1,0 +1,120 @@
+.shell {
+  display: flex;
+  flex-wrap: wrap;
+  min-height: 100vh;
+  background: var(--color-ground);
+}
+.sidebar {
+  flex: 1 1 220px;
+  max-width: 260px;
+  box-sizing: border-box;
+  padding: 24px 16px;
+  background: var(--color-surface);
+  border-right: 1px solid var(--color-border);
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.sidebar .brand {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 0 8px;
+}
+.sidebar .wordmark {
+  font-family: var(--font-heading);
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.sidebar .household {
+  font-size: var(--fs-sm);
+  color: var(--color-muted);
+}
+.nav-links {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.nav-links a {
+  display: block;
+  padding: 10px 12px;
+  border-radius: var(--radius-button);
+  text-decoration: none;
+  font-size: var(--fs-body);
+  font-weight: 500;
+  color: var(--color-ink);
+  min-height: 24px;
+}
+.nav-links a:hover {
+  background: var(--color-surface-subtle);
+  color: var(--color-ink);
+}
+.nav-links a.active {
+  background: var(--color-primary-tint);
+  color: var(--color-primary-ink);
+  font-weight: 700;
+}
+.sidebar-students {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 0 8px;
+}
+.overline {
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-muted);
+}
+.sidebar-student {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.sidebar-student .who {
+  display: flex;
+  flex-direction: column;
+}
+.sidebar-student .name {
+  font-size: var(--fs-body);
+  font-weight: 600;
+}
+.sidebar-student .meta {
+  font-size: var(--fs-sm);
+  color: var(--color-muted);
+}
+.portal-link {
+  font-size: 13px;
+  font-weight: 600;
+  margin-top: 4px;
+}
+.shell-footer {
+  margin-top: auto;
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--color-ground);
+  font-size: var(--fs-sm);
+  color: var(--color-muted);
+  line-height: 1.5;
+}
+.shell-loading {
+  padding: 40px;
+  color: var(--color-muted);
+}
+@media (max-width: 760px) {
+  .sidebar {
+    max-width: none;
+    flex-basis: 100%;
+    border-right: none;
+    border-bottom: 1px solid var(--color-border);
+  }
+  .nav-links {
+    flex-direction: row;
+    flex-wrap: wrap;
+  }
+  .shell-footer {
+    margin-top: 0;
+  }
+}

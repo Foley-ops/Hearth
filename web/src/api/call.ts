@@ -62,8 +62,19 @@ function remember(result: unknown): void {
   }
 }
 
+type Handler = (command: string, payload: unknown) => Promise<unknown>;
+const TEST_KEY = '__hearthTestHandler';
+type WithHandler = { [TEST_KEY]?: Handler | null };
+
+/** Tests only: answer every call with `handler` instead of a real transport. */
+export function setTestHandler(handler: Handler | null): void {
+  (globalThis as WithHandler)[TEST_KEY] = handler;
+}
+
 /** Call a core command. Resolves with the JSON result or rejects with ApiError. */
 export async function call<T = unknown>(command: string, payload: unknown = {}): Promise<T> {
+  const testHandler = (globalThis as WithHandler)[TEST_KEY];
+  if (testHandler) return (await testHandler(command, payload)) as T;
   if (isTauri()) {
     try {
       const result = await invoke<T>('invoke_api', { command, payload });
