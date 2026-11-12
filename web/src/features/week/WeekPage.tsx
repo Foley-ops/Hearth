@@ -9,6 +9,7 @@ import { addDays, mondayOf, parseHm, todayIn, weekTitle, zonedToUtc } from '../.
 import type { Category } from '../settings/CategoriesSettings';
 import type { Term } from '../settings/TermsSettings';
 import { PlannerBoard } from './PlannerBoard';
+import { useScopeDialog } from './ScopeDialog';
 import type { Conflict, Household, Occurrence } from './types';
 import type { GridGeometry } from './WeekGrid';
 import './week.css';
@@ -87,6 +88,7 @@ export function WeekPage() {
   const categories = useCommand<Category[]>('category.list', {});
   const { occurrences, from, to } = useWeekData(monday, 5);
   const qc = useQueryClient();
+  const scope = useScopeDialog();
   const cycle = (o: Occurrence) => {
     void o;
     void qc;
@@ -152,7 +154,9 @@ export function WeekPage() {
           conflicts={conflicts.data ?? []}
           rangeKey={['schedule.listRange', { from, to }]}
           onCycle={cycle}
+          requestScope={scope.request}
         />
+        {scope.dialog}
       </div>
     </main>
   );

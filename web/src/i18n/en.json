@@ -154,6 +154,11 @@
     "hint": "Drag a block to move it · drag from Unscheduled to place · tap the pill to cycle Plan → Now → Done",
     "overlap": "Overlap",
     "cycleLabel": "{title}: {status}. Change status",
-    "blockRole": "draggable block"
+    "blockRole": "draggable block",
+    "scopeTitle": "Move a repeating block",
+    "scopeBody": "{title} repeats. Which blocks should move?",
+    "scopeThis": "Only this one",
+    "scopeFollowing": "This and following",
+    "scopeAll": "All"
   }
 }
