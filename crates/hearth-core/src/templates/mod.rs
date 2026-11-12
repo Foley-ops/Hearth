@@ -9,6 +9,7 @@ use crate::ids::new_id;
 use crate::{CoreError, CoreResult};
 
 pub mod generate;
+pub mod pacing;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Step {

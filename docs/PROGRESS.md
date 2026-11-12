@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, fill in the drift checklist from `IDEA.md` §7.
 
-**Current step:** S118
+**Current step:** S119
 
 ## Steps
 
@@ -150,7 +150,7 @@ Update after every step: tick the box, add the commit hash. At each phase gate, 
 ### Phase 8 — Assignment builder
 
 - [x] S117 · Template loader — fd38fce
-- [ ] S118 · Generate preview
+- [x] S118 · Generate preview — 4d4a206
 - [ ] S119 · Pacing
 - [ ] S120 · Place into the schedule
 - [ ] S121 · Answer keys
