@@ -4,10 +4,11 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use axum::Router;
+use axum::extract::{DefaultBodyLimit, Multipart};
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};
-use axum::routing::post;
+use axum::routing::{get, post};
 use hearth_api::commands::auth::{LOGOUT_KEY, SESSION_KEY};
 use hearth_api::{App, Ctx, Registry};
 use hearth_core::CoreError;
@@ -27,11 +28,19 @@ pub struct ServerState {
     pub secure_cookies: bool,
     /// Built web UI (`web/dist`); `None` serves the API only.
     pub web_dir: Option<PathBuf>,
+    /// Largest accepted upload in bytes (`server.max_upload_mb`).
+    pub max_upload_bytes: usize,
 }
 
 impl ServerState {
     pub fn new(app: Arc<App>) -> Self {
-        Self { app, registry: Arc::new(hearth_api::registry()), secure_cookies: false, web_dir: None }
+        Self {
+            app,
+            registry: Arc::new(hearth_api::registry()),
+            secure_cookies: false,
+            web_dir: None,
+            max_upload_bytes: 25 * 1024 * 1024,
+        }
     }
 }
 
@@ -110,6 +119,88 @@ async fn api(
     }
 }
 
+/// Session + CSRF check for routes outside the command registry.
+#[allow(clippy::result_large_err)]
+async fn require_session(state: &ServerState, headers: &HeaderMap, csrf: bool) -> Result<session::Validated, Response> {
+    let v = session_from_headers(&state.app, headers)
+        .await
+        .ok_or_else(|| error_response(&CoreError::forbidden("not signed in")))?;
+    if csrf && headers.get("x-csrf-token").and_then(|h| h.to_str().ok()) != Some(v.session.csrf_token.as_str()) {
+        return Err(error_response(&CoreError::forbidden("missing or invalid CSRF token")));
+    }
+    Ok(v)
+}
+
+/// `POST /api/upload` (multipart: ownerType, ownerId, file) -> attachment row.
+async fn upload(State(state): State<ServerState>, headers: HeaderMap, mut form: Multipart) -> Response {
+    let v = match require_session(&state, &headers, true).await {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    let (mut owner_type, mut owner_id, mut file) = (String::new(), String::new(), None);
+    loop {
+        let field = match form.next_field().await {
+            Ok(Some(f)) => f,
+            Ok(None) => break,
+            Err(e) => return error_response(&CoreError::invalid("file", format!("upload failed or too large: {e}"))),
+        };
+        match field.name().unwrap_or("") {
+            "ownerType" => owner_type = field.text().await.unwrap_or_default(),
+            "ownerId" => owner_id = field.text().await.unwrap_or_default(),
+            "file" => {
+                let name = field.file_name().map(str::to_string);
+                let mime = field.content_type().map(str::to_string);
+                match field.bytes().await {
+                    Ok(b) => file = Some((b, name, mime)),
+                    Err(e) => {
+                        return error_response(&CoreError::invalid("file", format!("upload failed or too large: {e}")));
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    let Some((bytes, name, mime)) = file else {
+        return error_response(&CoreError::invalid("file", "No file was sent"));
+    };
+    if bytes.len() > state.max_upload_bytes {
+        return error_response(&CoreError::invalid("file", "File is too large"));
+    }
+    let app = &state.app;
+    match hearth_core::attachments::create(
+        &app.pool,
+        &app.blobs,
+        &v.actor,
+        &owner_type,
+        &owner_id,
+        &bytes,
+        mime.as_deref(),
+        name.as_deref(),
+    )
+    .await
+    {
+        Ok(a) => axum::Json(a).into_response(),
+        Err(e) => error_response(&e),
+    }
+}
+
+/// `GET /api/attachment/{id}` -> the file bytes (same authorization as listing).
+async fn download(State(state): State<ServerState>, Path(id): Path<String>, headers: HeaderMap) -> Response {
+    let v = match require_session(&state, &headers, false).await {
+        Ok(v) => v,
+        Err(r) => return r,
+    };
+    let a = match hearth_core::attachments::get(&state.app.pool, &v.actor, &id).await {
+        Ok(a) => a,
+        Err(e) => return error_response(&e),
+    };
+    match state.app.blobs.get(&a.blob_hash) {
+        Ok(bytes) => ([(header::CONTENT_TYPE, a.mime), (header::CACHE_CONTROL, "private, max-age=3600".into())], bytes)
+            .into_response(),
+        Err(e) => error_response(&e),
+    }
+}
+
 /// Locate the built web UI: `HEARTH_WEB_DIR`, else `web/dist` next to the workspace.
 pub fn default_web_dir() -> Option<PathBuf> {
     if let Ok(d) = std::env::var("HEARTH_WEB_DIR") {
@@ -122,7 +213,11 @@ pub fn default_web_dir() -> Option<PathBuf> {
 /// The full router: `/api/*`, then static files with an SPA fallback to `index.html`.
 pub fn router(state: ServerState) -> Router {
     let web_dir = state.web_dir.clone();
-    let mut r = Router::new().route("/api/{command}", post(api));
+    let limit = state.max_upload_bytes + 64 * 1024;
+    let mut r = Router::new()
+        .route("/api/upload", post(upload).layer(DefaultBodyLimit::max(limit)))
+        .route("/api/attachment/{id}", get(download))
+        .route("/api/{command}", post(api));
     if let Some(dir) = web_dir {
         let index = dir.join("index.html");
         let serve = tower_http::services::ServeDir::new(&dir).fallback(tower_http::services::ServeFile::new(index));

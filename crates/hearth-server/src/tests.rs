@@ -76,3 +76,39 @@ async fn spa_fallback_serves_index() {
     assert_eq!(api.status(), 200);
     let _ = std::fs::remove_dir_all(dir);
 }
+
+async fn signed_in(base: &str, c: &reqwest::Client) -> String {
+    let (_, v) = post(c, base, "auth.setupGuardian", setup_body(), None).await;
+    v["csrfToken"].as_str().unwrap().to_string()
+}
+
+async fn upload_bytes(
+    c: &reqwest::Client,
+    base: &str,
+    csrf: &str,
+    bytes: Vec<u8>,
+    name: &str,
+    mime: &str,
+) -> (u16, Value) {
+    let part = reqwest::multipart::Part::bytes(bytes).file_name(name.to_string()).mime_str(mime).unwrap();
+    let form = reqwest::multipart::Form::new().text("ownerType", "note").text("ownerId", "n1").part("file", part);
+    let r = c.post(format!("{base}/api/upload")).header("X-CSRF-Token", csrf).multipart(form).send().await.unwrap();
+    (r.status().as_u16(), r.json().await.unwrap_or(Value::Null))
+}
+
+#[tokio::test]
+async fn upload_png_and_reject_disguised_exe() {
+    let (base, c) = spawn().await;
+    let csrf = signed_in(&base, &c).await;
+    let png = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../fixtures/uploads/tiny.png")).unwrap();
+    let (s, v) = upload_bytes(&c, &base, &csrf, png.clone(), "tiny.png", "image/png").await;
+    assert_eq!(s, 200, "{v}");
+    assert_eq!(v["mime"], "image/png");
+    let got = c.get(format!("{base}/api/attachment/{}", v["id"].as_str().unwrap())).send().await.unwrap();
+    assert_eq!(got.bytes().await.unwrap().to_vec(), png);
+    let exe = vec![0x4d, 0x5a, 0x90, 0x00, 0x03, 0x00, 0x00, 0x00, 0x04, 0x00, 0x00, 0x00, 0xff, 0xff, 0x00, 0x00];
+    let (s, v) = upload_bytes(&c, &base, &csrf, exe, "photo.png", "image/png").await;
+    assert_eq!(s, 422, "{v}");
+    let (s, _) = upload_bytes(&c, &base, "bad-token", vec![1, 2, 3], "x.png", "image/png").await;
+    assert_eq!(s, 403);
+}
