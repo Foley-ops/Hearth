@@ -142,6 +142,8 @@ pub async fn list(pool: &Pool, actor: &Actor, student_id: Option<&str>) -> CoreR
     if let Some(s) = student_id {
         actor.require_student_scope(s)?;
     }
+    // A student only ever sees their own shelf, even without a filter.
+    let student_id = if actor.is_student() { actor.student_id.as_deref() } else { student_id };
     let ids: Vec<String> = sqlx::query_scalar(
         "SELECT t.id FROM textbook t JOIN student s ON s.id=t.student_id
          WHERE s.household_id=?1 AND (?2 IS NULL OR t.student_id=?2)
@@ -313,6 +315,17 @@ mod tests {
         let shelf = list(&pool, &w.actor, Some(&w.june)).await.unwrap();
         let statuses: Vec<_> = shelf.iter().map(|t| (t.book.title.as_str(), t.row.status.as_str())).collect();
         assert_eq!(statuses[0], ("Beast Academy 1C", "in_use"));
+        // A student sees only their own shelf, even without a filter.
+        let eli = crate::auth::Actor {
+            user_id: "u".into(),
+            role: crate::auth::Role::Student,
+            household_id: w.actor.household_id.clone(),
+            student_id: Some(w.eli.clone()),
+        };
+        assert!(list(&pool, &eli, None).await.unwrap().is_empty());
+        assert!(matches!(list(&pool, &eli, Some(&w.june)).await, Err(crate::error::CoreError::Forbidden(_))));
+        let june = crate::auth::Actor { student_id: Some(w.june.clone()), ..eli };
+        assert_eq!(list(&pool, &june, None).await.unwrap().len(), 4);
         assert!(
             update(&pool, &w.actor, &p.row.id, TextbookPatch { pace_units_per_week: Some(99), ..Default::default() })
                 .await

@@ -564,5 +564,20 @@
     "storyTime": "Story time",
     "storyHint": "Read together, then tell what happened.",
     "tell": "Tell what happened"
+  },
+  "sbooks": {
+    "readingNow": "Reading now",
+    "nothingReading": "You're not reading anything right now.",
+    "started": "Reading now · started {date}",
+    "soFar": "{chapters} chapters · {minutes} min so far",
+    "log": "Log reading",
+    "logFor": "Log reading for {title}",
+    "logged": "Logged!",
+    "finished": "Finished",
+    "noneFinished": "Nothing finished yet.",
+    "textbooks": "Textbooks",
+    "progressOf": "Progress in {title}",
+    "doneOf": "{done} of {total} {unit}s done",
+    "nowOn": "now on {chapter}"
   }
 }

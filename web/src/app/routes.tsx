@@ -10,6 +10,7 @@ import { BooksPage } from '../features/books/BooksPage';
 import { StructurePage } from '../features/books/StructurePage';
 import { BuilderPage } from '../features/builder/BuilderPage';
 import { AssignmentDetail } from '../features/student/AssignmentDetail';
+import { StudentBooks } from '../features/student/StudentBooks';
 import { MyWork } from '../features/student/MyWork';
 import { StudentShell } from '../features/student/StudentShell';
 import { StudentToday } from '../features/student/StudentToday';
@@ -47,7 +48,7 @@ export const routes: RouteObject[] = [
       { path: 'today', element: <StudentToday /> },
       { path: 'work', element: <MyWork /> },
       { path: 'work/:assignmentId', element: <AssignmentDetail /> },
-      { path: 'books', element: <Placeholder title="Books" /> },
+      { path: 'books', element: <StudentBooks /> },
       { path: 'grades', element: <Placeholder title="My grades" /> },
       { path: 'portfolio', element: <Placeholder title="Portfolio" /> },
     ],

@@ -87,6 +87,36 @@
   flex-direction: column;
   gap: 12px;
 }
+.sbook {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--color-border);
+}
+.sbook:last-child {
+  border-bottom: none;
+}
+.sbook-title {
+  font-size: 18px;
+}
+.log-reading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+}
+.log-reading .field {
+  width: 110px;
+}
+.plain-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
 .phone-title {
   display: flex;
   align-items: baseline;
