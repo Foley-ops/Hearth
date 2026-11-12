@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hearth — Student portal (tablet)</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&amp;family=Space+Grotesk:wght@500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0}
+a{color:#7A4106}a:hover{color:#5A3004}
+</style>
+</helmet>
+<div style="width: 1180px; height: 820px; box-sizing: border-box; font-family: Inter, system-ui, sans-serif; color: #161B26; background: #FFF9F0; display: flex; flex-direction: column; overflow: hidden">
+  <header style="flex: none; display: flex; align-items: center; gap: 16px; padding: 22px 32px 14px">
+    <span aria-hidden="true" style="width: 56px; height: 56px; border-radius: 50%; background: #F2A541; color: #3D2103; font-size: 24px; font-weight: 800; display: flex; align-items: center; justify-content: center">J</span>
+    <div style="display: flex; flex-direction: column">
+      <span style="font-family: 'Space Grotesk', Inter, sans-serif; font-size: 32px; font-weight: 700">Hi, June!</span>
+      <span style="font-size: 16px; color: #5A4A3A">Thursday · {{ doneCount }} of 6 done today</span>
+    </div>
+    <button type="button" aria-label="Hear today’s plan" style="margin-left: auto; height: 56px; padding: 0 20px; border-radius: 16px; border: 2px solid #E9B572; background: #FFFFFF; font: inherit; font-size: 16px; font-weight: 700; color: #7A4106; cursor: pointer; display: flex; align-items: center; gap: 10px">
+      <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11 5 6 9H2v6h4l5 4V5z"></path><path d="M15.5 8.5a5 5 0 0 1 0 7"></path><path d="M19 5a10 10 0 0 1 0 14"></path></svg>
+      Hear it
+    </button>
+    <a href="Main.dc.html" style="height: 56px; padding: 0 20px; border-radius: 16px; border: 2px solid #E9DCC9; background: #FFFFFF; font-size: 16px; font-weight: 700; color: #3C4556; text-decoration: none; display: flex; align-items: center">Done for now</a>
+  </header>
+
+  <div style="flex: 1; min-height: 0; display: flex; gap: 24px; padding: 8px 32px 28px">
+    <section aria-labelledby="today-h" style="flex: 0 0 400px; display: flex; flex-direction: column; gap: 12px; min-height: 0">
+      <h1 id="today-h" style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 22px; font-weight: 700">My day</h1>
+      <sc-for list="{{ tiles }}" as="t" hint-placeholder-count="6">
+        <button type="button" onClick="{{ t.toggle }}" aria-pressed="{{ t.pressed }}" style="min-height: 76px; padding: 12px 18px; border-radius: 18px; border: 3px solid {{ t.border }}; background: {{ t.bg }}; font: inherit; color: #161B26; cursor: pointer; display: flex; align-items: center; gap: 16px; text-align: left">
+          <span aria-hidden="true" style="flex: none; width: 40px; height: 40px; border-radius: 50%; border: 3px solid {{ t.ring }}; background: {{ t.fill }}; color: #FFFFFF; font-size: 22px; font-weight: 800; display: flex; align-items: center; justify-content: center">{{ t.mark }}</span>
+          <span style="display: flex; flex-direction: column; gap: 2px">
+            <span style="font-size: 20px; font-weight: 700">{{ t.title }}</span>
+            <span style="font-size: 15px; color: #5A4A3A">{{ t.sub }}</span>
+          </span>
+        </button>
+      </sc-for>
+    </section>
+
+    <section aria-labelledby="task-h" style="flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 16px">
+      <div style="background: #FFFFFF; border: 3px solid #F2A541; border-radius: 24px; padding: 24px; display: flex; flex-direction: column; gap: 16px">
+        <div style="display: flex; align-items: center; gap: 12px">
+          <span style="font-size: 14px; font-weight: 800; padding: 6px 12px; border-radius: 999px; background: #F2A541; color: #3D2103">Now</span>
+          <span style="font-size: 16px; font-weight: 600; color: #5A4A3A">Beast Academy 1B · Addition</span>
+        </div>
+        <h2 id="task-h" style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 30px; font-weight: 700">Math with a grown-up</h2>
+        <ol style="margin: 0; padding-left: 28px; display: flex; flex-direction: column; gap: 10px; font-size: 20px; line-height: 1.4">
+          <li>Read the comic pages together</li>
+          <li>Do practice pages 34 to 37</li>
+          <li>Take a photo of your pages</li>
+        </ol>
+        <div style="display: flex; gap: 14px">
+          <button type="button" onClick="{{ takePhoto }}" style="flex: 1; height: 88px; border-radius: 20px; border: none; background: {{ photoBg }}; font: inherit; font-size: 22px; font-weight: 800; color: {{ photoFg }}; cursor: pointer; display: flex; align-items: center; justify-content: center; gap: 12px">
+            <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h3l2-3h6l2 3h3a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V8a1 1 0 0 1 1-1z"></path><circle cx="12" cy="13" r="4"></circle></svg>
+            {{ photoLabel }}
+          </button>
+          <button type="button" onClick="{{ finish }}" style="flex: 1; height: 88px; border-radius: 20px; border: 3px solid {{ finishBorder }}; background: {{ finishBg }}; font: inherit; font-size: 22px; font-weight: 800; color: {{ finishFg }}; cursor: pointer">{{ finishLabel }}</button>
+        </div>
+      </div>
+
+      <div style="background: #FFFFFF; border: 2px solid #E9DCC9; border-radius: 24px; padding: 20px 24px; display: flex; align-items: center; gap: 20px">
+        <div aria-hidden="true" style="flex: none; width: 64px; height: 84px; border-radius: 8px; background: #DDF0E4; color: #1C5432; display: flex; align-items: flex-end; padding: 6px; box-sizing: border-box; font-size: 11px; font-weight: 800; line-height: 1.15">Peter Rabbit</div>
+        <div style="display: flex; flex-direction: column; gap: 4px; flex: 1; min-width: 0">
+          <span style="font-size: 15px; font-weight: 700; color: #5A4A3A">Story time</span>
+          <span style="font-size: 22px; font-weight: 700">The Tale of Peter Rabbit</span>
+          <span style="font-size: 16px; color: #5A4A3A">{{ recordNote }}</span>
+        </div>
+        <button type="button" onClick="{{ record }}" aria-label="{{ recordAria }}" style="flex: none; height: 76px; padding: 0 24px; border-radius: 20px; border: none; background: {{ recBg }}; font: inherit; font-size: 20px; font-weight: 800; color: #FFFFFF; cursor: pointer; display: flex; align-items: center; gap: 10px">
+          <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"></rect><path d="M5 11a7 7 0 0 0 14 0"></path><path d="M12 18v3"></path></svg>
+          {{ recordLabel }}
+        </button>
+      </div>
+    </section>
+  </div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1180,"height":820}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { done: { a: true, b: true, c: true, d: false, e: false, f: false }, photo: false, finished: false, rec: 'idle' };
+  }
+  renderVals() {
+    const s = this.state;
+    const items = [
+      { id: 'a', title: 'Story & history', sub: 'with Eli' },
+      { id: 'b', title: 'Phonics & reading', sub: 'blends: bl, cl' },
+      { id: 'c', title: 'Handwriting', sub: 'letters t to w' },
+      { id: 'd', title: 'Math with a grown-up', sub: 'now', now: true },
+      { id: 'e', title: 'Lunch & clean up', sub: 'help set the table' },
+      { id: 'f', title: 'Quiet time', sub: 'audiobook or building' }
+    ];
+    const tiles = items.map((it) => {
+      const d = !!s.done[it.id];
+      return {
+        title: it.title, sub: d ? 'done!' : it.sub, pressed: d ? 'true' : 'false',
+        bg: d ? '#F3F7F1' : (it.now ? '#FFF1DC' : '#FFFFFF'),
+        border: it.now && !d ? '#F2A541' : '#EFE4D4',
+        ring: d ? '#1C5432' : '#B9A58C', fill: d ? '#1C5432' : 'transparent', mark: d ? '✓' : '',
+        toggle: () => { const n = Object.assign({}, this.state.done); n[it.id] = !n[it.id]; this.setState({ done: n }); }
+      };
+    });
+    const doneCount = items.filter((it) => s.done[it.id]).length;
+    const recLabels = { idle: 'Tell what happened', recording: 'Stop', saved: 'Record again' };
+    return {
+      tiles: tiles, doneCount: doneCount,
+      takePhoto: () => this.setState({ photo: true }),
+      photoLabel: s.photo ? 'Photo added' : 'Take a photo',
+      photoBg: s.photo ? '#DDF0E4' : '#F2A541', photoFg: s.photo ? '#1C5432' : '#3D2103',
+      finish: () => { const n = Object.assign({}, this.state.done); n.d = true; this.setState({ finished: true, done: n }); },
+      finishLabel: s.finished ? 'Great job!' : 'I did it',
+      finishBg: s.finished ? '#1C5432' : '#FFFFFF', finishFg: s.finished ? '#FFFFFF' : '#7A4106', finishBorder: s.finished ? '#1C5432' : '#F2A541',
+      record: () => this.setState({ rec: s.rec === 'recording' ? 'saved' : 'recording' }),
+      recordLabel: recLabels[s.rec], recordAria: s.rec === 'recording' ? 'Stop recording' : 'Record what happened in the story',
+      recBg: s.rec === 'recording' ? '#A3261A' : '#1C5432',
+      recordNote: s.rec === 'recording' ? 'Listening… tell what happened in the story.' : (s.rec === 'saved' ? 'Saved! A grown-up will listen later.' : 'Read together, then tell what happened.')
+    };
+  }
+}
+</script>
+</body>
+</html>

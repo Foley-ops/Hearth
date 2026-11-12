@@ -1,0 +1,290 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hearth — Assignment builder</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Space+Grotesk:wght@500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F4F5F7}
+a{color:#2952CC}a:hover{color:#1B3A94}
+</style>
+</helmet>
+<div style="font-family: Inter, system-ui, sans-serif; color: #161B26; background: #F4F5F7; display: flex; flex-wrap: wrap; min-height: 1080px">
+
+  <nav aria-label="Main" style="flex: 1 1 220px; max-width: 260px; box-sizing: border-box; padding: 24px 16px; background: #FFFFFF; border-right: 1px solid #DDE1E8; display: flex; flex-direction: column; gap: 20px">
+    <div style="display: flex; flex-direction: column; gap: 2px; padding: 0 8px">
+      <span style="font-family: 'Space Grotesk', Inter, sans-serif; font-size: 24px; font-weight: 700; letter-spacing: -0.02em">Hearth</span>
+      <span style="font-size: 12px; color: #545D6E">[FAMILY NAME] Homeschool</span>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 2px">
+      <sc-for list="{{ nav }}" as="n" hint-placeholder-count="9">
+        <a href="{{ n.href }}" style="display: block; padding: 10px 12px; border-radius: 8px; text-decoration: none; font-size: 14px; font-weight: {{ n.weight }}; background: {{ n.bg }}; color: {{ n.fg }}">{{ n.label }}</a>
+      </sc-for>
+    </div>
+    <div style="margin-top: auto; padding: 12px; border-radius: 10px; background: #F4F5F7; font-size: 12px; color: #545D6E; line-height: 1.5">Templates work for any book: pick one, fill the ranges, schedule.</div>
+  </nav>
+
+  <main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 24px 28px; display: flex; flex-direction: column; gap: 18px">
+    <header style="display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px">
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <a href="Books.dc.html" style="font-size: 13px; font-weight: 600">Back to Books</a>
+        <h1 style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 30px; font-weight: 600; letter-spacing: -0.02em">Assignment builder</h1>
+      </div>
+      <div role="group" aria-label="Textbook" style="display: flex; flex-wrap: wrap; gap: 8px">
+        <sc-for list="{{ bookTabs }}" as="t" hint-placeholder-count="2">
+          <button type="button" aria-pressed="{{ t.pressed }}" onClick="{{ t.pick }}" style="height: 44px; padding: 0 16px; border-radius: 999px; border: 1px solid {{ t.border }}; background: {{ t.bg }}; color: {{ t.fg }}; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">{{ t.label }}</button>
+        </sc-for>
+      </div>
+    </header>
+
+    <div style="display: flex; flex-wrap: wrap; gap: 8px">
+      <span style="font-size: 13px; font-weight: 600; color: #3C4556; align-self: center; margin-right: 4px">Template</span>
+      <sc-for list="{{ templates }}" as="tp" hint-placeholder-count="6">
+        <button type="button" aria-pressed="{{ tp.pressed }}" style="height: 38px; padding: 0 12px; border-radius: 999px; border: 1px solid {{ tp.border }}; background: {{ tp.bg }}; color: {{ tp.fg }}; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer">{{ tp.label }}</button>
+      </sc-for>
+    </div>
+
+    <div style="display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start">
+      <section aria-labelledby="struct-h" style="flex: 1 1 220px; max-width: 280px; background: #FFFFFF; border: 1px solid #DDE1E8; border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 8px">
+        <h2 id="struct-h" style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 17px; font-weight: 600">{{ book.chapterTitle }}</h2>
+        <span style="font-size: 12px; color: #545D6E">{{ book.structNote }}</span>
+        <sc-for list="{{ book.units }}" as="u" hint-placeholder-count="6">
+          <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 9px 10px; border-radius: 8px; background: {{ u.bg }}; color: {{ u.fg }}; border: {{ u.border }}">
+            <span style="font-size: 13px; font-weight: 600">{{ u.label }}</span>
+            <span style="font-size: 11px; font-weight: 700">{{ u.status }}</span>
+          </div>
+        </sc-for>
+      </section>
+
+      <section aria-labelledby="form-h" style="flex: 2 1 380px; min-width: 0; background: #FFFFFF; border: 1px solid #DDE1E8; border-radius: 14px; padding: 18px; display: flex; flex-direction: column; gap: 14px">
+        <h2 id="form-h" style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 18px; font-weight: 600">{{ book.formTitle }}</h2>
+
+        <fieldset style="border: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px">
+          <legend style="font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #545D6E; margin-bottom: 6px">Steps</legend>
+          <sc-for list="{{ book.steps }}" as="st" hint-placeholder-count="4">
+            <label style="display: flex; align-items: center; gap: 10px; font-size: 14px; min-height: 32px"><input type="checkbox" checked="{{ st.on }}" onChange="{{ st.toggle }}" style="width: 18px; height: 18px; accent-color: #2952CC">{{ st.label }}</label>
+          </sc-for>
+        </fieldset>
+
+        <div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; padding: 12px; border-radius: 10px; background: #F7F8FA">
+          <div style="display: flex; flex-direction: column; gap: 4px">
+            <label for="rng-from" style="font-size: 12px; font-weight: 600; color: #3C4556">{{ book.rangeLabel }} from</label>
+            <input id="rng-from" type="number" min="1" value="{{ from }}" onChange="{{ setFrom }}" style="width: 84px; height: 40px; box-sizing: border-box; padding: 0 10px; border: 1px solid #C9CFD9; border-radius: 8px; font: inherit; font-size: 14px; color: #161B26">
+          </div>
+          <div style="display: flex; flex-direction: column; gap: 4px">
+            <label for="rng-to" style="font-size: 12px; font-weight: 600; color: #3C4556">to</label>
+            <input id="rng-to" type="number" min="1" value="{{ to }}" onChange="{{ setTo }}" style="width: 84px; height: 40px; box-sizing: border-box; padding: 0 10px; border: 1px solid #C9CFD9; border-radius: 8px; font: inherit; font-size: 14px; color: #161B26">
+          </div>
+          <span style="font-size: 13px; color: #545D6E; padding-bottom: 10px">{{ book.rangeHint }}</span>
+        </div>
+
+        <fieldset style="border: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px">
+          <legend style="font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #545D6E; margin-bottom: 6px">How the student answers</legend>
+          <div style="display: flex; flex-wrap: wrap; gap: 8px">
+            <sc-for list="{{ answerModes }}" as="am" hint-placeholder-count="4">
+              <button type="button" aria-pressed="{{ am.pressed }}" onClick="{{ am.pick }}" style="min-height: 40px; padding: 0 12px; border-radius: 8px; border: 1px solid {{ am.border }}; background: {{ am.bg }}; color: {{ am.fg }}; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer">{{ am.label }}</button>
+            </sc-for>
+          </div>
+        </fieldset>
+
+        <fieldset style="border: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px">
+          <legend style="font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #545D6E; margin-bottom: 6px">Grading</legend>
+          <div style="display: flex; flex-wrap: wrap; gap: 8px">
+            <sc-for list="{{ gradeModes }}" as="gm" hint-placeholder-count="3">
+              <button type="button" aria-pressed="{{ gm.pressed }}" onClick="{{ gm.pick }}" style="min-height: 40px; padding: 0 12px; border-radius: 8px; border: 1px solid {{ gm.border }}; background: {{ gm.bg }}; color: {{ gm.fg }}; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer">{{ gm.label }}</button>
+            </sc-for>
+          </div>
+          <span style="font-size: 12px; color: #545D6E">{{ gradeNote }}</span>
+        </fieldset>
+
+        <div style="display: flex; flex-direction: column; gap: 10px; padding-top: 12px; border-top: 1px solid #EEF0F3">
+          <span style="font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #545D6E">Pace and schedule</span>
+          <div role="group" aria-label="School days" style="display: flex; flex-wrap: wrap; gap: 6px">
+            <sc-for list="{{ days }}" as="d" hint-placeholder-count="5">
+              <button type="button" aria-pressed="{{ d.pressed }}" onClick="{{ d.toggle }}" style="width: 48px; height: 44px; border-radius: 8px; border: 1px solid {{ d.border }}; background: {{ d.bg }}; color: {{ d.fg }}; font: inherit; font-size: 13px; font-weight: 700; cursor: pointer">{{ d.label }}</button>
+            </sc-for>
+          </div>
+          <span style="font-size: 14px; color: #161B26">{{ planText }}</span>
+          <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center">
+            <button type="button" onClick="{{ generate }}" style="height: 44px; padding: 0 18px; border-radius: 10px; border: none; background: #2952CC; font: inherit; font-size: 14px; font-weight: 600; color: #FFFFFF; cursor: pointer">Generate and schedule</button>
+            <sc-if value="{{ generated }}" hint-placeholder-val="{{ false }}">
+              <a href="Main.dc.html" style="font-size: 13px; font-weight: 600; color: #1C5432">{{ generatedText }}</a>
+            </sc-if>
+          </div>
+        </div>
+      </section>
+
+      <section aria-labelledby="prev-h" style="flex: 1 1 300px; max-width: 380px; background: #FFFFFF; border: 1px solid #DDE1E8; border-radius: 14px; padding: 16px; display: flex; flex-direction: column; gap: 12px">
+        <div style="display: flex; justify-content: space-between; align-items: baseline">
+          <h2 id="prev-h" style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 17px; font-weight: 600">What {{ book.student }} sees</h2>
+          <span style="font-size: 12px; color: #545D6E">Preview</span>
+        </div>
+        <div style="padding: 14px; border-radius: 12px; background: {{ book.tint }}; color: {{ book.ink }}; display: flex; flex-direction: column; gap: 4px">
+          <span style="font-size: 12px; font-weight: 700">{{ book.previewKicker }}</span>
+          <span style="font-size: 17px; font-weight: 700">{{ book.previewTitle }}</span>
+        </div>
+        <ol style="margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 6px; font-size: 14px; line-height: 1.45">
+          <sc-for list="{{ previewSteps }}" as="ps" hint-placeholder-count="4">
+            <li>{{ ps }}</li>
+          </sc-for>
+        </ol>
+        <div style="display: flex; flex-direction: column; gap: 6px">
+          <sc-for list="{{ problems }}" as="p" hint-placeholder-count="4">
+            <div style="display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 8px; border: 1px solid #DDE1E8">
+              <span style="font-size: 13px; font-weight: 700; min-width: 52px">{{ p.label }}</span>
+              <sc-if value="{{ p.showAnswer }}" hint-placeholder-val="{{ true }}">
+                <span style="flex: 1; height: 32px; border-radius: 6px; border: 1px solid #C9CFD9; background: #FFFFFF; font-size: 12px; color: #545D6E; display: flex; align-items: center; padding: 0 8px">Answer</span>
+              </sc-if>
+              <sc-if value="{{ p.showPhoto }}" hint-placeholder-val="{{ true }}">
+                <span style="flex: none; height: 32px; padding: 0 10px; border-radius: 6px; background: #F1F2F5; font-size: 12px; font-weight: 600; color: #263042; display: flex; align-items: center">Add photo</span>
+              </sc-if>
+            </div>
+          </sc-for>
+          <sc-if value="{{ moreProblems }}" hint-placeholder-val="{{ false }}">
+            <span style="font-size: 12px; color: #545D6E">{{ moreText }}</span>
+          </sc-if>
+        </div>
+        <p style="margin: 0; font-size: 12px; color: #545D6E; line-height: 1.5">Problems are referenced by number. The student works from the physical book; Hearth stores only the structure and your answer key.</p>
+      </section>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1080}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = {
+      book: 'pa',
+      range: { pa: [1, 6], ba: [0, 0] },
+      steps: { pa: [true, true, true, true], ba: [true, true, true] },
+      answer: { pa: 'answer_photo', ba: 'photo' },
+      grade: { pa: 'auto', ba: 'parent' },
+      days: [true, true, true, true, false],
+      generated: false
+    };
+    this.books = {
+      pa: {
+        student: 'Eli', tint: '#E3EAFB', ink: '#1B3A94',
+        tab: 'Prealgebra · Eli', template: 'AoPS section',
+        chapterTitle: 'Chapter 4 · Fractions', structNote: 'Structure from a community pack (section numbers only). Your answer key is private.',
+        units: [['4.1', 'done'], ['4.2', 'done'], ['4.3', 'now'], ['4.4', 'next'], ['…', ''], ['Review Problems', ''], ['Challenge Problems', '']],
+        formTitle: 'Section 4.3 · AoPS section template',
+        stepLabels: ['Try the section’s opening problems before reading the solutions', 'Read section 4.3', 'Watch the publisher’s video for this section (optional)', 'Fix mistakes after checking'],
+        rangeLabel: 'Exercises 4.3.', rangeHint: 'Leave Review and Challenge Problems for the chapter-end assignment.',
+        previewKicker: 'Math 5 · due Thu, Nov 12', previewTitle: 'Prealgebra 4.3',
+        perUnit: 'section', remaining: 3, unitLabel: 'sections'
+      },
+      ba: {
+        student: 'June', tint: '#FCEBD2', ink: '#7A4106',
+        tab: 'Beast Academy 1B · June', template: 'Beast Academy lesson',
+        chapterTitle: 'Chapter 1 · Addition', structNote: 'Guide and Practice are in one book at Level 1. Page ranges are yours to enter.',
+        units: [['Lesson step 1', 'done'], ['Lesson step 2', 'now'], ['Lesson step 3', 'next'], ['…', ''], ['Chapter 2 · Subtraction', ''], ['Chapter 3 · Categories', '']],
+        formTitle: 'Chapter 1 · Beast Academy lesson template',
+        stepLabels: ['Read the Guide pages together (comic)', 'Do the Practice pages', 'Try the puzzle pages if there’s energy left'],
+        rangeLabel: 'Practice pages', rangeHint: 'Enter the pages from the chapter’s recommended sequence.',
+        previewKicker: 'Math 1 · today', previewTitle: 'Beast Academy 1B · Addition',
+        perUnit: 'lesson step', remaining: 6, unitLabel: 'lesson steps'
+      }
+    };
+  }
+
+  setRange(i, v) {
+    const k = this.state.book;
+    const r = Object.assign({}, this.state.range);
+    const cur = r[k].slice();
+    cur[i] = Math.max(0, parseInt(v, 10) || 0);
+    r[k] = cur;
+    this.setState({ range: r, generated: false });
+  }
+
+  renderVals() {
+    const s = this.state;
+    const k = s.book;
+    const b = this.books[k];
+    const navItems = [
+      ['Today', 'Today.dc.html'], ['Week planner', 'Main.dc.html'], ['Lessons', '#'], ['Gradebook', 'Gradebook.dc.html'],
+      ['Books', 'Books.dc.html'], ['Compliance', 'Compliance.dc.html'], ['Library', 'Library.dc.html'], ['Community', '#'], ['Plugins', '#']
+    ];
+    const nav = navItems.map((n) => {
+      const active = n[0] === 'Books';
+      return { label: n[0], href: n[1], bg: active ? '#E3EAFB' : 'transparent', fg: active ? '#1B3A94' : '#2C3445', weight: active ? '700' : '500' };
+    });
+    const sel = (on, ink) => ({ bg: on ? (ink || '#161B26') : '#FFFFFF', fg: on ? '#FFFFFF' : '#161B26', border: on ? (ink || '#161B26') : '#DDE1E8', pressed: on ? 'true' : 'false' });
+
+    const bookTabs = ['pa', 'ba'].map((id) => Object.assign({ label: this.books[id].tab, pick: () => this.setState({ book: id, generated: false }) }, sel(k === id, this.books[id].ink)));
+    const templates = ['AoPS section', 'AoPS chapter review', 'Beast Academy lesson', 'Workbook pages', 'Read & narrate', 'Writing: draft → revise', 'Custom'].map((t) => Object.assign({ label: t }, sel(t === b.template)));
+
+    const ST = { done: ['#DDF0E4', '#1C5432', 'none', 'Done'], now: [b.tint, b.ink, '2px solid ' + b.ink, 'Building'], next: ['#F7F8FA', '#263042', 'none', 'Next'], '': ['#F7F8FA', '#545D6E', 'none', ''] };
+    const units = b.units.map((u) => { const st = ST[u[1]]; return { label: u[0], bg: st[0], fg: st[1], border: st[2], status: st[3] }; });
+
+    const stepsOn = s.steps[k];
+    const steps = b.stepLabels.map((label, i) => ({
+      label: label, on: !!stepsOn[i],
+      toggle: () => { const all = Object.assign({}, this.state.steps); const arr = all[k].slice(); arr[i] = !arr[i]; all[k] = arr; this.setState({ steps: all, generated: false }); }
+    }));
+
+    const ANSWER = k === 'pa'
+      ? [['answer_photo', 'Final answer + photo of work'], ['answer', 'Final answer only'], ['photo', 'Photo of work'], ['typed', 'Typed work']]
+      : [['photo', 'Photo of pages'], ['oral', 'Tell me (parent checks off)'], ['typed', 'Typed answers']];
+    const answerModes = ANSWER.map((a) => Object.assign({ label: a[1], pick: () => { const m = Object.assign({}, this.state.answer); m[k] = a[0]; this.setState({ answer: m }); } }, sel(s.answer[k] === a[0], b.ink)));
+    const GRADE = [['auto', 'Auto-check against my key'], ['parent', 'I grade it'], ['self', 'Self-check, I review']];
+    const gradeModes = GRADE.map((g) => Object.assign({ label: g[1], pick: () => { const m = Object.assign({}, this.state.grade); m[k] = g[0]; this.setState({ grade: m }); } }, sel(s.grade[k] === g[0], b.ink)));
+    const gradeNote = {
+      auto: 'Final answers are compared with the key you typed in from your solutions manual. Anything marked wrong comes to you with the photo.',
+      parent: 'Everything lands in your grading queue on the Today page.',
+      self: 'The student compares with the solutions you unlock after they submit, corrects, then you review.'
+    }[s.grade[k]];
+
+    const r = s.range[k];
+    const from = r[0]; const to = r[1];
+    const mode = s.answer[k];
+    const problems = [];
+    let more = 0;
+    if (k === 'pa') {
+      const n = Math.max(0, to - from + 1);
+      for (let i = from; i <= to && problems.length < 5; i++) {
+        problems.push({ label: '4.3.' + i, showAnswer: mode === 'answer_photo' || mode === 'answer', showPhoto: mode === 'answer_photo' || mode === 'photo' });
+      }
+      more = Math.max(0, n - problems.length);
+    } else {
+      problems.push({ label: from && to ? 'pp. ' + from + '–' + to : 'Pages', showAnswer: mode === 'typed', showPhoto: mode === 'photo' });
+    }
+
+    const previewSteps = [];
+    b.stepLabels.forEach((l, i) => { if (stepsOn[i]) previewSteps.push(l); });
+    if (k === 'pa' && to >= from) previewSteps.splice(Math.min(previewSteps.length, 2), 0, 'Exercises 4.3.' + from + ' to 4.3.' + to);
+    if (k === 'ba') previewSteps.splice(1, 0, from && to ? 'Practice pages ' + from + '–' + to : 'Practice pages [enter range]');
+
+    const dayNames = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri'];
+    const days = dayNames.map((d, i) => Object.assign({ label: d, toggle: () => { const a = this.state.days.slice(); a[i] = !a[i]; this.setState({ days: a, generated: false }); } }, sel(s.days[i], b.ink)));
+    const perWeek = s.days.filter(Boolean).length;
+    const weeks = perWeek ? Math.ceil(b.remaining / perWeek) : 0;
+    const planText = perWeek
+      ? 'One ' + b.perUnit + ' per school day for the next ' + b.remaining + ' ' + b.unitLabel + ': about ' + weeks + (weeks === 1 ? ' week' : ' weeks') + ' at ' + perWeek + ' days a week, placed in ' + b.student + '’s Math block.'
+      : 'Pick at least one school day.';
+
+    return {
+      nav: nav, bookTabs: bookTabs, templates: templates, book: Object.assign({}, b, { units: units, steps: steps }),
+      from: from || '', to: to || '',
+      setFrom: (e) => this.setRange(0, e && e.target ? e.target.value : 0),
+      setTo: (e) => this.setRange(1, e && e.target ? e.target.value : 0),
+      answerModes: answerModes, gradeModes: gradeModes, gradeNote: gradeNote,
+      problems: problems, moreProblems: more > 0, moreText: '+ ' + more + ' more',
+      previewSteps: previewSteps,
+      days: days, planText: planText,
+      generate: () => { if (perWeek) this.setState({ generated: true }); },
+      generated: s.generated,
+      generatedText: b.remaining + ' assignments added to the week planner · view'
+    };
+  }
+}
+</script>
+</body>
+</html>

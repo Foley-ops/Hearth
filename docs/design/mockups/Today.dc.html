@@ -1,0 +1,166 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hearth — Today</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Space+Grotesk:wght@500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F4F5F7}
+a{color:#2952CC}a:hover{color:#1B3A94}
+</style>
+</helmet>
+<div style="font-family: Inter, system-ui, sans-serif; color: #161B26; background: #F4F5F7; display: flex; flex-wrap: wrap; min-height: 980px">
+
+  <nav aria-label="Main" style="flex: 1 1 220px; max-width: 260px; box-sizing: border-box; padding: 24px 16px; background: #FFFFFF; border-right: 1px solid #DDE1E8; display: flex; flex-direction: column; gap: 20px">
+    <div style="display: flex; flex-direction: column; gap: 2px; padding: 0 8px">
+      <span style="font-family: 'Space Grotesk', Inter, sans-serif; font-size: 24px; font-weight: 700; letter-spacing: -0.02em">Hearth</span>
+      <span style="font-size: 12px; color: #545D6E">[FAMILY NAME] Homeschool</span>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 2px">
+      <sc-for list="{{ nav }}" as="n" hint-placeholder-count="9">
+        <a href="{{ n.href }}" style="display: block; padding: 10px 12px; border-radius: 8px; text-decoration: none; font-size: 14px; font-weight: {{ n.weight }}; background: {{ n.bg }}; color: {{ n.fg }}">{{ n.label }}</a>
+      </sc-for>
+    </div>
+    <a href="StudentWeb.dc.html" style="font-size: 13px; font-weight: 600; padding: 0 8px">Open student portal</a>
+    <div style="margin-top: auto; padding: 12px; border-radius: 10px; background: #F4F5F7; font-size: 12px; color: #545D6E; line-height: 1.5">Desktop mode · data stored on this computer · last backup 6:00 AM</div>
+  </nav>
+
+  <main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 24px 28px; display: flex; flex-direction: column; gap: 20px">
+    <header style="display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px">
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <span style="font-size: 13px; color: #545D6E">Fall term · day 58 of 180</span>
+        <h1 style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 30px; font-weight: 600; letter-spacing: -0.02em">Thursday, November 12</h1>
+      </div>
+      <div style="display: flex; flex-wrap: wrap; gap: 8px">
+        <button type="button" style="height: 40px; padding: 0 14px; border-radius: 8px; border: 1px solid #DDE1E8; background: #FFFFFF; font: inherit; font-size: 14px; color: #161B26; cursor: pointer">Log reading</button>
+        <button type="button" style="height: 40px; padding: 0 14px; border-radius: 8px; border: 1px solid #DDE1E8; background: #FFFFFF; font: inherit; font-size: 14px; color: #161B26; cursor: pointer">Add a note or photo</button>
+        <a href="Main.dc.html" style="height: 40px; padding: 0 16px; border-radius: 8px; background: #2952CC; font-size: 14px; font-weight: 600; color: #FFFFFF; text-decoration: none; display: flex; align-items: center">Open week planner</a>
+      </div>
+    </header>
+
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px">
+      <sc-for list="{{ students }}" as="s" hint-placeholder-count="2">
+        <section aria-label="{{ s.name }} today" style="background: #FFFFFF; border: 1px solid #DDE1E8; border-radius: 14px; padding: 20px; display: flex; flex-direction: column; gap: 16px">
+          <div style="display: flex; align-items: center; gap: 12px">
+            <span aria-hidden="true" style="width: 40px; height: 40px; border-radius: 50%; background: {{ s.dot }}; color: {{ s.dotFg }}; font-size: 16px; font-weight: 700; display: flex; align-items: center; justify-content: center">{{ s.initial }}</span>
+            <div style="display: flex; flex-direction: column">
+              <h2 style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 20px; font-weight: 600">{{ s.name }}</h2>
+              <span style="font-size: 13px; color: #545D6E">{{ s.meta }}</span>
+            </div>
+            <span style="margin-left: auto; font-size: 13px; font-weight: 600; color: {{ s.ink }}">{{ s.doneText }}</span>
+          </div>
+          <div aria-hidden="true" style="height: 8px; border-radius: 999px; background: #EEF0F3; overflow: hidden"><div style="height: 8px; width: {{ s.pct }}; background: {{ s.dot }}; border-radius: 999px"></div></div>
+          <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px">
+            <div style="padding: 12px; border-radius: 10px; background: {{ s.tint }}; color: {{ s.ink }}; display: flex; flex-direction: column; gap: 4px">
+              <span style="font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase">Now</span>
+              <span style="font-size: 15px; font-weight: 600">{{ s.now }}</span>
+              <span style="font-size: 12px">{{ s.nowTime }}</span>
+            </div>
+            <div style="padding: 12px; border-radius: 10px; background: #F4F5F7; color: #263042; display: flex; flex-direction: column; gap: 4px">
+              <span style="font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase">Next</span>
+              <span style="font-size: 15px; font-weight: 600">{{ s.next }}</span>
+              <span style="font-size: 12px">{{ s.nextTime }}</span>
+            </div>
+          </div>
+          <div style="display: flex; flex-wrap: wrap; gap: 8px 20px; font-size: 13px; color: #3C4556">
+            <span><strong style="color: #161B26">{{ s.due }}</strong> due today</span>
+            <span>Reading <em>{{ s.book }}</em> · {{ s.bookProgress }}</span>
+          </div>
+        </section>
+      </sc-for>
+    </div>
+
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; align-items: start">
+      <section aria-labelledby="attn-h" style="background: #FFFFFF; border: 1px solid #DDE1E8; border-radius: 14px; padding: 20px; display: flex; flex-direction: column; gap: 12px">
+        <div style="display: flex; justify-content: space-between; align-items: baseline">
+          <h2 id="attn-h" style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 18px; font-weight: 600">Needs you</h2>
+          <span style="font-size: 13px; color: #545D6E">{{ attnCount }} open</span>
+        </div>
+        <sc-for list="{{ attention }}" as="a" hint-placeholder-count="4">
+          <div style="display: flex; align-items: center; gap: 12px; padding: 12px; border-radius: 10px; background: #F7F8FA">
+            <span style="flex: none; font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 999px; background: {{ a.tagBg }}; color: {{ a.tagFg }}">{{ a.tag }}</span>
+            <div style="display: flex; flex-direction: column; gap: 2px; min-width: 0">
+              <span style="font-size: 14px; font-weight: 600">{{ a.title }}</span>
+              <span style="font-size: 12px; color: #545D6E">{{ a.detail }}</span>
+            </div>
+            <button type="button" onClick="{{ a.resolve }}" style="margin-left: auto; flex: none; height: 36px; padding: 0 12px; border-radius: 8px; border: 1px solid #DDE1E8; background: #FFFFFF; font: inherit; font-size: 13px; color: #161B26; cursor: pointer">{{ a.action }}</button>
+          </div>
+        </sc-for>
+        <sc-if value="{{ allClear }}" hint-placeholder-val="{{ false }}">
+          <p style="margin: 0; font-size: 14px; color: #1C5432">All caught up.</p>
+        </sc-if>
+      </section>
+
+      <div style="display: flex; flex-direction: column; gap: 16px">
+        <section aria-labelledby="comp-h" style="background: #FFFFFF; border: 1px solid #DDE1E8; border-radius: 14px; padding: 20px; display: flex; flex-direction: column; gap: 10px">
+          <div style="display: flex; justify-content: space-between; align-items: baseline">
+            <h2 id="comp-h" style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 18px; font-weight: 600">Compliance · Texas</h2>
+            <a href="Compliance.dc.html" style="font-size: 13px; font-weight: 600">Details</a>
+          </div>
+          <div style="display: flex; align-items: center; gap: 10px; padding: 12px; border-radius: 10px; background: #DDF0E4; color: #1C5432">
+            <span style="font-size: 14px; font-weight: 600">No required filings due</span>
+          </div>
+          <div style="font-size: 13px; color: #3C4556; line-height: 1.5">Recommended: save November work samples to each portfolio by Nov 30.</div>
+        </section>
+
+        <section aria-labelledby="up-h" style="background: #FFFFFF; border: 1px solid #DDE1E8; border-radius: 14px; padding: 20px; display: flex; flex-direction: column; gap: 10px">
+          <h2 id="up-h" style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 18px; font-weight: 600">Coming up</h2>
+          <div style="display: flex; justify-content: space-between; gap: 12px; font-size: 14px"><span><strong>Dentist</strong> · June</span><span style="color: #545D6E">Today 1:30 · Google</span></div>
+          <div style="display: flex; justify-content: space-between; gap: 12px; font-size: 14px"><span><strong>Library &amp; park day</strong></span><span style="color: #545D6E">Fri 10:00</span></div>
+          <div style="display: flex; justify-content: space-between; gap: 12px; font-size: 14px"><span><strong>Co-op</strong> · science &amp; art</span><span style="color: #545D6E">Wed Nov 18 8:30</span></div>
+          <div style="display: flex; justify-content: space-between; gap: 12px; font-size: 14px"><span><strong>Fall break</strong> · no lessons</span><span style="color: #545D6E">Nov 23 – 27</span></div>
+        </section>
+      </div>
+
+      <section aria-labelledby="read-h" style="background: #FFFFFF; border: 1px solid #DDE1E8; border-radius: 14px; padding: 20px; display: flex; flex-direction: column; gap: 12px">
+        <h2 id="read-h" style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 18px; font-weight: 600">Reading this term</h2>
+        <div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px">
+          <div style="padding: 14px; border-radius: 10px; background: #E3EAFB; color: #1B3A94; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 28px; font-weight: 700; font-family: 'Space Grotesk', Inter, sans-serif">6</span><span style="font-size: 13px">books · Eli</span><span style="font-size: 12px">avg 11 days per book</span></div>
+          <div style="padding: 14px; border-radius: 10px; background: #FCEBD2; color: #7A4106; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 28px; font-weight: 700; font-family: 'Space Grotesk', Inter, sans-serif">14</span><span style="font-size: 13px">books · June</span><span style="font-size: 12px">mostly read-together</span></div>
+        </div>
+        <div style="font-size: 13px; color: #3C4556; line-height: 1.5">Last finished: <em>The Wind in the Willows</em> (Eli) · comprehension check waiting for review.</div>
+      </section>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":980}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { resolved: {} };
+  }
+  renderVals() {
+    const navItems = [
+      ['Today', 'Today.dc.html'], ['Week planner', 'Main.dc.html'], ['Lessons', '#'], ['Gradebook', 'Gradebook.dc.html'],
+      ['Books', 'Books.dc.html'], ['Compliance', 'Compliance.dc.html'], ['Library', 'Library.dc.html'], ['Community', '#'], ['Plugins', '#']
+    ];
+    const nav = navItems.map((n) => {
+      const active = n[0] === 'Today';
+      return { label: n[0], href: n[1], bg: active ? '#E3EAFB' : 'transparent', fg: active ? '#1B3A94' : '#2C3445', weight: active ? '700' : '500' };
+    });
+    const students = [
+      { name: 'Eli', initial: 'E', meta: '11 · 5th grade', dot: '#2952CC', dotFg: '#FFFFFF', tint: '#E3EAFB', ink: '#1B3A94', doneText: '5 of 12 done', pct: '42%', now: 'Writing conference 1:1', nowTime: '10:30 – 11:30', next: 'Lunch & kitchen cleanup', nextTime: '11:30 – 12:30', due: '2 assignments', book: 'Treasure Island', bookProgress: 'ch. 9 of 34' },
+      { name: 'June', initial: 'J', meta: '6 · 1st grade', dot: '#F2A541', dotFg: '#3D2103', tint: '#FCEBD2', ink: '#7A4106', doneText: '5 of 11 done', pct: '45%', now: 'Math with manipulatives 1:1', nowTime: '10:30 – 11:30', next: 'Lunch & kitchen cleanup', nextTime: '11:30 – 12:30', due: '1 assignment', book: 'The Tale of Peter Rabbit', bookProgress: 'read-together' }
+    ];
+    const items = [
+      { id: 'a1', tag: 'Grade', tagBg: '#E3EAFB', tagFg: '#1B3A94', title: 'Book report outline · Eli', detail: 'Typed in portal at 8:42 · rubric attached', action: 'Grade' },
+      { id: 'a2', tag: 'Grade', tagBg: '#FCEBD2', tagFg: '#7A4106', title: 'Handwriting page · June', detail: 'Photo uploaded at 9:31', action: 'Grade' },
+      { id: 'a3', tag: 'Overlap', tagBg: '#FDE7E4', tagFg: '#A3261A', title: 'Dentist overlaps park time', detail: 'June · 1:30 today · from Google Calendar', action: 'Resolve' },
+      { id: 'a4', tag: 'Carry', tagBg: '#E9ECF1', tagFg: '#263042', title: 'Fractions quiz not done Tue', detail: 'Eli · sitting in Unscheduled', action: 'Schedule' }
+    ];
+    const open = items.filter((i) => !this.state.resolved[i.id]).map((i) => Object.assign({}, i, {
+      resolve: () => { const r = Object.assign({}, this.state.resolved); r[i.id] = true; this.setState({ resolved: r }); }
+    }));
+    return { nav: nav, students: students, attention: open, attnCount: open.length, allClear: open.length === 0 };
+  }
+}
+</script>
+</body>
+</html>

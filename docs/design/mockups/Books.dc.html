@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hearth — Books</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Space+Grotesk:wght@500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F4F5F7}
+a{color:#2952CC}a:hover{color:#1B3A94}
+</style>
+</helmet>
+<div style="font-family: Inter, system-ui, sans-serif; color: #161B26; background: #F4F5F7; display: flex; flex-wrap: wrap; min-height: 1040px">
+
+  <nav aria-label="Main" style="flex: 1 1 220px; max-width: 260px; box-sizing: border-box; padding: 24px 16px; background: #FFFFFF; border-right: 1px solid #DDE1E8; display: flex; flex-direction: column; gap: 20px">
+    <div style="display: flex; flex-direction: column; gap: 2px; padding: 0 8px">
+      <span style="font-family: 'Space Grotesk', Inter, sans-serif; font-size: 24px; font-weight: 700; letter-spacing: -0.02em">Hearth</span>
+      <span style="font-size: 12px; color: #545D6E">[FAMILY NAME] Homeschool</span>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 2px">
+      <sc-for list="{{ nav }}" as="n" hint-placeholder-count="9">
+        <a href="{{ n.href }}" style="display: block; padding: 10px 12px; border-radius: 8px; text-decoration: none; font-size: 14px; font-weight: {{ n.weight }}; background: {{ n.bg }}; color: {{ n.fg }}">{{ n.label }}</a>
+      </sc-for>
+    </div>
+    <div style="margin-top: auto; padding: 12px; border-radius: 10px; background: #F4F5F7; font-size: 12px; color: #545D6E; line-height: 1.5">Book details from Open Library · structure maps from community packs</div>
+  </nav>
+
+  <main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 24px 28px; display: flex; flex-direction: column; gap: 18px">
+    <header style="display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px">
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <span style="font-size: 13px; color: #545D6E">Textbooks drive assignments · reading log tracks everything else</span>
+        <h1 style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 30px; font-weight: 600; letter-spacing: -0.02em">Books</h1>
+      </div>
+      <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center">
+        <div role="tablist" aria-label="Book sections" style="display: flex; gap: 4px; padding: 4px; border-radius: 12px; background: #E9ECF1">
+          <sc-for list="{{ tabs }}" as="t" hint-placeholder-count="2">
+            <button type="button" role="tab" aria-selected="{{ t.selected }}" onClick="{{ t.pick }}" style="height: 40px; padding: 0 18px; border-radius: 9px; border: none; background: {{ t.bg }}; color: #161B26; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; box-shadow: {{ t.shadow }}">{{ t.label }}</button>
+          </sc-for>
+        </div>
+        <button type="button" style="height: 44px; padding: 0 16px; border-radius: 10px; border: none; background: #2952CC; font: inherit; font-size: 14px; font-weight: 600; color: #FFFFFF; cursor: pointer">Add a book · scan ISBN</button>
+      </div>
+    </header>
+
+    <sc-if value="{{ isTextbooks }}" hint-placeholder-val="{{ true }}">
+      <div style="display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start">
+        <div style="flex: 999 1 600px; min-width: 0; display: flex; flex-direction: column; gap: 16px">
+
+          <article aria-labelledby="pa-h" style="background: #FFFFFF; border: 1px solid #DDE1E8; border-radius: 14px; padding: 20px; display: flex; flex-direction: column; gap: 14px">
+            <div style="display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start">
+              <div aria-hidden="true" style="flex: none; width: 76px; height: 100px; border-radius: 6px; background: #1B3A94; color: #FFFFFF; display: flex; align-items: flex-end; padding: 8px; box-sizing: border-box; font-size: 11px; font-weight: 700; line-height: 1.2">Pre&#173;algebra</div>
+              <div style="flex: 1 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 4px">
+                <div style="display: flex; flex-wrap: wrap; gap: 6px; align-items: center">
+                  <span style="font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: #E3EAFB; color: #1B3A94">Eli · Math 5</span>
+                  <span style="font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: #DDF0E4; color: #1C5432">In use since Aug 17</span>
+                </div>
+                <h2 id="pa-h" style="margin: 4px 0 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 22px; font-weight: 600">Prealgebra</h2>
+                <span style="font-size: 13px; color: #545D6E">Art of Problem Solving · Rusczyk, Patrick &amp; Boppana · 608 pages · ISBN 978-1-934124-21-5</span>
+                <span style="font-size: 13px; color: #3C4556">Companion: Prealgebra Solutions Manual (owned) · answer key entered by you, kept private</span>
+              </div>
+              <a href="AssignmentBuilder.dc.html" style="flex: none; height: 44px; padding: 0 16px; border-radius: 10px; background: #2952CC; color: #FFFFFF; font-size: 14px; font-weight: 600; text-decoration: none; display: flex; align-items: center">Build assignments</a>
+            </div>
+
+            <div style="display: flex; flex-direction: column; gap: 6px">
+              <div style="display: flex; justify-content: space-between; font-size: 13px"><span style="font-weight: 600">Chapter 4 · Fractions</span><span style="color: #545D6E">{{ paDoneText }}</span></div>
+              <div style="display: grid; grid-template-columns: repeat(15, minmax(0, 1fr)); gap: 4px">
+                <sc-for list="{{ chapters }}" as="c" hint-placeholder-count="15">
+                  <div title="{{ c.tip }}" style="height: 28px; border-radius: 5px; background: {{ c.bg }}; color: {{ c.fg }}; border: {{ c.border }}; box-sizing: border-box; font-size: 11px; font-weight: 700; display: flex; align-items: center; justify-content: center">{{ c.n }}</div>
+                </sc-for>
+              </div>
+              <div style="display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 12px; color: #3C4556">
+                <span>1 Properties of Arithmetic</span><span>2 Exponents</span><span>3 Number Theory</span><span style="font-weight: 700; color: #1B3A94">4 Fractions</span><span>5 Equations and Inequalities</span><span>6 Decimals</span><span>…</span>
+              </div>
+            </div>
+
+            <div style="display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 12px 14px; border-radius: 10px; background: #F7F8FA">
+              <label for="pace" style="font-size: 13px; font-weight: 600">Pace</label>
+              <input id="pace" type="range" min="2" max="6" step="1" value="{{ pace }}" onChange="{{ setPace }}" onInput="{{ setPace }}" style="flex: 1 1 160px; accent-color: #2952CC">
+              <span style="font-size: 13px; font-weight: 600; min-width: 120px">{{ pace }} sections / week</span>
+              <span style="font-size: 13px; color: #3C4556">Projected finish: <strong style="color: #161B26">{{ finish }}</strong> (breaks included)</span>
+            </div>
+            <div style="display: flex; flex-wrap: wrap; gap: 8px 18px; font-size: 13px">
+              <a href="https://artofproblemsolving.com">Publisher’s free videos for this section</a>
+              <a href="https://artofproblemsolving.com">Publisher’s free online practice</a>
+              <span style="color: #545D6E">Up next on the shelf: Introduction to Algebra</span>
+            </div>
+          </article>
+
+          <article aria-labelledby="ba-h" style="background: #FFFFFF; border: 1px solid #DDE1E8; border-radius: 14px; padding: 20px; display: flex; flex-direction: column; gap: 14px">
+            <div style="display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start">
+              <div aria-hidden="true" style="flex: none; width: 76px; height: 100px; border-radius: 6px; background: #F2A541; color: #3D2103; display: flex; align-items: flex-end; padding: 8px; box-sizing: border-box; font-size: 11px; font-weight: 700; line-height: 1.2">BA 1B</div>
+              <div style="flex: 1 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 4px">
+                <div style="display: flex; flex-wrap: wrap; gap: 6px; align-items: center">
+                  <span style="font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: #FCEBD2; color: #7A4106">June · Math 1</span>
+                  <span style="font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: #DDF0E4; color: #1C5432">In use since Oct 26</span>
+                </div>
+                <h2 id="ba-h" style="margin: 4px 0 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 22px; font-weight: 600">Beast Academy 1B</h2>
+                <span style="font-size: 13px; color: #545D6E">Art of Problem Solving · Batterson · 240 pages · Guide and Practice combined in one book</span>
+                <span style="font-size: 13px; color: #3C4556">Series: 1A finished Oct 23 · 1B in use · 1C and 1D queued</span>
+              </div>
+              <a href="AssignmentBuilder.dc.html" style="flex: none; height: 44px; padding: 0 16px; border-radius: 10px; background: #2952CC; color: #FFFFFF; font-size: 14px; font-weight: 600; text-decoration: none; display: flex; align-items: center">Build assignments</a>
+            </div>
+            <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px">
+              <div style="padding: 12px; border-radius: 10px; background: #FCEBD2; color: #7A4106; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 12px; font-weight: 700">Chapter 1 · in progress</span><span style="font-size: 15px; font-weight: 600">Addition</span><span style="font-size: 12px">Guide read together · practice pages next</span></div>
+              <div style="padding: 12px; border-radius: 10px; background: #F1F2F5; color: #263042; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 12px; font-weight: 700">Chapter 2</span><span style="font-size: 15px; font-weight: 600">Subtraction</span><span style="font-size: 12px">Not started</span></div>
+              <div style="padding: 12px; border-radius: 10px; background: #F1F2F5; color: #263042; display: flex; flex-direction: column; gap: 2px"><span style="font-size: 12px; font-weight: 700">Chapter 3</span><span style="font-size: 15px; font-weight: 600">Categories</span><span style="font-size: 12px">Not started</span></div>
+            </div>
+            <div style="font-size: 13px; color: #3C4556">Placement: publisher’s 1B placement test logged Oct 24 · <a href="https://beastacademy.com/books">Publisher’s placement tests and printables</a></div>
+          </article>
+
+          <article style="background: #FFFFFF; border: 1.5px dashed #B5BCC8; border-radius: 14px; padding: 20px; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px">
+            <div style="display: flex; flex-direction: column; gap: 4px">
+              <span style="font-size: 15px; font-weight: 600">Language Arts 5 has no textbook yet</span>
+              <span style="font-size: 13px; color: #545D6E">Add [YOUR LA TEXTBOOK] to get chapter tracking and assignment templates for it.</span>
+            </div>
+            <button type="button" style="height: 44px; padding: 0 16px; border-radius: 10px; border: 1px solid #DDE1E8; background: #FFFFFF; font: inherit; font-size: 14px; color: #161B26; cursor: pointer">Add textbook</button>
+          </article>
+        </div>
+
+        <aside aria-labelledby="shelf-h" style="flex: 1 1 280px; max-width: 360px; background: #FFFFFF; border: 1px solid #DDE1E8; border-radius: 14px; padding: 18px; display: flex; flex-direction: column; gap: 12px">
+          <h2 id="shelf-h" style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 18px; font-weight: 600">Textbook shelf</h2>
+          <sc-for list="{{ shelf }}" as="b" hint-placeholder-count="6">
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 0; border-top: 1px solid #EEF0F3">
+              <div style="display: flex; flex-direction: column; gap: 2px; min-width: 0"><span style="font-size: 14px; font-weight: 600">{{ b.title }}</span><span style="font-size: 12px; color: #545D6E">{{ b.who }}</span></div>
+              <span style="flex: none; font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: {{ b.bg }}; color: {{ b.fg }}">{{ b.status }}</span>
+            </div>
+          </sc-for>
+          <p style="margin: 0; font-size: 12px; color: #545D6E; line-height: 1.5">Hearth keeps each book’s structure (chapters, sections, page ranges, problem numbers) and your answer key. It never stores the book’s text.</p>
+        </aside>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{ isReading }}" hint-placeholder-val="{{ false }}">
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; align-items: start">
+        <sc-for list="{{ readers }}" as="r" hint-placeholder-count="2">
+          <section style="background: #FFFFFF; border: 1px solid #DDE1E8; border-radius: 14px; padding: 20px; display: flex; flex-direction: column; gap: 12px">
+            <div style="display: flex; justify-content: space-between; align-items: baseline">
+              <h2 style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 19px; font-weight: 600">{{ r.name }}</h2>
+              <span style="font-size: 13px; font-weight: 600; color: {{ r.ink }}">{{ r.stat }}</span>
+            </div>
+            <div style="padding: 14px; border-radius: 10px; background: {{ r.tint }}; color: {{ r.ink }}; display: flex; flex-direction: column; gap: 4px">
+              <span style="font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase">Reading now</span>
+              <span style="font-size: 17px; font-weight: 600">{{ r.current }}</span>
+              <span style="font-size: 13px">{{ r.currentMeta }}</span>
+            </div>
+            <sc-for list="{{ r.finished }}" as="f" hint-placeholder-count="3">
+              <div style="display: flex; justify-content: space-between; gap: 8px; padding: 8px 0; border-top: 1px solid #EEF0F3">
+                <div style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 14px; font-weight: 600">{{ f.title }}</span><span style="font-size: 12px; color: #545D6E">{{ f.dates }}</span></div>
+                <span style="flex: none; font-size: 12px; font-weight: 600; color: {{ f.fg }}">{{ f.check }}</span>
+              </div>
+            </sc-for>
+          </section>
+        </sc-for>
+      </div>
+    </sc-if>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1040}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { tab: 'textbooks', pace: 4 };
+  }
+  renderVals() {
+    const s = this.state;
+    const navItems = [
+      ['Today', 'Today.dc.html'], ['Week planner', 'Main.dc.html'], ['Lessons', '#'], ['Gradebook', 'Gradebook.dc.html'],
+      ['Books', 'Books.dc.html'], ['Compliance', 'Compliance.dc.html'], ['Library', 'Library.dc.html'], ['Community', '#'], ['Plugins', '#']
+    ];
+    const nav = navItems.map((n) => {
+      const active = n[0] === 'Books';
+      return { label: n[0], href: n[1], bg: active ? '#E3EAFB' : 'transparent', fg: active ? '#1B3A94' : '#2C3445', weight: active ? '700' : '500' };
+    });
+    const tabs = [['textbooks', 'Textbooks'], ['reading', 'Reading log']].map((t) => {
+      const on = s.tab === t[0];
+      return { label: t[1], selected: on ? 'true' : 'false', bg: on ? '#FFFFFF' : 'transparent', shadow: on ? '0 1px 2px rgba(22, 27, 38, 0.12)' : 'none', pick: () => this.setState({ tab: t[0] }) };
+    });
+
+    const titles = { 1: 'Properties of Arithmetic', 2: 'Exponents', 3: 'Number Theory', 4: 'Fractions', 5: 'Equations and Inequalities', 6: 'Decimals', 7: 'Ratios, Conversions, and Rates', 8: 'Percents', 9: 'Square Roots', 10: 'Angles', 11: 'Perimeter and Area' };
+    const chapters = [];
+    for (let n = 1; n <= 15; n++) {
+      const done = n < 4; const cur = n === 4;
+      chapters.push({
+        n: n, tip: 'Chapter ' + n + (titles[n] ? ': ' + titles[n] : ''),
+        bg: done ? '#2952CC' : (cur ? '#E3EAFB' : '#F1F2F5'),
+        fg: done ? '#FFFFFF' : (cur ? '#1B3A94' : '#545D6E'),
+        border: cur ? '2px solid #2952CC' : 'none'
+      });
+    }
+    const TOTAL = 83; const DONE = 21;
+    const pace = Number(s.pace) || 4;
+    const weeks = Math.ceil((TOTAL - DONE) / pace) + 3; // + fall and winter breaks
+    const d = new Date(2026, 10, 12);
+    d.setDate(d.getDate() + weeks * 7);
+    const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const finish = months[d.getMonth()] + ' ' + d.getDate() + ', ' + d.getFullYear();
+
+    const ST = { 'In use': ['#DDF0E4', '#1C5432'], 'Finished': ['#E9ECF1', '#263042'], 'Queued': ['#FCEBD2', '#7A4106'] };
+    const shelf = [
+      ['Prealgebra', 'Eli · Math 5', 'In use'],
+      ['Beast Academy 1B', 'June · Math 1', 'In use'],
+      ['Beast Academy 1A', 'June · finished Oct 23', 'Finished'],
+      ['Beast Academy 1C', 'June · after 1B', 'Queued'],
+      ['Beast Academy 1D', 'June · after 1C', 'Queued'],
+      ['Introduction to Algebra', 'Eli · after Prealgebra', 'Queued']
+    ].map((b) => ({ title: b[0], who: b[1], status: b[2], bg: ST[b[2]][0], fg: ST[b[2]][1] }));
+
+    const readers = [
+      { name: 'Eli', ink: '#1B3A94', tint: '#E3EAFB', stat: '6 books this term', current: 'Treasure Island', currentMeta: 'Chapter 9 of 34 · started Oct 28 · 85 min this week',
+        finished: [
+          { title: 'The Wind in the Willows', dates: 'Oct 2 – Oct 13 · 12 days', check: 'Check waiting', fg: '#7A4106' },
+          { title: 'Black Beauty', dates: 'Sep 15 – Sep 30 · 16 days', check: 'Checked', fg: '#1C5432' },
+          { title: 'The Jungle Book', dates: 'Aug 31 – Sep 12 · 13 days', check: 'Checked', fg: '#1C5432' }
+        ] },
+      { name: 'June', ink: '#7A4106', tint: '#FCEBD2', stat: '14 books this term', current: 'The Tale of Peter Rabbit', currentMeta: 'Read together · narration recorded Nov 10',
+        finished: [
+          { title: 'The Tale of Benjamin Bunny', dates: 'Nov 3 – Nov 6 · read together', check: 'Narrated', fg: '#1C5432' },
+          { title: 'The Velveteen Rabbit', dates: 'Oct 26 – Oct 30 · read together', check: 'Narrated', fg: '#1C5432' }
+        ] }
+    ];
+
+    return {
+      nav: nav, tabs: tabs,
+      isTextbooks: s.tab === 'textbooks', isReading: s.tab === 'reading',
+      chapters: chapters, paDoneText: DONE + ' of ' + TOTAL + ' sections done',
+      pace: pace, finish: finish,
+      setPace: (e) => this.setState({ pace: Number(e && e.target ? e.target.value : 4) }),
+      shelf: shelf, readers: readers
+    };
+  }
+}
+</script>
+</body>
+</html>

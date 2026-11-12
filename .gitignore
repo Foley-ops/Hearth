@@ -1,0 +1,19 @@
+# Rust
+/target
+**/target
+# Node
+node_modules
+web/dist
+/test-results
+/playwright-report
+# OS
+.DS_Store
+Thumbs.db
+desktop.ini
+# Local data and secrets
+/data
+*.sk
+.env
+.env.*
+# Delivered kit archive (contents are in docs/)
+/hearth-project-kit.zip

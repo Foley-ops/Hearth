@@ -1,0 +1,319 @@
+# PROGRESS
+
+Update after every step: tick the box, add the commit hash. At each phase gate, fill in the drift checklist from `IDEA.md` §7.
+
+**Current step:** S001
+
+## Steps
+
+
+### Phase 0 — Repository and tooling
+
+- [ ] S001 · Initialize the repository
+- [ ] S002 · Create the working logs
+- [ ] S003 · Cargo workspace
+- [ ] S004 · Rust lint setup
+- [ ] S005 · Web app scaffold
+- [ ] S006 · Web lint and test tooling
+- [ ] S007 · One command for all checks
+- [ ] S008 · Continuous integration
+- [ ] S009 · Logging
+- [ ] S010 · Design tokens and fonts in the web app
+- [ ] S011 · Fixtures folder
+- [ ] S012 · Phase gate 0
+
+### Phase 1 — Core foundations and storage
+
+- [ ] S013 · Error type
+- [ ] S014 · Typed IDs
+- [ ] S015 · Time helpers
+- [ ] S016 · Database pool and migrations runner
+- [ ] S017 · Migration 0001 core
+- [ ] S018 · Migration 0002 people
+- [ ] S019 · Migration 0003 courses
+- [ ] S020 · Migration 0004 schedule
+- [ ] S021 · Migration 0005 work
+- [ ] S022 · Migration 0006 books
+- [ ] S023 · Migration 0007 compliance
+- [ ] S024 · Migration 0008 integrations
+- [ ] S025 · Schema snapshot test
+- [ ] S026 · Household repository
+- [ ] S027 · Students and derived age
+- [ ] S028 · Terms and breaks
+- [ ] S029 · Blob store
+- [ ] S030 · Audit log
+- [ ] S031 · Phase gate 1
+
+### Phase 2 — Authentication and the command API
+
+- [ ] S032 · Password and PIN hashing
+- [ ] S033 · Sessions
+- [ ] S034 · Actor and authorization helpers
+- [ ] S035 · PIN lockout
+- [ ] S036 · Command registry
+- [ ] S037 · Auth commands
+- [ ] S038 · Household and student commands
+- [ ] S039 · API test harness and authorization matrix
+- [ ] S040 · Server: API route
+- [ ] S041 · Server: static web and SPA fallback
+- [ ] S042 · Server: uploads
+- [ ] S043 · Configuration loading
+- [ ] S044 · Health endpoint and server binary
+- [ ] S045 · CLI basics and demo seed
+- [ ] S046 · Phase gate 2
+
+### Phase 3 — Desktop shell and household server
+
+- [ ] S047 · Tauri app scaffold
+- [ ] S048 · Desktop data directory and startup
+- [ ] S049 · Desktop IPC bridge
+- [ ] S050 · Web API client
+- [ ] S051 · Server as an embeddable library
+- [ ] S052 · Household-server toggle
+- [ ] S053 · mDNS (optional)
+- [ ] S054 · Desktop packaging smoke test
+- [ ] S055 · Phase gate 3
+
+### Phase 4 — Web foundation (guardian shell, setup, settings)
+
+- [ ] S056 · Router and placeholder pages
+- [ ] S057 · Shared UI kit
+- [ ] S058 · Guardian app shell
+- [ ] S059 · First-run setup wizard
+- [ ] S060 · Login and student sign-in
+- [ ] S061 · Settings: students
+- [ ] S062 · Settings: terms and breaks
+- [ ] S063 · Default block categories
+- [ ] S064 · Errors, toasts, offline indicator
+- [ ] S065 · End-to-end harness
+- [ ] S066 · Phase gate 4
+
+### Phase 5 — Scheduler and the week planner
+
+- [ ] S067 · Block CRUD
+- [ ] S068 · Recurrence expansion
+- [ ] S069 · Move with scope
+- [ ] S070 · Per-occurrence status
+- [ ] S071 · Conflict detection
+- [ ] S072 · Shift unfinished forward
+- [ ] S073 · Day rhythms
+- [ ] S074 · Totals
+- [ ] S075 · Schedule and rhythm commands
+- [ ] S076 · Week grid layout
+- [ ] S077 · Render blocks
+- [ ] S078 · Drag to move
+- [ ] S079 · Drag to resize
+- [ ] S080 · Recurring scope dialog
+- [ ] S081 · Keyboard alternative
+- [ ] S082 · Unscheduled tray
+- [ ] S083 · Status cycling
+- [ ] S084 · Shift forward button
+- [ ] S085 · Day rhythms panel
+- [ ] S086 · Totals panel
+- [ ] S087 · Add block dialog
+- [ ] S088 · Day and Month views
+- [ ] S089 · Week planner end-to-end
+- [ ] S090 · Phase gate 5
+
+### Phase 6 — Courses, lessons and the gradebook
+
+- [ ] S091 · Subjects and courses
+- [ ] S092 · Units and lessons
+- [ ] S093 · Manual assignments
+- [ ] S094 · Grade math
+- [ ] S095 · Course, lesson, assignment and grade commands
+- [ ] S096 · Gradebook page
+- [ ] S097 · Lessons page
+- [ ] S098 · Course editor
+- [ ] S099 · Grading queue component
+- [ ] S100 · Gradebook end-to-end
+- [ ] S101 · Phase gate 6
+
+### Phase 7 — Books: reading log and textbooks
+
+- [ ] S102 · Books and ISBN handling
+- [ ] S103 · Open Library lookup
+- [ ] S104 · Reading log
+- [ ] S105 · Comprehension checks
+- [ ] S106 · Textbooks
+- [ ] S107 · Structure trees
+- [ ] S108 · Structure pack import/export
+- [ ] S109 · Progress and projected finish
+- [ ] S110 · Book commands
+- [ ] S111 · Books page: textbooks tab
+- [ ] S112 · Add book dialog
+- [ ] S113 · Structure editor
+- [ ] S114 · Books page: reading log tab
+- [ ] S115 · Demo seed: books
+- [ ] S116 · Phase gate 7
+
+### Phase 8 — Assignment builder
+
+- [ ] S117 · Template loader
+- [ ] S118 · Generate preview
+- [ ] S119 · Pacing
+- [ ] S120 · Place into the schedule
+- [ ] S121 · Answer keys
+- [ ] S122 · Answer normalization
+- [ ] S123 · Auto-check on submit
+- [ ] S124 · Self-check flow
+- [ ] S125 · Builder commands
+- [ ] S126 · Assignment builder page
+- [ ] S127 · Answer key entry
+- [ ] S128 · Builder end-to-end
+- [ ] S129 · Phase gate 8
+
+### Phase 9 — Student portal and submissions
+
+- [ ] S130 · Student shell and layout selection
+- [ ] S131 · Student Today
+- [ ] S132 · Student assignment list
+- [ ] S133 · Assignment detail, desktop
+- [ ] S134 · Typed work editor
+- [ ] S135 · Uploads from browser and tablet
+- [ ] S136 · Audio narration
+- [ ] S137 · Younger-student tablet layout
+- [ ] S138 · Phone layout
+- [ ] S139 · Student books
+- [ ] S140 · Student grades and portfolio
+- [ ] S141 · Guardian submission review
+- [ ] S142 · Kiosk mode
+- [ ] S143 · Student authorization sweep
+- [ ] S144 · Student portal end-to-end
+- [ ] S145 · Phase gate 9
+
+### Phase 10 — Compliance and program windows (client side)
+
+- [ ] S146 · Compliance pack loader
+- [ ] S147 · Texas pack
+- [ ] S148 · Evaluation
+- [ ] S149 · Subject coverage
+- [ ] S150 · Documents
+- [ ] S151 · Feed signature verification
+- [ ] S152 · Feed client
+- [ ] S153 · Window state helpers
+- [ ] S154 · Follow a window
+- [ ] S155 · Feed polling job
+- [ ] S156 · Compliance commands
+- [ ] S157 · Compliance page
+- [ ] S158 · Evidence on tasks
+- [ ] S159 · Feed fixtures for UI and e2e
+- [ ] S160 · Compliance end-to-end
+- [ ] S161 · Phase gate 10
+
+### Phase 11 — Program-feed watcher (service side)
+
+- [ ] S162 · Watcher crate
+- [ ] S163 · Fetcher and snapshots
+- [ ] S164 · Date extraction
+- [ ] S165 · Diff to pending
+- [ ] S166 · Keys
+- [ ] S167 · Approve, sign, verify
+- [ ] S168 · Projections
+- [ ] S169 · Pipeline test
+- [ ] S170 · Operations guide
+- [ ] S171 · Phase gate 11
+
+### Phase 12 — Portfolio, PDFs and export
+
+- [ ] S172 · Portfolio core
+- [ ] S173 · PDF engine
+- [ ] S174 · Portfolio PDF
+- [ ] S175 · Other PDFs
+- [ ] S176 · Attendance and hours
+- [ ] S177 · JSON export and import
+- [ ] S178 · CSV export
+- [ ] S179 · Portfolio and export UI
+- [ ] S180 · Phase gate 12
+
+### Phase 13 — Today dashboard and calendar output
+
+- [ ] S181 · ICS output
+- [ ] S182 · ICS route
+- [ ] S183 · Today aggregate
+- [ ] S184 · Today page
+- [ ] S185 · Quick capture
+- [ ] S186 · Phase gate 13
+
+### Phase 14 — Backup, quality and the v0.1 release
+
+- [ ] S187 · Automatic backups
+- [ ] S188 · Backup settings UI
+- [ ] S189 · Encryption at rest (optional)
+- [ ] S190 · Accessibility sweep
+- [ ] S191 · Performance check
+- [ ] S192 · Desktop installers
+- [ ] S193 · User guide
+- [ ] S194 · v0.1 release gate
+
+### Phase 15 — v0.2: calendars, library, plugins
+
+- [ ] S195 · Calendar sync engine
+- [ ] S196 · Google adapter
+- [ ] S197 · Microsoft adapter
+- [ ] S198 · CalDAV adapter
+- [ ] S199 · Calendar settings and ghost blocks
+- [ ] S200 · Resource directory pack
+- [ ] S201 · Link checker
+- [ ] S202 · Library: materials
+- [ ] S203 · Research pack and maintainer tool
+- [ ] S204 · Library: research
+- [ ] S205 · Content-pack plugins
+- [ ] S206 · Example faith-studies pack
+- [ ] S207 · Plugins page
+- [ ] S208 · Draft state packs
+- [ ] S209 · v0.2 gate
+
+### Phase 16 — v0.3: self-hosting and assessment
+
+- [ ] S210 · Docker image
+- [ ] S211 · PostgreSQL support
+- [ ] S212 · External results
+- [ ] S213 · Assessment pack format
+- [ ] S214 · Fixed-form and branching delivery
+- [ ] S215 · Scoring and placement report
+- [ ] S216 · Demo assessment pack
+- [ ] S217 · Transcript PDF
+- [ ] S218 · Shareable structure packs
+- [ ] S219 · v0.3 gate
+
+### Phase 17 — v0.4: community and code plugins
+
+- [ ] S220 · Community client
+- [ ] S221 · Discovery service
+- [ ] S222 · Community UI
+- [ ] S223 · Student exclusion
+- [ ] S224 · Moderation
+- [ ] S225 · WASM code plugins
+- [ ] S226 · Example code plugin
+- [ ] S227 · v0.4 gate
+
+### Phase 18 — v0.5: hosted mode, adaptive testing, mobile
+
+- [ ] S228 · Multi-tenant hosted mode
+- [ ] S229 · Privacy controls
+- [ ] S230 · Adaptive assessment
+- [ ] S231 · Mobile builds
+- [ ] S232 · Final release
+
+## Phase gate log
+
+Copy this block for each gate.
+
+```
+Gate: S0xx  Date: ____
+1 offline ok: yes/no
+2 data local unless guardian enabled sync: yes/no
+3 students blocked from siblings/guardian data: yes/no
+4 every student feature works in browser + tablet, no phone: yes/no
+5 schedule changes by drag and drop, undoable: yes/no
+6 program dates from feed/pack with source + last checked: yes/no
+7 no textbook text or problems stored or shipped: yes/no
+8 screens match mockups: yes/no
+9 every feature traces to R1–R21 / non-negotiables: yes/no
+10 everything exportable: yes/no
+Notes:
+```
+
+## Noticed (not in the current step)
+

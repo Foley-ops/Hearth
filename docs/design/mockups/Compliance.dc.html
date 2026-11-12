@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hearth — Compliance</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Space+Grotesk:wght@500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F4F5F7}
+a{color:#2952CC}a:hover{color:#1B3A94}
+</style>
+</helmet>
+<div style="font-family: Inter, system-ui, sans-serif; color: #161B26; background: #F4F5F7; display: flex; flex-wrap: wrap; min-height: 1160px">
+
+  <nav aria-label="Main" style="flex: 1 1 220px; max-width: 260px; box-sizing: border-box; padding: 24px 16px; background: #FFFFFF; border-right: 1px solid #DDE1E8; display: flex; flex-direction: column; gap: 20px">
+    <div style="display: flex; flex-direction: column; gap: 2px; padding: 0 8px">
+      <span style="font-family: 'Space Grotesk', Inter, sans-serif; font-size: 24px; font-weight: 700; letter-spacing: -0.02em">Hearth</span>
+      <span style="font-size: 12px; color: #545D6E">[FAMILY NAME] Homeschool</span>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 2px">
+      <sc-for list="{{ nav }}" as="n" hint-placeholder-count="9">
+        <a href="{{ n.href }}" style="display: block; padding: 10px 12px; border-radius: 8px; text-decoration: none; font-size: 14px; font-weight: {{ n.weight }}; background: {{ n.bg }}; color: {{ n.fg }}">{{ n.label }}</a>
+      </sc-for>
+    </div>
+    <div style="margin-top: auto; padding: 12px; border-radius: 10px; background: #F4F5F7; font-size: 12px; color: #545D6E; line-height: 1.5">Desktop mode · program feed checked daily</div>
+  </nav>
+
+  <main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 24px 28px; display: flex; flex-direction: column; gap: 18px">
+    <header style="display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px">
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <span style="font-size: 13px; color: #545D6E">Jurisdiction pack US-TX · v2026.11 · rules last verified Nov 12, 2026</span>
+        <h1 style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 30px; font-weight: 600; letter-spacing: -0.02em">Compliance · Texas</h1>
+      </div>
+      <div role="group" aria-label="Filter" style="display: flex; flex-wrap: wrap; gap: 8px">
+        <sc-for list="{{ filters }}" as="f" hint-placeholder-count="4">
+          <button type="button" aria-pressed="{{ f.pressed }}" onClick="{{ f.pick }}" style="height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid {{ f.border }}; background: {{ f.bg }}; color: {{ f.fg }}; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">{{ f.label }}</button>
+        </sc-for>
+      </div>
+    </header>
+
+    <div style="padding: 16px 18px; border-radius: 12px; background: #DDF0E4; color: #1C5432; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; align-items: center">
+      <span style="font-size: 15px; font-weight: 600">You’re compliant. Texas treats a homeschool as a private school: no registration, no testing, no reporting.</span>
+      <span style="font-size: 13px">Sources: <a href="https://tea.texas.gov/about-tea/news-and-multimedia/correspondence/taa-letters/home-schools" style="color: #1C5432; font-weight: 600">TEA</a> · <a href="https://thsc.org" style="color: #1C5432; font-weight: 600">THSC</a></span>
+    </div>
+
+    <sc-if value="{{ showWindow }}" hint-placeholder-val="{{ true }}">
+      <section aria-labelledby="tefa-h" style="background: #FFFFFF; border: 1px solid #DDE1E8; border-radius: 14px; padding: 20px; display: flex; flex-direction: column; gap: 16px">
+        <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px">
+          <span style="font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; padding: 3px 9px; border-radius: 999px; background: #F1EEE8; color: #4A4337">Optional</span>
+          <span style="font-size: 12px; color: #545D6E">Program window · synced from official sources</span>
+          <span style="margin-left: auto; font-size: 12px; font-weight: 700; padding: 4px 10px; border-radius: 999px; background: {{ win.pillBg }}; color: {{ win.pillFg }}">{{ win.pill }}</span>
+        </div>
+        <div style="display: flex; flex-direction: column; gap: 6px">
+          <h2 id="tefa-h" style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 20px; font-weight: 600">Texas Education Freedom Account · 2027–28 application</h2>
+          <p style="margin: 0; font-size: 15px; color: #161B26; line-height: 1.5; font-weight: 600">{{ win.headline }}</p>
+          <p style="margin: 0; font-size: 13px; color: #545D6E; line-height: 1.5">{{ win.sub }}</p>
+        </div>
+
+        <div style="display: flex; flex-direction: column; gap: 6px">
+          <div aria-hidden="true" style="position: relative; height: 44px; border-radius: 10px; background: #F4F5F7; overflow: hidden">
+            <sc-for list="{{ monthTicks }}" as="m" hint-placeholder-count="7">
+              <div style="position: absolute; top: 0; bottom: 0; left: {{ m.left }}; border-left: 1px solid #DDE1E8"></div>
+            </sc-for>
+            <div style="position: absolute; top: 8px; bottom: 8px; left: {{ win.bandLeft }}; width: {{ win.bandWidth }}; border-radius: 6px; background: {{ win.bandBg }}; border: {{ win.bandBorder }}; box-sizing: border-box"></div>
+            <div style="position: absolute; top: 0; bottom: 0; left: {{ win.todayLeft }}; width: 2px; background: #161B26"></div>
+          </div>
+          <div style="position: relative; height: 18px">
+            <sc-for list="{{ monthTicks }}" as="m" hint-placeholder-count="7">
+              <span style="position: absolute; left: {{ m.left }}; font-size: 11px; color: #545D6E; padding-left: 4px">{{ m.label }}</span>
+            </sc-for>
+          </div>
+          <div style="display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12px; color: #3C4556">
+            <span style="display: flex; align-items: center; gap: 6px"><span aria-hidden="true" style="width: 18px; height: 10px; border-radius: 3px; border: 1.5px dashed #7A4106; background: #FDF6EA"></span>Projected (estimate)</span>
+            <span style="display: flex; align-items: center; gap: 6px"><span aria-hidden="true" style="width: 18px; height: 10px; border-radius: 3px; background: #2952CC"></span>Official window</span>
+            <span style="display: flex; align-items: center; gap: 6px"><span aria-hidden="true" style="width: 2px; height: 12px; background: #161B26"></span>{{ win.todayLabel }}</span>
+          </div>
+        </div>
+
+        <div style="display: flex; flex-wrap: wrap; gap: 16px">
+          <div style="flex: 2 1 380px; min-width: 0; display: flex; flex-direction: column; gap: 8px">
+            <span style="font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #545D6E">Where this comes from</span>
+            <sc-for list="{{ sources }}" as="src" hint-placeholder-count="3">
+              <div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; padding: 10px 12px; border-radius: 10px; background: #F7F8FA">
+                <div style="display: flex; flex-direction: column; gap: 2px; min-width: 0">
+                  <span style="font-size: 14px; font-weight: 600">{{ src.name }}</span>
+                  <span style="font-size: 12px; color: #545D6E">{{ src.kind }}</span>
+                </div>
+                <div style="display: flex; flex-direction: column; align-items: flex-end; gap: 2px">
+                  <span style="font-size: 12px; font-weight: 600; color: {{ src.fg }}">{{ src.result }}</span>
+                  <span style="font-size: 12px; color: #545D6E">checked {{ checked }}</span>
+                </div>
+              </div>
+            </sc-for>
+            <div style="display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px">
+              <button type="button" onClick="{{ checkNow }}" style="height: 40px; padding: 0 14px; border-radius: 8px; border: 1px solid #DDE1E8; background: #FFFFFF; font: inherit; font-size: 14px; color: #161B26; cursor: pointer">{{ checkLabel }}</button>
+              <button type="button" aria-pressed="{{ calPressed }}" onClick="{{ toggleCal }}" style="height: 40px; padding: 0 14px; border-radius: 8px; border: none; background: {{ calBg }}; font: inherit; font-size: 14px; font-weight: 600; color: {{ calFg }}; cursor: pointer">{{ calLabel }}</button>
+              <a href="https://educationfreedom.texas.gov" style="height: 40px; padding: 0 14px; border-radius: 8px; border: 1px solid #DDE1E8; background: #FFFFFF; font-size: 14px; color: #161B26; text-decoration: none; display: flex; align-items: center">{{ win.linkLabel }}</a>
+            </div>
+            <sc-if value="{{ calOn }}" hint-placeholder-val="{{ false }}">
+              <p style="margin: 0; font-size: 12px; color: #1C5432; line-height: 1.5">{{ win.calNote }}</p>
+            </sc-if>
+          </div>
+          <div style="flex: 1 1 240px; min-width: 0; display: flex; flex-direction: column; gap: 8px">
+            <span style="font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #545D6E">Change history</span>
+            <sc-for list="{{ history }}" as="h" hint-placeholder-count="3">
+              <div style="display: flex; flex-direction: column; gap: 2px; padding-bottom: 8px; border-bottom: 1px solid #EEF0F3">
+                <span style="font-size: 12px; font-weight: 700; color: #3C4556">{{ h.when }}</span>
+                <span style="font-size: 13px; color: #161B26; line-height: 1.45">{{ h.what }}</span>
+              </div>
+            </sc-for>
+            <span style="font-size: 12px; color: #545D6E; line-height: 1.5">Program feed us-tx/tefa · signature verified</span>
+          </div>
+        </div>
+      </section>
+    </sc-if>
+
+    <div style="display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start">
+      <div style="flex: 999 1 560px; min-width: 0; display: flex; flex-direction: column; gap: 12px">
+        <sc-for list="{{ reqs }}" as="r" hint-placeholder-count="4">
+          <section style="background: #FFFFFF; border: 1px solid #DDE1E8; border-radius: 14px; padding: 18px 20px; display: flex; flex-direction: column; gap: 12px">
+            <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px">
+              <span style="font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; padding: 3px 9px; border-radius: 999px; background: {{ r.lvlBg }}; color: {{ r.lvlFg }}">{{ r.level }}</span>
+              <span style="font-size: 12px; color: #545D6E">{{ r.kind }}</span>
+              <span style="margin-left: auto; font-size: 13px; font-weight: 600; color: {{ r.stFg }}">{{ r.state }}</span>
+            </div>
+            <div style="display: flex; flex-direction: column; gap: 4px">
+              <h2 style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 18px; font-weight: 600">{{ r.title }}</h2>
+              <p style="margin: 0; font-size: 14px; color: #3C4556; line-height: 1.5">{{ r.body }}</p>
+            </div>
+            <sc-if value="{{ r.hasStudents }}" hint-placeholder-val="{{ true }}">
+              <div style="display: flex; flex-wrap: wrap; gap: 8px">
+                <sc-for list="{{ r.students }}" as="s" hint-placeholder-count="2">
+                  <span style="font-size: 13px; padding: 6px 10px; border-radius: 8px; background: {{ s.bg }}; color: {{ s.fg }}">{{ s.text }}</span>
+                </sc-for>
+              </div>
+            </sc-if>
+            <sc-if value="{{ r.hasGrid }}" hint-placeholder-val="{{ false }}">
+              <div style="overflow-x: auto">
+                <table style="width: 100%; min-width: 520px; border-collapse: collapse; font-size: 13px">
+                  <thead>
+                    <tr style="text-align: left; color: #545D6E; font-size: 12px">
+                      <th scope="col" style="padding: 6px 8px 6px 0; font-weight: 600">Required subject</th>
+                      <th scope="col" style="padding: 6px 8px; font-weight: 600">Eli · covered by</th>
+                      <th scope="col" style="padding: 6px 0 6px 8px; font-weight: 600">June · covered by</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <sc-for list="{{ subjects }}" as="sub" hint-placeholder-count="5">
+                      <tr style="border-top: 1px solid #EEF0F3">
+                        <th scope="row" style="padding: 8px 8px 8px 0; text-align: left; font-weight: 600">{{ sub.name }}</th>
+                        <td style="padding: 8px; color: {{ sub.eliFg }}">{{ sub.eli }}</td>
+                        <td style="padding: 8px 0 8px 8px; color: {{ sub.juneFg }}; font-weight: {{ sub.juneW }}">{{ sub.june }}</td>
+                      </tr>
+                    </sc-for>
+                  </tbody>
+                </table>
+              </div>
+            </sc-if>
+            <sc-if value="{{ r.hasAction }}" hint-placeholder-val="{{ true }}">
+              <div style="display: flex; flex-wrap: wrap; gap: 8px">
+                <button type="button" style="height: 40px; padding: 0 14px; border-radius: 8px; border: 1px solid #DDE1E8; background: #FFFFFF; font: inherit; font-size: 14px; color: #161B26; cursor: pointer">{{ r.action }}</button>
+              </div>
+            </sc-if>
+          </section>
+        </sc-for>
+      </div>
+
+      <aside aria-labelledby="letter-h" style="flex: 1 1 320px; max-width: 420px; display: flex; flex-direction: column; gap: 10px">
+        <h2 id="letter-h" style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 17px; font-weight: 600">Withdrawal letter · generated</h2>
+        <div style="background: #FFFFFF; border: 1px solid #DDE1E8; border-radius: 4px; padding: 28px 26px; font-family: Georgia, 'Times New Roman', serif; font-size: 14px; line-height: 1.6; color: #161B26; display: flex; flex-direction: column; gap: 12px; box-shadow: 0 1px 2px rgba(22, 27, 38, 0.06)">
+          <span>August 14, 2026</span>
+          <span>[PRINCIPAL NAME], Principal<br>[SCHOOL NAME]<br>[SCHOOL ADDRESS]</span>
+          <span>Dear [PRINCIPAL NAME],</span>
+          <span>Please accept this letter as notice that we are withdrawing Eli [LAST NAME] (grade 5) and June [LAST NAME] (grade 1) from [SCHOOL NAME], effective August 14, 2026. Beginning August 17, 2026, they will be educated at home, which in Texas operates as a private school.</span>
+          <span>Please update your records accordingly.</span>
+          <span>Sincerely,<br>[PARENT NAME]</span>
+        </div>
+        <div style="display: flex; flex-wrap: wrap; gap: 8px">
+          <button type="button" style="height: 40px; padding: 0 14px; border-radius: 8px; border: none; background: #2952CC; font: inherit; font-size: 14px; font-weight: 600; color: #FFFFFF; cursor: pointer">Export PDF</button>
+          <button type="button" style="height: 40px; padding: 0 14px; border-radius: 8px; border: 1px solid #DDE1E8; background: #FFFFFF; font: inherit; font-size: 14px; color: #161B26; cursor: pointer">Attach proof of delivery</button>
+        </div>
+        <p style="margin: 0; font-size: 12px; color: #545D6E; line-height: 1.5">Filled from household data. Template comes from the Texas pack and is not legal advice.</p>
+      </aside>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"windowState":{"editor":"enum","options":["not_announced","announced","open","closed"],"default":"not_announced","section":"Preview"},"$preview":{"width":1440,"height":1160}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { filter: 'All', calOn: false, checking: false, checked: '2 hours ago' };
+  }
+
+  checkNow() {
+    this.setState({ checking: true });
+    setTimeout(() => this.setState({ checking: false, checked: 'just now' }), 1200);
+  }
+
+  renderVals() {
+    const s = this.state;
+    const ws = this.props.windowState ?? 'not_announced';
+
+    // Track spans Nov 1, 2026 to Jun 1, 2027 (212 days).
+    const TOTAL = 212;
+    const pct = (dayOffset) => (Math.max(0, Math.min(TOTAL, dayOffset)) / TOTAL * 100).toFixed(2) + '%';
+    const months = [['Nov', 0], ['Dec', 30], ['Jan', 61], ['Feb', 92], ['Mar', 120], ['Apr', 151], ['May', 181]];
+    const monthTicks = months.map((m) => ({ label: m[0], left: pct(m[1]) }));
+
+    const W = {
+      not_announced: {
+        pill: 'Not announced', pillBg: '#E9ECF1', pillFg: '#263042',
+        headline: 'Official 2027–28 dates have not been announced.',
+        sub: 'Projected: opens early February 2027, based on how the 2026 cycle ran. Hearth will replace this estimate with official dates the day the Comptroller posts them.',
+        band: [93, 150], official: false, today: 11, todayLabel: 'Today, Nov 12',
+        linkLabel: 'Join the state’s update list',
+        calNote: 'Added as a tentative “projected window” event. It will move to the official dates automatically when they’re published.'
+      },
+      announced: {
+        pill: 'Announced', pillBg: '#E3EAFB', pillFg: '#1B3A94',
+        headline: 'Opens Wed, Feb 3, 2027, 9:00 a.m. CT · closes Tue, Mar 30, 11:59 p.m. CT',
+        sub: 'Preview with example dates. Reminders go out 1 day before opening and 7 days before closing.',
+        band: [94, 149], official: true, today: 11, todayLabel: 'Today',
+        linkLabel: 'Official announcement',
+        calNote: 'Opening and closing are on your calendar with reminders.'
+      },
+      open: {
+        pill: 'Open now', pillBg: '#DDF0E4', pillFg: '#1C5432',
+        headline: 'Applications are open · closes in 38 days (Mar 30, 11:59 p.m. CT)',
+        sub: 'Preview with example dates. Hearth can pre-fill your students’ names and grades; you submit on the state’s site.',
+        band: [94, 149], official: true, today: 111, todayLabel: 'Today (preview: Feb 20)',
+        linkLabel: 'Apply on the official site',
+        calNote: 'Closing reminder set for Mar 23.'
+      },
+      closed: {
+        pill: 'Closed', pillBg: '#161B26', pillFg: '#FFFFFF',
+        headline: 'The 2027–28 window closed Mar 30. Award notices are tracked next.',
+        sub: 'Preview with example dates. The next cycle shows as a projection until it is announced.',
+        band: [94, 149], official: true, today: 165, todayLabel: 'Today (preview: Apr 15)',
+        linkLabel: 'Check award status',
+        calNote: 'Closed window kept in history for next year’s projection.'
+      }
+    };
+    const w = W[ws] || W.not_announced;
+    const win = Object.assign({}, w, {
+      bandLeft: pct(w.band[0]),
+      bandWidth: pct(w.band[1] - w.band[0]),
+      bandBg: w.official ? '#2952CC' : 'repeating-linear-gradient(135deg, #FDF6EA 0 6px, #FBE7C6 6px 12px)',
+      bandBorder: w.official ? 'none' : '1.5px dashed #7A4106',
+      todayLeft: pct(w.today)
+    });
+
+    const sources = [
+      { name: 'Texas Comptroller · TEFA program site', kind: 'Official · primary', result: ws === 'not_announced' ? 'No 2027–28 dates posted' : 'Dates posted', fg: ws === 'not_announced' ? '#3C4556' : '#1C5432' },
+      { name: 'Comptroller news releases', kind: 'Official · secondary', result: ws === 'not_announced' ? 'No announcement' : 'Announcement found', fg: ws === 'not_announced' ? '#3C4556' : '#1C5432' },
+      { name: 'Texas Legislature, 2027 session (Jan 12 – May 31)', kind: 'Watch · rules may change', result: 'Watching', fg: '#7A4106' }
+    ];
+
+    const history = [
+      { when: 'Mar 2026', what: '2026–27 close extended from Mar 17 to Mar 31. Two official pages disagreed for a while, so changes are reviewed before they ship.' },
+      { when: 'Feb 4, 2026', what: '2026–27 window opened at 9:00 a.m. CT.' }
+    ];
+
+    const navItems = [
+      ['Today', 'Today.dc.html'], ['Week planner', 'Main.dc.html'], ['Lessons', '#'], ['Gradebook', 'Gradebook.dc.html'],
+      ['Books', 'Books.dc.html'], ['Compliance', 'Compliance.dc.html'], ['Library', 'Library.dc.html'], ['Community', '#'], ['Plugins', '#']
+    ];
+    const nav = navItems.map((n) => {
+      const active = n[0] === 'Compliance';
+      return { label: n[0], href: n[1], bg: active ? '#E3EAFB' : 'transparent', fg: active ? '#1B3A94' : '#2C3445', weight: active ? '700' : '500' };
+    });
+    const filters = ['All', 'Required', 'Optional', 'Recommended'].map((f) => {
+      const on = s.filter === f;
+      return { label: f, pressed: on ? 'true' : 'false', bg: on ? '#161B26' : '#FFFFFF', fg: on ? '#FFFFFF' : '#161B26', border: on ? '#161B26' : '#DDE1E8', pick: () => this.setState({ filter: f }) };
+    });
+    const LV = { Required: ['#E3EAFB', '#1B3A94'], Recommended: ['#E9ECF1', '#263042'] };
+    const all = [
+      { level: 'Required', kind: 'One-time · per student previously enrolled', title: 'Written withdrawal from public school',
+        body: 'Send the school a written withdrawal that states the date homeschooling begins. No meeting, curriculum review or district approval is needed.',
+        state: 'Done', stFg: '#1C5432', hasStudents: true,
+        students: [{ text: 'Eli · sent Aug 14 · proof attached', bg: '#DDF0E4', fg: '#1C5432' }, { text: 'June · sent Aug 14 · proof attached', bg: '#DDF0E4', fg: '#1C5432' }],
+        hasGrid: false, hasAction: true, action: 'View letter' },
+      { level: 'Required', kind: 'Continuous', title: 'Bona fide curriculum in visual form',
+        body: 'Instruction must be genuine and use visual materials (books, workbooks, video, online). It must cover the five subjects below. Hearth maps your courses to them.',
+        state: '1 gap', stFg: '#A3261A', hasStudents: false, students: [], hasGrid: true, hasAction: true, action: 'Map a course to Grammar' },
+      { level: 'Recommended', kind: 'Monthly · Hearth suggestion, not law', title: 'Portfolio work samples',
+        body: 'A few dated pieces of real work per subject each month, gathered automatically from submissions you star. Builds a per-term PDF.',
+        state: 'Due Nov 30', stFg: '#263042', hasStudents: true,
+        students: [{ text: 'Eli · 4 of 10 saved', bg: '#E3EAFB', fg: '#1B3A94' }, { text: 'June · 7 of 8 saved', bg: '#FCEBD2', fg: '#7A4106' }],
+        hasGrid: false, hasAction: true, action: 'Open portfolio' },
+      { level: 'Recommended', kind: 'Continuous · automatic', title: 'Attendance and hours log',
+        body: 'Built from completed calendar blocks, so there is nothing extra to fill in.',
+        state: '58 days logged', stFg: '#263042', hasStudents: false, students: [], hasGrid: false, hasAction: false, action: '' }
+    ];
+    const reqs = all.filter((r) => s.filter === 'All' || r.level === s.filter).map((r) => Object.assign({}, r, { lvlBg: LV[r.level][0], lvlFg: LV[r.level][1] }));
+    const ok = '#1C5432'; const gap = '#A3261A';
+    const subjects = [
+      { name: 'Reading', eli: 'Language Arts 5', june: 'Reading 1' },
+      { name: 'Spelling', eli: 'Language Arts 5', june: 'Reading 1 · sight words' },
+      { name: 'Grammar', eli: 'Language Arts 5', june: 'Not mapped yet', gap: true },
+      { name: 'Mathematics', eli: 'Math 5 · AoPS Prealgebra', june: 'Math 1 · Beast Academy' },
+      { name: 'Good citizenship', eli: 'Civics block', june: 'Read-aloud & history' }
+    ].map((x) => ({ name: x.name, eli: x.eli, june: x.june, eliFg: ok, juneFg: x.gap ? gap : ok, juneW: x.gap ? '700' : '400' }));
+
+    return {
+      nav: nav, filters: filters, reqs: reqs, subjects: subjects,
+      showWindow: s.filter === 'All' || s.filter === 'Optional',
+      win: win, monthTicks: monthTicks, sources: sources, history: history,
+      checked: s.checked,
+      checkLabel: s.checking ? 'Checking sources…' : 'Check sources now',
+      checkNow: () => this.checkNow(),
+      calOn: s.calOn, calPressed: s.calOn ? 'true' : 'false',
+      calBg: s.calOn ? '#DDF0E4' : '#2952CC', calFg: s.calOn ? '#1C5432' : '#FFFFFF',
+      calLabel: s.calOn ? 'On your calendar' : (ws === 'not_announced' ? 'Add projected window to calendar' : 'Add to calendar'),
+      toggleCal: () => this.setState({ calOn: !this.state.calOn })
+    };
+  }
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hearth — Gradebook</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Space+Grotesk:wght@500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F4F5F7}
+a{color:#2952CC}a:hover{color:#1B3A94}
+</style>
+</helmet>
+<div style="font-family: Inter, system-ui, sans-serif; color: #161B26; background: #F4F5F7; display: flex; flex-wrap: wrap; min-height: 940px">
+
+  <nav aria-label="Main" style="flex: 1 1 220px; max-width: 260px; box-sizing: border-box; padding: 24px 16px; background: #FFFFFF; border-right: 1px solid #DDE1E8; display: flex; flex-direction: column; gap: 20px">
+    <div style="display: flex; flex-direction: column; gap: 2px; padding: 0 8px">
+      <span style="font-family: 'Space Grotesk', Inter, sans-serif; font-size: 24px; font-weight: 700; letter-spacing: -0.02em">Hearth</span>
+      <span style="font-size: 12px; color: #545D6E">[FAMILY NAME] Homeschool</span>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 2px">
+      <sc-for list="{{ nav }}" as="n" hint-placeholder-count="9">
+        <a href="{{ n.href }}" style="display: block; padding: 10px 12px; border-radius: 8px; text-decoration: none; font-size: 14px; font-weight: {{ n.weight }}; background: {{ n.bg }}; color: {{ n.fg }}">{{ n.label }}</a>
+      </sc-for>
+    </div>
+    <div style="margin-top: auto; padding: 12px; border-radius: 10px; background: #F4F5F7; font-size: 12px; color: #545D6E; line-height: 1.5">Desktop mode · data stored on this computer</div>
+  </nav>
+
+  <main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 24px 28px; display: flex; flex-direction: column; gap: 18px">
+    <header style="display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px">
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <span style="font-size: 13px; color: #545D6E">Fall term</span>
+        <h1 style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 30px; font-weight: 600; letter-spacing: -0.02em">Gradebook</h1>
+      </div>
+      <div role="group" aria-label="Student" style="display: flex; gap: 8px">
+        <sc-for list="{{ studentTabs }}" as="t" hint-placeholder-count="2">
+          <button type="button" aria-pressed="{{ t.pressed }}" onClick="{{ t.pick }}" style="height: 44px; padding: 0 18px; border-radius: 999px; border: 1px solid {{ t.border }}; background: {{ t.bg }}; color: {{ t.fg }}; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">{{ t.label }}</button>
+        </sc-for>
+      </div>
+    </header>
+
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px">
+      <sc-for list="{{ courseCards }}" as="c" hint-placeholder-count="4">
+        <button type="button" aria-pressed="{{ c.pressed }}" onClick="{{ c.pick }}" style="text-align: left; padding: 16px; border-radius: 12px; border: 2px solid {{ c.border }}; background: #FFFFFF; font: inherit; color: #161B26; cursor: pointer; display: flex; flex-direction: column; gap: 6px">
+          <span style="font-size: 15px; font-weight: 600">{{ c.name }}</span>
+          <span style="font-family: 'Space Grotesk', Inter, sans-serif; font-size: 26px; font-weight: 700; color: {{ c.ink }}">{{ c.avg }}</span>
+          <span style="font-size: 12px; color: #545D6E">{{ c.scheme }}</span>
+        </button>
+      </sc-for>
+    </div>
+
+    <div style="display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start">
+      <section aria-labelledby="asg-h" style="flex: 999 1 560px; min-width: 0; background: #FFFFFF; border: 1px solid #DDE1E8; border-radius: 14px; padding: 20px; display: flex; flex-direction: column; gap: 12px">
+        <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 8px">
+          <h2 id="asg-h" style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 19px; font-weight: 600">{{ courseName }} · assignments</h2>
+          <span style="font-size: 13px; color: #545D6E">{{ weights }}</span>
+        </div>
+        <div style="overflow-x: auto">
+          <table style="width: 100%; min-width: 620px; border-collapse: collapse; font-size: 14px">
+            <thead>
+              <tr style="text-align: left; color: #545D6E; font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em">
+                <th scope="col" style="padding: 8px 8px 8px 0; font-weight: 600">Assignment</th>
+                <th scope="col" style="padding: 8px; font-weight: 600">Category</th>
+                <th scope="col" style="padding: 8px; font-weight: 600">Due</th>
+                <th scope="col" style="padding: 8px; font-weight: 600">Status</th>
+                <th scope="col" style="padding: 8px; font-weight: 600">Score</th>
+                <th scope="col" style="padding: 8px 0 8px 8px; font-weight: 600; text-align: right">Grade</th>
+              </tr>
+            </thead>
+            <tbody>
+              <sc-for list="{{ rows }}" as="r" hint-placeholder-count="6">
+                <tr style="border-top: 1px solid #EEF0F3">
+                  <td style="padding: 10px 8px 10px 0"><div style="display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 600">{{ r.title }}</span><span style="font-size: 12px; color: #545D6E">{{ r.sub }}</span></div></td>
+                  <td style="padding: 10px 8px; color: #3C4556">{{ r.cat }}</td>
+                  <td style="padding: 10px 8px; color: #3C4556; white-space: nowrap">{{ r.due }}</td>
+                  <td style="padding: 10px 8px"><span style="font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: {{ r.stBg }}; color: {{ r.stFg }}">{{ r.status }}</span></td>
+                  <td style="padding: 10px 8px">
+                    <div style="display: flex; align-items: center; gap: 6px">
+                      <label for="{{ r.inputId }}" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">{{ r.title }} score</label>
+                      <input id="{{ r.inputId }}" type="number" min="0" max="{{ r.max }}" value="{{ r.score }}" onChange="{{ r.setScore }}" style="width: 64px; height: 36px; box-sizing: border-box; padding: 0 8px; border: 1px solid #C9CFD9; border-radius: 8px; font: inherit; font-size: 14px; color: #161B26">
+                      <span style="font-size: 13px; color: #545D6E">/ {{ r.max }}</span>
+                    </div>
+                  </td>
+                  <td style="padding: 10px 0 10px 8px; text-align: right; font-weight: 700; color: {{ r.gradeInk }}">{{ r.grade }}</td>
+                </tr>
+              </sc-for>
+            </tbody>
+          </table>
+        </div>
+        <p style="margin: 0; font-size: 12px; color: #545D6E">Type a score to see the course average update. Blank scores are excluded, not counted as zero.</p>
+      </section>
+
+      <aside aria-labelledby="les-h" style="flex: 1 1 280px; max-width: 380px; background: #FFFFFF; border: 1px solid #DDE1E8; border-radius: 14px; padding: 20px; display: flex; flex-direction: column; gap: 14px">
+        <h2 id="les-h" style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 19px; font-weight: 600">Lessons</h2>
+        <div style="display: flex; flex-direction: column; gap: 6px">
+          <div style="display: flex; justify-content: space-between; font-size: 13px"><span style="font-weight: 600">{{ unitName }}</span><span style="color: #545D6E">{{ unitPctText }}</span></div>
+          <div aria-hidden="true" style="height: 8px; border-radius: 999px; background: #EEF0F3; overflow: hidden"><div style="height: 8px; width: {{ unitPct }}; background: {{ accent }}; border-radius: 999px"></div></div>
+        </div>
+        <div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px">
+          <sc-for list="{{ board }}" as="col" hint-placeholder-count="3">
+            <div style="display: flex; flex-direction: column; gap: 6px">
+              <span style="font-size: 12px; font-weight: 700; color: #3C4556">{{ col.label }} · {{ col.count }}</span>
+              <sc-for list="{{ col.items }}" as="it" hint-placeholder-count="2">
+                <div style="padding: 8px; border-radius: 8px; background: {{ col.bg }}; color: {{ col.fg }}; font-size: 12px; font-weight: 600; line-height: 1.35">{{ it }}</div>
+              </sc-for>
+            </div>
+          </sc-for>
+        </div>
+        <a href="Main.dc.html" style="font-size: 13px; font-weight: 600">See these lessons on the week planner</a>
+      </aside>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":940}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { student: 'eli', course: { eli: 'm5', june: 'rd1' }, scores: {} };
+    this.data = {
+      eli: {
+        accent: '#2952CC', ink: '#1B3A94', tint: '#E3EAFB',
+        courses: [
+          { id: 'm5', name: 'Math 5', scheme: 'points', schemeLabel: 'Weighted percent', weights: { Test: 40, Practice: 30, Project: 30 }, unit: 'Unit 4 · Fractions', unitPct: 60,
+            board: { todo: ['Mixed numbers', 'Fractions quiz'], doing: ['Adding unlike denominators'], done: ['Equivalent fractions', 'Comparing fractions'] },
+            items: [
+              { id: 'm1', title: 'Equivalent fractions practice', sub: 'Lesson 4.1', cat: 'Practice', due: 'Nov 2', status: 'Done', score: 18, max: 20 },
+              { id: 'm2', title: 'Comparing fractions worksheet', sub: 'Lesson 4.2', cat: 'Practice', due: 'Nov 4', status: 'Done', score: 17, max: 20 },
+              { id: 'm3', title: 'Unit 3 test · decimals', sub: 'Proctored at home', cat: 'Test', due: 'Oct 30', status: 'Done', score: 46, max: 50 },
+              { id: 'm4', title: 'Recipe scaling project', sub: 'Bake bread, double the recipe', cat: 'Project', due: 'Nov 6', status: 'Done', score: 27, max: 30 },
+              { id: 'm5', title: 'Adding unlike denominators', sub: 'Lesson 4.3', cat: 'Practice', due: 'Nov 12', status: 'In progress', score: '', max: 20 },
+              { id: 'm6', title: 'Fractions quiz', sub: 'Carried over from Tue', cat: 'Test', due: 'Nov 13', status: 'To do', score: '', max: 25 }
+            ] },
+          { id: 'la5', name: 'Language Arts 5', scheme: 'points', schemeLabel: 'Weighted percent', weights: { Writing: 50, Grammar: 30, Reading: 20 }, unit: 'Unit 3 · Persuasive writing', unitPct: 35,
+            board: { todo: ['Counter-arguments', 'Final draft'], doing: ['Book report outline'], done: ['Thesis statements'] },
+            items: [
+              { id: 'l1', title: 'Thesis statement drills', sub: 'Lesson 3.1', cat: 'Grammar', due: 'Nov 3', status: 'Done', score: 9, max: 10 },
+              { id: 'l2', title: 'Treasure Island ch. 1–6 questions', sub: 'Comprehension check', cat: 'Reading', due: 'Nov 5', status: 'Done', score: 8, max: 10 },
+              { id: 'l3', title: 'Book report outline', sub: 'Submitted in portal 8:42', cat: 'Writing', due: 'Nov 12', status: 'Needs grading', score: '', max: 20 }
+            ] },
+          { id: 'sci5', name: 'Science 5', scheme: 'points', schemeLabel: 'Weighted percent', weights: { Lab: 60, Quiz: 40 }, unit: 'Unit 2 · Simple machines', unitPct: 80,
+            board: { todo: ['Pulley lab'], doing: [], done: ['Levers', 'Inclined planes', 'Wheel and axle'] },
+            items: [
+              { id: 's1', title: 'Lever lab report', sub: 'Lesson 2.1', cat: 'Lab', due: 'Oct 27', status: 'Done', score: 19, max: 20 },
+              { id: 's2', title: 'Simple machines quiz', sub: 'Lesson 2.3', cat: 'Quiz', due: 'Nov 9', status: 'Done', score: 13, max: 15 }
+            ] },
+          { id: 'cod', name: 'Coding project', scheme: 'points', schemeLabel: 'Weighted percent', weights: { Milestone: 100 }, unit: 'Project · Snake game', unitPct: 50,
+            board: { todo: ['Score counter'], doing: ['Collision detection'], done: ['Game loop', 'Draw the board'] },
+            items: [
+              { id: 'c1', title: 'Game loop runs', sub: 'Milestone 1', cat: 'Milestone', due: 'Oct 29', status: 'Done', score: 10, max: 10 },
+              { id: 'c2', title: 'Snake moves with arrow keys', sub: 'Milestone 2', cat: 'Milestone', due: 'Nov 5', status: 'Done', score: 9, max: 10 }
+            ] }
+        ]
+      },
+      june: {
+        accent: '#F2A541', ink: '#7A4106', tint: '#FCEBD2',
+        courses: [
+          { id: 'rd1', name: 'Reading 1', scheme: 'mastery', schemeLabel: 'Mastery, 1–4', weights: {}, unit: 'Short vowels & blends', unitPct: 55,
+            board: { todo: ['Blends: st, sp', 'Sight words set 6'], doing: ['Blends: bl, cl'], done: ['Short a', 'Short i', 'Short o'] },
+            items: [
+              { id: 'r1', title: 'Short a word families', sub: 'Read-aloud check', cat: 'Phonics', due: 'Oct 28', status: 'Done', score: 4, max: 4 },
+              { id: 'r2', title: 'Sight words set 5', sub: 'Flash cards', cat: 'Sight words', due: 'Nov 4', status: 'Done', score: 3, max: 4 },
+              { id: 'r3', title: 'Blends: bl, cl', sub: 'Lesson in progress', cat: 'Phonics', due: 'Nov 12', status: 'In progress', score: '', max: 4 }
+            ] },
+          { id: 'ma1', name: 'Math 1', scheme: 'mastery', schemeLabel: 'Mastery, 1–4', weights: {}, unit: 'Addition within 20', unitPct: 40,
+            board: { todo: ['Doubles', 'Word problems'], doing: ['Make ten'], done: ['Counting on'] },
+            items: [
+              { id: 'n1', title: 'Counting on from 10', sub: 'Manipulatives', cat: 'Number sense', due: 'Nov 2', status: 'Done', score: 4, max: 4 },
+              { id: 'n2', title: 'Make ten with blocks', sub: 'Lesson in progress', cat: 'Number sense', due: 'Nov 12', status: 'In progress', score: '', max: 4 }
+            ] },
+          { id: 'hw1', name: 'Handwriting', scheme: 'mastery', schemeLabel: 'Mastery, 1–4', weights: {}, unit: 'Lowercase letters', unitPct: 70,
+            board: { todo: ['Letters x–z'], doing: ['Letters t–w'], done: ['Letters a–s'] },
+            items: [
+              { id: 'h1', title: 'Letters p–s page', sub: 'Photo upload', cat: 'Practice', due: 'Nov 9', status: 'Done', score: 3, max: 4 },
+              { id: 'h2', title: 'Letters t–w page', sub: 'Photo uploaded 9:31', cat: 'Practice', due: 'Nov 12', status: 'Needs grading', score: '', max: 4 }
+            ] }
+        ]
+      }
+    };
+  }
+
+  scoreOf(item) {
+    const v = this.state.scores[item.id];
+    return v === undefined ? item.score : v;
+  }
+
+  letter(p) {
+    if (p >= 93) return 'A'; if (p >= 90) return 'A-'; if (p >= 87) return 'B+'; if (p >= 83) return 'B';
+    if (p >= 80) return 'B-'; if (p >= 77) return 'C+'; if (p >= 73) return 'C'; if (p >= 70) return 'C-'; return 'D';
+  }
+
+  average(course) {
+    const scored = course.items.filter((i) => this.scoreOf(i) !== '' && this.scoreOf(i) !== null && !isNaN(Number(this.scoreOf(i))));
+    if (!scored.length) return '—';
+    if (course.scheme === 'mastery') {
+      const m = scored.reduce((a, i) => a + Number(this.scoreOf(i)), 0) / scored.length;
+      return m.toFixed(1) + ' / 4';
+    }
+    let total = 0; let wsum = 0;
+    Object.keys(course.weights).forEach((cat) => {
+      const inCat = scored.filter((i) => i.cat === cat);
+      if (!inCat.length) return;
+      const pct = inCat.reduce((a, i) => a + Number(this.scoreOf(i)) / i.max, 0) / inCat.length * 100;
+      total += pct * course.weights[cat]; wsum += course.weights[cat];
+    });
+    if (!wsum) return '—';
+    const p = total / wsum;
+    return Math.round(p) + '% ' + this.letter(p);
+  }
+
+  renderVals() {
+    const s = this.state;
+    const stu = this.data[s.student];
+    const courseId = s.course[s.student];
+    const course = stu.courses.find((c) => c.id === courseId) || stu.courses[0];
+
+    const navItems = [
+      ['Today', 'Today.dc.html'], ['Week planner', 'Main.dc.html'], ['Lessons', '#'], ['Gradebook', 'Gradebook.dc.html'],
+      ['Books', 'Books.dc.html'], ['Compliance', 'Compliance.dc.html'], ['Library', 'Library.dc.html'], ['Community', '#'], ['Plugins', '#']
+    ];
+    const nav = navItems.map((n) => {
+      const active = n[0] === 'Gradebook';
+      return { label: n[0], href: n[1], bg: active ? '#E3EAFB' : 'transparent', fg: active ? '#1B3A94' : '#2C3445', weight: active ? '700' : '500' };
+    });
+
+    const studentTabs = [['eli', 'Eli · 5th'], ['june', 'June · 1st']].map((t) => {
+      const on = s.student === t[0];
+      const d = this.data[t[0]];
+      return { label: t[1], pressed: on ? 'true' : 'false', bg: on ? d.ink : '#FFFFFF', fg: on ? '#FFFFFF' : '#161B26', border: on ? d.ink : '#DDE1E8', pick: () => this.setState({ student: t[0] }) };
+    });
+
+    const courseCards = stu.courses.map((c) => {
+      const on = c.id === course.id;
+      return {
+        name: c.name, avg: this.average(c), scheme: c.schemeLabel, ink: stu.ink,
+        border: on ? stu.accent : '#DDE1E8', pressed: on ? 'true' : 'false',
+        pick: () => { const next = Object.assign({}, this.state.course); next[this.state.student] = c.id; this.setState({ course: next }); }
+      };
+    });
+
+    const ST = {
+      'Done': ['#DDF0E4', '#1C5432'], 'In progress': [stu.tint, stu.ink], 'To do': ['#E9ECF1', '#263042'], 'Needs grading': ['#FDE7E4', '#A3261A']
+    };
+    const rows = course.items.map((i) => {
+      const sc = this.scoreOf(i);
+      const has = sc !== '' && sc !== null && !isNaN(Number(sc));
+      let grade = '—';
+      if (has) grade = course.scheme === 'mastery' ? 'Level ' + Number(sc) : Math.round(Number(sc) / i.max * 100) + '%';
+      const st = ST[i.status] || ST['To do'];
+      return {
+        title: i.title, sub: i.sub, cat: i.cat, due: i.due, status: i.status, stBg: st[0], stFg: st[1],
+        max: i.max, score: sc === undefined ? '' : sc, inputId: 'score-' + i.id, grade: grade, gradeInk: has ? stu.ink : '#545D6E',
+        setScore: (e) => { const v = e && e.target ? e.target.value : ''; const next = Object.assign({}, this.state.scores); next[i.id] = v; this.setState({ scores: next }); }
+      };
+    });
+
+    const weightText = course.scheme === 'mastery' ? 'Mastery scale: 1 beginning · 2 developing · 3 proficient · 4 mastered' : Object.keys(course.weights).map((k) => k + ' ' + course.weights[k] + '%').join(' · ');
+    const b = course.board;
+    const board = [
+      { label: 'To do', count: b.todo.length, items: b.todo, bg: '#F1F2F5', fg: '#263042' },
+      { label: 'Doing', count: b.doing.length, items: b.doing, bg: stu.tint, fg: stu.ink },
+      { label: 'Done', count: b.done.length, items: b.done, bg: '#DDF0E4', fg: '#1C5432' }
+    ];
+
+    return {
+      nav: nav, studentTabs: studentTabs, courseCards: courseCards, rows: rows,
+      courseName: course.name, weights: weightText,
+      unitName: course.unit, unitPct: course.unitPct + '%', unitPctText: course.unitPct + '% of lessons done',
+      accent: stu.accent, board: board
+    };
+  }
+}
+</script>
+</body>
+</html>
