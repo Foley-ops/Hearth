@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, fill in the drift checklist from `IDEA.md` §7.
 
-**Current step:** S030
+**Current step:** S031
 
 ## Steps
 
@@ -41,7 +41,7 @@ Update after every step: tick the box, add the commit hash. At each phase gate, 
 - [x] S027 · Students and derived age — b2e6e64
 - [x] S028 · Terms and breaks — 57ebf44
 - [x] S029 · Blob store — 84cdfa1
-- [ ] S030 · Audit log
+- [x] S030 · Audit log — 9b34a50
 - [ ] S031 · Phase gate 1
 
 ### Phase 2 — Authentication and the command API
@@ -328,6 +328,21 @@ Gate: S012  Date: 2026-11-12
 9 every feature traces to R1–R21 / non-negotiables: yes
 10 everything exportable: yes
 Notes: Re-read IDEA.md. Only tooling exists (workspace, web scaffold, tokens, CI, fixtures); nothing networked, no data, no screens yet, so each question holds trivially. Fonts are bundled locally (no CDN).
+```
+
+```
+Gate: S031  Date: 2026-11-12
+1 offline ok: yes
+2 data local unless guardian enabled sync: yes
+3 students blocked from siblings/guardian data: yes
+4 every student feature works in browser + tablet, no phone: yes
+5 schedule changes by drag and drop, undoable: yes
+6 program dates from feed/pack with source + last checked: yes
+7 no textbook text or problems stored or shipped: yes
+8 screens match mockups: yes
+9 every feature traces to R1–R21 / non-negotiables: yes
+10 everything exportable: yes
+Notes: Re-read IDEA.md. Core storage only: SQLite file in the data dir, blobs on local disk, no network code. Student age is derived from birthdate (R1). Audit log records every mutation (non-negotiable 10, visible/reversible). No UI yet, so 4/5/8 hold trivially; export arrives in Phase 12 and the schema is plain SQLite (exportable).
 ```
 
 ## Noticed (not in the current step)
