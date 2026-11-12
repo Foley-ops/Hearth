@@ -1,0 +1,30 @@
+import { Navigate, type RouteObject } from 'react-router';
+import { Placeholder } from './Placeholder';
+
+/** Every route in PROJECT §B6. Screens replace their placeholder as they are built. */
+export const routes: RouteObject[] = [
+  { path: '/', element: <Navigate to="/today" replace /> },
+  { path: '/setup', element: <Placeholder title="Set up Hearth" /> },
+  { path: '/login', element: <Placeholder title="Sign in" /> },
+  { path: '/today', element: <Placeholder title="Today" /> },
+  { path: '/week', element: <Placeholder title="Week planner" /> },
+  { path: '/lessons', element: <Placeholder title="Lessons" /> },
+  { path: '/gradebook', element: <Placeholder title="Gradebook" /> },
+  { path: '/books', element: <Placeholder title="Books" /> },
+  { path: '/books/textbooks/:id/builder', element: <Placeholder title="Assignment builder" /> },
+  { path: '/books/textbooks/:id/structure', element: <Placeholder title="Structure" /> },
+  { path: '/compliance', element: <Placeholder title="Compliance" /> },
+  { path: '/library', element: <Placeholder title="Library" /> },
+  { path: '/review/:submissionId', element: <Placeholder title="Review" /> },
+  { path: '/portfolio/:studentId', element: <Placeholder title="Portfolio" /> },
+  { path: '/settings/*', element: <Placeholder title="Settings" /> },
+  { path: '/community/*', element: <Placeholder title="Community" /> },
+  { path: '/plugins', element: <Placeholder title="Plugins" /> },
+  { path: '/student/today', element: <Placeholder title="Today" /> },
+  { path: '/student/work', element: <Placeholder title="My work" /> },
+  { path: '/student/work/:assignmentId', element: <Placeholder title="Assignment" /> },
+  { path: '/student/books', element: <Placeholder title="Books" /> },
+  { path: '/student/grades', element: <Placeholder title="My grades" /> },
+  { path: '/student/portfolio', element: <Placeholder title="Portfolio" /> },
+  { path: '*', element: <Placeholder title="Page not found" /> },
+];

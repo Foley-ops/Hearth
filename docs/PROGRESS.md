@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, fill in the drift checklist from `IDEA.md` §7.
 
-**Current step:** S055
+**Current step:** S056
 
 ## Steps
 
@@ -72,7 +72,7 @@ Update after every step: tick the box, add the commit hash. At each phase gate, 
 - [x] S052 · Household-server toggle — 54040b5
 - [x] S053 · mDNS (optional) — 496b9eb
 - [x] S054 · Desktop packaging smoke test — 7baad40
-- [ ] S055 · Phase gate 3
+- [x] S055 · Phase gate 3 — 2e64980
 
 ### Phase 4 — Web foundation (guardian shell, setup, settings)
 
