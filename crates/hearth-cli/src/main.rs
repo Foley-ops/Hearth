@@ -45,6 +45,22 @@ enum FeedCommand {
         #[arg(long)]
         force: bool,
     },
+    /// Merge a reviewed pending change into published/<jurisdiction>.json (bumps the version, adds history).
+    Approve {
+        /// The pending change id (file name in pending/ without .json).
+        id: String,
+        /// Who checked it against the official page.
+        #[arg(long)]
+        by: String,
+    },
+    /// Sign published/<jurisdiction>.json with HEARTH_FEED_SK (writes the .sig next to it).
+    Sign {
+        /// Jurisdiction, e.g. US-TX.
+        #[arg(default_value = "US-TX")]
+        jurisdiction: String,
+    },
+    /// Check a feed file against its .sig and public.key.
+    Verify { file: PathBuf },
 }
 
 #[tokio::main]
@@ -61,6 +77,23 @@ async fn main() -> anyhow::Result<()> {
                 println!("Wrote {}.", feeds.join("public.key").display());
                 println!("Secret key (shown once; store it as HEARTH_FEED_SK, never commit it):");
                 println!("{secret}");
+            }
+            FeedCommand::Approve { id, by } => {
+                let path = hearth_feedwatch::publish::approve(&feeds, &id, &by, chrono::Utc::now())?;
+                println!("Approved {id} into {}. Sign it next: hearth-cli feed sign", path.display());
+            }
+            FeedCommand::Sign { jurisdiction } => {
+                let secret =
+                    std::env::var("HEARTH_FEED_SK").context("set HEARTH_FEED_SK to the secret from feed keygen")?;
+                let file = hearth_feedwatch::publish::published_path(&feeds, &jurisdiction);
+                let sig = hearth_feedwatch::publish::sign(&file, &secret)?;
+                hearth_feedwatch::publish::verify_file(&file, &feeds.join("public.key"))
+                    .context("the signature does not match public.key")?;
+                println!("Signed {} -> {}", file.display(), sig.display());
+            }
+            FeedCommand::Verify { file } => {
+                let feed = hearth_feedwatch::publish::verify_file(&file, &feeds.join("public.key"))?;
+                println!("OK: {} version {} ({} window(s))", feed.jurisdiction, feed.version, feed.windows.len());
             }
         },
         Command::Seed { demo, data_dir } => {
