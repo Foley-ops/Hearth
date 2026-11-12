@@ -114,6 +114,18 @@ pub const ROWS: &[Row] = &[
     ("structure.setStatus", r#"{"id":"$ELI_NODE","status":"done"}"#, [A, A, D, D]),
     ("structure.importPack", r#"{"textbookId":"$ELI_TEXTBOOK","pack":{}}"#, [A, D, D, D]),
     ("structure.exportPack", r#"{"textbookId":"$ELI_TEXTBOOK"}"#, [A, D, D, D]),
+    // assignment builder
+    ("template.list", "{}", [A, A, D, D]),
+    (
+        "assignment.generatePreview",
+        r#"{"textbookId":"$ELI_TEXTBOOK","nodeIds":["$ELI_NODE"],"templateKey":"aops-section"}"#,
+        [A, D, D, D],
+    ),
+    (
+        "assignment.generateCommit",
+        r#"{"textbookId":"$ELI_TEXTBOOK","nodeIds":["$ELI_NODE"],"templateKey":"aops-section","days":["MO"]}"#,
+        [A, D, D, D],
+    ),
     // answer keys: guardians only, never students
     ("answerKey.list", r#"{"textbookId":"$ELI_TEXTBOOK"}"#, [A, D, D, D]),
     (

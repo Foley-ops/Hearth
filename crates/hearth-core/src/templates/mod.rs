@@ -8,6 +8,7 @@ use crate::db::Pool;
 use crate::ids::new_id;
 use crate::{CoreError, CoreResult};
 
+pub mod commit;
 pub mod generate;
 pub mod pacing;
 pub mod place;
