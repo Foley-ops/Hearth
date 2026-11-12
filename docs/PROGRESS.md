@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, fill in the drift checklist from `IDEA.md` §7.
 
-**Current step:** S100
+**Current step:** S101
 
 ## Steps
 
@@ -126,7 +126,7 @@ Update after every step: tick the box, add the commit hash. At each phase gate, 
 - [x] S097 · Lessons page — e7e7ea0
 - [x] S098 · Course editor — 5c2685b
 - [x] S099 · Grading queue component — d2ed6b4
-- [ ] S100 · Gradebook end-to-end
+- [x] S100 · Gradebook end-to-end — 812cf47
 - [ ] S101 · Phase gate 6
 
 ### Phase 7 — Books: reading log and textbooks
@@ -403,6 +403,21 @@ Gate: S090  Date: 2026-11-12
 9 every feature traces to R1–R21 / non-negotiables: yes
 10 everything exportable: yes
 Notes: Compared /week with Main.dc.html: header (term · week N, Week of …), Prev/This week/Next, Day|Week|Month with dark selected segment, Shift unfinished forward, Add block; legend and hint text; grid with day/lane heads, 30-min 34px rows from household day start to end, Today pill and tinted column; blocks with category tints, time line at ≥1 h, Plan/Now/Done pill, Overlap chip, dashed read-only external blocks; aside Unscheduled / Day rhythms / This week, as scheduled. Drag (dnd-kit), resize, keyboard path with aria-live, recurring scope dialog, and Undo on every move (fixed before this gate so Q5 is yes). All local; no network.
+```
+
+```
+Gate: S101  Date: 2026-11-12
+1 offline ok: yes
+2 data local unless guardian enabled sync: yes
+3 students blocked from siblings/guardian data: yes
+4 every student feature works in browser + tablet, no phone: yes
+5 schedule changes by drag and drop, undoable: yes
+6 program dates from feed/pack with source + last checked: yes
+7 no textbook text or problems stored or shipped: yes
+8 screens match mockups: yes
+9 every feature traces to R1–R21 / non-negotiables: yes
+10 everything exportable: yes
+Notes: Courses, lessons, assignments and the gradebook are local SQLite data. Students: course/lesson/assignment lists are pinned to their own id; gradebook.course is refused for a sibling and hidden when can_see_grades is off (matrix rows cover every new command for guardian, co-teacher, own student and sibling). Gradebook matches Gradebook.dc.html (student pills, course cards with averages, assignments table with status chips and score inputs, blank-not-zero note, lessons side panel). Lessons board drags between columns with button alternatives. No program dates involved.
 ```
 
 ## Noticed (not in the current step)
