@@ -3,5 +3,6 @@
 pub mod error;
 pub mod ids;
 pub mod telemetry;
+pub mod time;
 
 pub use error::{CoreError, CoreResult};
