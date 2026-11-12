@@ -10,6 +10,7 @@ use crate::{CoreError, CoreResult};
 
 pub mod generate;
 pub mod pacing;
+pub mod place;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Step {
