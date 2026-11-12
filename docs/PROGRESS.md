@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, fill in the drift checklist from `IDEA.md` §7.
 
-**Current step:** S200
+**Current step:** S201
 
 ## Steps
 
@@ -253,7 +253,7 @@ Update after every step: tick the box, add the commit hash. At each phase gate, 
 - [x] S197 · Microsoft adapter — 7abaa44
 - [x] S198 · CalDAV adapter — 88ba6b6
 - [x] S199 · Calendar settings and ghost blocks — 1c7722a
-- [ ] S200 · Resource directory pack
+- [x] S200 · Resource directory pack — 62d1714
 - [ ] S201 · Link checker
 - [ ] S202 · Library: materials
 - [ ] S203 · Research pack and maintainer tool

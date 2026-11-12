@@ -76,6 +76,14 @@ impl App {
                 if let Err(e) = run.await {
                     tracing::warn!("daily backup failed: {e}");
                 }
+                // Library links: checked weekly so a dead link is never shown as live.
+                let now = chrono::Utc::now();
+                if hearth_core::library::linkcheck::due(&app.pool, now).await.unwrap_or(false) {
+                    let http = hearth_core::library::linkcheck::client(hearth_core::library::linkcheck::TIMEOUT);
+                    if let Err(e) = hearth_core::library::linkcheck::check_all(&app.pool, &http, now).await {
+                        tracing::warn!("link check failed: {e}");
+                    }
+                }
                 tokio::time::sleep(std::time::Duration::from_secs(3600)).await;
             }
         });

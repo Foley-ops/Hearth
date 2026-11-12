@@ -255,6 +255,10 @@ mod tests {
         e.exported_at = String::new();
         // Audit entries record the export itself.
         e.tables.remove("audit_log");
+        // Built-in packs record when this install loaded them.
+        for row in e.tables.get_mut("pack").into_iter().flatten() {
+            row["installed_at"] = Value::Null;
+        }
         e
     }
 
