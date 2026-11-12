@@ -34,6 +34,17 @@ describe('fetch transport', () => {
     expect(getCsrfToken()).toBe('abc');
   });
 
+  test('learns the CSRF token from auth.status after a reload', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockResolvedValue(jsonResponse(200, { signedIn: true, me: { csrfToken: 'fromStatus' } })),
+    );
+    await call('auth.status');
+    expect(getCsrfToken()).toBe('fromStatus');
+  });
+
   test('maps error bodies to ApiError', async () => {
     vi.stubGlobal(
       'fetch',

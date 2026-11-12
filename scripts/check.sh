@@ -31,6 +31,7 @@ npm --prefix web test --silent -- --run
 if [ "${CHECK_E2E:-0}" = "1" ]; then
   step "e2e (playwright)"
   npm --prefix web run build --silent
+  if [ ! -d e2e/node_modules ]; then npm --prefix e2e ci --no-audit --no-fund; fi
   (cd e2e && npx playwright test)
 fi
 

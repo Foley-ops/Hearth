@@ -71,7 +71,8 @@ impl CoreError {
         let message = match self {
             CoreError::Internal(_) => "internal error".to_string(),
             CoreError::Invalid { message, .. } => message.clone(),
-            other => other.to_string(),
+            CoreError::NotFound(m) => format!("not found: {m}"),
+            CoreError::Forbidden(m) | CoreError::Conflict(m) | CoreError::Unavailable(m) => m.clone(),
         };
         json!({ "error": { "code": self.code(), "message": message, "details": details } })
     }

@@ -23,7 +23,10 @@ jobs:
           cache: npm
           cache-dependency-path: web/package-lock.json
       - run: npm --prefix web ci
+      - run: npm --prefix e2e ci
       - name: Install Playwright browsers
-        run: npx --prefix web playwright install --with-deps chromium || true
+        run: cd e2e && npx playwright install --with-deps chromium
       - name: Run all checks
         run: bash scripts/check.sh
+        env:
+          CHECK_E2E: "1"

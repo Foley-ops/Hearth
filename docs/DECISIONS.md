@@ -87,3 +87,8 @@ Reason: §B5 makes mDNS optional; pure-Rust daemon, no system service needed.
 Date: 2026-11-12
 Decision: `@tauri-apps/cli` is a dev dependency of `web/`; installers are built from `crates/hearth-desktop` with `tauri build` (NSIS on Windows). Tauri's before-build commands run from `crates/`, so they use `npm --prefix ../web`.
 Reason: Avoids a separate global `cargo tauri` install; S054 produced `Hearth_0.1.0_x64-setup.exe` (debug).
+
+## ADR-016: Playwright e2e with a server per test
+Date: 2026-11-12
+Decision: `e2e/` is its own npm package (Playwright + Chromium). A fixture starts `target/debug/hearth-server` on a random port with a fresh temp data dir per test (optionally `hearth-cli seed --demo` first) and reads the bound URL from the server log. `scripts/check.sh` runs it when `CHECK_E2E=1`; CI sets that.
+Reason: Isolated, order-independent tests against the real server and built UI; no network beyond localhost.

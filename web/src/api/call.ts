@@ -55,11 +55,12 @@ function toApiError(body: unknown, status: number): ApiError {
   return new ApiError(code, e?.message ?? 'Something went wrong', status, e?.details ?? {});
 }
 
+/** Learn the CSRF token from login responses and from `auth.status` (`me.csrfToken`). */
 function remember(result: unknown): void {
-  if (result && typeof result === 'object' && 'csrfToken' in result) {
-    const t = (result as { csrfToken?: unknown }).csrfToken;
-    if (typeof t === 'string') setCsrfToken(t);
-  }
+  if (!result || typeof result !== 'object') return;
+  const r = result as { csrfToken?: unknown; me?: { csrfToken?: unknown } | null };
+  const token = typeof r.csrfToken === 'string' ? r.csrfToken : r.me?.csrfToken;
+  if (typeof token === 'string') setCsrfToken(token);
 }
 
 type Handler = (command: string, payload: unknown) => Promise<unknown>;

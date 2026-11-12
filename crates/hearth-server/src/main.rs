@@ -26,7 +26,8 @@ async fn main() -> anyhow::Result<()> {
     let mut state = hearth_server::ServerState::new(app);
     state.web_dir = hearth_server::default_web_dir();
     let listener = tokio::net::TcpListener::bind(addr).await.with_context(|| format!("binding {addr}"))?;
-    tracing::info!("Hearth listening on http://{addr}");
+    let bound = listener.local_addr()?;
+    tracing::info!("Hearth listening on http://{bound}");
     axum::serve(listener, hearth_server::router(state)).await?;
     Ok(())
 }
