@@ -37,3 +37,8 @@ async fn m0002_people() {
     sqlx::query("INSERT INTO app_user (id,household_id,role,display_name,created_at,updated_at) VALUES ('u','h','guardian','X',?,?)")
         .bind(NOW).bind(NOW).execute(&pool).await.unwrap();
 }
+
+#[tokio::test]
+async fn m0003_courses() {
+    assert_tables(&["subject", "course", "enrollment", "unit", "lesson"]).await;
+}
