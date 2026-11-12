@@ -113,7 +113,7 @@ function ScoreCell({ row, scheme }: { row: Gradebook['rows'][number]; scheme: Co
   );
 }
 
-function gradeText(row: Gradebook['rows'][number], scheme: Course['gradingScheme']): string {
+export function gradeText(row: Gradebook['rows'][number], scheme: Course['gradingScheme']): string {
   const g = row.grade;
   if (!g) return '';
   if (scheme === 'mastery4') return g.masteryLevel ? t('gradebook.level', { n: g.masteryLevel }) : '';

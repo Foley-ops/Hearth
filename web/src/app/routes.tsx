@@ -11,6 +11,7 @@ import { StructurePage } from '../features/books/StructurePage';
 import { BuilderPage } from '../features/builder/BuilderPage';
 import { AssignmentDetail } from '../features/student/AssignmentDetail';
 import { StudentBooks } from '../features/student/StudentBooks';
+import { StudentGrades, StudentPortfolio } from '../features/student/StudentGrades';
 import { MyWork } from '../features/student/MyWork';
 import { StudentShell } from '../features/student/StudentShell';
 import { StudentToday } from '../features/student/StudentToday';
@@ -49,8 +50,8 @@ export const routes: RouteObject[] = [
       { path: 'work', element: <MyWork /> },
       { path: 'work/:assignmentId', element: <AssignmentDetail /> },
       { path: 'books', element: <StudentBooks /> },
-      { path: 'grades', element: <Placeholder title="My grades" /> },
-      { path: 'portfolio', element: <Placeholder title="Portfolio" /> },
+      { path: 'grades', element: <StudentGrades /> },
+      { path: 'portfolio', element: <StudentPortfolio /> },
     ],
   },
   { path: '*', element: <Placeholder title="Page not found" /> },

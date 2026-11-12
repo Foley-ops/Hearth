@@ -6,6 +6,7 @@ pub mod builder;
 pub mod categories;
 pub mod courses;
 pub mod people;
+pub mod portfolio;
 pub mod schedule;
 pub mod terms;
 pub mod work;
@@ -15,6 +16,7 @@ use crate::Registry;
 pub fn register_all(r: &mut Registry) {
     auth::register(r);
     people::register(r);
+    portfolio::register(r);
     terms::register(r);
     categories::register(r);
     schedule::register(r);

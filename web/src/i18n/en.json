@@ -579,5 +579,13 @@
     "progressOf": "Progress in {title}",
     "doneOf": "{done} of {total} {unit}s done",
     "nowOn": "now on {chapter}"
+  },
+  "sgrades": {
+    "none": "No grades yet.",
+    "hidden": "Your grades are hidden for now. Ask a grown-up if you'd like to see them."
+  },
+  "sportfolio": {
+    "empty": "Nothing in your portfolio yet. A grown-up stars your best work to save it here.",
+    "sample": "Work sample"
   }
 }

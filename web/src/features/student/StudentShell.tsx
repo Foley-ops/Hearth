@@ -131,7 +131,7 @@ export function StudentShell() {
             <span className="small muted">{t('portal.subtitle', { household: me.household.name })}</span>
           </div>
           <nav aria-label={t('portal.nav')} className="portal-tabs">
-            {STUDENT_TABS.map((x) => (
+            {STUDENT_TABS.filter((x) => x.key !== 'portal.grades' || student.canSeeGrades).map((x) => (
               <NavLink key={x.to} to={x.to} className={({ isActive }) => (isActive ? 'active' : '')}>
                 {t(x.key)}
               </NavLink>

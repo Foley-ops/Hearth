@@ -93,6 +93,7 @@ pub const ROWS: &[Row] = &[
     ("book.update", r#"{"id":"$BOOK","title":"Treasure Island","kind":"reading"}"#, [A, D, D, D]),
     ("book.list", "{}", [A, A, A, A]),
     ("reading.list", r#"{"studentId":"$ELI"}"#, [A, A, A, D]),
+    ("portfolio.list", r#"{"studentId":"$ELI"}"#, [A, A, A, D]),
     ("reading.stats", r#"{"studentId":"$ELI"}"#, [A, A, A, D]),
     ("reading.start", r#"{"studentId":"$ELI","bookId":"$BOOK","startedOn":"2026-11-10"}"#, [A, A, A, D]),
     ("reading.logSession", r#"{"entryId":"$ELI_READING","onDate":"2026-11-10","minutes":20}"#, [A, A, A, D]),
