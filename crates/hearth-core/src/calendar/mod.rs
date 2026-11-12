@@ -2,5 +2,6 @@
 
 pub mod google;
 pub mod ics;
+pub mod microsoft;
 pub mod oauth;
 pub mod sync;
