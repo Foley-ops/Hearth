@@ -1,0 +1,32 @@
+# Texas compliance pack (PROJECT §8.12). Texas requires very little of homeschools.
+# Every requirement cites its sources; program dates come only from the signed program feed.
+jurisdiction: US-TX
+name: Texas
+version: 2026.11.0
+last_verified: 2026-11-12
+verified: true
+sources:
+  - https://tea.texas.gov/about-tea/news-and-multimedia/correspondence/taa-letters/home-schools
+  - https://thsc.org
+requirements:
+  - id: tx-withdrawal-letter
+    kind: one_time
+    level: required
+    trigger: { student_previously_enrolled_in_public_school: true }
+    task: "Send written withdrawal letter to the school stating the homeschool start date"
+    template: templates/tx-withdrawal-letter.md
+    evidence: [copy_of_letter, proof_of_delivery]
+  - id: tx-bona-fide-curriculum
+    kind: continuous
+    level: required
+    rule: "Curriculum in visual form (books, workbooks, video, online)"
+    subjects: [reading, spelling, grammar, mathematics, good_citizenship]
+  - id: tx-tefa-application
+    kind: annual
+    level: optional
+    task: "Texas Education Freedom Account application window (homeschool award)"
+    window: { feed: us-tx/tefa }
+  - id: rec-attendance-log
+    kind: continuous
+    level: recommended
+    rule: "Keep attendance and a portfolio of work samples"

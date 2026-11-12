@@ -13,7 +13,7 @@ use crate::time::parse_date;
 use crate::{CoreError, CoreResult};
 
 /// Packs shipped inside the binary.
-pub const BUILTIN: &[(&str, &str)] = &[];
+pub const BUILTIN: &[(&str, &str)] = &[("us-tx", include_str!("../../../../packs/compliance/us-tx/pack.yaml"))];
 
 #[derive(Debug, Clone, Deserialize, Serialize)]
 pub struct Pack {
@@ -241,6 +241,38 @@ requirements:
         load_str(&pool, &VALID.replace("verified: false", "verified: true")).await.unwrap();
         let picker = super::super::selectable_jurisdictions(&pool).await.unwrap();
         assert!(picker.iter().any(|j| j.id == "US-ZZ" && j.name == "Example State"));
+    }
+
+    /// The real shipped Texas pack loads at database open and is the selectable jurisdiction.
+    #[tokio::test]
+    async fn texas_pack_loads() {
+        let pool = open_in_memory().await.unwrap();
+        let rows: Vec<(String, String, String)> =
+            sqlx::query_as("SELECT key, level, kind FROM requirement WHERE jurisdiction_id='US-TX' ORDER BY key")
+                .fetch_all(&pool)
+                .await
+                .unwrap();
+        let keys: Vec<_> = rows.iter().map(|r| r.0.as_str()).collect();
+        assert_eq!(
+            keys,
+            ["rec-attendance-log", "tx-bona-fide-curriculum", "tx-tefa-application", "tx-withdrawal-letter"]
+        );
+        assert!(rows.contains(&("tx-tefa-application".into(), "optional".into(), "annual".into())));
+        let (verified, last): (bool, String) =
+            sqlx::query_as("SELECT verified, last_verified FROM jurisdiction WHERE id='US-TX'")
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert!(verified);
+        assert_eq!(last, "2026-11-12");
+        let p = parse(BUILTIN[0].1).unwrap();
+        let tefa = p.requirements.iter().find(|r| r.id == "tx-tefa-application").unwrap();
+        assert_eq!(tefa.window.as_ref().unwrap()["feed"], "us-tx/tefa");
+        let curriculum = p.requirements.iter().find(|r| r.id == "tx-bona-fide-curriculum").unwrap();
+        assert_eq!(curriculum.subjects, ["reading", "spelling", "grammar", "mathematics", "good_citizenship"]);
+        assert!(p.sources.iter().any(|s| s.contains("tea.texas.gov")));
+        let picker = super::super::selectable_jurisdictions(&pool).await.unwrap();
+        assert_eq!(picker.iter().map(|j| j.name.as_str()).collect::<Vec<_>>(), ["Texas"]);
     }
 
     #[test]
