@@ -26,6 +26,14 @@ async fn export_json(ctx: Ctx, _: Value) -> CoreResult<Value> {
     )
 }
 
+async fn export_csv(ctx: Ctx, _: Value) -> CoreResult<Value> {
+    let actor = ctx.actor()?.clone();
+    let bytes = export::csv::csv_zip(ctx.pool(), &actor).await?;
+    ok(
+        json!({ "fileName": file_name(&ctx, "csv").await?, "mime": "application/zip", "dataBase64": STANDARD.encode(bytes) }),
+    )
+}
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct FileReq {
@@ -59,6 +67,7 @@ async fn import_apply(ctx: Ctx, v: Value) -> CoreResult<Value> {
 
 pub fn register(r: &mut Registry) {
     r.add("export.json", MinRole::Guardian, export_json);
+    r.add("export.csv", MinRole::Guardian, export_csv);
     r.add("import.preview", MinRole::Public, import_preview);
     r.add("import.apply", MinRole::Public, import_apply);
 }

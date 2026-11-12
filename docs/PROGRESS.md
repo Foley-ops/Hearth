@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, fill in the drift checklist from `IDEA.md` §7.
 
-**Current step:** S177
+**Current step:** S178
 
 ## Steps
 
@@ -221,7 +221,7 @@ Update after every step: tick the box, add the commit hash. At each phase gate, 
 - [x] S174 · Portfolio PDF — 4dc9f3e
 - [x] S175 · Other PDFs — a3ec7f3
 - [x] S176 · Attendance and hours — 45ef722
-- [ ] S177 · JSON export and import
+- [x] S177 · JSON export and import — 3211bab
 - [ ] S178 · CSV export
 - [ ] S179 · Portfolio and export UI
 - [ ] S180 · Phase gate 12

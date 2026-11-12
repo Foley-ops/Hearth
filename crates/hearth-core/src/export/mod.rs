@@ -14,6 +14,8 @@ use crate::blobs::BlobStore;
 use crate::db::Pool;
 use crate::{CoreError, CoreResult, audit};
 
+pub mod csv;
+
 pub const FORMAT: &str = "hearth-export/1";
 
 /// A blob in an export: (sha256 hash, bytes).

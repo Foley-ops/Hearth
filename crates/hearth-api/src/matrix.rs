@@ -173,6 +173,7 @@ pub const ROWS: &[Row] = &[
     ("program.unfollow", r#"{"windowId":"missing"}"#, [A, D, D, D]),
     // export and import
     ("export.json", "{}", [A, D, D, D]),
+    ("export.csv", "{}", [A, D, D, D]),
     ("import.preview", r#"{"dataBase64":"bm90IGEgemlw"}"#, [A, D, D, D]),
     ("import.apply", r#"{"dataBase64":"bm90IGEgemlw"}"#, [A, D, D, D]),
     // terms
