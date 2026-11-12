@@ -504,6 +504,7 @@ dependencies = [
  "argon2",
  "chrono",
  "chrono-tz",
+ "getrandom",
  "hex",
  "serde",
  "serde_json",
