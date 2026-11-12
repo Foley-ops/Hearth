@@ -132,3 +132,8 @@ Reason: PROJECT §B (program feed) specifies ed25519; dalek is the standard pure
 Date: 2026-11-12
 Decision: A window's shown status is whichever is further along of (a) the status derived from its official dates and the clock and (b) the status the signed feed states; without official dates it stays projected. `feeds.public_key` (env `HEARTH_FEEDS_PUBLIC_KEY`) may replace the bundled key for self-hosted feeds and end-to-end tests; an unusable key turns sync off with a logged reason.
 Reason: Agencies sometimes open early or close windows; maintainers publish that in the feed. The override lets e2e tests serve signed fixtures from a local server without weakening the shipped default.
+
+## ADR-025: hearth-feedwatch crate
+Date: 2026-11-12
+Decision: The program-feed watcher is a separate binary crate (`crates/hearth-feedwatch`) using `reqwest` (rustls), `regex` 1.x and `serde_yaml_ng` for `feeds/sources/*.yaml`. It only fetches, snapshots, extracts and writes pending proposals; approving, signing and projecting are `hearth-cli feed …` commands that reuse its library.
+Reason: PROJECT §B9 separates the unattended watcher from maintainer actions; installs never run it.

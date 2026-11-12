@@ -1848,6 +1848,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "hearth-feedwatch"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "chrono",
+ "hearth-core",
+ "regex",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "serde_yaml_ng",
+ "tokio",
+]
+
+[[package]]
 name = "hearth-server"
 version = "0.1.0"
 dependencies = [

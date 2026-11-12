@@ -1,0 +1,27 @@
+# Texas Education Freedom Accounts (TEFA): the application window run by the Texas Comptroller.
+# The watcher only proposes changes; a maintainer confirms each one against the official page.
+program: us-tx/tefa
+name: Texas Education Freedom Accounts
+jurisdiction: US-TX
+cycle_hint: "2027-28"
+timezone: America/Chicago
+sources:
+  - url: https://educationfreedom.texas.gov
+    name: Texas Comptroller · TEFA program site
+    role: primary
+    extract:
+      kind: html_text
+      patterns:
+        - name: window
+          regex: '(?i)(applications?[^.]{0,80}?)(open|opens)[^.]{0,40}?(January|February|March|April|May|June|July|August|September|October|November|December) (\d{1,2}),? (\d{4})'
+        - name: close
+          regex: '(?i)(deadline|close[sd]?|extended)[^.]{0,80}?(January|February|March|April|May|June|July|August|September|October|November|December) (\d{1,2}),? (\d{4})'
+  - url: https://comptroller.texas.gov/about/media-center/news/
+    name: Comptroller news releases
+    role: secondary
+    extract:
+      kind: html_text
+      patterns:
+        - name: window
+          regex: '(?i)(education freedom[^.]{0,120}?)(open|opens)[^.]{0,40}?(January|February|March|April|May|June|July|August|September|October|November|December) (\d{1,2}),? (\d{4})'
+schedule: "0 */6 * * *"
