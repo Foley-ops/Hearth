@@ -180,6 +180,30 @@ mod tests {
         assert!(verify_with(&key, &newer, Some(&sig("us-tx.newer.json")), Some("2026.11.12.1")).is_ok());
     }
 
+    /// The UI/e2e fixtures (S159): four window states, all signed by the test key. The projected one
+    /// reflects what was known on 2026-11-12.
+    #[test]
+    fn state_fixtures_verify() {
+        let key = testkey::signing().verifying_key();
+        for (name, status) in [
+            ("us-tx.projected.json", "projected"),
+            ("us-tx.announced.json", "announced"),
+            ("us-tx.open.json", "open"),
+            ("us-tx.closed.json", "closed"),
+        ] {
+            let feed = verify_with(&key, &fixture(name), Some(&sig(name)), None).unwrap();
+            assert_eq!(feed.windows[0]["status"], status, "{name}");
+        }
+        let p = verify_with(&key, &fixture("us-tx.projected.json"), Some(&sig("us-tx.projected.json")), None).unwrap();
+        let w = &p.windows[0];
+        assert!(w["official"].is_null(), "2027–28 dates not announced");
+        assert_eq!(w["projected"]["label"], "early February 2027");
+        assert_eq!(w["projected"]["basis"], "2026-27 window opened 2026-02-04");
+        assert!(w["history"][0]["change"].as_str().unwrap().contains("extended from Mar 17 to Mar 31"));
+        assert_eq!(w["watch"][0]["from"], "2027-01-12");
+        assert_eq!(w["watch"][0]["to"], "2027-05-31");
+    }
+
     #[test]
     fn versions_compare_numerically() {
         use std::cmp::Ordering::*;

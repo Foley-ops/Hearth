@@ -5,7 +5,7 @@ Tests never touch the live network. Everything a test needs from outside lives h
 | Folder | Contents |
 |---|---|
 | `households/` | Seeded household data used by core and e2e tests |
-| `feeds/` | Program-feed files (`hearth-programs/1`) and signatures made with a test key |
+| `feeds/` | Program-feed files (`hearth-programs/1`) signed with the deterministic test key (`test.pub`; regenerate with `UPDATE_FEED_FIXTURES=1 cargo test -p hearth-core fixtures_are_signed`): `us-tx.{projected,announced,open,closed}.json` for the four window states (projected = what was known on 2026-11-12), plus `valid` / `tampered` / `older` / `newer` for verification tests |
 | `html/` | Saved/handwritten HTML pages for the feed watcher's date extraction |
 | `packs/` | Content packs, compliance packs and assessment packs for loader tests |
 | `structure/` | Textbook structure packs (`hearth-structure/1`) — structure only, never book text |
