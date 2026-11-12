@@ -1,0 +1,14 @@
+{
+  "key": "aops-chapter-review",
+  "name": "AoPS chapter review",
+  "applies_to": ["chapter", "problem_set"],
+  "steps": [
+    { "id": "review", "label": "Review Problems {{range.from}} to {{range.to}}", "default": true, "generates_items": true },
+    { "id": "challenge", "label": "Challenge Problems as a bonus", "default": true },
+    { "id": "fix", "label": "Fix mistakes after checking", "default": true }
+  ],
+  "range": { "type": "problem_numbers", "label_pattern": "{{node.number}}.{{n}}" },
+  "answer_modes": ["answer_photo", "answer", "photo", "typed"],
+  "default_answer_mode": "answer_photo",
+  "default_grading_mode": "auto"
+}

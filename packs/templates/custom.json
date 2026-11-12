@@ -1,0 +1,10 @@
+{
+  "key": "custom",
+  "name": "Custom",
+  "applies_to": ["part", "chapter", "section", "problem_set", "page_range", "lesson_step"],
+  "steps": [{ "id": "do", "label": "Do the work", "default": true }],
+  "range": { "type": "problem_numbers", "label_pattern": "{{n}}" },
+  "answer_modes": ["answer_photo", "answer", "photo", "typed", "audio", "checkoff"],
+  "default_answer_mode": "photo",
+  "default_grading_mode": "parent"
+}

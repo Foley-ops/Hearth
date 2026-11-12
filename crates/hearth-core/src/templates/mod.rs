@@ -1,0 +1,177 @@
+//! Assignment templates: reusable recipes that turn a slice of a textbook into an assignment.
+//! Built-ins ship in `packs/templates/*.json` (embedded in the binary); packs may add more.
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use crate::db::Pool;
+use crate::ids::new_id;
+use crate::{CoreError, CoreResult};
+
+pub mod generate;
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Step {
+    pub id: String,
+    pub label: String,
+    #[serde(default = "yes")]
+    pub default: bool,
+    #[serde(default)]
+    pub generates_items: bool,
+}
+
+fn yes() -> bool {
+    true
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct RangeDef {
+    /// `problem_numbers`, `pages` or `chapters`.
+    #[serde(rename = "type")]
+    pub kind: String,
+    pub label_pattern: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct Template {
+    pub key: String,
+    pub name: String,
+    pub applies_to: Vec<String>,
+    pub steps: Vec<Step>,
+    pub range: Option<RangeDef>,
+    pub answer_modes: Vec<String>,
+    pub default_answer_mode: String,
+    pub default_grading_mode: String,
+}
+
+pub const BUILTIN: [(&str, &str); 7] = [
+    ("aops-section", include_str!("../../../../packs/templates/aops-section.json")),
+    ("aops-chapter-review", include_str!("../../../../packs/templates/aops-chapter-review.json")),
+    ("beast-academy-lesson", include_str!("../../../../packs/templates/beast-academy-lesson.json")),
+    ("workbook-pages", include_str!("../../../../packs/templates/workbook-pages.json")),
+    ("read-narrate", include_str!("../../../../packs/templates/read-narrate.json")),
+    ("writing-draft-revise", include_str!("../../../../packs/templates/writing-draft-revise.json")),
+    ("custom", include_str!("../../../../packs/templates/custom.json")),
+];
+
+/// Parse and validate a template document.
+pub fn parse(text: &str) -> CoreResult<Template> {
+    let t: Template = serde_json::from_str(text).map_err(|e| CoreError::invalid("template", e.to_string()))?;
+    validate(&t)?;
+    Ok(t)
+}
+
+pub fn validate(t: &Template) -> CoreResult<()> {
+    let bad = |m: &str| Err(CoreError::invalid("template", format!("{}: {m}", t.key)));
+    if t.key.trim().is_empty() || t.name.trim().is_empty() {
+        return bad("key and name are required");
+    }
+    if t.steps.is_empty() {
+        return bad("needs at least one step");
+    }
+    if t.answer_modes.is_empty()
+        || !t.answer_modes.iter().all(|m| crate::assignments::ANSWER_MODES.contains(&m.as_str()))
+    {
+        return bad("unknown answer mode");
+    }
+    if !t.answer_modes.contains(&t.default_answer_mode) {
+        return bad("default answer mode must be one of answer_modes");
+    }
+    if !crate::assignments::GRADING_MODES.contains(&t.default_grading_mode.as_str()) {
+        return bad("unknown grading mode");
+    }
+    if let Some(r) = &t.range
+        && !["problem_numbers", "pages", "chapters"].contains(&r.kind.as_str())
+    {
+        return bad("unknown range type");
+    }
+    if t.applies_to.iter().any(|k| !crate::books::structure::KINDS.contains(&k.as_str())) {
+        return bad("unknown structure kind in applies_to");
+    }
+    Ok(())
+}
+
+/// Insert or replace a template.
+pub async fn upsert(pool: &Pool, t: &Template, source_pack_id: Option<&str>) -> CoreResult<()> {
+    validate(t)?;
+    sqlx::query(
+        "INSERT INTO assignment_template (id,key,name,definition_json,source_pack_id) VALUES (?,?,?,?,?)
+         ON CONFLICT(key) DO UPDATE SET name=excluded.name, definition_json=excluded.definition_json, source_pack_id=excluded.source_pack_id",
+    )
+    .bind(new_id())
+    .bind(&t.key)
+    .bind(&t.name)
+    .bind(serde_json::to_string(t).map_err(CoreError::internal)?)
+    .bind(source_pack_id)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+/// Load the seven built-in templates (idempotent; run at startup).
+pub async fn ensure_builtin(pool: &Pool) -> CoreResult<()> {
+    for (_, text) in BUILTIN {
+        upsert(pool, &parse(text)?, None).await?;
+    }
+    Ok(())
+}
+
+pub async fn list(pool: &Pool) -> CoreResult<Vec<Template>> {
+    let rows: Vec<(String,)> =
+        sqlx::query_as("SELECT definition_json FROM assignment_template ORDER BY rowid").fetch_all(pool).await?;
+    rows.into_iter().map(|(j,)| serde_json::from_str(&j).map_err(CoreError::internal)).collect()
+}
+
+pub async fn get(pool: &Pool, key: &str) -> CoreResult<Template> {
+    let j: String = sqlx::query_scalar("SELECT definition_json FROM assignment_template WHERE key=?")
+        .bind(key)
+        .fetch_optional(pool)
+        .await?
+        .ok_or_else(|| CoreError::not_found("template"))?;
+    serde_json::from_str(&j).map_err(CoreError::internal)
+}
+
+/// Fill `{{node.number}}`, `{{range.from}}`, `{{range.to}}`, `{{n}}` placeholders.
+pub fn fill(pattern: &str, vars: &[(&str, &str)]) -> String {
+    let mut s = pattern.to_string();
+    for (k, v) in vars {
+        s = s.replace(&format!("{{{{{k}}}}}"), v);
+    }
+    s
+}
+
+/// Plain JSON form used by generated assignments.
+pub fn step_json(id: &str, label: &str) -> Value {
+    serde_json::json!({ "id": id, "label": label })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn loads_all_seven() {
+        let pool = crate::db::open_in_memory().await.unwrap();
+        let all = list(&pool).await.unwrap();
+        let keys: Vec<_> = all.iter().map(|t| t.key.as_str()).collect();
+        assert_eq!(
+            keys,
+            vec![
+                "aops-section",
+                "aops-chapter-review",
+                "beast-academy-lesson",
+                "workbook-pages",
+                "read-narrate",
+                "writing-draft-revise",
+                "custom"
+            ]
+        );
+        let s = get(&pool, "aops-section").await.unwrap();
+        assert_eq!(s.steps[0].label, "Try the section’s opening problems before reading the solutions");
+        assert_eq!((s.default_answer_mode.as_str(), s.default_grading_mode.as_str()), ("answer_photo", "auto"));
+        let ba = get(&pool, "beast-academy-lesson").await.unwrap();
+        assert_eq!(ba.range.as_ref().unwrap().kind, "pages");
+        assert_eq!(fill("Read section {{node.number}}", &[("node.number", "4.3")]), "Read section 4.3");
+        assert!(parse(r#"{"key":"x","name":"X","applies_to":["section"],"steps":[],"range":null,"answer_modes":["answer"],"default_answer_mode":"answer","default_grading_mode":"auto"}"#).is_err());
+    }
+}

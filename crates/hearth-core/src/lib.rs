@@ -20,6 +20,7 @@ pub mod scheduler;
 pub mod settings;
 pub mod students;
 pub mod telemetry;
+pub mod templates;
 pub mod terms;
 pub mod time;
 

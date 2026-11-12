@@ -1,0 +1,13 @@
+{
+  "key": "read-narrate",
+  "name": "Read & narrate",
+  "applies_to": ["chapter", "section", "page_range"],
+  "steps": [
+    { "id": "read", "label": "Read chapters {{range.from}}–{{range.to}}", "default": true, "generates_items": true },
+    { "id": "narrate", "label": "Tell what happened, in your own words", "default": true }
+  ],
+  "range": { "type": "chapters", "label_pattern": "Chapters {{range.from}}–{{range.to}}" },
+  "answer_modes": ["audio", "typed"],
+  "default_answer_mode": "audio",
+  "default_grading_mode": "parent"
+}

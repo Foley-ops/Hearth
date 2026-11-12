@@ -1,0 +1,15 @@
+{
+  "key": "writing-draft-revise",
+  "name": "Writing: draft → revise",
+  "applies_to": ["chapter", "section", "lesson_step"],
+  "steps": [
+    { "id": "outline", "label": "Outline", "default": true },
+    { "id": "draft", "label": "Draft", "default": true },
+    { "id": "comments", "label": "Read your parent’s comments", "default": true },
+    { "id": "revise", "label": "Revise", "default": true }
+  ],
+  "range": null,
+  "answer_modes": ["typed"],
+  "default_answer_mode": "typed",
+  "default_grading_mode": "parent"
+}

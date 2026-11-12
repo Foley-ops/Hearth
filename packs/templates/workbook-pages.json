@@ -1,0 +1,10 @@
+{
+  "key": "workbook-pages",
+  "name": "Workbook pages",
+  "applies_to": ["chapter", "section", "page_range", "lesson_step"],
+  "steps": [{ "id": "pages", "label": "Do pages {{range.from}}–{{range.to}}", "default": true, "generates_items": true }],
+  "range": { "type": "pages", "label_pattern": "pp. {{range.from}}–{{range.to}}" },
+  "answer_modes": ["photo", "checkoff", "typed"],
+  "default_answer_mode": "photo",
+  "default_grading_mode": "parent"
+}

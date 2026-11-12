@@ -1,0 +1,16 @@
+{
+  "key": "aops-section",
+  "name": "AoPS section",
+  "applies_to": ["section"],
+  "steps": [
+    { "id": "try", "label": "Try the section’s opening problems before reading the solutions", "default": true },
+    { "id": "read", "label": "Read section {{node.number}}", "default": true },
+    { "id": "video", "label": "Watch the publisher’s video for this section (optional)", "default": true },
+    { "id": "exercises", "label": "Exercises {{node.number}}.{{range.from}} to {{node.number}}.{{range.to}}", "default": true, "generates_items": true },
+    { "id": "fix", "label": "Fix mistakes after checking", "default": true }
+  ],
+  "range": { "type": "problem_numbers", "label_pattern": "{{node.number}}.{{n}}" },
+  "answer_modes": ["answer_photo", "answer", "photo", "typed"],
+  "default_answer_mode": "answer_photo",
+  "default_grading_mode": "auto"
+}

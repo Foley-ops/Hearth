@@ -1,0 +1,14 @@
+{
+  "key": "beast-academy-lesson",
+  "name": "Beast Academy lesson",
+  "applies_to": ["chapter", "lesson_step", "page_range"],
+  "steps": [
+    { "id": "guide", "label": "Read the Guide pages together (comic)", "default": true },
+    { "id": "practice", "label": "Practice pages {{range.from}}–{{range.to}}", "default": true, "generates_items": true },
+    { "id": "puzzles", "label": "Try the puzzle pages if there’s energy left", "default": true }
+  ],
+  "range": { "type": "pages", "label_pattern": "pp. {{range.from}}–{{range.to}}" },
+  "answer_modes": ["photo", "checkoff", "typed"],
+  "default_answer_mode": "photo",
+  "default_grading_mode": "parent"
+}
