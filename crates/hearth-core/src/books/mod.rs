@@ -2,6 +2,7 @@
 
 pub mod isbn;
 pub mod openlibrary;
+pub mod reading;
 
 use serde::{Deserialize, Serialize};
 use serde_json::json;
