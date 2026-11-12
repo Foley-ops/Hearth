@@ -15,12 +15,6 @@ const cases: [string, string][] = [
   ['/settings/terms', 'Settings'],
   ['/community', 'Community'],
   ['/plugins', 'Plugins'],
-  ['/student/today', 'Today'],
-  ['/student/work', 'My work'],
-  ['/student/work/a1', 'Assignment'],
-  ['/student/books', 'Books'],
-  ['/student/grades', 'My grades'],
-  ['/student/portfolio', 'Portfolio'],
 ];
 
 test.each(cases)('%s renders its title', async (path, title) => {

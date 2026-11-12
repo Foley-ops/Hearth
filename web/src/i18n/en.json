@@ -471,5 +471,20 @@
     "save": "Save answer key",
     "saved": "Answer key saved.",
     "note": "Type answers from your own solutions manual. Fractions, decimals and mixed numbers are compared by value."
+  },
+  "portal": {
+    "nav": "Student portal",
+    "subtitle": "Student portal · {household}",
+    "today": "Today",
+    "assignments": "Assignments",
+    "books": "Books",
+    "grades": "My grades",
+    "portfolio": "Portfolio",
+    "todayShort": "Today",
+    "assignmentsShort": "My work",
+    "booksShort": "Reading",
+    "hi": "Hi, {name}",
+    "switch": "Switch",
+    "signOut": "Sign out"
   }
 }

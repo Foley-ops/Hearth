@@ -9,6 +9,7 @@ import { LessonsPage } from '../features/lessons/LessonsPage';
 import { BooksPage } from '../features/books/BooksPage';
 import { StructurePage } from '../features/books/StructurePage';
 import { BuilderPage } from '../features/builder/BuilderPage';
+import { StudentShell } from '../features/student/StudentShell';
 import { Placeholder } from './Placeholder';
 
 /** Every route in PROJECT §B6. Screens replace their placeholder as they are built. */
@@ -35,11 +36,18 @@ export const routes: RouteObject[] = [
       { path: '/plugins', element: <Placeholder title="Plugins" /> },
     ],
   },
-  { path: '/student/today', element: <Placeholder title="Today" /> },
-  { path: '/student/work', element: <Placeholder title="My work" /> },
-  { path: '/student/work/:assignmentId', element: <Placeholder title="Assignment" /> },
-  { path: '/student/books', element: <Placeholder title="Books" /> },
-  { path: '/student/grades', element: <Placeholder title="My grades" /> },
-  { path: '/student/portfolio', element: <Placeholder title="Portfolio" /> },
+  {
+    path: '/student',
+    element: <StudentShell />,
+    children: [
+      { index: true, element: <Navigate to="/student/today" replace /> },
+      { path: 'today', element: <Placeholder title="Today" /> },
+      { path: 'work', element: <Placeholder title="My work" /> },
+      { path: 'work/:assignmentId', element: <Placeholder title="Assignment" /> },
+      { path: 'books', element: <Placeholder title="Books" /> },
+      { path: 'grades', element: <Placeholder title="My grades" /> },
+      { path: 'portfolio', element: <Placeholder title="Portfolio" /> },
+    ],
+  },
   { path: '*', element: <Placeholder title="Page not found" /> },
 ];
