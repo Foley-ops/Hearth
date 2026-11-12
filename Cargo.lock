@@ -1745,6 +1745,8 @@ dependencies = [
  "hearth-api",
  "hearth-core",
  "hearth-server",
+ "reqwest",
+ "serde",
  "serde_json",
  "sqlx",
  "tauri",

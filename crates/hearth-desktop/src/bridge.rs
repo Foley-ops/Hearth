@@ -12,11 +12,17 @@ pub struct DesktopState {
     pub app: Arc<App>,
     pub registry: Registry,
     pub session_id: Mutex<Option<String>>,
+    pub household: crate::household::HouseholdServer,
 }
 
 impl DesktopState {
     pub fn new(app: Arc<App>) -> Self {
-        Self { app, registry: hearth_api::registry(), session_id: Mutex::new(None) }
+        Self {
+            household: crate::household::HouseholdServer::new(app.clone(), "0.0.0.0"),
+            app,
+            registry: hearth_api::registry(),
+            session_id: Mutex::new(None),
+        }
     }
 }
 
@@ -32,6 +38,9 @@ pub async fn bridge(state: &DesktopState, command: &str, payload: Value) -> Resu
         actor: validated.as_ref().map(|v| v.actor.clone()),
         session_id: validated.as_ref().map(|v| v.session.id.clone()),
     };
+    if command.starts_with("server.") {
+        return desktop_command(state, &ctx, command, payload).await.map_err(|e| e.to_json());
+    }
     match state.registry.call(ctx, command, payload).await {
         Ok(mut v) => {
             if let Some(obj) = v.as_object_mut() {
@@ -46,6 +55,28 @@ pub async fn bridge(state: &DesktopState, command: &str, payload: Value) -> Resu
         }
         Err(e) => Err(e.to_json()),
     }
+}
+
+/// Desktop-only commands (guardian): the household-server toggle.
+async fn desktop_command(
+    state: &DesktopState,
+    ctx: &Ctx,
+    command: &str,
+    payload: Value,
+) -> hearth_core::CoreResult<Value> {
+    ctx.actor()?.require_guardian()?;
+    let status = match command {
+        "server.status" => state.household.status().await?,
+        "server.enableHousehold" => {
+            let port = payload.get("port").and_then(Value::as_u64).unwrap_or(crate::household::DEFAULT_PORT as u64);
+            let port =
+                u16::try_from(port).map_err(|_| hearth_core::CoreError::invalid("port", "Port must be 1–65535"))?;
+            state.household.enable(port).await?
+        }
+        "server.disableHousehold" => state.household.disable().await?,
+        other => return Err(hearth_core::CoreError::not_found(format!("command {other}"))),
+    };
+    serde_json::to_value(status).map_err(hearth_core::CoreError::internal)
 }
 
 #[tauri::command]
@@ -72,7 +103,10 @@ mod tests {
         assert!(v.get(SESSION_KEY).is_none());
         let me = bridge(&state, "auth.me", json!({})).await.unwrap();
         assert_eq!(me["role"], "guardian");
+        let st = bridge(&state, "server.status", json!({})).await.unwrap();
+        assert_eq!(st["enabled"], false);
         bridge(&state, "auth.logout", json!({})).await.unwrap();
+        assert!(bridge(&state, "server.status", json!({})).await.is_err());
         let err = bridge(&state, "auth.me", json!({})).await.unwrap_err();
         assert_eq!(err["error"]["code"], "forbidden");
     }

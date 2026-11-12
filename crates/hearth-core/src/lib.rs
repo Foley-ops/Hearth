@@ -9,6 +9,7 @@ pub mod db;
 pub mod error;
 pub mod household;
 pub mod ids;
+pub mod settings;
 pub mod students;
 pub mod telemetry;
 pub mod terms;
