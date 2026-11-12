@@ -12,6 +12,7 @@ pub mod db;
 pub mod error;
 pub mod household;
 pub mod ids;
+pub mod lessons;
 pub mod scheduler;
 pub mod settings;
 pub mod students;
