@@ -2,6 +2,7 @@
 
 pub mod auth;
 pub mod books;
+pub mod builder;
 pub mod categories;
 pub mod courses;
 pub mod people;
@@ -18,4 +19,5 @@ pub fn register_all(r: &mut Registry) {
     schedule::register(r);
     courses::register(r);
     books::register(r);
+    builder::register(r);
 }

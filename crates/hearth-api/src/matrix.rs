@@ -114,6 +114,13 @@ pub const ROWS: &[Row] = &[
     ("structure.setStatus", r#"{"id":"$ELI_NODE","status":"done"}"#, [A, A, D, D]),
     ("structure.importPack", r#"{"textbookId":"$ELI_TEXTBOOK","pack":{}}"#, [A, D, D, D]),
     ("structure.exportPack", r#"{"textbookId":"$ELI_TEXTBOOK"}"#, [A, D, D, D]),
+    // answer keys: guardians only, never students
+    ("answerKey.list", r#"{"textbookId":"$ELI_TEXTBOOK"}"#, [A, D, D, D]),
+    (
+        "answerKey.set",
+        r#"{"textbookId":"$ELI_TEXTBOOK","entries":[{"problemLabel":"1.1.1","answer":"7","requireLowestTerms":false}]}"#,
+        [A, D, D, D],
+    ),
     // terms
     ("term.list", "{}", [A, D, D, D]),
     ("term.create", r#"{"name":"Fall","startDate":"2026-08-17","endDate":"2026-12-18"}"#, [A, D, D, D]),
