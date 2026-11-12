@@ -42,3 +42,28 @@ async fn m0002_people() {
 async fn m0003_courses() {
     assert_tables(&["subject", "course", "enrollment", "unit", "lesson"]).await;
 }
+
+#[tokio::test]
+async fn m0004_schedule() {
+    let pool = assert_tables(&[
+        "block_category",
+        "schedule_block",
+        "block_lane",
+        "block_exception",
+        "rhythm",
+        "rhythm_block",
+    ])
+    .await;
+    household(&pool).await;
+    sqlx::query("INSERT INTO block_category (id,household_id,key,label,kind,color_bg,color_fg) VALUES ('c','h','together','Together','together','#E9ECF1','#263042')")
+        .execute(&pool).await.unwrap();
+    let insert = |d: i64| {
+        sqlx::query("INSERT INTO schedule_block (id,household_id,title,category_id,start_at,duration_min,timezone,created_at,updated_at) VALUES (?, 'h','T','c',?,?,'America/Chicago',?,?)")
+            .bind(format!("b{d}")).bind(NOW).bind(d).bind(NOW).bind(NOW)
+    };
+    assert!(
+        insert(0).execute(&pool).await.is_err(),
+        "duration_min = 0 must fail"
+    );
+    insert(30).execute(&pool).await.unwrap();
+}
