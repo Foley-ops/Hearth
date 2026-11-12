@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, fill in the drift checklist from `IDEA.md` §7.
 
-**Current step:** S093
+**Current step:** S094
 
 ## Steps
 
@@ -119,7 +119,7 @@ Update after every step: tick the box, add the commit hash. At each phase gate, 
 
 - [x] S091 · Subjects and courses — d01c58c
 - [x] S092 · Units and lessons — 2c57df2
-- [ ] S093 · Manual assignments
+- [x] S093 · Manual assignments — 218a0ba
 - [ ] S094 · Grade math
 - [ ] S095 · Course, lesson, assignment and grade commands
 - [ ] S096 · Gradebook page

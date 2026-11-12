@@ -11,6 +11,7 @@ pub mod config;
 pub mod courses;
 pub mod db;
 pub mod error;
+pub mod grading;
 pub mod household;
 pub mod ids;
 pub mod lessons;
