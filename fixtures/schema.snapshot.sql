@@ -1,0 +1,159 @@
+CREATE UNIQUE INDEX block_lane_uq ON block_lane(block_id, IFNULL(student_id, ''));
+CREATE TABLE answer_key (id TEXT PRIMARY KEY, household_id TEXT NOT NULL REFERENCES household(id),
+  textbook_id TEXT NOT NULL, problem_label TEXT NOT NULL, answer TEXT NOT NULL,
+  require_lowest_terms INTEGER NOT NULL DEFAULT 0, UNIQUE (textbook_id, problem_label));
+CREATE TABLE app_user (
+  id TEXT PRIMARY KEY, household_id TEXT NOT NULL REFERENCES household(id),
+  role TEXT NOT NULL CHECK (role IN ('guardian','coteacher','student')),
+  display_name TEXT NOT NULL, login TEXT UNIQUE, password_hash TEXT, pin_hash TEXT,
+  student_id TEXT REFERENCES student(id), created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE TABLE assignment (id TEXT PRIMARY KEY, course_id TEXT NOT NULL REFERENCES course(id),
+  student_id TEXT NOT NULL REFERENCES student(id), lesson_id TEXT REFERENCES lesson(id),
+  template_key TEXT, structure_node_id TEXT, title TEXT NOT NULL, steps_json TEXT NOT NULL DEFAULT '[]',
+  range_json TEXT, answer_mode TEXT NOT NULL, grading_mode TEXT NOT NULL CHECK (grading_mode IN ('auto','parent','self')),
+  category TEXT, points_possible REAL, due_date TEXT,
+  status TEXT NOT NULL DEFAULT 'todo' CHECK (status IN ('todo','in_progress','submitted','graded','returned')),
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE TABLE assignment_item (id TEXT PRIMARY KEY, assignment_id TEXT NOT NULL REFERENCES assignment(id) ON DELETE CASCADE,
+  position INTEGER NOT NULL, label TEXT NOT NULL, answer_mode TEXT NOT NULL, points REAL);
+CREATE TABLE assignment_template (id TEXT PRIMARY KEY, key TEXT NOT NULL UNIQUE, name TEXT NOT NULL,
+  definition_json TEXT NOT NULL, source_pack_id TEXT);
+CREATE TABLE attachment (id TEXT PRIMARY KEY, household_id TEXT NOT NULL REFERENCES household(id),
+  owner_type TEXT NOT NULL, owner_id TEXT NOT NULL, blob_hash TEXT NOT NULL, mime TEXT NOT NULL,
+  bytes INTEGER NOT NULL, original_name TEXT, created_at TEXT NOT NULL);
+CREATE TABLE audit_log (id TEXT PRIMARY KEY, at TEXT NOT NULL, user_id TEXT, action TEXT NOT NULL,
+  target TEXT, detail_json TEXT);
+CREATE TABLE block_category (id TEXT PRIMARY KEY, household_id TEXT NOT NULL REFERENCES household(id),
+  key TEXT NOT NULL, label TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('academic','together','life','physical','meal','outdoor','enrichment','coop','appointment')),
+  student_id TEXT REFERENCES student(id), color_bg TEXT NOT NULL, color_fg TEXT NOT NULL,
+  compliance_subjects_json TEXT NOT NULL DEFAULT '[]', UNIQUE (household_id, key));
+CREATE TABLE block_exception (id TEXT PRIMARY KEY, block_id TEXT NOT NULL REFERENCES schedule_block(id) ON DELETE CASCADE,
+  occurrence_start TEXT NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('moved','cancelled','status')),
+  new_start_at TEXT, new_duration_min INTEGER, status TEXT, UNIQUE (block_id, occurrence_start, kind));
+CREATE TABLE block_lane (block_id TEXT NOT NULL REFERENCES schedule_block(id) ON DELETE CASCADE,
+  student_id TEXT REFERENCES student(id));
+CREATE TABLE book (id TEXT PRIMARY KEY, household_id TEXT NOT NULL REFERENCES household(id),
+  isbn TEXT, title TEXT NOT NULL, authors TEXT, publisher TEXT, pages INTEGER,
+  kind TEXT NOT NULL CHECK (kind IN ('reading','textbook')), cover_attachment_id TEXT, openlibrary_id TEXT,
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE TABLE calendar_link (id TEXT PRIMARY KEY, household_id TEXT NOT NULL REFERENCES household(id),
+  provider TEXT NOT NULL CHECK (provider IN ('ics_out','google','microsoft','caldav')),
+  config_json TEXT NOT NULL, secret_token TEXT, sync_token TEXT, last_synced_at TEXT);
+CREATE TABLE comment (id TEXT PRIMARY KEY, target_type TEXT NOT NULL, target_id TEXT NOT NULL,
+  anchor_json TEXT, author_id TEXT NOT NULL REFERENCES app_user(id), body TEXT NOT NULL, created_at TEXT NOT NULL);
+CREATE TABLE compliance_task (id TEXT PRIMARY KEY, household_id TEXT NOT NULL REFERENCES household(id),
+  requirement_id TEXT NOT NULL REFERENCES requirement(id), student_id TEXT REFERENCES student(id),
+  due_on TEXT, status TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','done','not_applicable')),
+  evidence_json TEXT NOT NULL DEFAULT '[]', completed_at TEXT);
+CREATE TABLE comprehension_check (id TEXT PRIMARY KEY, reading_entry_id TEXT NOT NULL REFERENCES reading_entry(id),
+  kind TEXT NOT NULL CHECK (kind IN ('questions','narration_audio','narration_text','report')),
+  prompt TEXT, submission_id TEXT REFERENCES submission(id),
+  status TEXT NOT NULL DEFAULT 'waiting' CHECK (status IN ('waiting','submitted','checked')));
+CREATE TABLE course (id TEXT PRIMARY KEY, household_id TEXT NOT NULL REFERENCES household(id),
+  subject_id TEXT REFERENCES subject(id), title TEXT NOT NULL, grade_band TEXT,
+  grading_scheme TEXT NOT NULL CHECK (grading_scheme IN ('weighted','points','letter','mastery4','complete')),
+  weights_json TEXT NOT NULL DEFAULT '{}', textbook_id TEXT,
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE TABLE enrollment (course_id TEXT NOT NULL REFERENCES course(id), student_id TEXT NOT NULL REFERENCES student(id),
+  PRIMARY KEY (course_id, student_id));
+CREATE TABLE external_event (id TEXT PRIMARY KEY, calendar_link_id TEXT NOT NULL REFERENCES calendar_link(id) ON DELETE CASCADE,
+  external_id TEXT NOT NULL, etag TEXT, title TEXT NOT NULL, start_at TEXT NOT NULL, end_at TEXT NOT NULL,
+  student_id TEXT, adopted_block_id TEXT, UNIQUE (calendar_link_id, external_id));
+CREATE TABLE grade (id TEXT PRIMARY KEY, assignment_id TEXT NOT NULL REFERENCES assignment(id),
+  student_id TEXT NOT NULL REFERENCES student(id), score REAL, max_score REAL, mastery_level INTEGER,
+  complete INTEGER, feedback TEXT, graded_by TEXT, graded_at TEXT, UNIQUE (assignment_id, student_id));
+CREATE TABLE household (
+  id TEXT PRIMARY KEY, name TEXT NOT NULL, jurisdiction_id TEXT NOT NULL,
+  timezone TEXT NOT NULL, day_start TEXT NOT NULL DEFAULT '08:00', day_end TEXT NOT NULL DEFAULT '15:00',
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE TABLE jurisdiction (id TEXT PRIMARY KEY, name TEXT NOT NULL, pack_version TEXT NOT NULL,
+  last_verified TEXT, verified INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE lesson (id TEXT PRIMARY KEY, unit_id TEXT NOT NULL REFERENCES unit(id), student_id TEXT REFERENCES student(id),
+  position INTEGER NOT NULL, title TEXT NOT NULL, objectives TEXT, est_minutes INTEGER,
+  status TEXT NOT NULL DEFAULT 'planned' CHECK (status IN ('planned','in_progress','done','skipped')),
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE TABLE pack (id TEXT PRIMARY KEY, kind TEXT NOT NULL, version TEXT NOT NULL, title TEXT NOT NULL,
+  manifest_json TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 1, installed_at TEXT NOT NULL);
+CREATE TABLE portfolio_item (id TEXT PRIMARY KEY, student_id TEXT NOT NULL REFERENCES student(id),
+  term_id TEXT REFERENCES term(id), subject_id TEXT REFERENCES subject(id), on_date TEXT NOT NULL,
+  source_type TEXT NOT NULL CHECK (source_type IN ('submission','attachment','note')),
+  source_id TEXT NOT NULL, caption TEXT, created_at TEXT NOT NULL);
+CREATE TABLE program_window (id TEXT PRIMARY KEY, jurisdiction_id TEXT NOT NULL, program TEXT NOT NULL,
+  cycle TEXT NOT NULL, status TEXT NOT NULL CHECK (status IN ('projected','announced','open','closed')),
+  opens_at TEXT, closes_at TEXT, timezone TEXT NOT NULL, projected_json TEXT, watch_json TEXT NOT NULL DEFAULT '[]',
+  links_json TEXT NOT NULL DEFAULT '{}', feed_version TEXT NOT NULL, last_checked_at TEXT NOT NULL);
+CREATE TABLE program_window_follow (window_id TEXT NOT NULL, household_id TEXT NOT NULL,
+  calendar_block_id TEXT, PRIMARY KEY (window_id, household_id));
+CREATE TABLE program_window_history (window_id TEXT NOT NULL REFERENCES program_window(id) ON DELETE CASCADE,
+  on_date TEXT NOT NULL, change TEXT NOT NULL);
+CREATE TABLE program_window_source (window_id TEXT NOT NULL REFERENCES program_window(id) ON DELETE CASCADE,
+  url TEXT NOT NULL, role TEXT NOT NULL, checked_at TEXT NOT NULL, result TEXT NOT NULL);
+CREATE TABLE reading_entry (id TEXT PRIMARY KEY, student_id TEXT NOT NULL REFERENCES student(id),
+  book_id TEXT NOT NULL REFERENCES book(id),
+  status TEXT NOT NULL CHECK (status IN ('reading','finished','abandoned')),
+  started_on TEXT NOT NULL, finished_on TEXT, rating INTEGER, notes TEXT, read_together INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE reading_session (id TEXT PRIMARY KEY, reading_entry_id TEXT NOT NULL REFERENCES reading_entry(id) ON DELETE CASCADE,
+  on_date TEXT NOT NULL, minutes INTEGER, pages INTEGER, chapters INTEGER);
+CREATE TABLE requirement (id TEXT PRIMARY KEY, jurisdiction_id TEXT NOT NULL REFERENCES jurisdiction(id),
+  key TEXT NOT NULL, level TEXT NOT NULL CHECK (level IN ('required','optional','recommended')),
+  kind TEXT NOT NULL CHECK (kind IN ('one_time','annual','periodic','continuous')),
+  title TEXT NOT NULL, body TEXT NOT NULL, rule_json TEXT NOT NULL, sources_json TEXT NOT NULL,
+  last_verified TEXT, UNIQUE (jurisdiction_id, key));
+CREATE TABLE resource (id TEXT PRIMARY KEY, pack_id TEXT NOT NULL, name TEXT NOT NULL, url TEXT NOT NULL,
+  description TEXT NOT NULL, cost TEXT NOT NULL, grades TEXT, subjects_json TEXT NOT NULL, formats_json TEXT NOT NULL,
+  approaches_json TEXT NOT NULL DEFAULT '[]', license TEXT, link_status TEXT NOT NULL DEFAULT 'unchecked',
+  link_checked_at TEXT);
+CREATE TABLE rhythm (id TEXT PRIMARY KEY, household_id TEXT NOT NULL REFERENCES household(id), name TEXT NOT NULL);
+CREATE TABLE rhythm_block (id TEXT PRIMARY KEY, rhythm_id TEXT NOT NULL REFERENCES rhythm(id) ON DELETE CASCADE,
+  title TEXT NOT NULL, category_id TEXT NOT NULL REFERENCES block_category(id),
+  start_time TEXT NOT NULL, duration_min INTEGER NOT NULL, lanes_json TEXT NOT NULL);
+CREATE TABLE schedule_block (id TEXT PRIMARY KEY, household_id TEXT NOT NULL REFERENCES household(id),
+  title TEXT NOT NULL, category_id TEXT NOT NULL REFERENCES block_category(id),
+  start_at TEXT NOT NULL, duration_min INTEGER NOT NULL CHECK (duration_min > 0),
+  rrule TEXT, timezone TEXT NOT NULL, lesson_id TEXT REFERENCES lesson(id), assignment_id TEXT,
+  pinned INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'planned' CHECK (status IN ('planned','now','done','skipped')),
+  notes TEXT, source TEXT NOT NULL DEFAULT 'local' CHECK (source IN ('local','external','program')),
+  external_event_id TEXT, rhythm_apply_key TEXT,
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE TABLE session (id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES app_user(id),
+  created_at TEXT NOT NULL, expires_at TEXT NOT NULL, device TEXT, csrf_token TEXT NOT NULL);
+CREATE TABLE setting (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE structure_node (id TEXT PRIMARY KEY, textbook_id TEXT NOT NULL REFERENCES textbook(id) ON DELETE CASCADE,
+  parent_id TEXT REFERENCES structure_node(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL CHECK (kind IN ('part','chapter','section','problem_set','page_range','lesson_step')),
+  position INTEGER NOT NULL, number TEXT, title TEXT, numbering TEXT, problem_count INTEGER,
+  page_from INTEGER, page_to INTEGER,
+  status TEXT NOT NULL DEFAULT 'todo' CHECK (status IN ('todo','in_progress','done')));
+CREATE TABLE student (
+  id TEXT PRIMARY KEY, household_id TEXT NOT NULL REFERENCES household(id),
+  display_name TEXT NOT NULL, birthdate TEXT NOT NULL, grade_label TEXT, color TEXT NOT NULL,
+  simplified_mode INTEGER NOT NULL DEFAULT 0, can_see_grades INTEGER NOT NULL DEFAULT 1,
+  can_self_mark INTEGER NOT NULL DEFAULT 1, archived INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE TABLE study (id TEXT PRIMARY KEY, pack_id TEXT NOT NULL, title TEXT NOT NULL, authors TEXT NOT NULL,
+  venue TEXT, year INTEGER, evidence_label TEXT NOT NULL, design TEXT, categories_json TEXT NOT NULL,
+  summary TEXT NOT NULL, url TEXT, doi TEXT);
+CREATE TABLE subject (id TEXT PRIMARY KEY, household_id TEXT NOT NULL REFERENCES household(id),
+  name TEXT NOT NULL, compliance_subjects_json TEXT NOT NULL DEFAULT '[]');
+CREATE TABLE submission (id TEXT PRIMARY KEY, assignment_id TEXT NOT NULL REFERENCES assignment(id),
+  student_id TEXT NOT NULL REFERENCES student(id), text_body TEXT, steps_done_json TEXT NOT NULL DEFAULT '[]',
+  status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','submitted','returned','graded')),
+  submitted_at TEXT, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE TABLE submission_answer (id TEXT PRIMARY KEY, submission_id TEXT NOT NULL REFERENCES submission(id) ON DELETE CASCADE,
+  assignment_item_id TEXT NOT NULL REFERENCES assignment_item(id), value TEXT,
+  auto_result TEXT NOT NULL DEFAULT 'unchecked' CHECK (auto_result IN ('correct','incorrect','unchecked')));
+CREATE TABLE term (id TEXT PRIMARY KEY, household_id TEXT NOT NULL REFERENCES household(id),
+  name TEXT NOT NULL, start_date TEXT NOT NULL, end_date TEXT NOT NULL, school_days TEXT NOT NULL DEFAULT 'MO,TU,WE,TH,FR',
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE TABLE term_break (id TEXT PRIMARY KEY, term_id TEXT NOT NULL REFERENCES term(id),
+  name TEXT NOT NULL, start_date TEXT NOT NULL, end_date TEXT NOT NULL);
+CREATE TABLE textbook (id TEXT PRIMARY KEY, book_id TEXT NOT NULL REFERENCES book(id),
+  student_id TEXT NOT NULL REFERENCES student(id), course_id TEXT REFERENCES course(id),
+  series TEXT, series_position INTEGER,
+  status TEXT NOT NULL CHECK (status IN ('in_use','finished','queued')),
+  started_on TEXT, finished_on TEXT, pace_units_per_week INTEGER NOT NULL DEFAULT 4,
+  companions_json TEXT NOT NULL DEFAULT '[]', structure_pack_id TEXT,
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE TABLE unit (id TEXT PRIMARY KEY, course_id TEXT NOT NULL REFERENCES course(id), position INTEGER NOT NULL, title TEXT NOT NULL);

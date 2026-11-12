@@ -123,3 +123,36 @@ async fn m0008_integrations() {
     ])
     .await;
 }
+
+/// Sorted dump of the schema after all migrations (excluding sqlx bookkeeping).
+async fn schema_dump() -> String {
+    let pool = open_in_memory().await.unwrap();
+    let rows: Vec<(String, String, String)> = sqlx::query_as(
+        "SELECT type, name, sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE '_sqlx%' AND name NOT LIKE 'sqlite_%' ORDER BY type, name",
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    rows.into_iter()
+        .map(|(_, _, sql)| format!("{sql};\n"))
+        .collect()
+}
+
+/// Compares the live schema to `fixtures/schema.snapshot.sql`.
+/// Regenerate with `UPDATE_SCHEMA_SNAPSHOT=1 cargo test -p hearth-core schema_snapshot`.
+#[tokio::test]
+async fn schema_snapshot() {
+    let path =
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/schema.snapshot.sql");
+    let dump = schema_dump().await;
+    if std::env::var("UPDATE_SCHEMA_SNAPSHOT").is_ok() || !path.exists() {
+        std::fs::write(&path, &dump).unwrap();
+    }
+    let expected = std::fs::read_to_string(&path)
+        .unwrap()
+        .replace("\r\n", "\n");
+    assert_eq!(
+        dump, expected,
+        "schema changed: update fixtures/schema.snapshot.sql"
+    );
+}

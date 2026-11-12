@@ -1,0 +1,2 @@
+fixtures/schema.snapshot.sql text eol=lf
+*.sql text eol=lf
