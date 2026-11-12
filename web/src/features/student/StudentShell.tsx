@@ -111,7 +111,7 @@ export function StudentShell() {
           <div className="phone-body">
             <Outlet />
           </div>
-          <nav aria-label={t('portal.nav')} className="phone-tabs">
+          <nav aria-label={t('portal.sections')} className="phone-tabs">
             {STUDENT_TABS.filter((x) => x.phone).map((x) => (
               <NavLink key={x.to} to={x.to} className={({ isActive }) => (isActive ? 'active' : '')}>
                 {t(x.key + 'Short')}

@@ -496,7 +496,9 @@
     "thisWeek": "Due this week",
     "nothingDueToday": "Nothing due today.",
     "nothingThisWeek": "Nothing else due this week.",
-    "due": "due {date}"
+    "due": "due {date}",
+    "doneOf": "{done} of {total} done",
+    "sections": "Student sections"
   },
   "student": {
     "dueToday": "due today",

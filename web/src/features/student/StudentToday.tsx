@@ -81,7 +81,18 @@ function RegularToday({ layout }: { layout: string }) {
       })}
     </>
   );
-  if (layout === 'phone') return <>{body}</>;
+  if (layout === 'phone') {
+    const done = list.filter((o) => o.status === 'done').length;
+    return (
+      <>
+        <div className="phone-title">
+          <h1>{t('portal.today')}</h1>
+          <span className="small muted">{t('portal.doneOf', { done, total: list.length })}</span>
+        </div>
+        {body}
+      </>
+    );
+  }
   return (
     <>
       <h1>{t('portal.today')}</h1>

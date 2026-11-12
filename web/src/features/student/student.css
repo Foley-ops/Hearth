@@ -87,6 +87,15 @@
   flex-direction: column;
   gap: 12px;
 }
+.phone-title {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+.phone-title h1 {
+  margin: 0;
+  font-size: 22px;
+}
 .phone-tabs {
   position: fixed;
   left: 0;
