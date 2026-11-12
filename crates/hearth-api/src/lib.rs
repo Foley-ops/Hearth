@@ -9,6 +9,8 @@ use hearth_core::blobs::BlobStore;
 use hearth_core::db::Pool;
 
 pub mod commands;
+#[cfg(test)]
+pub mod matrix;
 pub mod registry;
 #[cfg(test)]
 pub mod testkit;

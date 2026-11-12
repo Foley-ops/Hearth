@@ -16,6 +16,7 @@ pub struct Kit {
     pub coteacher: Actor,
     pub eli: String,
     pub june: String,
+    pub student_users: Vec<(String, String)>,
 }
 
 /// Call `command` on `registry` as `actor` (None = signed out).
@@ -54,14 +55,32 @@ impl Kit {
         };
         let eli = students::create(&app.pool, &guardian, new("Eli", "2015-09-01")).await.unwrap().id;
         let june = students::create(&app.pool, &guardian, new("June", "2020-03-01")).await.unwrap().id;
+        for (sid, pin) in [(&eli, "1111"), (&june, "2222")] {
+            hearth_core::auth::users::set_student_pin(&app.pool, &guardian, sid, pin).await.unwrap();
+        }
+        sqlx::query("INSERT INTO app_user (id,household_id,role,display_name,login,created_at,updated_at) VALUES ('coteacher',?,'coteacher','Co','co','x','x')")
+            .bind(&h.id)
+            .execute(&app.pool)
+            .await
+            .unwrap();
         let coteacher =
             Actor { user_id: "coteacher".into(), role: Role::Coteacher, household_id: h.id.clone(), student_id: None };
-        Self { app, registry, guardian, coteacher, eli, june }
+        let mut student_users = Vec::new();
+        for sid in [&eli, &june] {
+            let u = hearth_core::auth::users::student_user(&app.pool, sid).await.unwrap().unwrap();
+            student_users.push((sid.clone(), u.id));
+        }
+        Self { app, registry, guardian, coteacher, eli, june, student_users }
     }
 
     pub fn student_actor(&self, student_id: &str) -> Actor {
         Actor {
-            user_id: format!("user-{student_id}"),
+            user_id: self
+                .student_users
+                .iter()
+                .find(|(s, _)| s == student_id)
+                .map(|(_, u)| u.clone())
+                .unwrap_or_default(),
             role: Role::Student,
             household_id: self.guardian.household_id.clone(),
             student_id: Some(student_id.to_string()),

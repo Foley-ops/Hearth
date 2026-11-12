@@ -1,0 +1,97 @@
+//! Authorization matrix: every registered command, run as guardian, co-teacher, the student
+//! who owns the data ("own" = Eli) and a sibling (June), with the expected allow/deny.
+//! "Deny" means `Forbidden`; any other result (including validation errors) counts as allowed.
+//! A command registered without a row fails `every_command_has_a_row`.
+
+use hearth_core::CoreError;
+use serde_json::Value;
+
+use crate::testkit::Kit;
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum E {
+    A,
+    D,
+}
+use E::{A, D};
+
+/// (command, payload with $ELI/$JUNE placeholders, [guardian, coteacher, own student, sibling]).
+pub type Row = (&'static str, &'static str, [E; 4]);
+
+pub const ROWS: &[Row] = &[
+    // auth
+    ("auth.status", "{}", [A, A, A, A]),
+    ("auth.setupGuardian", "{}", [A, A, A, A]),
+    ("auth.login", "{}", [A, A, A, A]),
+    ("auth.loginStudentPin", "{}", [A, A, A, A]),
+    ("auth.logout", "{}", [A, A, A, A]),
+    ("auth.me", "{}", [A, A, A, A]),
+    // household + students
+    ("household.get", "{}", [A, A, A, A]),
+    ("household.update", r#"{"name":"Home"}"#, [A, D, D, D]),
+    ("student.list", "{}", [A, A, A, A]),
+    ("student.create", r#"{"displayName":"Ada","birthdate":"2018-01-02"}"#, [A, D, D, D]),
+    ("student.update", r#"{"id":"$ELI","gradeLabel":"5th"}"#, [A, D, D, D]),
+    ("student.setPin", r#"{"id":"$ELI","pin":"1234"}"#, [A, D, D, D]),
+    ("student.archive", r#"{"id":"$ELI","archived":false}"#, [A, D, D, D]),
+];
+
+fn fill(k: &Kit, s: &str) -> Value {
+    serde_json::from_str(&s.replace("$ELI", &k.eli).replace("$JUNE", &k.june)).expect("matrix payload json")
+}
+
+async fn outcome(k: &Kit, who: usize, cmd: &str, payload: Value) -> E {
+    let actor = match who {
+        0 => k.guardian.clone(),
+        1 => k.coteacher.clone(),
+        2 => k.student_actor(&k.eli),
+        _ => k.student_actor(&k.june),
+    };
+    match k.as_actor(&actor, cmd, payload).await {
+        Err(CoreError::Forbidden(_)) => D,
+        _ => A,
+    }
+}
+
+/// Runs every row; returns mismatches as readable strings.
+pub async fn run(rows: &[Row]) -> Vec<String> {
+    let mut bad = Vec::new();
+    for (cmd, payload, expect) in rows {
+        let k = Kit::new().await;
+        // Least-privileged first so earlier calls cannot change what later ones see.
+        for who in [3usize, 2, 1, 0] {
+            let got = outcome(&k, who, cmd, fill(&k, payload)).await;
+            if got != expect[who] {
+                let name = ["guardian", "coteacher", "own student", "sibling"][who];
+                bad.push(format!("{cmd} as {name}: expected {:?}, got {got:?}", expect[who]));
+            }
+        }
+    }
+    bad
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_command_has_a_row() {
+        let missing: Vec<_> =
+            crate::registry().names().into_iter().filter(|n| !ROWS.iter().any(|(c, _, _)| c == n)).collect();
+        assert!(missing.is_empty(), "commands missing from the authorization matrix: {missing:?}");
+        let unknown: Vec<_> = ROWS.iter().map(|(c, _, _)| *c).filter(|c| crate::registry().get(c).is_none()).collect();
+        assert!(unknown.is_empty(), "matrix rows for unknown commands: {unknown:?}");
+    }
+
+    #[tokio::test]
+    async fn matrix_holds() {
+        let bad = run(ROWS).await;
+        assert!(bad.is_empty(), "authorization matrix mismatches:\n{}", bad.join("\n"));
+    }
+
+    #[tokio::test]
+    async fn detects_a_wrong_expectation() {
+        let wrong: &[Row] = &[("household.update", r#"{"name":"X"}"#, [A, A, A, A])];
+        assert_eq!(run(wrong).await.len(), 3);
+    }
+}

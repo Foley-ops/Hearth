@@ -496,6 +496,7 @@ dependencies = [
  "hearth-core",
  "serde",
  "serde_json",
+ "sqlx",
  "tokio",
 ]
 
