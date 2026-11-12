@@ -97,3 +97,8 @@ Reason: Isolated, order-independent tests against the real server and built UI; 
 Date: 2026-11-12
 Decision: Expand RRULEs with the `rrule` crate, anchoring DTSTART with the household TZID so local times survive DST. Stored RRULE text is passed through verbatim (normalized only by stripping a leading `RRULE:`).
 Reason: §B2; lossless round-trip with external calendars.
+
+## ADR-018: reqwest (rustls) for outbound HTTP; injectable clients
+Date: 2026-11-12
+Decision: Outbound HTTP (Open Library lookup, program feed, link checker, calendar sync) uses `reqwest` with rustls. Each integration is a trait with an HTTP implementation and a fixture implementation; `App::in_memory()` (tests) wires the fixture ones, so tests never reach the network.
+Reason: §B2; "Tests never touch the live network".

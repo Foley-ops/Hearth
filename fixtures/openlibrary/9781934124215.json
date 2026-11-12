@@ -1,0 +1,9 @@
+{
+  "ISBN:9781934124215": {
+    "key": "/books/OL00000000M",
+    "title": "Prealgebra",
+    "authors": [{ "name": "Richard Rusczyk" }, { "name": "David Patrick" }, { "name": "Ravi Boppana" }],
+    "publishers": [{ "name": "AoPS Inc." }],
+    "number_of_pages": 704
+  }
+}

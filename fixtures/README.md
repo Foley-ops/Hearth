@@ -10,3 +10,4 @@ Tests never touch the live network. Everything a test needs from outside lives h
 | `packs/` | Content packs, compliance packs and assessment packs for loader tests |
 | `structure/` | Textbook structure packs (`hearth-structure/1`) — structure only, never book text |
 | `uploads/` | Tiny files for upload tests (`tiny.png`, `tiny.pdf`) |
+| `openlibrary/` | Open Library `api/books?jscmd=data` responses by ISBN-13 (metadata only; `key` is a placeholder) |

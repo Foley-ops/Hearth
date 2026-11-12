@@ -1,6 +1,7 @@
 //! Books: free-reading books and textbooks share one catalog row per household.
 
 pub mod isbn;
+pub mod openlibrary;
 
 use serde::{Deserialize, Serialize};
 use serde_json::json;
