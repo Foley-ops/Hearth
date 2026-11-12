@@ -1,0 +1,145 @@
+.books-layout {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: flex-start;
+}
+.books-main {
+  flex: 999 1 560px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.shelf {
+  flex: 1 1 260px;
+  max-width: 340px;
+}
+.shelf-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--color-divider);
+}
+.shelf-row .who {
+  display: flex;
+  flex-direction: column;
+}
+.textbook-card {
+  gap: 16px;
+}
+.tb-head {
+  display: flex;
+  gap: 16px;
+  align-items: flex-start;
+  flex-wrap: wrap;
+}
+.tb-head .btn {
+  margin-left: auto;
+}
+.spine {
+  flex: none;
+  width: 64px;
+  height: 88px;
+  border-radius: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  font-family: var(--font-heading);
+  font-weight: 700;
+  font-size: 13px;
+  padding: 6px;
+  box-sizing: border-box;
+  word-break: break-word;
+}
+.tb-info {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  flex: 1 1 260px;
+}
+.tb-info h2 {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: var(--fs-h2);
+  font-weight: 600;
+}
+.tb-progress {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.chapter-strip {
+  display: flex;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.chapter-strip .ch {
+  min-width: 28px;
+  height: 28px;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 700;
+  background: var(--status-neutral-bg);
+  color: var(--status-neutral-fg);
+  border: 2px solid transparent;
+  box-sizing: border-box;
+}
+.pace-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  font-size: 13px;
+}
+.pace-row label {
+  font-weight: 600;
+}
+.pace-row input[type='range'] {
+  width: 160px;
+  min-height: var(--touch-min);
+}
+.empty-textbook {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-style: dashed;
+  flex-wrap: wrap;
+}
+.empty-textbook > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.readers {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 16px;
+}
+.reading-now {
+  border-radius: 10px;
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.finished-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--color-divider);
+}
+.finished-row .who {
+  display: flex;
+  flex-direction: column;
+}
