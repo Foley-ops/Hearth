@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, fill in the drift checklist from `IDEA.md` §7.
 
-**Current step:** S065
+**Current step:** S066
 
 ## Steps
 
@@ -85,7 +85,7 @@ Update after every step: tick the box, add the commit hash. At each phase gate, 
 - [x] S062 · Settings: terms and breaks — 6c7114e
 - [x] S063 · Default block categories — f09cd9f
 - [x] S064 · Errors, toasts, offline indicator — ee953e5
-- [ ] S065 · End-to-end harness
+- [x] S065 · End-to-end harness — 415e136
 - [ ] S066 · Phase gate 4
 
 ### Phase 5 — Scheduler and the week planner
@@ -373,6 +373,21 @@ Gate: S055  Date: 2026-11-12
 9 every feature traces to R1–R21 / non-negotiables: yes
 10 everything exportable: yes
 Notes: Re-read IDEA.md. Desktop app runs the core in-process (self-deployable, offline). Household server is off by default and only listens when the guardian turns it on (persisted setting); mDNS is opt-in at build time. IPC and HTTP share one registry, so student restrictions apply identically. NSIS installer builds unsigned (signing deferred). No screens yet.
+```
+
+```
+Gate: S066  Date: 2026-11-12
+1 offline ok: yes
+2 data local unless guardian enabled sync: yes
+3 students blocked from siblings/guardian data: yes
+4 every student feature works in browser + tablet, no phone: yes
+5 schedule changes by drag and drop, undoable: yes
+6 program dates from feed/pack with source + last checked: yes
+7 no textbook text or problems stored or shipped: yes
+8 screens match mockups: yes
+9 every feature traces to R1–R21 / non-negotiables: yes
+10 everything exportable: yes
+Notes: Re-read IDEA.md; compared the shell with the Today/Main mockup sidebars: wordmark, household name, nine nav links in order with the active tint, Students list with colored initials and 'age · grade', 'Open student portal', live mode/backup footer; stacks below 760px. Setup lists only verified jurisdictions (Texas). Student sign-in is tiles + PIN keypad with lockout. API errors toast; offline banner appears when the household server is unreachable. Settings for students/terms/categories exist; export arrives in Phase 12. E2E harness runs against the real server.
 ```
 
 ## Noticed (not in the current step)
