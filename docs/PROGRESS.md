@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, fill in the drift checklist from `IDEA.md` §7.
 
-**Current step:** S128
+**Current step:** S129
 
 ## Steps
 
@@ -160,7 +160,7 @@ Update after every step: tick the box, add the commit hash. At each phase gate, 
 - [x] S125 · Builder commands — 1702c2c
 - [x] S126 · Assignment builder page — 6e14b83
 - [x] S127 · Answer key entry — 73c4f26
-- [ ] S128 · Builder end-to-end
+- [x] S128 · Builder end-to-end — 2d66c70
 - [ ] S129 · Phase gate 8
 
 ### Phase 9 — Student portal and submissions
@@ -435,6 +435,21 @@ Gate: S116  Date: 2026-11-12
 Notes: Compared /books with Books.dc.html: eyebrow, Books, Textbooks | Reading log tabs, 'Add a book · scan ISBN'; textbook cards with spine, student/course chips, 'In use since', publisher/authors/pages/ISBN, companions, 'Build assignments', chapter strip (done/current/todo), sections-done count, 2–6 pace slider, projected finish '(breaks included)', 'Up next on the shelf'; dashed 'has no textbook yet' card; Textbook shelf with In use/Finished/Queued pills and the structure-only note; reading log cards. Q7 checked with care: structure packs reject text/problem_text/content/solution/body anywhere (tested); exports omit answer keys (tested); the demo seed stores chapter numbers only (titles blank) and public-domain reading titles; Open Library fixtures hold metadata only. ISBN lookup is the only network call and falls back to manual entry.
 ```
 
+```
+Gate: S129  Date: 2026-11-12
+1 offline ok: yes
+2 data local unless guardian enabled sync: yes
+3 students blocked from siblings/guardian data: yes
+4 every student feature works in browser + tablet, no phone: yes
+5 schedule changes by drag and drop, undoable: yes
+6 program dates from feed/pack with source + last checked: yes
+7 no textbook text or problems stored or shipped: yes
+8 screens match mockups: yes
+9 every feature traces to R1–R21 / non-negotiables: yes
+10 everything exportable: yes
+Notes: Compared /books/textbooks/:id/builder with AssignmentBuilder.dc.html: Back to Books, book toggle pills, template chips (all seven), structure panel with Done/Building/Next units and the structure-only note, form title, step checklist, range box with hint, 'How the student answers' and 'Grading' pills with the explanation sentence, Mon–Fri day toggles, plan sentence, 'Generate and schedule' and the green '… added to the week planner · view' link, 'What Eli sees' preview with numbered steps, problem rows, '+ n more' and the note. Added: Start on date, private answer-key grid. Q7: assignments reference problems by number/page only; the answer key is guardian-only (matrix: students denied) and never exported in structure packs. Q5: generated blocks are ordinary blocks (draggable, undoable). Q3: students cannot read keys, previews or generate.
+```
+
 ## Noticed (not in the current step)
 
 - S072/S082: added `schedule.unscheduled` (tray query) — not listed in §B4 but required by the tray in S082.
@@ -442,3 +457,4 @@ Notes: Compared /books with Books.dc.html: eyebrow, Books, Textbooks | Reading l
 - Week planner sync note ("Google Calendar synced …") and the external legend item appear only once calendars are connected (S199).
 - There is no UI for creating a one-off manual assignment (the API `assignment.create` exists; the builder covers textbook work). The Gradebook mockup shows none, so none was added; e2e creates them through the API.
 - Books mockup shows publisher links ("Publisher’s free videos…", placement-test link) and a per-book placement line; Hearth has no per-book link data yet, so the links row shows "Edit structure" and "Up next on the shelf". Publisher links could come from a structure/resource pack later.
+- S128: the builder's "Pace and schedule" has a "Start on" date (defaults to today) so pacing can begin on a chosen day; not in the mockup but needed to pace around breaks.
