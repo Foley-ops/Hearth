@@ -191,7 +191,8 @@
     "nextLabel_month": "Next month",
     "monthLabel": "Month",
     "openDay": "Open {date}",
-    "monthCounts": "{total} blocks · {done} done"
+    "monthCounts": "{total} blocks · {done} done",
+    "moved": "Moved {title}."
   },
   "rhythms": {
     "title": "Day rhythms",

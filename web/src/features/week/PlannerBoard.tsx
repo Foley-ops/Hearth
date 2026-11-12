@@ -227,6 +227,25 @@ export function PlannerBoard({
     useSensor(TouchSensor, { activationConstraint: { delay: 150, tolerance: 6 } }),
   );
 
+  /** Put a moved occurrence back where it was (visually identical calendar). */
+  const undoMove = async (occ: Occurrence, newStart: string, scope: Scope, newBlockId?: string) => {
+    const delta = Date.parse(newStart) - Date.parse(occ.start);
+    const shifted = new Date(Date.parse(occ.occurrenceStart) + delta).toISOString().replace(/\.\d{3}Z$/, 'Z');
+    const back = { newStart: occ.start, newDuration: occ.durationMin };
+    let req: Record<string, unknown>;
+    if (!occ.recurring) req = { blockId: occ.blockId, occurrenceStart: newStart, scope: 'all', ...back };
+    else if (scope === 'this')
+      req = { blockId: occ.blockId, occurrenceStart: occ.occurrenceStart, scope: 'this', ...back };
+    else if (scope === 'all') req = { blockId: occ.blockId, occurrenceStart: shifted, scope: 'all', ...back };
+    else req = { blockId: newBlockId ?? occ.blockId, occurrenceStart: newStart, scope: 'all', ...back };
+    try {
+      await call('schedule.moveOccurrence', req);
+    } catch (err) {
+      toast.show((err as ApiError).message, { tone: 'error' });
+    }
+    await qc.invalidateQueries({ predicate: (q) => String(q.queryKey[0]).startsWith('schedule.') });
+  };
+
   /** Move with an optimistic cache update; roll back and toast on error. */
   const commitMove = async ({ occ, newStart, newDuration }: MoveRequest) => {
     if (occ.source === 'external') return;
@@ -246,12 +265,15 @@ export function PlannerBoard({
       ),
     );
     try {
-      await call('schedule.moveOccurrence', {
+      const moved = await call<{ id: string }>('schedule.moveOccurrence', {
         blockId: occ.blockId,
         occurrenceStart: occ.occurrenceStart,
         newStart,
         ...(newDuration ? { newDuration } : {}),
         scope,
+      });
+      toast.show(t('week.moved', { title: occ.title }), {
+        action: { label: t('common.undo'), onClick: () => void undoMove(occ, newStart, scope, moved?.id) },
       });
     } catch (err) {
       qc.setQueryData(rangeKey, before);

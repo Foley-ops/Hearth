@@ -47,6 +47,34 @@ test('keyboard only: Enter picks up, arrows move, Enter drops', async () => {
   expect(calls.length).toBe(1);
 });
 
+test('a move can be undone from the toast', async () => {
+  const calls = mockApi({ 'schedule.moveOccurrence': { id: 'math' } });
+  const { container } = renderAt(
+    <PlannerBoard
+      geometry={g}
+      tz={TZ}
+      today="2026-11-12"
+      occurrences={weekOccurrences}
+      categories={categories}
+      conflicts={[]}
+      rangeKey={['schedule.listRange', {}]}
+    />,
+  );
+  const math = container.querySelector('[data-block^="math"]') as HTMLElement;
+  fireEvent.keyDown(math, { key: 'Enter' });
+  fireEvent.keyDown(math, { key: 'ArrowRight' });
+  fireEvent.keyDown(math, { key: 'Enter' });
+  fireEvent.click(await screen.findByRole('button', { name: 'Undo' }));
+  await waitFor(() => expect(calls.length).toBe(2));
+  expect(calls[1].payload).toEqual({
+    blockId: 'math',
+    occurrenceStart: '2026-11-13T14:30:00Z',
+    newStart: '2026-11-12T14:30:00Z',
+    newDuration: 60,
+    scope: 'all',
+  });
+});
+
 test('dragging the bottom edge resizes in 30-minute steps', async () => {
   const calls = mockApi({ 'schedule.moveOccurrence': {} });
   const { container } = renderAt(

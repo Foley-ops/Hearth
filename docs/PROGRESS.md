@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, fill in the drift checklist from `IDEA.md` §7.
 
-**Current step:** S089
+**Current step:** S090
 
 ## Steps
 
@@ -112,7 +112,7 @@ Update after every step: tick the box, add the commit hash. At each phase gate, 
 - [x] S086 · Totals panel — 0954f26
 - [x] S087 · Add block dialog — 495ddc8
 - [x] S088 · Day and Month views — 48e72aa
-- [ ] S089 · Week planner end-to-end
+- [x] S089 · Week planner end-to-end — 15c117e
 - [ ] S090 · Phase gate 5
 
 ### Phase 6 — Courses, lessons and the gradebook
@@ -390,5 +390,23 @@ Gate: S066  Date: 2026-11-12
 Notes: Re-read IDEA.md; compared the shell with the Today/Main mockup sidebars: wordmark, household name, nine nav links in order with the active tint, Students list with colored initials and 'age · grade', 'Open student portal', live mode/backup footer; stacks below 760px. Setup lists only verified jurisdictions (Texas). Student sign-in is tiles + PIN keypad with lockout. API errors toast; offline banner appears when the household server is unreachable. Settings for students/terms/categories exist; export arrives in Phase 12. E2E harness runs against the real server.
 ```
 
+```
+Gate: S090  Date: 2026-11-12
+1 offline ok: yes
+2 data local unless guardian enabled sync: yes
+3 students blocked from siblings/guardian data: yes
+4 every student feature works in browser + tablet, no phone: yes
+5 schedule changes by drag and drop, undoable: yes
+6 program dates from feed/pack with source + last checked: yes
+7 no textbook text or problems stored or shipped: yes
+8 screens match mockups: yes
+9 every feature traces to R1–R21 / non-negotiables: yes
+10 everything exportable: yes
+Notes: Compared /week with Main.dc.html: header (term · week N, Week of …), Prev/This week/Next, Day|Week|Month with dark selected segment, Shift unfinished forward, Add block; legend and hint text; grid with day/lane heads, 30-min 34px rows from household day start to end, Today pill and tinted column; blocks with category tints, time line at ≥1 h, Plan/Now/Done pill, Overlap chip, dashed read-only external blocks; aside Unscheduled / Day rhythms / This week, as scheduled. Drag (dnd-kit), resize, keyboard path with aria-live, recurring scope dialog, and Undo on every move (fixed before this gate so Q5 is yes). All local; no network.
+```
+
 ## Noticed (not in the current step)
 
+- S072/S082: added `schedule.unscheduled` (tray query) — not listed in §B4 but required by the tray in S082.
+- S090: every block move/resize now offers Undo in its toast (drift question 5); "this and following" undo moves the new series back rather than re-merging the two series.
+- Week planner sync note ("Google Calendar synced …") and the external legend item appear only once calendars are connected (S199).
