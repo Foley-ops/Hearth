@@ -18,18 +18,14 @@ export function useCommand<T>(
  * Run a mutating command. On success, cached queries whose command starts with any of
  * `invalidate` (e.g. ['schedule.', 'today.']) are refetched.
  */
-export function useMutationCommand<TResult = unknown, TPayload = unknown>(
-  command: string,
-  invalidate: string[] = [],
-) {
+export function useMutationCommand<TResult = unknown, TPayload = unknown>(command: string, invalidate: string[] = []) {
   const qc = useQueryClient();
   return useMutation<TResult, ApiError, TPayload>({
     mutationFn: (payload: TPayload) => call<TResult>(command, payload),
     onSuccess: () =>
       qc.invalidateQueries({
         predicate: (q) =>
-          typeof q.queryKey[0] === 'string' &&
-          invalidate.some((p) => (q.queryKey[0] as string).startsWith(p)),
+          typeof q.queryKey[0] === 'string' && invalidate.some((p) => (q.queryKey[0] as string).startsWith(p)),
       }),
   });
 }

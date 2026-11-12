@@ -49,9 +49,7 @@ export function weekApi(extra: Record<string, unknown> = {}) {
 test('renders header, lanes for two students and 14 rows for 8:00–15:00', async () => {
   weekApi();
   const { container } = renderAt(<WeekPage />, '/week?week=2026-11-09');
-  expect(
-    await screen.findByRole('heading', { name: 'Week of Nov 9 – 13, 2026' }),
-  ).toBeInTheDocument();
+  expect(await screen.findByRole('heading', { name: 'Week of Nov 9 – 13, 2026' })).toBeInTheDocument();
   expect(await screen.findByText('Fall term · week 13')).toBeInTheDocument();
   const grid = screen.getByRole('region', { name: 'Week grid' });
   expect(await within(grid).findAllByText('Eli')).toHaveLength(5);

@@ -135,10 +135,7 @@ describe('UI kit', () => {
 
   test('ProgressBar', async () => {
     const { container } = render(<ProgressBar label="5 of 12 done" value={5} max={12} />);
-    expect(screen.getByRole('progressbar', { name: '5 of 12 done' })).toHaveAttribute(
-      'aria-valuenow',
-      '5',
-    );
+    expect(screen.getByRole('progressbar', { name: '5 of 12 done' })).toHaveAttribute('aria-valuenow', '5');
     await expectAccessible(container);
   });
 

@@ -29,11 +29,7 @@ export function SettingsPage() {
       </header>
       <nav aria-label={t('settings.title')} className="settings-nav">
         {SECTIONS.map((s) => (
-          <NavLink
-            key={s.path}
-            to={`/settings/${s.path}`}
-            className={({ isActive }) => (isActive ? 'active' : '')}
-          >
+          <NavLink key={s.path} to={`/settings/${s.path}`} className={({ isActive }) => (isActive ? 'active' : '')}>
             {t(s.key)}
           </NavLink>
         ))}
@@ -44,11 +40,7 @@ export function SettingsPage() {
         <Route path="terms" element={<TermsSettings />} />
         <Route path="categories" element={<CategoriesSettings />} />
         {SECTIONS.filter((s) => !['students', 'terms', 'categories'].includes(s.path)).map((s) => (
-          <Route
-            key={s.path}
-            path={s.path}
-            element={<Card title={t(s.key)}>{t('settings.comingSoon')}</Card>}
-          />
+          <Route key={s.path} path={s.path} element={<Card title={t(s.key)}>{t('settings.comingSoon')}</Card>} />
         ))}
       </Routes>
     </main>

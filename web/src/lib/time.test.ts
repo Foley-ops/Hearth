@@ -1,14 +1,5 @@
 import { expect, test } from 'vitest';
-import {
-  addDays,
-  clock,
-  minutesOfDay,
-  mondayOf,
-  timeRange,
-  weekTitle,
-  zoned,
-  zonedToUtc,
-} from './time';
+import { addDays, clock, minutesOfDay, mondayOf, timeRange, weekTitle, zoned, zonedToUtc } from './time';
 
 const TZ = 'America/Chicago';
 

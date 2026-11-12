@@ -52,11 +52,7 @@ test('student picks a tile and enters a PIN on the keypad', async () => {
 test('lockout message is shown', async () => {
   mockApi({
     'auth.status': status,
-    'auth.loginStudentPin': new ApiError(
-      'forbidden',
-      'Too many tries. Ask a grown-up, or wait 5 minutes.',
-      403,
-    ),
+    'auth.loginStudentPin': new ApiError('forbidden', 'Too many tries. Ask a grown-up, or wait 5 minutes.', 403),
   });
   renderRoutes(routes, '/login');
   fireEvent.click(await screen.findByRole('button', { name: 'Eli' }));

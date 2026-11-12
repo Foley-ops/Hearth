@@ -27,21 +27,13 @@ export function useWeekData(monday: string, days: number) {
   const tz = household.data?.timezone ?? 'UTC';
   const from = zonedToUtc(monday, 0, tz);
   const to = zonedToUtc(addDays(monday, days), 0, tz);
-  const occurrences = useCommand<Occurrence[]>(
-    'schedule.listRange',
-    { from, to },
-    { enabled: !!household.data },
-  );
+  const occurrences = useCommand<Occurrence[]>('schedule.listRange', { from, to }, { enabled: !!household.data });
   return { household, tz, from, to, occurrences };
 }
 
 export function Legend({ students, showExternal }: { students: Student[]; showExternal: boolean }) {
   const sw = (bg: string, border: string) => (
-    <span
-      aria-hidden="true"
-      className="swatch"
-      style={{ background: bg, border: `1px solid ${border}` }}
-    />
+    <span aria-hidden="true" className="swatch" style={{ background: bg, border: `1px solid ${border}` }} />
   );
   return (
     <div className="week-legend">
@@ -120,10 +112,7 @@ export function WeekPage() {
           <h1>{weekTitle(monday)}</h1>
         </div>
         <div className="row">
-          <Button
-            aria-label={t('week.prevLabel')}
-            onClick={() => go({ week: addDays(monday, -7) })}
-          >
+          <Button aria-label={t('week.prevLabel')} onClick={() => go({ week: addDays(monday, -7) })}>
             {t('week.prev')}
           </Button>
           <Button onClick={() => go({ week: mondayOf(today) })}>{t('week.thisWeek')}</Button>

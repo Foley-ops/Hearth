@@ -30,13 +30,7 @@ export function totalCols(g: GridGeometry): number {
 }
 
 /** CSS position for something spanning `span` columns from `col`, rows [top, top+height). */
-export function placeStyle(
-  g: GridGeometry,
-  col: number,
-  span: number,
-  topPx: number,
-  heightPx: number,
-) {
+export function placeStyle(g: GridGeometry, col: number, span: number, topPx: number, heightPx: number) {
   const n = totalCols(g);
   return {
     left: `calc(${TIME_COL}px + (100% - ${TIME_COL}px) * ${col} / ${n} + 2px)`,
@@ -55,13 +49,7 @@ export function WeekGrid({
   geometry: GridGeometry;
   today: string;
   /** Optional wrapper for each drop cell (drag-and-drop targets). */
-  renderCell?: (
-    day: string,
-    lane: number,
-    row: number,
-    style: React.CSSProperties,
-    key: string,
-  ) => ReactNode;
+  renderCell?: (day: string, lane: number, row: number, style: React.CSSProperties, key: string) => ReactNode;
   children?: ReactNode;
 }) {
   const g = geometry;
@@ -82,13 +70,7 @@ export function WeekGrid({
           borderLeft: `1px solid ${l === 0 ? 'var(--color-border-input)' : 'var(--color-divider)'}`,
         };
         const key = `${day}:${l}:${r}`;
-        cells.push(
-          renderCell ? (
-            renderCell(day, l, r, style, key)
-          ) : (
-            <div key={key} style={style} data-cell={key} />
-          ),
-        );
+        cells.push(renderCell ? renderCell(day, l, r, style, key) : <div key={key} style={style} data-cell={key} />);
       }
     }
   });
@@ -107,11 +89,7 @@ export function WeekGrid({
           <div />
           {g.days.flatMap((day) =>
             g.students.map((s) => (
-              <div
-                key={`${day}-${s.id}`}
-                className="lane-head"
-                style={{ color: studentColors(s.color).ink }}
-              >
+              <div key={`${day}-${s.id}`} className="lane-head" style={{ color: studentColors(s.color).ink }}>
                 {s.displayName}
               </div>
             )),

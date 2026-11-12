@@ -28,8 +28,7 @@ export function browserTimeZone(): string {
 }
 
 function timeZones(current: string): string[] {
-  const all =
-    typeof Intl.supportedValuesOf === 'function' ? Intl.supportedValuesOf('timeZone') : [current];
+  const all = typeof Intl.supportedValuesOf === 'function' ? Intl.supportedValuesOf('timeZone') : [current];
   return all.includes(current) ? all : [current, ...all];
 }
 
@@ -53,8 +52,7 @@ export function SetupPage() {
   if (session.data && !session.data.setupNeeded) return <Navigate to="/today" replace />;
   const jurisdictions = session.data?.jurisdictions ?? [];
 
-  const set = (k: keyof Form) => (e: { target: { value: string } }) =>
-    setForm((f) => ({ ...f, [k]: e.target.value }));
+  const set = (k: keyof Form) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [k]: e.target.value }));
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();

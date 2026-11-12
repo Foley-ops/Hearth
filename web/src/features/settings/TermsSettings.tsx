@@ -60,10 +60,7 @@ function AddBreak({ termId }: { termId: string }) {
   const [b, setB] = useState({ name: '', startDate: '', endDate: '' });
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    add.mutate(
-      { termId, ...b },
-      { onSuccess: () => setB({ name: '', startDate: '', endDate: '' }) },
-    );
+    add.mutate({ termId, ...b }, { onSuccess: () => setB({ name: '', startDate: '', endDate: '' }) });
   };
   return (
     <form className="form-grid" onSubmit={submit} aria-label={t('terms.addBreak')}>

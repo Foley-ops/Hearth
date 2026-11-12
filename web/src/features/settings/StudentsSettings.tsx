@@ -3,16 +3,7 @@ import type { ApiError } from '../../api/call';
 import { useCommand, useMutationCommand } from '../../api/hooks';
 import type { Student } from '../../api/types';
 import { studentMeta } from '../../app/GuardianShell';
-import {
-  Avatar,
-  Button,
-  Card,
-  Checkbox,
-  Dialog,
-  Field,
-  studentColors,
-  useToast,
-} from '../../components';
+import { Avatar, Button, Card, Checkbox, Dialog, Field, studentColors, useToast } from '../../components';
 import { t } from '../../i18n';
 
 const PALETTE = ['blue', 'amber', 'plum', 'teal'];
@@ -23,8 +14,7 @@ export function ageFrom(birthdate: string, today = new Date()): number | null {
   if (!m) return null;
   const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
   let age = today.getFullYear() - y;
-  const beforeBirthday =
-    today.getMonth() + 1 < mo || (today.getMonth() + 1 === mo && today.getDate() < d);
+  const beforeBirthday = today.getMonth() + 1 < mo || (today.getMonth() + 1 === mo && today.getDate() < d);
   if (beforeBirthday) age -= 1;
   return age >= 0 ? age : null;
 }
@@ -229,11 +219,7 @@ export function StudentsSettings() {
       {editing && (
         <Dialog
           open
-          title={
-            editing === 'new'
-              ? t('students.add')
-              : t('students.editTitle', { name: editing.displayName })
-          }
+          title={editing === 'new' ? t('students.add') : t('students.editTitle', { name: editing.displayName })}
           onClose={() => setEditing(null)}
         >
           <StudentForm

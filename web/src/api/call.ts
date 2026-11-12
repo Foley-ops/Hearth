@@ -1,8 +1,7 @@
 // One way to talk to the core: Tauri IPC on desktop, POST /api/{command} in a browser.
 import { invoke } from '@tauri-apps/api/core';
 
-export type ErrorCode =
-  'not_found' | 'forbidden' | 'invalid' | 'conflict' | 'unavailable' | 'internal';
+export type ErrorCode = 'not_found' | 'forbidden' | 'invalid' | 'conflict' | 'unavailable' | 'internal';
 
 export class ApiError extends Error {
   readonly code: ErrorCode;
@@ -105,12 +104,7 @@ export async function call<T = unknown>(command: string, payload: unknown = {}):
 }
 
 /** Upload a file to an owner row (multipart on the server). */
-export async function upload<T = unknown>(
-  ownerType: string,
-  ownerId: string,
-  file: Blob,
-  name = 'upload',
-): Promise<T> {
+export async function upload<T = unknown>(ownerType: string, ownerId: string, file: Blob, name = 'upload'): Promise<T> {
   const form = new FormData();
   form.append('ownerType', ownerType);
   form.append('ownerId', ownerId);

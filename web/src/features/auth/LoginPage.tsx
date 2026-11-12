@@ -110,11 +110,7 @@ function StudentSignIn({ tiles, onDone }: { tiles: StudentTile[]; onDone: () => 
           {picked && (
             <div className="auth-form">
               <p>{t('login.enterPin', { name: picked.displayName })}</p>
-              <div
-                className="pin-dots"
-                aria-label={t('login.digits', { n: pin.length })}
-                role="img"
-              >
+              <div className="pin-dots" aria-label={t('login.digits', { n: pin.length })} role="img">
                 {[0, 1, 2, 3, 4, 5].map((i) => (
                   <span key={i} className={i < pin.length ? 'filled' : ''} />
                 ))}
@@ -125,11 +121,7 @@ function StudentSignIn({ tiles, onDone }: { tiles: StudentTile[]; onDone: () => 
                     {k}
                   </button>
                 ))}
-                <button
-                  type="button"
-                  onClick={() => setPin(pin.slice(0, -1))}
-                  aria-label={t('login.backspace')}
-                >
+                <button type="button" onClick={() => setPin(pin.slice(0, -1))} aria-label={t('login.backspace')}>
                   ←
                 </button>
                 <button type="button" onClick={() => press('0')}>

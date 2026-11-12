@@ -16,8 +16,7 @@ import {
 } from 'react';
 import { createPortal } from 'react-dom';
 
-export type Tone =
-  'success' | 'danger' | 'warn' | 'neutral' | 'optional' | 'inverse' | 'primary' | 'outline';
+export type Tone = 'success' | 'danger' | 'warn' | 'neutral' | 'optional' | 'inverse' | 'primary' | 'outline';
 
 function cx(...parts: (string | false | null | undefined)[]): string {
   return parts.filter(Boolean).join(' ');
@@ -28,13 +27,7 @@ type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   size?: 'normal' | 'small';
 };
 
-export function Button({
-  variant = 'secondary',
-  size = 'normal',
-  className,
-  type,
-  ...rest
-}: ButtonProps) {
+export function Button({ variant = 'secondary', size = 'normal', className, type, ...rest }: ButtonProps) {
   return (
     <button
       type={type ?? 'button'}
@@ -130,12 +123,7 @@ export function SegmentedControl<T extends string>({
   return (
     <div className="segmented" role="group" aria-label={label}>
       {options.map((o) => (
-        <button
-          key={o.value}
-          type="button"
-          aria-pressed={o.value === value}
-          onClick={() => onChange(o.value)}
-        >
+        <button key={o.value} type="button" aria-pressed={o.value === value} onClick={() => onChange(o.value)}>
           {o.label}
         </button>
       ))}
@@ -217,13 +205,7 @@ function describedBy(hint: unknown, error: unknown, hintId: string, errId: strin
   return cx(hint ? hintId : null, error ? errId : null) || undefined;
 }
 
-export function Field({
-  label,
-  error,
-  hint,
-  id,
-  ...input
-}: FieldBase & InputHTMLAttributes<HTMLInputElement>) {
+export function Field({ label, error, hint, id, ...input }: FieldBase & InputHTMLAttributes<HTMLInputElement>) {
   const { fid, hintId, errId } = useFieldIds(id);
   return (
     <div className="field">
@@ -414,10 +396,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   const show = useCallback<ToastApi['show']>(
     (message, opts = {}) => {
       const id = next.current++;
-      setItems((xs) => [
-        ...xs.slice(-3),
-        { id, message, tone: opts.tone ?? 'info', action: opts.action },
-      ]);
+      setItems((xs) => [...xs.slice(-3), { id, message, tone: opts.tone ?? 'info', action: opts.action }]);
       setTimeout(() => dismiss(id), 6000);
     },
     [dismiss],

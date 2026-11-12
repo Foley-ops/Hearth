@@ -55,5 +55,4 @@ export interface Rhythm {
   span: [string, string] | null;
 }
 
-export const occKey = (o: { blockId: string; occurrenceStart: string }) =>
-  `${o.blockId}@${o.occurrenceStart}`;
+export const occKey = (o: { blockId: string; occurrenceStart: string }) => `${o.blockId}@${o.occurrenceStart}`;
