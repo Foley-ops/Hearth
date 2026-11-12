@@ -57,3 +57,8 @@ Reason: Compile-time checking needs a live database during builds (or an offline
 Date: 2026-11-12
 Decision: RustCrypto `argon2` with default argon2id parameters, PHC-string storage, salts from `getrandom`.
 Reason: §B5 requires argon2id; RustCrypto crates are pure Rust and cross-platform.
+
+## ADR-010: Session cookie and CSRF transport
+Date: 2026-11-12
+Decision: Session id travels only in the `hearth_session` cookie (`HttpOnly; SameSite=Strict`, `Secure` when HTTPS). Login commands return `csrfToken` in the body; `auth.status`/`auth.me` return it again after reload. Every non-exempt `POST /api/{command}` must send it in `X-CSRF-Token`. Handlers hand sessions to the transport via a private `_session` key the server strips before responding.
+Reason: §B5; one handler implementation serves both the HTTP server and desktop IPC.

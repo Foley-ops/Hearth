@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, fill in the drift checklist from `IDEA.md` §7.
 
-**Current step:** S039
+**Current step:** S040
 
 ## Steps
 
@@ -53,7 +53,7 @@ Update after every step: tick the box, add the commit hash. At each phase gate, 
 - [x] S036 · Command registry — cda4674
 - [x] S037 · Auth commands — 99a8723
 - [x] S038 · Household and student commands — 017e13e
-- [ ] S039 · API test harness and authorization matrix
+- [x] S039 · API test harness and authorization matrix — 9b12937
 - [ ] S040 · Server: API route
 - [ ] S041 · Server: static web and SPA fallback
 - [ ] S042 · Server: uploads
