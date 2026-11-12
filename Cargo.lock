@@ -492,6 +492,12 @@ dependencies = [
 [[package]]
 name = "hearth-api"
 version = "0.1.0"
+dependencies = [
+ "hearth-core",
+ "serde",
+ "serde_json",
+ "tokio",
+]
 
 [[package]]
 name = "hearth-cli"
