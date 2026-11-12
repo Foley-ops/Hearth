@@ -169,6 +169,8 @@
     "minutes": "{n} min",
     "carriedFrom": "carried over from {day}",
     "trayEmpty": "Everything is on the calendar.",
-    "trayRole": "draggable item"
+    "trayRole": "draggable item",
+    "shiftNone": "Nothing unfinished to shift.",
+    "shiftDone": "Shifted {n} unfinished items forward."
   }
 }

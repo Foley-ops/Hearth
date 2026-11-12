@@ -13,7 +13,7 @@ import { NEXT_STATUS } from './Blocks';
 import { PlannerBoard } from './PlannerBoard';
 import { useScopeDialog } from './ScopeDialog';
 import { Tray, type TrayItem } from './Tray';
-import type { Conflict, Household, Occurrence } from './types';
+import type { Conflict, Household, Occurrence, ShiftMove } from './types';
 import type { GridGeometry } from './WeekGrid';
 import './week.css';
 
@@ -114,6 +114,38 @@ export function WeekPage() {
       predicate: (q) => ['schedule.totals', 'today.summary'].includes(String(q.queryKey[0])),
     });
   };
+  const refreshSchedule = () =>
+    qc.invalidateQueries({ predicate: (q) => String(q.queryKey[0]).startsWith('schedule.') });
+  /** Shift every student's unfinished lesson/assignment blocks from today forward; undoable. */
+  const shiftForward = async () => {
+    try {
+      const moves: ShiftMove[] = [];
+      for (const s of students.data ?? []) {
+        const r = await call<{ moves: ShiftMove[] }>('schedule.shiftForward', { studentId: s.id, fromDate: today });
+        moves.push(...r.moves);
+      }
+      await refreshSchedule();
+      if (moves.length === 0) return toast.show(t('week.shiftNone'));
+      toast.show(t('week.shiftDone', { n: moves.length }), {
+        action: {
+          label: t('common.undo'),
+          onClick: async () => {
+            for (const m of [...moves].reverse()) {
+              await call('schedule.moveOccurrence', {
+                blockId: m.blockId,
+                occurrenceStart: m.occurrenceStart,
+                newStart: m.from,
+                scope: m.recurring ? 'this' : 'all',
+              });
+            }
+            await refreshSchedule();
+          },
+        },
+      });
+    } catch (err) {
+      toast.show((err as ApiError).message, { tone: 'error' });
+    }
+  };
   const conflicts = useCommand<Conflict[]>('schedule.conflicts', { from, to }, { enabled: !!household.data });
 
   const go = (next: Partial<{ week: string; view: View; day: string }>) => {
@@ -160,7 +192,7 @@ export function WeekPage() {
               { value: 'month', label: t('week.month') },
             ]}
           />
-          <Button>{t('week.shift')}</Button>
+          <Button onClick={() => void shiftForward()}>{t('week.shift')}</Button>
           <Button variant="primary">{t('week.addBlock')}</Button>
         </div>
       </header>

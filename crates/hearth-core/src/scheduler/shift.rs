@@ -19,6 +19,9 @@ use crate::{CoreError, CoreResult, household};
 #[serde(rename_all = "camelCase")]
 pub struct ShiftMove {
     pub block_id: String,
+    /// The occurrence's identity after the move (original start for recurring blocks).
+    pub occurrence_start: String,
+    pub recurring: bool,
     pub title: String,
     pub from: String,
     pub to: String,
@@ -115,6 +118,8 @@ pub async fn shift_forward(
             move_occurrence(pool, actor, &o.block_id, &o.occurrence_start, &format_iso(target), None, scope).await?;
             moves.push(ShiftMove {
                 block_id: o.block_id.clone(),
+                occurrence_start: if o.recurring { o.occurrence_start.clone() } else { format_iso(target) },
+                recurring: o.recurring,
                 title: o.title.clone(),
                 from: o.start.clone(),
                 to: format_iso(target),

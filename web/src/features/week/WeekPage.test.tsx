@@ -1,4 +1,4 @@
-import { fireEvent, screen, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { categories, weekOccurrences } from './fixtures';
 import { expect, test } from 'vitest';
 import { axeViolations } from '../../test/axe';
@@ -70,6 +70,44 @@ test('tapping the pill cycles Plan → Now → Done', async () => {
     blockId: 'phonics',
     occurrenceStart: '2026-11-12T14:30:00Z',
     status: 'now',
+  });
+});
+
+test('Shift unfinished forward calls the API and summarizes the moves', async () => {
+  const calls = weekApi({
+    'schedule.shiftForward': (p: { studentId: string }) => ({
+      moves:
+        p.studentId === 'eli'
+          ? [
+              {
+                blockId: 'b1',
+                occurrenceStart: '2026-11-13T15:00:00Z',
+                recurring: false,
+                title: '4.3',
+                from: '2026-11-12T15:00:00Z',
+                to: '2026-11-13T15:00:00Z',
+              },
+            ]
+          : [],
+    }),
+    'schedule.moveOccurrence': {},
+  });
+  renderAt(<WeekPage />, '/week?week=2026-11-09');
+  await screen.findByText('Fall term · week 13');
+  await screen.findAllByText('June');
+  fireEvent.click(screen.getByRole('button', { name: 'Shift unfinished forward' }));
+  expect(await screen.findByText('Shifted 1 unfinished items forward.')).toBeInTheDocument();
+  expect(calls.filter((c) => c.command === 'schedule.shiftForward').map((c) => c.payload.studentId)).toEqual([
+    'eli',
+    'june',
+  ]);
+  fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+  await waitFor(() => expect(calls.some((c) => c.command === 'schedule.moveOccurrence')).toBe(true));
+  expect(calls.find((c) => c.command === 'schedule.moveOccurrence')?.payload).toEqual({
+    blockId: 'b1',
+    occurrenceStart: '2026-11-13T15:00:00Z',
+    newStart: '2026-11-12T15:00:00Z',
+    scope: 'all',
   });
 });
 

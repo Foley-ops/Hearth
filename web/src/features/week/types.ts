@@ -55,4 +55,13 @@ export interface Rhythm {
   span: [string, string] | null;
 }
 
+export interface ShiftMove {
+  blockId: string;
+  occurrenceStart: string;
+  recurring: boolean;
+  title: string;
+  from: string;
+  to: string;
+}
+
 export const occKey = (o: { blockId: string; occurrenceStart: string }) => `${o.blockId}@${o.occurrenceStart}`;
