@@ -1,8 +1,10 @@
 //! portfolio.* commands.
 
-use hearth_core::{CoreResult, portfolio};
+use hearth_core::portfolio::{self, Filter, StarInput};
+use hearth_core::time::today;
+use hearth_core::{CoreResult, household};
 use serde::Deserialize;
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::registry::{Ctx, MinRole, Registry, ok, parse};
 
@@ -10,15 +12,46 @@ use crate::registry::{Ctx, MinRole, Registry, ok, parse};
 #[serde(rename_all = "camelCase")]
 struct ListReq {
     student_id: String,
-    term_id: Option<String>,
+    #[serde(flatten)]
+    filter: Filter,
 }
 
 async fn list(ctx: Ctx, v: Value) -> CoreResult<Value> {
     let actor = ctx.actor()?.clone();
     let r: ListReq = parse(v)?;
-    ok(portfolio::list(ctx.pool(), &actor, &r.student_id, r.term_id.as_deref()).await?)
+    ok(portfolio::list(ctx.pool(), &actor, &r.student_id, &r.filter).await?)
+}
+
+async fn household_today(ctx: &Ctx) -> CoreResult<chrono::NaiveDate> {
+    Ok(today(household::get(ctx.pool(), &ctx.actor()?.household_id).await?.tz()))
+}
+
+async fn star(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let actor = ctx.actor()?.clone();
+    let today = household_today(&ctx).await?;
+    ok(portfolio::star(ctx.pool(), &actor, parse::<StarInput>(v)?, today).await?)
+}
+
+#[derive(Deserialize)]
+struct IdReq {
+    id: String,
+}
+
+async fn unstar(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let actor = ctx.actor()?.clone();
+    portfolio::unstar(ctx.pool(), &actor, &parse::<IdReq>(v)?.id).await?;
+    ok(json!({ "ok": true }))
+}
+
+async fn nudges(ctx: Ctx, _: Value) -> CoreResult<Value> {
+    let actor = ctx.actor()?.clone();
+    let today = household_today(&ctx).await?;
+    ok(portfolio::nudges(ctx.pool(), &actor, today).await?)
 }
 
 pub fn register(r: &mut Registry) {
     r.add("portfolio.list", MinRole::Member, list);
+    r.add("portfolio.star", MinRole::Adult, star);
+    r.add("portfolio.unstar", MinRole::Adult, unstar);
+    r.add("portfolio.nudges", MinRole::Adult, nudges);
 }

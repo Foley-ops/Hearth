@@ -1,11 +1,14 @@
-//! Portfolio: dated work samples starred per student (PROJECT §8.14). Starring and nudges arrive in S172;
-//! this module starts with the read side the student portal needs.
+//! Portfolio (PROJECT §8.14): dated work samples starred per student, by term and subject, with a
+//! monthly nudge when a subject is thin. PDFs are built in `portfolio::pdf`.
 
-use serde::Serialize;
+use chrono::{Datelike, NaiveDate};
+use serde::{Deserialize, Serialize};
 
-use crate::CoreResult;
 use crate::auth::Actor;
 use crate::db::Pool;
+use crate::ids::new_id;
+use crate::time::{format_date, now_iso, parse_date};
+use crate::{CoreError, CoreResult, audit};
 
 #[derive(Debug, Clone, Serialize, sqlx::FromRow, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -23,8 +26,15 @@ pub struct Item {
     pub mime: Option<String>,
 }
 
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Filter {
+    pub term_id: Option<String>,
+    pub subject_id: Option<String>,
+}
+
 /// Starred items for one student, newest first. Students may only list their own.
-pub async fn list(pool: &Pool, actor: &Actor, student_id: &str, term_id: Option<&str>) -> CoreResult<Vec<Item>> {
+pub async fn list(pool: &Pool, actor: &Actor, student_id: &str, f: &Filter) -> CoreResult<Vec<Item>> {
     actor.require_student_scope(student_id)?;
     Ok(sqlx::query_as(
         "SELECT p.id, p.student_id, p.term_id, p.subject_id, s.name AS subject_name, p.on_date, p.source_type,
@@ -34,18 +44,212 @@ pub async fn list(pool: &Pool, actor: &Actor, student_id: &str, term_id: Option<
          LEFT JOIN subject s ON s.id = p.subject_id
          LEFT JOIN attachment a ON p.source_type = 'attachment' AND a.id = p.source_id
          WHERE p.student_id = ?1 AND st.household_id = ?2 AND (?3 IS NULL OR p.term_id = ?3)
+           AND (?4 IS NULL OR p.subject_id = ?4)
          ORDER BY p.on_date DESC, p.created_at DESC",
     )
     .bind(student_id)
     .bind(&actor.household_id)
-    .bind(term_id)
+    .bind(&f.term_id)
+    .bind(&f.subject_id)
     .fetch_all(pool)
     .await?)
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StarInput {
+    pub student_id: String,
+    /// `submission`, `attachment` or `note`.
+    pub source_type: String,
+    /// For notes, may be omitted (the note lives in the caption).
+    pub source_id: Option<String>,
+    pub subject_id: Option<String>,
+    pub on_date: Option<String>,
+    pub caption: Option<String>,
+}
+
+/// The student a source belongs to, and its subject and date when they can be worked out.
+async fn source_facts(
+    pool: &Pool,
+    household_id: &str,
+    kind: &str,
+    id: &str,
+) -> CoreResult<(String, Option<String>, Option<String>)> {
+    let row: Option<(String, Option<String>, Option<String>)> = match kind {
+        "submission" => {
+            sqlx::query_as(
+                "SELECT s.student_id, c.subject_id, substr(COALESCE(s.submitted_at, s.updated_at), 1, 10)
+                 FROM submission s JOIN assignment a ON a.id = s.assignment_id JOIN course c ON c.id = a.course_id
+                 WHERE s.id = ? AND c.household_id = ?",
+            )
+            .bind(id)
+            .bind(household_id)
+            .fetch_optional(pool)
+            .await?
+        }
+        "attachment" => {
+            sqlx::query_as(
+                "SELECT COALESCE(sub.student_id, r.student_id), c.subject_id, substr(at.created_at, 1, 10)
+                 FROM attachment at
+                 LEFT JOIN submission sub ON at.owner_type = 'submission' AND sub.id = at.owner_id
+                 LEFT JOIN assignment a ON a.id = sub.assignment_id
+                 LEFT JOIN course c ON c.id = a.course_id
+                 LEFT JOIN reading_entry r ON at.owner_type = 'reading_entry' AND r.id = at.owner_id
+                 WHERE at.id = ? AND at.household_id = ?",
+            )
+            .bind(id)
+            .bind(household_id)
+            .fetch_optional(pool)
+            .await?
+        }
+        _ => return Err(CoreError::invalid("sourceType", "Star a submission, a photo or file, or a note")),
+    };
+    match row {
+        Some((owner, subject, date)) if !owner.is_empty() => Ok((owner, subject, date)),
+        _ => Err(CoreError::not_found(kind)),
+    }
+}
+
+/// The term containing `on`, if any.
+async fn term_on(pool: &Pool, household_id: &str, on: &str) -> CoreResult<Option<String>> {
+    Ok(sqlx::query_scalar("SELECT id FROM term WHERE household_id=? AND start_date<=? AND end_date>=? LIMIT 1")
+        .bind(household_id)
+        .bind(on)
+        .bind(on)
+        .fetch_optional(pool)
+        .await?)
+}
+
+/// Star a sample into a student's portfolio. Starring the same source twice returns the first star.
+pub async fn star(pool: &Pool, actor: &Actor, s: StarInput, today: NaiveDate) -> CoreResult<Item> {
+    actor.require_adult()?;
+    crate::students::get_in(pool, actor, &s.student_id).await?;
+    let (source_id, mut subject, mut date) = if s.source_type == "note" {
+        if s.caption.as_deref().is_none_or(|c| c.trim().is_empty()) {
+            return Err(CoreError::invalid("caption", "Write the note"));
+        }
+        (s.source_id.clone().unwrap_or_else(new_id), None, None)
+    } else {
+        let id = s.source_id.clone().ok_or_else(|| CoreError::invalid("sourceId", "Which item?"))?;
+        let (owner, subject, date) = source_facts(pool, &actor.household_id, &s.source_type, &id).await?;
+        if owner != s.student_id {
+            return Err(CoreError::invalid("sourceId", "That work belongs to another student"));
+        }
+        (id, subject, date)
+    };
+    if let Some(existing) = sqlx::query_scalar::<_, String>(
+        "SELECT id FROM portfolio_item WHERE student_id=? AND source_type=? AND source_id=?",
+    )
+    .bind(&s.student_id)
+    .bind(&s.source_type)
+    .bind(&source_id)
+    .fetch_optional(pool)
+    .await?
+    {
+        return get(pool, actor, &existing).await;
+    }
+    if s.subject_id.is_some() {
+        subject = s.subject_id.clone();
+    }
+    if let Some(d) = &s.on_date {
+        parse_date(d).map_err(|_| CoreError::invalid("onDate", "Use a date like 2026-11-12"))?;
+        date = Some(d.clone());
+    }
+    let on = date.unwrap_or_else(|| format_date(today));
+    let term = term_on(pool, &actor.household_id, &on).await?;
+    let id = new_id();
+    sqlx::query(
+        "INSERT INTO portfolio_item (id, student_id, term_id, subject_id, on_date, source_type, source_id, caption, created_at)
+         VALUES (?,?,?,?,?,?,?,?,?)",
+    )
+    .bind(&id)
+    .bind(&s.student_id)
+    .bind(&term)
+    .bind(&subject)
+    .bind(&on)
+    .bind(&s.source_type)
+    .bind(&source_id)
+    .bind(s.caption.as_deref().map(str::trim).filter(|c| !c.is_empty()))
+    .bind(now_iso())
+    .execute(pool)
+    .await?;
+    audit::record(pool, Some(actor), "portfolio.star", &id, serde_json::json!({ "sourceType": s.source_type })).await?;
+    get(pool, actor, &id).await
+}
+
+pub async fn get(pool: &Pool, actor: &Actor, id: &str) -> CoreResult<Item> {
+    let student: String = sqlx::query_scalar(
+        "SELECT p.student_id FROM portfolio_item p JOIN student s ON s.id=p.student_id WHERE p.id=? AND s.household_id=?",
+    )
+    .bind(id)
+    .bind(&actor.household_id)
+    .fetch_optional(pool)
+    .await?
+    .ok_or_else(|| CoreError::not_found("portfolio item"))?;
+    list(pool, actor, &student, &Filter::default())
+        .await?
+        .into_iter()
+        .find(|i| i.id == id)
+        .ok_or_else(|| CoreError::not_found("portfolio item"))
+}
+
+pub async fn unstar(pool: &Pool, actor: &Actor, id: &str) -> CoreResult<()> {
+    actor.require_adult()?;
+    get(pool, actor, id).await?;
+    sqlx::query("DELETE FROM portfolio_item WHERE id=?").bind(id).execute(pool).await?;
+    audit::record(pool, Some(actor), "portfolio.unstar", id, serde_json::json!({})).await
+}
+
+/// "Math has only 1 sample in November: add two or three."
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Nudge {
+    pub student_id: String,
+    pub subject_id: String,
+    pub subject_name: String,
+    pub month: String,
+    pub count: i64,
+    pub suggest: i64,
+}
+
+/// Subjects a student takes that have fewer than two samples in the month containing `on`.
+pub async fn nudges(pool: &Pool, actor: &Actor, on: NaiveDate) -> CoreResult<Vec<Nudge>> {
+    actor.require_adult()?;
+    let month = format!("{:04}-{:02}", on.year(), on.month());
+    let rows: Vec<(String, String, String, i64)> = sqlx::query_as(
+        "SELECT st.id, sb.id, sb.name,
+                (SELECT COUNT(*) FROM portfolio_item p WHERE p.student_id = st.id AND p.subject_id = sb.id
+                   AND substr(p.on_date, 1, 7) = ?2)
+         FROM student st
+         JOIN enrollment e ON e.student_id = st.id
+         JOIN course c ON c.id = e.course_id
+         JOIN subject sb ON sb.id = c.subject_id
+         WHERE st.household_id = ?1 AND st.archived = 0
+         GROUP BY st.id, sb.id
+         ORDER BY st.birthdate, sb.name",
+    )
+    .bind(&actor.household_id)
+    .bind(&month)
+    .fetch_all(pool)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .filter(|r| r.3 < 2)
+        .map(|(student_id, subject_id, subject_name, count)| Nudge {
+            student_id,
+            subject_id,
+            subject_name,
+            month: month.clone(),
+            count,
+            suggest: (3 - count).max(2),
+        })
+        .collect())
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::courses::{self, CourseInput, SubjectInput};
     use crate::db::open_in_memory;
     use crate::scheduler::testkit::week;
     use crate::time::now_iso;
@@ -69,7 +273,8 @@ mod tests {
             .await
             .unwrap();
         }
-        let ids: Vec<_> = list(&pool, &w.actor, &w.eli, None).await.unwrap().into_iter().map(|i| i.id).collect();
+        let ids: Vec<_> =
+            list(&pool, &w.actor, &w.eli, &Filter::default()).await.unwrap().into_iter().map(|i| i.id).collect();
         assert_eq!(ids, ["p2", "p1"]);
         let eli = Actor {
             user_id: "u".into(),
@@ -77,7 +282,75 @@ mod tests {
             household_id: w.actor.household_id.clone(),
             student_id: Some(w.eli.clone()),
         };
-        assert_eq!(list(&pool, &eli, &w.eli, None).await.unwrap().len(), 2);
-        assert!(matches!(list(&pool, &eli, &w.june, None).await, Err(crate::CoreError::Forbidden(_))));
+        assert_eq!(list(&pool, &eli, &w.eli, &Filter::default()).await.unwrap().len(), 2);
+        assert!(matches!(list(&pool, &eli, &w.june, &Filter::default()).await, Err(crate::CoreError::Forbidden(_))));
+    }
+
+    #[tokio::test]
+    async fn star_unstar_filter_and_nudge() {
+        let pool = open_in_memory().await.unwrap();
+        let w = week(&pool).await;
+        let today = NaiveDate::from_ymd_opt(2026, 11, 12).unwrap();
+        let math = courses::create_subject(
+            &pool,
+            &w.actor,
+            SubjectInput { name: "Mathematics".into(), compliance_subjects: vec!["mathematics".into()] },
+        )
+        .await
+        .unwrap();
+        let writing = courses::create_subject(
+            &pool,
+            &w.actor,
+            SubjectInput { name: "Writing".into(), compliance_subjects: vec![] },
+        )
+        .await
+        .unwrap();
+        for (title, subject) in [("Math 5", &math.id), ("Writing 5", &writing.id)] {
+            courses::create(
+                &pool,
+                &w.actor,
+                CourseInput {
+                    title: title.into(),
+                    subject_id: Some(subject.clone()),
+                    grading_scheme: "complete".into(),
+                    student_ids: vec![w.eli.clone()],
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+        }
+        let note = |caption: &str, subject: &str| StarInput {
+            student_id: w.eli.clone(),
+            source_type: "note".into(),
+            subject_id: Some(subject.into()),
+            on_date: Some("2026-11-05".into()),
+            caption: Some(caption.into()),
+            ..Default::default()
+        };
+        let a = star(&pool, &w.actor, note("Long division, work shown", &math.id), today).await.unwrap();
+        star(&pool, &w.actor, note("Fractions on a number line", &math.id), today).await.unwrap();
+        star(&pool, &w.actor, note("Narration: Treasure Island ch. 3", &writing.id), today).await.unwrap();
+        assert_eq!(a.subject_name.as_deref(), Some("Mathematics"));
+        assert!(
+            star(&pool, &w.actor, StarInput { caption: Some(" ".into()), ..note("", &math.id) }, today).await.is_err()
+        );
+        // Students cannot star.
+        let eli = Actor { role: crate::auth::Role::Student, student_id: Some(w.eli.clone()), ..w.actor.clone() };
+        assert!(star(&pool, &eli, note("x", &math.id), today).await.is_err());
+
+        let math_only = Filter { subject_id: Some(math.id.clone()), ..Default::default() };
+        assert_eq!(list(&pool, &w.actor, &w.eli, &math_only).await.unwrap().len(), 2);
+
+        // November: Writing has one sample (nudge), Math has two (fine).
+        let n = nudges(&pool, &w.actor, today).await.unwrap();
+        assert_eq!(n.len(), 1);
+        assert_eq!((n[0].subject_name.as_str(), n[0].count, n[0].month.as_str()), ("Writing", 1, "2026-11"));
+        // December: both thin.
+        assert_eq!(nudges(&pool, &w.actor, NaiveDate::from_ymd_opt(2026, 12, 3).unwrap()).await.unwrap().len(), 2);
+
+        unstar(&pool, &w.actor, &a.id).await.unwrap();
+        assert_eq!(list(&pool, &w.actor, &w.eli, &math_only).await.unwrap().len(), 1);
+        assert_eq!(nudges(&pool, &w.actor, today).await.unwrap().len(), 2);
     }
 }
