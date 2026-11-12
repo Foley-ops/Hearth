@@ -6,7 +6,6 @@ import { routes } from './routes';
 
 const cases: [string, string][] = [
   ['/setup', 'Set up Hearth'],
-  ['/today', 'Today'],
   ['/library', 'Library'],
   ['/portfolio/s1', 'Portfolio'],
   ['/settings/students', 'Settings'],

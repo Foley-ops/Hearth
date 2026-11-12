@@ -13,6 +13,7 @@ import { AssignmentDetail } from '../features/student/AssignmentDetail';
 import { CompliancePage } from '../features/compliance/CompliancePage';
 import { PortfolioPage } from '../features/portfolio/PortfolioPage';
 import { ReviewPage } from '../features/review/ReviewPage';
+import { TodayPage } from '../features/today/TodayPage';
 import { StudentBooks } from '../features/student/StudentBooks';
 import { StudentGrades, StudentPortfolio } from '../features/student/StudentGrades';
 import { MyWork } from '../features/student/MyWork';
@@ -28,7 +29,7 @@ export const routes: RouteObject[] = [
   {
     element: <GuardianShell />,
     children: [
-      { path: '/today', element: <Placeholder title="Today" /> },
+      { path: '/today', element: <TodayPage /> },
       { path: '/week', element: <WeekPage /> },
       { path: '/lessons', element: <LessonsPage /> },
       { path: '/gradebook', element: <GradebookPage /> },

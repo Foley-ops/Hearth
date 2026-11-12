@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, fill in the drift checklist from `IDEA.md` §7.
 
-**Current step:** S183
+**Current step:** S184
 
 ## Steps
 
@@ -230,7 +230,7 @@ Update after every step: tick the box, add the commit hash. At each phase gate, 
 
 - [x] S181 · ICS output — 7829a7a
 - [x] S182 · ICS route — 620832e
-- [ ] S183 · Today aggregate
+- [x] S183 · Today aggregate — 948877c
 - [ ] S184 · Today page
 - [ ] S185 · Quick capture
 - [ ] S186 · Phase gate 13
