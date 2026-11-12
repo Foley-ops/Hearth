@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, fill in the drift checklist from `IDEA.md` §7.
 
-**Current step:** S070
+**Current step:** S071
 
 ## Steps
 
@@ -93,7 +93,7 @@ Update after every step: tick the box, add the commit hash. At each phase gate, 
 - [x] S067 · Block CRUD — 61b72f3
 - [x] S068 · Recurrence expansion — b9f28bc
 - [x] S069 · Move with scope — 53f026f
-- [ ] S070 · Per-occurrence status
+- [x] S070 · Per-occurrence status — 4a9eadc
 - [ ] S071 · Conflict detection
 - [ ] S072 · Shift unfinished forward
 - [ ] S073 · Day rhythms
