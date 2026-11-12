@@ -6,3 +6,4 @@ Things that need a person. Each is built behind configuration with a mock or fix
 |---|---|---|
 | Project license (AGPL vs MIT/Apache, PROJECT §13) | Owner's business decision before first public release | No `license` field set in `Cargo.toml` / `package.json` |
 | Code signing (Windows Authenticode) and macOS notarization | Needs certificates and developer accounts owned by a person | Installers build unsigned: `npm --prefix web exec tauri build` in `crates/hearth-desktop` (NSIS bundle verified on Windows, S054) |
+| Program feed signing key ceremony | A maintainer must generate and hold the production ed25519 key (`HEARTH_FEED_SK`) | `feeds/public.key` is a development key (private half kept out of git as `feeds/*.sk`); tests sign fixtures with a test-only key (`programs::verify::testkey`). Replace `feeds/public.key` after the ceremony. |

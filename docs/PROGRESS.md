@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, fill in the drift checklist from `IDEA.md` §7.
 
-**Current step:** S150
+**Current step:** S151
 
 ## Steps
 
@@ -188,7 +188,7 @@ Update after every step: tick the box, add the commit hash. At each phase gate, 
 - [x] S147 · Texas pack — 2fd6416
 - [x] S148 · Evaluation — b8295e8
 - [x] S149 · Subject coverage — 2c7827d
-- [ ] S150 · Documents
+- [x] S150 · Documents — f88a5ce
 - [ ] S151 · Feed signature verification
 - [ ] S152 · Feed client
 - [ ] S153 · Window state helpers

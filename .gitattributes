@@ -1,2 +1,4 @@
 fixtures/schema.snapshot.sql text eol=lf
 *.sql text eol=lf
+*.json text eol=lf
+fixtures/feeds/* -text

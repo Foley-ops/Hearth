@@ -122,3 +122,8 @@ Reason: PROJECT §8.13 kiosk mode; a pure state machine is testable without a GU
 Date: 2026-11-12
 Decision: Compliance packs are parsed with `serde_yaml_ng` 0.10 (maintained fork of the archived `serde_yaml`). Packs are validated on load: https sources required, `last_verified` a date, known kinds/levels, unique ids, and a `window` may only name a program feed (`{ feed: … }`), never literal dates. Built-in packs are compiled in and upserted at database open; unverified packs load as hidden drafts.
 Reason: PROJECT §8.12 specifies YAML packs; `serde_yaml` is no longer maintained.
+
+## ADR-023: ed25519-dalek for program feed signatures
+Date: 2026-11-12
+Decision: Feeds are verified with `ed25519-dalek` 3.0 (`verify_strict`) over the exact file bytes, signature base64 in `.json.sig`, against `feeds/public.key` compiled into the binary. Unsigned, tampered, malformed or older-version (dotted numeric compare) feeds are rejected. Until the signing-key ceremony happens, `feeds/public.key` holds a development key whose private half is not in the repository; tests use a deterministic test-only key and signed fixtures in `fixtures/feeds/` (stored byte-exact via `.gitattributes`).
+Reason: PROJECT §B (program feed) specifies ed25519; dalek is the standard pure-Rust implementation.

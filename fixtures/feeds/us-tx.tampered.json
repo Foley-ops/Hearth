@@ -1,0 +1,56 @@
+{
+  "format": "hearth-programs/1",
+  "jurisdiction": "US-TX",
+  "version": "2026.11.12.1",
+  "generated_at": "2026-11-12T15:00:00Z",
+  "windows": [
+    {
+      "id": "us-tx/tefa/2027-28",
+      "program": "Texas Education Freedom Accounts",
+      "cycle": "2027-28 application",
+      "status": "open",
+      "timezone": "America/Chicago",
+      "projected": {
+        "opens": "2027-02",
+        "basis": "2026-27 window opened 2026-02-04"
+      },
+      "official": null,
+      "sources": [
+        {
+          "url": "https://educationfreedom.texas.gov",
+          "name": "Texas Comptroller · TEFA program site",
+          "role": "primary",
+          "checked": "2026-11-12T14:00:00Z",
+          "result": "no 2027-28 dates posted"
+        },
+        {
+          "url": "https://comptroller.texas.gov/about/media-center/news/",
+          "name": "Comptroller news releases",
+          "role": "secondary",
+          "checked": "2026-11-12T14:00:00Z",
+          "result": "no 2027-28 announcement"
+        }
+      ],
+      "history": [
+        {
+          "date": "2026-03",
+          "change": "2026-27 close extended from 2026-03-17 to 2026-03-31"
+        },
+        {
+          "date": "2026-02-04",
+          "change": "2026-27 window opened 09:00 CT"
+        }
+      ],
+      "watch": [
+        {
+          "label": "Texas Legislature, 2027 session",
+          "from": "2027-01-12",
+          "to": "2027-05-31"
+        }
+      ],
+      "links": {
+        "updates": "https://educationfreedom.texas.gov"
+      }
+    }
+  ]
+}

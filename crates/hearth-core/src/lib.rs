@@ -18,6 +18,7 @@ pub mod household;
 pub mod ids;
 pub mod lessons;
 pub mod portfolio;
+pub mod programs;
 pub mod scheduler;
 pub mod settings;
 pub mod students;
