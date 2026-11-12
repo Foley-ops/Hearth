@@ -1,5 +1,6 @@
 //! Books: free-reading books and textbooks share one catalog row per household.
 
+pub mod checks;
 pub mod isbn;
 pub mod openlibrary;
 pub mod reading;
