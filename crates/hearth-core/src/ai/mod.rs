@@ -22,8 +22,10 @@ mod http;
 pub mod key;
 #[cfg(feature = "keychain")]
 pub mod keychain;
+pub mod ledger;
 pub mod mock;
 pub mod openai;
+pub mod probe;
 pub mod provider;
 pub mod providers;
 pub mod secrets;

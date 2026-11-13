@@ -36,6 +36,8 @@ pub enum MockReply {
     },
     Refusal(String),
     Timeout,
+    /// The provider is down.
+    Unreachable,
     /// Waits for the request's whole timeout, then times out.
     Hang,
     Http {
@@ -228,6 +230,7 @@ impl Provider for MockProvider {
             }
             MockReply::Refusal(why) => return Err(AiError::Refused(why)),
             MockReply::Timeout => return Err(AiError::Timeout),
+            MockReply::Unreachable => return Err(AiError::Unreachable("could not connect".into())),
             MockReply::Hang => {
                 tokio::time::sleep(r.timeout).await;
                 return Err(AiError::Timeout);
@@ -244,6 +247,33 @@ impl Provider for MockProvider {
 
     async fn list_models(&self) -> Result<Vec<ModelInfo>, AiError> {
         Ok(self.models.iter().map(|n| ModelInfo { name: n.clone(), context_tokens: self.context }).collect())
+    }
+}
+
+/// Opens mock providers by provider id, for tests of the probe and the gateway.
+#[derive(Default)]
+pub struct MockFactory(pub HashMap<String, std::sync::Arc<MockProvider>>);
+
+impl MockFactory {
+    pub fn one(provider_id: &str, m: std::sync::Arc<MockProvider>) -> Self {
+        MockFactory::default().with(provider_id, m)
+    }
+
+    pub fn with(mut self, provider_id: &str, m: std::sync::Arc<MockProvider>) -> Self {
+        self.0.insert(provider_id.to_string(), m);
+        self
+    }
+}
+
+#[async_trait::async_trait]
+impl super::providers::ProviderFactory for MockFactory {
+    async fn open(
+        &self,
+        row: &super::providers::ProviderRow,
+        _key: Option<super::key::ApiKey>,
+    ) -> crate::CoreResult<std::sync::Arc<dyn Provider>> {
+        let m = self.0.get(&row.id).cloned().ok_or_else(|| crate::CoreError::not_found("mock provider"))?;
+        Ok(m)
     }
 }
 

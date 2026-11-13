@@ -558,3 +558,18 @@ Decision: `ai::SecretStore` holds API keys outside the database, so they never r
 - **Locality:** taken from the URL. Loopback, private and link-local IPs, `localhost` and `*.local` are Local; every other host is Cloud and must use HTTPS. User info, queries and fragments are refused. A hosted Hearth refuses private hosts and treats every provider as Cloud.
 - **Check:** `key_never_in_logs_or_exports` sends a sentinel key to a fake provider (once accepted, once echoed back in a 401). It then checks that the sentinel is absent from a TRACE log, every `Debug`/`Display`, a whole-database snapshot, the household export and every file in its zip, a backup on disk, the config, and the sealed key file.
 Reason: S291. AI_INTEGRATION §7: "API key stored in the OS keychain on desktop, encrypted at rest on servers"; keys must never be in config files, logs or exports. Running the real keychains is in DEFERRED.md.
+
+## ADR-090: Each model is probed with three constant requests, and every call is logged
+Date: 2026-11-13
+Decision: `ai::probe::probe_model` (guardians only) finds out what one configured model can do, because capability varies by model even when a runtime supports a feature.
+- **Three requests:** class D0, no household data, `max_tokens` 1024 because thinking models spend tokens first:
+  - tools: call `add` with 2 and 3;
+  - json_schema: answer `{"sum": 5}` under a JSON schema;
+  - images: name the colour of a solid red 8×8 PNG made with the `png` crate.
+- **Context length:** taken from the provider's model list when it gives one (`metadata`), otherwise unknown (`assumed`).
+- **Stored result:** `ai_model.caps_json` with `probeVersion: 1`, plus `probed_at`. If every attempt is unreachable, the model stays unprobed and the guardian is told to check that the provider is running.
+- **Probe requests are sealed by the probe itself:** they are the only requests besides the gateway's that are, which is safe because they are constants.
+- **Refreshing models:** `refresh_models` adds the models a provider lists as unprobed rows (`caps_json '{}'`), never twice.
+- **Call log:** `ai::ledger` writes one `ai_call_log` row per attempt. `begin` writes `started` before the provider is reached, so a call is logged even if Hearth stops mid-call; `finish` sets the outcome and tokens. `record` logs what never reached a provider (denials, cache hits, blocks). Rows hold metadata only: actor (`user:`, `plugin:` or `app:`), feature or connected app, data class, provider, model, tokens and outcome. Never prompt text, output or keys.
+- **Tests:** `MockFactory` opens mock providers by provider id.
+Reason: S292. AI_INTEGRATION §4.1 (probe each model; the router offers only models that passed) and §7 (the AI log).

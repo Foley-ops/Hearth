@@ -162,7 +162,7 @@ pub async fn get(pool: &Pool, household_id: &str, id: &str) -> CoreResult<Provid
 /// Every provider of the household.
 pub async fn rows(pool: &Pool, household_id: &str) -> CoreResult<Vec<ProviderRow>> {
     let rs: Vec<Row> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
-        "SELECT {COLS} FROM ai_provider WHERE household_id=? ORDER BY created_at, id"
+        "SELECT {COLS} FROM ai_provider WHERE household_id=? ORDER BY created_at, rowid"
     )))
     .bind(household_id)
     .fetch_all(pool)
