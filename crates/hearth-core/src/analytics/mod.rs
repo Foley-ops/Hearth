@@ -10,7 +10,9 @@
 use chrono::{Datelike, Duration, NaiveDate};
 use serde::{Deserialize, Serialize};
 
+pub mod external;
 pub mod grades;
+pub mod habits;
 pub mod reading;
 pub mod snapshot;
 pub mod stats;

@@ -404,3 +404,11 @@ Decision: A graded item's percent is score / max (the grade's max, or else the a
 - C2 averages practice and test percents per week over the last 8 weeks.
 - C3 compares first-try accuracy on auto-checked problems with and without the hint tutor, per course.
 Reason: PROGRESS_ANALYTICS §3–§4. Mapping mastery to percent is only for drawing and is labeled, so a level never poses as a score.
+
+## ADR-074: Habit and external-result metric definitions
+Date: 2026-11-12
+Decision: D1 and D2 use the schedule's occurrences for one student. That means blocks in the student's lane, blocks done together, and blocks in a category that belongs to the student. They count only categories used for learning: academic, together, enrichment, outdoor, physical and co-op; meals, life and appointments are left out. Days and weeks are the household's own (Monday to Sunday).
+- D1 gives, per subject per week, planned hours (every occurrence), done hours (status done) and carry-overs. A carry-over is an occurrence whose time has passed without being marked done (skipped or still planned).
+- D2 gives done minutes per subject per week.
+- E1 draws one line of scale scores per test and subject, in date order. Results without a scale score are left out.
+Reason: PROGRESS_ANALYTICS §3. A carry-over defined this way can be counted for any past week from stored statuses, which the carry-over flag needs.
