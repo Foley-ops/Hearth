@@ -15,3 +15,46 @@ fieldset.capabilities {
   padding: 8px 12px;
   margin: 8px 0;
 }
+
+/* Install screen (Plugin API v1 §10). */
+.install-screen h3 {
+  margin: 0 0 4px;
+  font-size: 1rem;
+}
+
+.cap-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.cap-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.sig {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+}
+
+.sig-ok {
+  background: var(--status-success-bg);
+  color: var(--status-success-fg);
+}
+
+.sig-warn {
+  background: var(--status-warn-bg);
+  color: var(--status-warn-fg);
+}
+
+.sig-bad {
+  background: var(--status-danger-bg);
+  color: var(--status-danger-fg);
+}

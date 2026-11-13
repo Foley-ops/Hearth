@@ -422,4 +422,36 @@ pub(crate) mod tests {
         let e = call_with(&pool, &b, &w.actor, "kv_get", json!({ "key": "x" }), false).await.unwrap_err();
         assert!(e.to_string().contains("storage"), "{e}");
     }
+
+    /// The install screen reads a package without installing it; an update lists what it adds.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn preview_shows_what_a_package_asks_for() {
+        let pool = open_in_memory().await.unwrap();
+        let w = week(&pool).await;
+        let b = blobs();
+        let pkg = probe_package("1.0.0", &["read:grades"], &["week.started"], json!({}));
+        let p = crate::plugins::preview(&pool, &w.actor, &pkg, &[]).await.unwrap();
+        assert_eq!((p.id.as_str(), p.version.as_str(), p.kind.as_str()), (PROBE, "1.0.0", "code"));
+        assert_eq!(p.signature["status"], "unsigned");
+        assert_eq!(p.requested, ["read:grades", "ui:report", "events:week.started"]);
+        assert_eq!(p.events, ["week.started"]);
+        assert_eq!(p.actions[0]["id"], "probe");
+        assert!(p.installed_version.is_none() && p.added.is_empty());
+        let none: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM plugin_install").fetch_one(&pool).await.unwrap();
+        assert_eq!(none, 0, "previewing installs nothing");
+        install_probe(&pool, &b, &w.actor, &["read:grades"], json!({})).await;
+        let next = probe_package("1.1.0", &["read:grades", "read:portfolio"], &[], json!({}));
+        let p = crate::plugins::preview(&pool, &w.actor, &next, &[]).await.unwrap();
+        assert_eq!(p.installed_version.as_deref(), Some("1.0.0"));
+        assert_eq!(p.added, ["read:portfolio"]);
+        let student = Actor { role: crate::auth::Role::Student, student_id: Some(w.eli.clone()), ..w.actor.clone() };
+        assert!(crate::plugins::preview(&pool, &student, &next, &[]).await.is_err());
+        // Approving the new capability on the install screen activates the update at once.
+        let approved = ["read:grades", "read:portfolio", "ui:report"].map(String::from).to_vec();
+        let opts = InstallOptions { approved, allow_unsigned: true, ..Default::default() };
+        let v = install(&pool, &b, &w.actor, &next, &opts).await.unwrap();
+        assert_eq!(v.version, "1.1.0");
+        assert!(v.pending.is_none());
+        assert!(v.granted.contains(&"read:portfolio".to_string()));
+    }
 }

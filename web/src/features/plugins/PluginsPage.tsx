@@ -5,6 +5,7 @@ import { Button, Card, Dialog, EmptyState, useToast } from '../../components';
 import { t } from '../../i18n';
 import { fileToBase64 } from '../../lib/download';
 import { CodePlugins } from './CodePlugins';
+import { InstallDialog, type Preview } from './InstallDialog';
 import { usePluginAction, type PluginAction } from './ui/usePluginAction';
 import './plugins.css';
 
@@ -112,23 +113,33 @@ export function PluginsPage() {
   const action = usePluginAction();
   const [busy, setBusy] = useState(false);
   const [summary, setSummary] = useState<UninstallSummary | null>(null);
-  const [unsigned, setUnsigned] = useState<{ data: string; message: string } | null>(null);
-  const send = async (dataBase64: string, allowUnsigned: boolean) => {
+  // The install screen (Plugin API v1 §10): read the package first, install only what the guardian approves.
+  const [screen, setScreen] = useState<{ data: string; preview: Preview } | null>(null);
+  const install = async (file: File) => {
     setBusy(true);
     try {
-      const v = await call<PackView>('pack.install', allowUnsigned ? { dataBase64, allowUnsigned } : { dataBase64 });
-      toast.show(v.pending ? t('plugins.updateWaiting', { title: v.name }) : t('plugins.installed', { title: v.name }));
-      await packs.refetch();
+      const dataBase64 = await fileToBase64(file);
+      setScreen({ data: dataBase64, preview: await call<Preview>('pack.preview', { dataBase64 }) });
     } catch (err) {
-      const e = err as ApiError;
-      // Unsigned: warn and let the guardian decide (Plugin API v1 §10).
-      if (e.details?.field === 'unsigned' && !allowUnsigned) setUnsigned({ data: dataBase64, message: e.message });
-      else toast.show(e.message, { tone: 'error' });
+      toast.show((err as ApiError).message, { tone: 'error' });
     } finally {
       setBusy(false);
     }
   };
-  const install = async (file: File) => send(await fileToBase64(file), false);
+  const send = async (dataBase64: string, approved: string[], allowUnsigned: boolean) => {
+    setBusy(true);
+    try {
+      const payload = allowUnsigned ? { dataBase64, approved, allowUnsigned } : { dataBase64, approved };
+      const v = await call<PackView>('pack.install', payload);
+      setScreen(null);
+      toast.show(v.pending ? t('plugins.updateWaiting', { title: v.name }) : t('plugins.installed', { title: v.name }));
+      await packs.refetch();
+    } catch (err) {
+      toast.show((err as ApiError).message, { tone: 'error' });
+    } finally {
+      setBusy(false);
+    }
+  };
   const askUninstall = async (id: string) => {
     try {
       setSummary(await call<UninstallSummary>('pack.uninstallPreview', { id }));
@@ -229,23 +240,13 @@ export function PluginsPage() {
         </Card>
       ))}
       {action.dialog}
-      {unsigned && (
-        <Dialog open title={t('plugins.unsignedTitle')} onClose={() => setUnsigned(null)}>
-          <p>{unsigned.message}</p>
-          <div className="row">
-            <Button
-              variant="danger"
-              onClick={() => {
-                const data = unsigned.data;
-                setUnsigned(null);
-                void send(data, true);
-              }}
-            >
-              {t('plugins.installAnyway')}
-            </Button>
-            <Button onClick={() => setUnsigned(null)}>{t('codeplugins.cancel')}</Button>
-          </div>
-        </Dialog>
+      {screen && (
+        <InstallDialog
+          preview={screen.preview}
+          busy={busy}
+          onClose={() => setScreen(null)}
+          onInstall={(approved, allowUnsigned) => void send(screen.data, approved, allowUnsigned)}
+        />
       )}
       {summary && (
         <UninstallDialog

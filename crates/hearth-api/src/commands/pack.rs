@@ -33,6 +33,22 @@ async fn install(ctx: Ctx, v: Value) -> CoreResult<Value> {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PreviewReq {
+    data_base64: String,
+}
+
+/// The install screen: what a package is and asks for, before anything is installed.
+async fn preview(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let actor = ctx.actor()?.clone();
+    let r: PreviewReq = parse(v)?;
+    let bytes = base64::engine::general_purpose::STANDARD
+        .decode(r.data_base64.trim())
+        .map_err(|_| CoreError::invalid("file", "The file could not be read"))?;
+    ok(plugins::preview(ctx.pool(), &actor, &bytes, &ctx.app.config.plugins.trusted_keys).await?)
+}
+
+#[derive(Deserialize)]
 struct EnabledReq {
     id: String,
     enabled: bool,
@@ -99,4 +115,5 @@ pub fn register(r: &mut Registry) {
     r.add("pack.uninstall", MinRole::Guardian, uninstall);
     r.add("pack.approveUpdate", MinRole::Guardian, approve_update);
     r.add("pack.resume", MinRole::Guardian, resume);
+    r.add("pack.preview", MinRole::Guardian, preview);
 }

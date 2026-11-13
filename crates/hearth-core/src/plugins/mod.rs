@@ -21,8 +21,8 @@ pub mod signing;
 pub mod slots;
 
 pub use install::{
-    InstallOptions, Keep, Pending, PluginView, UninstallSummary, approve_update, install, list, set_enabled, uninstall,
-    uninstall_preview, view,
+    InstallOptions, Keep, Pending, PluginView, Preview, UninstallSummary, approve_update, install, list, preview,
+    set_enabled, uninstall, uninstall_preview, view,
 };
 
 use std::io::{Cursor, Read};

@@ -1,9 +1,28 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { expect, test } from 'vitest';
-import { ApiError } from '../../api/call';
 import { axeViolations } from '../../test/axe';
 import { renderAt, signedInGuardian } from '../../test/render';
 import { PluginsPage, type PackView } from './PluginsPage';
+import type { Preview } from './InstallDialog';
+
+export const preview: Preview = {
+  id: 'org.hearth.example.faith-studies',
+  name: 'Example Faith Studies (example pack)',
+  version: '0.1.0',
+  api: '1',
+  kind: 'content',
+  description: '',
+  authors: ['Hearth maintainers'],
+  license: 'CC0-1.0',
+  provides: ['courses'],
+  requested: [],
+  events: [],
+  actions: [],
+  signature: { status: 'verified', publisher: 'Hearth maintainers' },
+  installedVersion: null,
+  granted: [],
+  added: [],
+};
 
 export const pack: PackView = {
   id: 'org.hearth.example.faith-studies',
@@ -32,6 +51,7 @@ test('installed packs, what they provide, enable toggle, install from file', asy
   const calls = signedInGuardian({
     'pack.list': () => list,
     'pack.setEnabled': (p: { enabled: boolean }) => ({ ...pack, enabled: p.enabled }),
+    'pack.preview': { ...preview, id: 'org.example.nature', name: 'Nature Study', provides: ['resources'] },
     'pack.install': () => {
       const next = { ...pack, id: 'org.example.nature', name: 'Nature Study', provides: ['resources'] };
       list = [...list, next];
@@ -53,8 +73,12 @@ test('installed packs, what they provide, enable toggle, install from file', asy
   fireEvent.change(screen.getByLabelText('Install from file'), {
     target: { files: [new File(['PK'], 'nature.hpack', { type: 'application/zip' })] },
   });
+  const dialog = await screen.findByRole('dialog', { name: 'Install Nature Study?' });
+  expect(within(dialog).getByText('It asks for no permissions.')).toBeInTheDocument();
+  expect(calls.some((c) => c.command === 'pack.install')).toBe(false);
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Install' }));
   expect(await screen.findByRole('region', { name: 'Nature Study' })).toBeInTheDocument();
-  expect(calls.find((c) => c.command === 'pack.install')?.payload).toEqual({ dataBase64: 'UEs=' });
+  expect(calls.find((c) => c.command === 'pack.install')?.payload).toEqual({ dataBase64: 'UEs=', approved: [] });
 });
 
 test('uninstall shows what goes and what stays, then needs a confirm', async () => {
@@ -112,27 +136,102 @@ test('a plugin paused after failed deliveries can be resumed', async () => {
   await waitFor(() => expect(calls.find((c) => c.command === 'pack.resume')?.payload).toEqual({ id: pack.id }));
 });
 
-test('an unsigned package needs the guardian to choose to install it anyway', async () => {
-  let tries = 0;
-  const calls = signedInGuardian({
-    'pack.list': [],
-    'pack.install': (p: { allowUnsigned?: boolean }) => {
-      tries += 1;
-      if (!p.allowUnsigned) return new ApiError('invalid', 'This package is not signed.', 422, { field: 'unsigned' });
-      return pack;
-    },
-  });
-  renderAt(<PluginsPage />);
+const code: Preview = {
+  ...preview,
+  id: 'org.example.reading',
+  name: 'Reading minutes',
+  version: '1.0.0',
+  kind: 'code',
+  authors: ['Example Press'],
+  provides: [],
+  requested: ['read:students', 'read:grades', 'net:api.example.org', 'ui:report', 'events:reading.session_logged'],
+  events: ['reading.session_logged'],
+  signature: { status: 'unknown_key', publisher: 'Example Press' },
+};
+
+async function pick() {
   fireEvent.change(await screen.findByLabelText('Install from file'), {
     target: { files: [new File(['PK'], 'x.hpack', { type: 'application/zip' })] },
   });
-  const dialog = await screen.findByRole('dialog', { name: 'This package is not signed' });
-  fireEvent.click(within(dialog).getByRole('button', { name: 'Install anyway' }));
+}
+
+test('the install screen shows publisher, signature, plain-words capabilities and events', async () => {
+  const calls = signedInGuardian({
+    'pack.list': [],
+    'pack.preview': code,
+    'pack.install': { ...pack, name: code.name },
+  });
+  const { container } = renderAt(<PluginsPage />);
+  await pick();
+  const dialog = await screen.findByRole('dialog', { name: 'Install Reading minutes?' });
+  expect(
+    within(dialog).getByText(/org\.example\.reading · v1\.0\.0 · CC0-1\.0 · by Example Press/),
+  ).toBeInTheDocument();
+  expect(within(dialog).getByText(/Signed as Example Press with a key this Hearth doesn't know/)).toBeInTheDocument();
+  const asks = within(dialog).getByRole('region', { name: 'It asks to' });
+  const grades = within(asks).getByRole('checkbox', { name: /Can see your children's grades/ });
+  expect(grades).toBeChecked();
+  expect(grades.closest('li')).toHaveTextContent('Student data');
+  expect(
+    within(asks)
+      .getByRole('checkbox', { name: /See your children's names/ })
+      .closest('li'),
+  ).not.toHaveTextContent('Student data');
+  expect(within(asks).getByText(/Send data to and get data from api\.example\.org/)).toBeInTheDocument();
+  const events = within(dialog).getByRole('region', { name: 'It wants to know when' });
+  expect(within(events).getByRole('checkbox', { name: /Reading is logged/ })).toBeChecked();
+  expect(await axeViolations(container)).toEqual([]);
+  // The guardian can withhold a capability.
+  fireEvent.click(within(asks).getByRole('checkbox', { name: /api\.example\.org/ }));
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Install' }));
   await waitFor(() =>
-    expect(calls.filter((c) => c.command === 'pack.install').map((c) => c.payload)).toEqual([
-      { dataBase64: 'UEs=' },
-      { dataBase64: 'UEs=', allowUnsigned: true },
-    ]),
+    expect(calls.find((c) => c.command === 'pack.install')?.payload).toEqual({
+      dataBase64: 'UEs=',
+      approved: ['read:students', 'read:grades', 'ui:report', 'events:reading.session_logged'],
+    }),
   );
-  expect(tries).toBe(2);
+});
+
+test('an unsigned package needs the guardian to acknowledge the warning', async () => {
+  const calls = signedInGuardian({
+    'pack.list': [],
+    'pack.preview': { ...code, signature: { status: 'unsigned' } },
+    'pack.install': pack,
+  });
+  renderAt(<PluginsPage />);
+  await pick();
+  const dialog = await screen.findByRole('dialog', { name: 'Install Reading minutes?' });
+  expect(within(dialog).getByText(/Not signed/)).toBeInTheDocument();
+  const go = within(dialog).getByRole('button', { name: 'Install' });
+  expect(go).toBeDisabled();
+  fireEvent.click(within(dialog).getByRole('checkbox', { name: /install it anyway/ }));
+  fireEvent.click(go);
+  await waitFor(() =>
+    expect(calls.find((c) => c.command === 'pack.install')?.payload).toMatchObject({ allowUnsigned: true }),
+  );
+});
+
+test('a package whose signature does not match cannot be installed', async () => {
+  signedInGuardian({ 'pack.list': [], 'pack.preview': { ...code, signature: { status: 'invalid' } } });
+  renderAt(<PluginsPage />);
+  await pick();
+  const dialog = await screen.findByRole('dialog', { name: 'Install Reading minutes?' });
+  expect(within(dialog).getByText(/does not match/)).toBeInTheDocument();
+  expect(within(dialog).getByRole('button', { name: 'Install' })).toBeDisabled();
+});
+
+test('an update marks the capabilities it adds', async () => {
+  signedInGuardian({
+    'pack.list': [],
+    'pack.preview': { ...code, version: '1.1.0', installedVersion: '1.0.0', added: ['read:grades'] },
+  });
+  renderAt(<PluginsPage />);
+  await pick();
+  const dialog = await screen.findByRole('dialog', { name: 'Update Reading minutes from 1.0.0 to 1.1.0?' });
+  expect(
+    within(dialog)
+      .getByRole('checkbox', { name: /grades/ })
+      .closest('li'),
+  ).toHaveTextContent('New');
+  expect(within(dialog).getByRole('button', { name: 'Update' })).toBeEnabled();
 });

@@ -264,6 +264,7 @@ pub const ROWS: &[Row] = &[
     ("pack.uninstall", r#"{"id":"missing","confirm":true}"#, [A, D, D, D]),
     ("pack.approveUpdate", r#"{"id":"missing","approved":[]}"#, [A, D, D, D]),
     ("pack.resume", r#"{"id":"missing"}"#, [A, D, D, D]),
+    ("pack.preview", r#"{"dataBase64":"bm90IGEgemlw"}"#, [A, D, D, D]),
     // plugin views: adults only, never students
     ("plugin.slots", r#"{"slot":"today_card"}"#, [A, A, D, D]),
     ("plugin.render", r#"{"pluginId":"missing","slot":"today_card","view":"v"}"#, [A, A, D, D]),

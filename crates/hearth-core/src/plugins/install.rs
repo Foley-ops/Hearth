@@ -172,7 +172,7 @@ impl Loaded {
             Loaded::Legacy(p) => &p.manifest.version,
         }
     }
-    fn name(&self) -> &str {
+    pub fn name(&self) -> &str {
         match self {
             Loaded::V1(p) => &p.manifest.name,
             Loaded::Legacy(p) => &p.manifest.title,
@@ -184,7 +184,7 @@ impl Loaded {
             Loaded::Legacy(_) => "0",
         }
     }
-    fn kind(&self) -> &'static str {
+    pub fn kind(&self) -> &'static str {
         match self {
             Loaded::V1(p) if p.manifest.kind == Kind::Code => "code",
             _ => "content",
@@ -206,7 +206,7 @@ impl Loaded {
             Loaded::Legacy(_) => vec![],
         }
     }
-    fn manifest_json(&self) -> CoreResult<String> {
+    pub fn manifest_json(&self) -> CoreResult<String> {
         match self {
             Loaded::V1(p) => serde_json::to_string(&p.manifest),
             Loaded::Legacy(p) => serde_json::to_string(&p.manifest),
@@ -243,6 +243,79 @@ pub struct InstallOptions {
     pub trusted: Vec<super::signing::TrustedKey>,
 }
 
+/// What the install screen shows before anything is installed (§10).
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Preview {
+    pub id: String,
+    pub name: String,
+    pub version: String,
+    pub api: String,
+    pub kind: String,
+    pub description: String,
+    pub authors: Vec<String>,
+    pub license: Option<String>,
+    pub provides: Vec<String>,
+    /// Every capability asked for, including `events:<event>` for each subscribed event.
+    pub requested: Vec<String>,
+    pub events: Vec<String>,
+    pub actions: Vec<Value>,
+    /// `{ status, publisher?, reason? }`: verified, unknown_key, unsigned or invalid.
+    pub signature: Value,
+    /// The version already installed, when this is an update.
+    pub installed_version: Option<String>,
+    /// Capabilities already granted (an update keeps them).
+    pub granted: Vec<String>,
+    /// Capabilities an update asks for that were not granted before.
+    pub added: Vec<String>,
+}
+
+/// Read a package for the install screen without installing it.
+pub async fn preview(
+    pool: &Pool,
+    actor: &Actor,
+    bytes: &[u8],
+    trusted: &[super::signing::TrustedKey],
+) -> CoreResult<Preview> {
+    actor.require_guardian()?;
+    let loaded = load(bytes)?;
+    let m: Value = serde_json::from_str(&loaded.manifest_json()?).map_err(CoreError::internal)?;
+    let strings = |v: &Value| -> Vec<String> {
+        v.as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect()).unwrap_or_default()
+    };
+    let provides = match &m["provides"] {
+        Value::Object(o) => o.keys().cloned().collect(),
+        other => strings(other),
+    };
+    let existing = row(pool, &actor.household_id, loaded.id()).await?;
+    let granted: Vec<String> =
+        existing.as_ref().map(|r| serde_json::from_str(&r.granted_json).unwrap_or_default()).unwrap_or_default();
+    let requested = loaded.requested();
+    let added =
+        if existing.is_some() { requested.iter().filter(|c| !granted.contains(c)).cloned().collect() } else { vec![] };
+    Ok(Preview {
+        id: loaded.id().into(),
+        name: loaded.name().into(),
+        version: loaded.version().into(),
+        api: m["api"].as_str().unwrap_or("0").into(),
+        kind: loaded.kind().into(),
+        description: m["description"].as_str().unwrap_or_default().into(),
+        authors: m["authors"]
+            .as_array()
+            .map(|a| a.iter().filter_map(|x| x["name"].as_str().map(str::to_string)).collect())
+            .unwrap_or_default(),
+        license: m["license"].as_str().map(str::to_string),
+        provides,
+        requested,
+        events: strings(&m["events"]),
+        actions: m["actions"].as_array().cloned().unwrap_or_default(),
+        signature: super::signing::verify(bytes, trusted)?,
+        installed_version: existing.map(|r| r.version),
+        granted,
+        added,
+    })
+}
+
 /// Install a new plugin, or update an installed one (§4).
 pub async fn install(
     pool: &Pool,
@@ -274,7 +347,14 @@ pub async fn install(
         }
         let granted: Vec<String> = serde_json::from_str(&cur.granted_json).unwrap_or_default();
         let added: Vec<String> = requested.iter().filter(|c| !granted.contains(c)).cloned().collect();
-        if !added.is_empty() {
+        // New capabilities the guardian approved on the install screen count as approved now.
+        let approved_now = !added.is_empty() && added.iter().all(|c| opts.approved.contains(c));
+        let granted: Vec<String> = if approved_now {
+            requested.iter().filter(|c| granted.contains(c) || opts.approved.contains(c)).cloned().collect()
+        } else {
+            granted
+        };
+        if !added.is_empty() && !approved_now {
             // The update waits until the guardian approves the new capabilities (§4).
             let pending = Pending { version: loaded.version().into(), blob, requested: requested.clone(), added };
             sqlx::query("UPDATE plugin_install SET pending_json=?, updated_at=? WHERE household_id=? AND plugin_id=?")
