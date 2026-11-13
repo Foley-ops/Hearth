@@ -73,6 +73,12 @@ fn bad(name: &str, why: impl std::fmt::Display) -> CoreError {
     CoreError::invalid("prompt", format!("{name}: {why}"))
 }
 
+/// Text from outside Hearth's own prompt, fenced as data (ADR-096): wrapped in `<data>` tags, with
+/// any closing tag inside it escaped so the text cannot end the fence early.
+pub fn wrap_data(text: &str) -> String {
+    format!("<data>\n{}\n</data>", text.replace("</data>", "&lt;/data&gt;"))
+}
+
 fn placeholder() -> &'static Regex {
     static RE: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
     RE.get_or_init(|| {
@@ -189,11 +195,7 @@ impl Template {
                 Value::String(s) => s.clone(),
                 other => format!("```json\n{}\n```", serde_json::to_string_pretty(other).unwrap_or_default()),
             };
-            if c.get(2).is_some() {
-                format!("<data>\n{}\n</data>", text.replace("</data>", "&lt;/data&gt;"))
-            } else {
-                text
-            }
+            if c.get(2).is_some() { wrap_data(&text) } else { text }
         });
         if let Some(m) = missing {
             return Err(CoreError::invalid("input", format!("{}: no value for {{{{{m}}}}}", self.version_tag())));

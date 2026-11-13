@@ -70,6 +70,11 @@ pub enum ProtocolError {
     UnknownTool(String),
     ResourceNotFound(String),
     UnknownPrompt(String),
+    /// A request's parameters are wrong (a prompt argument missing or too long, say). The message
+    /// names only what the client sent.
+    InvalidParams(String),
+    /// Hearth will not answer this request (a policy refusal); the message says why in plain words.
+    Refused(String),
     /// The connection token is unknown, revoked or expired.
     Unauthenticated,
     Internal(String),

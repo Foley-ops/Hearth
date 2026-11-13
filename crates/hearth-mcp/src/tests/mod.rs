@@ -2,6 +2,7 @@
 //! the fixture household (`hearth_api::testkit::Kit`). No network, no AI model.
 
 mod read_tools;
+mod resources_prompts;
 
 use std::sync::Arc;
 

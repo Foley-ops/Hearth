@@ -1,25 +1,32 @@
 //! Hearth's implementation of [`McpSurface`], over the command registry.
 //!
-//! Tools are generated from the annotated commands (S305, ADR-104). Resources and prompts arrive
-//! in S306, draft tools in S307 and connection tokens in S308; until then every token is refused.
+//! Tools are generated from the annotated commands (S305, ADR-104), and so are resources: a
+//! resource URI maps to its command and payload (S306, ADR-105). Prompts are static. Draft tools
+//! arrive in S307 and connection tokens in S308; until then every token is refused.
 
 use std::sync::Arc;
 
 use hearth_api::{App, Ctx, McpKind, Registry};
-use hearth_core::CoreError;
 use hearth_core::ai::DataClass;
 use hearth_core::ai::policy::Denial;
 use hearth_core::ai::validate::{self, Validator};
 use hearth_core::mcp::log::log_call;
+use hearth_core::{CoreError, CoreResult};
 use serde_json::Value;
 
+use crate::prompts;
 use crate::surface::{
     Caller, McpSurface, PromptInfo, ProtocolError, ResourceInfo, Scope, TemplateInfo, ToolInfo, ToolOutcome, Transport,
 };
+use crate::uri::{self, ResourceRef};
 
 /// The feature key for a tool name Hearth does not know. Fixed: the name the client sent is never
 /// written to the log (Critique A1).
 const UNKNOWN_TOOL: &str = "unknown_tool";
+/// The feature key for a URI that is not one of Hearth's resources (Critique A1).
+const INVALID_RESOURCE: &str = "resource:invalid";
+/// The feature key for a prompt name Hearth does not know (Critique A1).
+const UNKNOWN_PROMPT: &str = "prompt:unknown";
 
 /// One generated tool: what `tools/list` shows, the command behind it, its data class (§3.4) and
 /// its compiled input schema.
@@ -30,31 +37,52 @@ struct Tool {
     validator: Validator,
 }
 
-/// The MCP surface over a household app and its registry. Cheap to clone (three `Arc`s): the HTTP
-/// transport builds one per request. The tool list is built once, in [`RegistrySurface::new`].
+/// One resource template: what `resources/templates/list` shows, the command behind it, its data
+/// class (§3.4) and its compiled payload schema.
+struct Template {
+    info: TemplateInfo,
+    command: &'static str,
+    class: DataClass,
+    scope: Scope,
+    read_only: bool,
+    validator: Validator,
+}
+
+/// The MCP surface over a household app and its registry. Cheap to clone (four `Arc`s): the HTTP
+/// transport builds one per request. The tool and template lists are built once, in
+/// [`RegistrySurface::new`].
 #[derive(Clone)]
 pub struct RegistrySurface {
     app: Arc<App>,
     registry: Arc<Registry>,
     tools: Arc<Vec<Tool>>,
+    templates: Arc<Vec<Template>>,
+}
+
+/// An annotated command's schema, as a JSON object and compiled.
+fn schema_of(command: &str, text: &str) -> (serde_json::Map<String, Value>, Validator) {
+    let schema: serde_json::Map<String, Value> =
+        serde_json::from_str(text).unwrap_or_else(|e| panic!("{command}: input schema is not a JSON object: {e}"));
+    let validator = validate::compile(&Value::Object(schema.clone()))
+        .unwrap_or_else(|e| panic!("{command}: input schema does not compile: {e}"));
+    (schema, validator)
 }
 
 impl RegistrySurface {
-    /// Generate the tools from `registry`'s annotated commands, in its deterministic order.
+    /// Generate the tools and resource templates from `registry`'s annotated commands, in its
+    /// deterministic order.
     ///
     /// # Panics
-    /// If an annotated command's schema is not valid JSON Schema, which the S303 snapshot test
-    /// rules out for every shipped command.
+    /// If an annotated command's schema is not valid JSON Schema, or a resource's template is not
+    /// one `uri.rs` parses. The S303 snapshot test and the S306 tests rule out both for every
+    /// shipped command.
     pub fn new(app: Arc<App>, registry: Arc<Registry>) -> Self {
-        let tools = registry
-            .exposed()
-            .into_iter()
+        let exposed = registry.exposed();
+        let tools = exposed
+            .iter()
             .filter(|(_, m)| m.kind == McpKind::Tool)
             .map(|(command, m)| {
-                let schema: serde_json::Map<String, Value> = serde_json::from_str(m.input_schema)
-                    .unwrap_or_else(|e| panic!("{command}: input schema is not a JSON object: {e}"));
-                let validator = validate::compile(&Value::Object(schema.clone()))
-                    .unwrap_or_else(|e| panic!("{command}: input schema does not compile: {e}"));
+                let (schema, validator) = schema_of(command, m.input_schema);
                 Tool {
                     info: ToolInfo {
                         name: m.name,
@@ -70,11 +98,41 @@ impl RegistrySurface {
                 }
             })
             .collect();
-        Self { app, registry, tools: Arc::new(tools) }
+        let templates = exposed
+            .iter()
+            .filter(|(_, m)| m.kind == McpKind::Resource)
+            .map(|(command, m)| {
+                let (_, validator) = schema_of(command, m.input_schema);
+                let name = uri::TEMPLATES
+                    .iter()
+                    .find(|(t, _)| *t == m.name)
+                    .map(|(_, n)| *n)
+                    .unwrap_or_else(|| panic!("{command}: {} is not a template uri.rs parses", m.name));
+                Template {
+                    info: TemplateInfo { uri_template: m.name, name, title: m.title, description: m.description },
+                    command,
+                    class: m.data_class.unwrap_or(DataClass::D0),
+                    scope: m.scope,
+                    read_only: m.read_only,
+                    validator,
+                }
+            })
+            .collect();
+        Self { app, registry, tools: Arc::new(tools), templates: Arc::new(templates) }
     }
 
     fn find(&self, name: &str) -> Option<&Tool> {
         self.tools.iter().find(|t| t.info.name == name)
+    }
+
+    fn template(&self, uri_template: &str) -> Option<&Template> {
+        self.templates.iter().find(|t| t.info.uri_template == uri_template)
+    }
+
+    /// A listed resource: its URI, a name a person can read, and its template's description.
+    fn resource(&self, r: &ResourceRef, name: String) -> ResourceInfo {
+        let description = self.template(r.template()).map(|t| t.info.description.to_string()).unwrap_or_default();
+        ResourceInfo { uri: r.uri(), name, description }
     }
 
     /// Write the AI log row; a call whose row can't be written fails rather than go unlogged.
@@ -82,6 +140,42 @@ impl RegistrySurface {
         log_call(&self.app.pool, caller, what, class, outcome)
             .await
             .map_err(|e| ProtocolError::Internal(format!("AI log write failed: {e}")))
+    }
+
+    /// Every resource of the caller's household, in a deterministic order: each active student's
+    /// summary and term progress (students by name), each of their textbooks' structure (by
+    /// student, then title), then the household's compliance when its pack is verified.
+    async fn resources_of(&self, caller: &Caller) -> CoreResult<Vec<ResourceInfo>> {
+        let (pool, actor) = (&self.app.pool, &caller.actor);
+        actor.require_guardian()?;
+        let mut students = hearth_core::students::list(pool, &actor.household_id, false).await?;
+        students.sort_by(|a, b| (&a.display_name, &a.id).cmp(&(&b.display_name, &b.id)));
+        let mut out = Vec::new();
+        for s in &students {
+            let n = &s.display_name;
+            out.push(self.resource(&ResourceRef::StudentSummary(s.id.clone()), format!("{n}: summary")));
+            out.push(
+                self.resource(&ResourceRef::Progress(s.id.clone(), "term".into()), format!("{n}: progress this term")),
+            );
+        }
+        let mut books: Vec<(String, String, String)> = Vec::new();
+        for t in hearth_core::books::textbooks::list(pool, actor, None).await? {
+            if let Some(s) = students.iter().find(|s| s.id == t.row.student_id) {
+                books.push((s.display_name.clone(), t.book.title, t.row.id));
+            }
+        }
+        books.sort();
+        for (student, title, id) in books {
+            out.push(self.resource(&ResourceRef::TextbookStructure(id), format!("{title} ({student}): structure")));
+        }
+        let j = hearth_core::household::get(pool, &actor.household_id).await?.jurisdiction_id;
+        let verified = hearth_core::compliance::selectable_jurisdictions(pool).await?;
+        if verified.iter().any(|v| v.id == j)
+            && let Some(r) = uri::parse(&format!("hearth://compliance/{j}"))
+        {
+            out.push(self.resource(&r, format!("{j}: compliance")));
+        }
+        Ok(out)
     }
 }
 
@@ -155,28 +249,93 @@ impl McpSurface for RegistrySurface {
     }
 
     fn templates(&self) -> Vec<TemplateInfo> {
-        Vec::new()
+        self.templates.iter().map(|t| t.info.clone()).collect()
     }
 
-    async fn list_resources(&self, _caller: &Caller) -> Result<Vec<ResourceInfo>, ProtocolError> {
-        Ok(Vec::new())
+    /// The listing names students and books, so it is logged as planning data (D1).
+    async fn list_resources(&self, caller: &Caller) -> Result<Vec<ResourceInfo>, ProtocolError> {
+        let result = self.resources_of(caller).await;
+        let outcome = match &result {
+            Ok(_) => "ok",
+            Err(CoreError::Forbidden(_)) => "denied_forbidden",
+            Err(_) => "error",
+        };
+        self.log(caller, "resources/list", DataClass::D1, outcome).await?;
+        match result {
+            Ok(list) => Ok(list),
+            Err(CoreError::Forbidden(m)) => Err(ProtocolError::Refused(m)),
+            Err(e) => Err(ProtocolError::Internal(e.to_string())),
+        }
     }
 
-    async fn read_resource(&self, _caller: &Caller, uri: &str) -> Result<Value, ProtocolError> {
-        Err(ProtocolError::ResourceNotFound(uri.to_string()))
+    /// Parse the URI, then the same path as a tool: scope, the hosted refusal, the payload schema,
+    /// the command as the connection's guardian, the log. Whatever the app may not see reads as
+    /// not found, so a refusal never confirms that an id exists (ADR-105).
+    async fn read_resource(&self, caller: &Caller, uri: &str) -> Result<Value, ProtocolError> {
+        let not_found = || ProtocolError::ResourceNotFound(uri.to_string());
+        let Some(t) = uri::parse(uri).and_then(|r| self.template(r.template()).map(|t| (r, t))) else {
+            self.log(caller, INVALID_RESOURCE, DataClass::D0, "not_found").await?;
+            return Err(not_found());
+        };
+        let (r, t) = t;
+        let what = format!("resource:{}", t.info.uri_template);
+
+        if t.scope > caller.scope {
+            self.log(caller, &what, t.class, "denied_scope").await?;
+            return Err(ProtocolError::Refused(format!(
+                "This app's access doesn't include {}. A guardian can change it in Settings → AI → Connected apps.",
+                t.info.title
+            )));
+        }
+        if self.app.config.server.hosted && t.class == DataClass::D2 && t.read_only {
+            let d = Denial::HostedConsentRequired;
+            self.log(caller, &what, t.class, d.outcome()).await?;
+            return Err(ProtocolError::Refused(d.message(t.info.title)));
+        }
+        let payload = r.payload();
+        if validate::check(&t.validator, &payload).is_err() {
+            self.log(caller, &what, t.class, "invalid_input").await?;
+            return Err(not_found());
+        }
+
+        let mut ctx = Ctx::new(self.app.clone(), Some(caller.actor.clone()), None);
+        ctx.mcp = Some(caller.clone());
+        let result = self.registry.call(ctx, t.command, payload).await;
+        let outcome = match &result {
+            Ok(_) => "ok",
+            Err(CoreError::Invalid { .. } | CoreError::NotFound(_)) => "not_found",
+            Err(CoreError::Forbidden(_)) => "denied_forbidden",
+            Err(CoreError::Conflict(_)) => "tool_error",
+            Err(CoreError::Unavailable(_) | CoreError::Internal(_)) => "error",
+        };
+        self.log(caller, &what, t.class, outcome).await?;
+        match result {
+            Ok(v) => Ok(v),
+            Err(CoreError::Invalid { .. } | CoreError::NotFound(_) | CoreError::Forbidden(_)) => Err(not_found()),
+            Err(CoreError::Internal(detail)) => Err(ProtocolError::Internal(detail)),
+            Err(e) => Err(ProtocolError::Refused(tool_message(&e))),
+        }
     }
 
     fn prompts(&self) -> Vec<PromptInfo> {
-        Vec::new()
+        prompts::PROMPTS.iter().map(|p| p.info.clone()).collect()
     }
 
+    /// Static text: no household data is read, so every prompt is logged as D0.
     async fn get_prompt(
         &self,
-        _caller: &Caller,
+        caller: &Caller,
         name: &str,
-        _args: serde_json::Map<String, Value>,
+        args: serde_json::Map<String, Value>,
     ) -> Result<String, ProtocolError> {
-        Err(ProtocolError::UnknownPrompt(name.to_string()))
+        let Some(def) = prompts::find(name) else {
+            self.log(caller, UNKNOWN_PROMPT, DataClass::D0, "invalid_input").await?;
+            return Err(ProtocolError::UnknownPrompt(name.to_string()));
+        };
+        let result = prompts::render(def.info.name, &args);
+        let outcome = if result.is_ok() { "ok" } else { "invalid_input" };
+        self.log(caller, &format!("prompt:{}", def.info.name), DataClass::D0, outcome).await?;
+        result
     }
 
     async fn log_list(&self, caller: &Caller, what: &'static str) -> Result<(), ProtocolError> {

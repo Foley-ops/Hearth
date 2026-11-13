@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, answer IDEA.md questions 1–10 and IDEA_ADDENDUM.md questions 11–15.
 
-**Current step:** S305
+**Current step:** S306
 
 ## Starting point (S233)
 
@@ -274,7 +274,7 @@ New deferrals this plan will need (logged when their steps run): the maintainers
 
 - [x] S303 · Command annotations — 8c32665
 - [x] S304 · MCP crate — f46848b
-- [ ] S305 · Tools from the registry
+- [x] S305 · Tools from the registry — d3fb461
 - [ ] S306 · Resources and prompts
 - [ ] S307 · Draft tools
 - [ ] S308 · Connections and tokens
@@ -502,3 +502,4 @@ Phase 22 (AI gateway, S286–S301) was checked by a review workflow: one checker
 - S285: `block_status_event` rows go with their block when a block is deleted (ON DELETE CASCADE), so the D1 adherence history for deleted blocks is lost. Snapshotting deleted blocks' history is in DEFERRED.md.
 - S285: The builder's start date and the gradebook's "today" still default to the UTC date (`toISOString`), which is tomorrow in the evening in the Americas. The reading dialogs now use `useHouseholdToday()`; the other two should too.
 - S303: The `hearth_move_block` input schema names the duration field `newDurationMin`, while `schedule.moveOccurrence` reads `newDuration`. The S307 handler builds `data` on the server (correction A2) and must map this field.
+- S305: `hearth_read_reading_log` returns each book's `minutes`, `pagesRead` and `chaptersRead` across all of its sessions, while `sessions` is filtered to the requested range. An app may misread the totals as range totals; consider range-scoped totals or a clearer field name.

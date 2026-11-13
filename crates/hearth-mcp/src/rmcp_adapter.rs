@@ -82,6 +82,8 @@ fn to_error(e: ProtocolError) -> ErrorData {
         ProtocolError::UnknownTool(n) => ErrorData::invalid_params(format!("Unknown tool: {n}"), None),
         ProtocolError::ResourceNotFound(u) => ErrorData::resource_not_found(format!("Resource not found: {u}"), None),
         ProtocolError::UnknownPrompt(n) => ErrorData::invalid_params(format!("Unknown prompt: {n}"), None),
+        ProtocolError::InvalidParams(m) => ErrorData::invalid_params(m, None),
+        ProtocolError::Refused(m) => ErrorData::invalid_request(m, None),
         ProtocolError::Unauthenticated => ErrorData::invalid_request("This connection was revoked or expired", None),
         ProtocolError::Internal(m) => {
             tracing::warn!(error = %m, "MCP request failed");
@@ -154,7 +156,12 @@ impl<S: McpSurface> ServerHandler for RmcpServer<S> {
         let caller = self.caller(&ctx).await?;
         let items = self.surface.list_resources(&caller).await.map_err(to_error)?;
         Ok(ListResourcesResult::with_all_items(
-            items.into_iter().map(|r| Resource::new(r.uri, r.name).with_description(r.description)).collect(),
+            items
+                .into_iter()
+                .map(|r| {
+                    Resource::new(r.uri, r.name).with_description(r.description).with_mime_type("application/json")
+                })
+                .collect(),
         ))
     }
 
@@ -209,7 +216,11 @@ impl<S: McpSurface> ServerHandler for RmcpServer<S> {
         let caller = self.caller(&ctx).await?;
         let args: JsonObject = request.arguments.unwrap_or_default();
         let text = self.surface.get_prompt(&caller, &request.name, args).await.map_err(to_error)?;
-        Ok(GetPromptResult::new(vec![PromptMessage::new_text(Role::User, text)]).into())
+        let mut result = GetPromptResult::new(vec![PromptMessage::new_text(Role::User, text)]);
+        if let Some(p) = self.surface.prompts().into_iter().find(|p| p.name == request.name) {
+            result = result.with_description(p.description);
+        }
+        Ok(result.into())
     }
 }
 
@@ -267,6 +278,8 @@ mod tests {
         use rmcp::model::ErrorCode;
         assert_eq!(to_error(ProtocolError::UnknownTool("x".into())).code, ErrorCode::INVALID_PARAMS);
         assert_eq!(to_error(ProtocolError::UnknownPrompt("x".into())).code, ErrorCode::INVALID_PARAMS);
+        assert_eq!(to_error(ProtocolError::InvalidParams("x".into())).code, ErrorCode::INVALID_PARAMS);
+        assert_eq!(to_error(ProtocolError::Refused("x".into())).code, ErrorCode::INVALID_REQUEST);
         assert_eq!(to_error(ProtocolError::ResourceNotFound("x".into())).code, ErrorCode::RESOURCE_NOT_FOUND);
         assert_eq!(to_error(ProtocolError::Unauthenticated).code, ErrorCode::INVALID_REQUEST);
         let internal = to_error(ProtocolError::Internal("db at C:\\secret\\hearth.db is locked".into()));

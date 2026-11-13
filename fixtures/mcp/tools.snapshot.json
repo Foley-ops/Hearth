@@ -1040,7 +1040,7 @@
   },
   {
     "dataClass": "D1",
-    "description": "A student's summary. Shares: the student's name, age, grade level and courses.",
+    "description": "A student's summary for planning. Shares: the student's name, age, grade level, courses, textbooks, books being read, and how many assignments are due this week or overdue.",
     "inputSchema": {
       "$defs": {
         "id": {

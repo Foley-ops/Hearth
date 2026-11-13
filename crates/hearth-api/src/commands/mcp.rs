@@ -2,6 +2,8 @@
 //! wrapper with an MCP annotation and an allow-listed output, so existing UI commands are never
 //! exposed as they are. Only connected apps reach these (see the gate in `Registry::call`).
 //! Handlers arrive with the MCP steps (S305 read tools, S306 resources, S307 draft tools).
+//! Resources are the same kind of command as tools (ADR-105): the MCP layer maps a resource URI to
+//! its command and payload.
 //!
 //! Every read handler returns a JSON object built from an allow-list (ADR-104): never birthdates
 //! (ages only), free-text or sensitive notes, external calendar events, answer keys, book text or
@@ -506,6 +508,11 @@ struct WindowOut {
 
 async fn get_compliance(ctx: Ctx, v: Value) -> CoreResult<Value> {
     let _: NoArgs = parse(v)?;
+    compliance_out(&ctx).await
+}
+
+/// The household's compliance status for an app: requirements, tasks and program windows.
+async fn compliance_out(ctx: &Ctx) -> CoreResult<Value> {
     let hid = ctx.actor()?.household_id.clone();
     // Creates any task that is now due to exist, as opening the Compliance page does (ADR-104).
     let s = hearth_core::compliance::evaluate::evaluate(ctx.pool(), &hid).await?;
@@ -736,6 +743,136 @@ async fn search_library(ctx: Ctx, v: Value) -> CoreResult<Value> {
     ok(serde_json::json!({ "resources": resources, "studies": studies }))
 }
 
+// ---- Resources (S306, ADR-105) ----
+
+/// The statuses of an assignment the student still has to do.
+const OPEN_ASSIGNMENT: [&str; 3] = ["todo", "in_progress", "returned"];
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct IdReq {
+    id: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct TextbookRefOut {
+    id: String,
+    title: String,
+    status: String,
+    course_id: Option<String>,
+    course_title: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ReadingRefOut {
+    id: String,
+    title: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct AssignmentCountsOut {
+    /// Open assignments due today or in the next six days.
+    due7d: usize,
+    /// Open assignments whose due date has passed.
+    overdue: usize,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct StudentSummaryOut {
+    id: String,
+    name: String,
+    /// Whole years today, in the household's time zone. Never the birthdate.
+    age: i32,
+    grade_label: Option<String>,
+    courses: Vec<CourseRef>,
+    textbooks: Vec<TextbookRefOut>,
+    /// Books the student is reading now.
+    reading: Vec<ReadingRefOut>,
+    assignments: AssignmentCountsOut,
+}
+
+/// `hearth://students/{id}/summary`: planning data only (D1). No grades, flags or notes.
+async fn student_summary(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let r: IdReq = parse(v)?;
+    let actor = ctx.actor()?.clone();
+    let s = students::get_in(ctx.pool(), &actor, &r.id).await?;
+    let hh = household::get(ctx.pool(), &actor.household_id).await?;
+    let now = today(hh.tz());
+    let courses = courses::list(ctx.pool(), &actor.household_id, Some(&s.id))
+        .await?
+        .into_iter()
+        .map(|c| CourseRef { id: c.row.id, title: c.row.title })
+        .collect();
+    let textbooks = books::textbooks::list(ctx.pool(), &actor, Some(&s.id))
+        .await?
+        .into_iter()
+        .map(|t| TextbookRefOut {
+            id: t.row.id,
+            title: t.book.title,
+            status: t.row.status,
+            course_id: t.row.course_id,
+            course_title: t.course_title,
+        })
+        .collect();
+    let reading = books::reading::list(ctx.pool(), &actor, &s.id)
+        .await?
+        .into_iter()
+        .filter(|e| e.entry.status == "reading")
+        .map(|e| ReadingRefOut { id: e.entry.id, title: e.book.title })
+        .collect();
+    let filter = assignments::ListFilter { student_id: Some(s.id.clone()), ..Default::default() };
+    let (mut due7d, mut overdue) = (0, 0);
+    for a in assignments::list(ctx.pool(), &actor.household_id, &filter).await? {
+        let Some(due) = a.row.due_date.as_deref().and_then(|d| parse_date(d).ok()) else { continue };
+        if !OPEN_ASSIGNMENT.contains(&a.row.status.as_str()) {
+            continue;
+        }
+        if due < now {
+            overdue += 1;
+        } else if due <= now + Duration::days(6) {
+            due7d += 1;
+        }
+    }
+    ok(StudentSummaryOut {
+        age: s.age_today(hh.tz()),
+        id: s.id,
+        name: s.display_name,
+        grade_label: s.grade_label,
+        courses,
+        textbooks,
+        reading,
+        assignments: AssignmentCountsOut { due7d, overdue },
+    })
+}
+
+/// `hearth://textbooks/{id}/structure`: the same allow-listed outline as the tool.
+async fn textbook_structure(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let r: IdReq = parse(v)?;
+    books::pack::outline(ctx.pool(), ctx.actor()?, &r.id).await
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct JurisdictionReq {
+    jurisdiction: String,
+}
+
+/// `hearth://compliance/{jurisdiction}`: only the household's own jurisdiction, and only a verified
+/// pack (unverified packs are hidden drafts and are never served). Anything else is not found.
+async fn compliance_resource(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let r: JurisdictionReq = parse(v)?;
+    let hh = household::get(ctx.pool(), &ctx.actor()?.household_id).await?;
+    let verified = hearth_core::compliance::selectable_jurisdictions(ctx.pool()).await?;
+    if r.jurisdiction != hh.jurisdiction_id || !verified.iter().any(|j| j.id == r.jurisdiction) {
+        return Err(CoreError::NotFound("compliance".into()));
+    }
+    compliance_out(&ctx).await
+}
+
 struct Entry {
     command: &'static str,
     kind: McpKind,
@@ -930,7 +1067,7 @@ const ENTRIES: &[Entry] = &[
         D1,
         "hearth://students/{id}/summary",
         "Student summary",
-        "A student's summary. Shares: the student's name, age, grade level and courses.",
+        "A student's summary for planning. Shares: the student's name, age, grade level, courses, textbooks, books being read, and how many assignments are due this week or overdue.",
         include_str!("mcp/schemas/resource_student_summary.input.json"),
     ),
     resource(
@@ -984,6 +1121,11 @@ pub fn register(r: &mut Registry) {
             "mcp.tool.getProgress" => r.add_mcp(e.command, g, mcp, get_progress),
             "mcp.tool.getCompliance" => r.add_mcp(e.command, g, mcp, get_compliance),
             "mcp.tool.searchLibrary" => r.add_mcp(e.command, g, mcp, search_library),
+            "mcp.resource.studentSummary" => r.add_mcp(e.command, g, mcp, student_summary),
+            "mcp.resource.textbookStructure" => r.add_mcp(e.command, g, mcp, textbook_structure),
+            // The same payload and output as the tool: `{studentId, range}` → `{summary}`.
+            "mcp.resource.progress" => r.add_mcp(e.command, g, mcp, get_progress),
+            "mcp.resource.compliance" => r.add_mcp(e.command, g, mcp, compliance_resource),
             _ => r.add_mcp(e.command, g, mcp, pending),
         }
     }
