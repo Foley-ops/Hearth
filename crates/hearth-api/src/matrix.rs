@@ -263,6 +263,18 @@ pub const ROWS: &[Row] = &[
     // ai.run.*: an unknown run is "not found" for everyone (counted as allowed); owners only see theirs.
     ("ai.run.poll", r#"{"runId":"missing"}"#, [A, A, A, A]),
     ("ai.run.cancel", r#"{"runId":"missing"}"#, [A, A, A, A]),
+    // Settings → AI: guardians only.
+    ("ai.settings", "{}", [A, D, D, D]),
+    ("ai.provider.add", r#"{"kind":"openai_compat","label":"x","baseUrl":"not a url"}"#, [A, D, D, D]),
+    ("ai.provider.setKey", r#"{"id":"missing"}"#, [A, D, D, D]),
+    ("ai.provider.remove", r#"{"id":"missing"}"#, [A, D, D, D]),
+    ("ai.provider.setBudget", r#"{"id":"missing"}"#, [A, D, D, D]),
+    ("ai.provider.refreshModels", r#"{"id":"missing"}"#, [A, D, D, D]),
+    ("ai.model.probe", r#"{"id":"missing"}"#, [A, D, D, D]),
+    ("ai.model.update", r#"{"id":"missing"}"#, [A, D, D, D]),
+    ("ai.feature.set", r#"{"key":"rubric","enabled":false}"#, [A, D, D, D]),
+    ("ai.student.set", r#"{"studentId":"$ELI","key":"hint_tutor","enabled":false}"#, [A, D, D, D]),
+    ("ai.privateTerms.set", r#"{"terms":[]}"#, [A, D, D, D]),
     ("draft.list", "{}", [A, D, D, D]),
     ("draft.get", r#"{"id":"missing"}"#, [A, D, D, D]),
     ("draft.accept", r#"{"id":"missing"}"#, [A, D, D, D]),

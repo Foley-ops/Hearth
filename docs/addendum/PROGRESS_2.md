@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, answer IDEA.md questions 1–10 and IDEA_ADDENDUM.md questions 11–15.
 
-**Current step:** S299
+**Current step:** S300
 
 ## Starting point (S233)
 
@@ -265,7 +265,7 @@ New deferrals this plan will need (logged when their steps run): the maintainers
 - [x] S296 · Validation and repair — e00b709
 - [x] S297 · Prompt templates — dd9eb60
 - [x] S298 · Cache, budget, log — af93cac
-- [ ] S299 · Plugin host function `hearth_ai_complete`
+- [x] S299 · Plugin host function `hearth_ai_complete` — 1284d64
 - [ ] S300 · AI settings screens
 - [ ] S301 · Drafts inbox UI and AI log UI
 - [ ] S302 · Phase gate 22

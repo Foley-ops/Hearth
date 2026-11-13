@@ -199,7 +199,8 @@ impl Gateway {
         self.prompts.read().expect("prompts").clone()
     }
 
-    fn factory(&self) -> Arc<dyn ProviderFactory> {
+    /// How providers are opened (tests use mocks).
+    pub fn factory(&self) -> Arc<dyn ProviderFactory> {
         self.factory.read().expect("factory").clone()
     }
 

@@ -1,9 +1,12 @@
-//! ai.run.* commands: follow and stop an AI answer that is being written (AI_INTEGRATION §4.2).
-//! Only the person who started a run sees it; anyone else gets "not found".
+//! ai.* commands: follow and stop an AI answer that is being written (AI_INTEGRATION §4.2; only
+//! the person who started a run sees it), and Settings → AI (§7; guardians only).
 
 use std::time::Duration;
 
-use hearth_core::CoreResult;
+use hearth_core::ai::policy::FeatureSetting;
+use hearth_core::ai::settings::{self, ModelUpdate};
+use hearth_core::ai::{ApiKey, NewProvider, ProviderKind, probe, providers};
+use hearth_core::{CoreError, CoreResult};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -40,9 +43,178 @@ async fn cancel(ctx: Ctx, v: Value) -> CoreResult<Value> {
     ok(json!({ "ok": true }))
 }
 
+// ---- Settings → AI (guardians only)
+
+fn key_of(v: Option<String>) -> CoreResult<Option<ApiKey>> {
+    v.filter(|k| !k.trim().is_empty()).map(ApiKey::new).transpose()
+}
+
+/// Everything Settings → AI shows: providers with their models and this month's spend, features,
+/// plugins allowed to use AI, student helpers, the private words, and where keys are kept.
+async fn settings_get(ctx: Ctx, _v: Value) -> CoreResult<Value> {
+    let actor = ctx.actor()?.clone();
+    let hosted = ctx.app.config.server.hosted;
+    ok(settings::overview(ctx.pool(), &actor, ctx.app.secrets.kind(), hosted, chrono::Utc::now()).await?)
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct AddReq {
+    kind: String,
+    label: String,
+    base_url: String,
+    #[serde(default)]
+    api_key: Option<String>,
+}
+
+async fn provider_add(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let actor = ctx.actor()?.clone();
+    let r: AddReq = parse(v)?;
+    let p = NewProvider {
+        kind: ProviderKind::parse(&r.kind)?,
+        label: r.label,
+        base_url: r.base_url,
+        api_key: key_of(r.api_key)?,
+    };
+    let row = providers::add(ctx.pool(), ctx.app.secrets.as_ref(), &actor, p, ctx.app.config.server.hosted).await?;
+    // Fetch its models right away; a provider that is not running yet can be re-checked later.
+    let factory = ctx.app.ai.factory();
+    let models = probe::refresh_models(ctx.pool(), ctx.app.secrets.as_ref(), factory.as_ref(), &actor, &row.id).await;
+    ok(json!({ "id": row.id, "models": models.as_ref().map(|m| m.len()).unwrap_or(0), "reachable": models.is_ok() }))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct KeyReq {
+    id: String,
+    #[serde(default)]
+    api_key: Option<String>,
+}
+
+async fn provider_set_key(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let actor = ctx.actor()?.clone();
+    let r: KeyReq = parse(v)?;
+    providers::set_key(ctx.pool(), ctx.app.secrets.as_ref(), &actor, &r.id, key_of(r.api_key)?).await?;
+    ok(json!({ "ok": true }))
+}
+
+#[derive(Deserialize)]
+struct IdReq {
+    id: String,
+}
+
+async fn provider_remove(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let actor = ctx.actor()?.clone();
+    let r: IdReq = parse(v)?;
+    providers::remove(ctx.pool(), ctx.app.secrets.as_ref(), &actor, &r.id).await?;
+    ok(json!({ "ok": true }))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct BudgetReq {
+    id: String,
+    #[serde(default)]
+    monthly_budget_cents: Option<i64>,
+}
+
+async fn provider_set_budget(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let actor = ctx.actor()?.clone();
+    let r: BudgetReq = parse(v)?;
+    settings::set_provider_budget(ctx.pool(), &actor, &r.id, r.monthly_budget_cents).await?;
+    ok(json!({ "ok": true }))
+}
+
+async fn provider_refresh(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let actor = ctx.actor()?.clone();
+    let r: IdReq = parse(v)?;
+    let factory = ctx.app.ai.factory();
+    let names = probe::refresh_models(ctx.pool(), ctx.app.secrets.as_ref(), factory.as_ref(), &actor, &r.id).await?;
+    ok(json!({ "models": names }))
+}
+
+async fn model_probe(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let actor = ctx.actor()?.clone();
+    let r: IdReq = parse(v)?;
+    let factory = ctx.app.ai.factory();
+    ok(probe::probe_model(ctx.pool(), ctx.app.secrets.as_ref(), factory.as_ref(), &actor, &r.id).await?)
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ModelReq {
+    id: String,
+    #[serde(flatten)]
+    update: ModelUpdate,
+}
+
+async fn model_update(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let actor = ctx.actor()?.clone();
+    let r: ModelReq = parse(v)?;
+    settings::update_model(ctx.pool(), &actor, &r.id, &r.update).await?;
+    ok(json!({ "ok": true }))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct FeatureReq {
+    key: String,
+    #[serde(flatten)]
+    setting: FeatureSetting,
+}
+
+async fn feature_set(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let actor = ctx.actor()?.clone();
+    let r: FeatureReq = parse(v)?;
+    settings::set_feature(ctx.pool(), &actor, &r.key, &r.setting).await?;
+    ok(json!({ "ok": true }))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct StudentReq {
+    student_id: String,
+    key: String,
+    enabled: bool,
+    #[serde(default)]
+    daily_minutes: Option<i64>,
+}
+
+async fn student_set(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let actor = ctx.actor()?.clone();
+    let r: StudentReq = parse(v)?;
+    settings::set_student(ctx.pool(), &actor, &r.student_id, &r.key, r.enabled, r.daily_minutes).await?;
+    ok(json!({ "ok": true }))
+}
+
+#[derive(Deserialize)]
+struct TermsReq {
+    terms: Vec<String>,
+}
+
+async fn private_terms_set(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let actor = ctx.actor()?.clone();
+    let r: TermsReq = parse(v)?;
+    if r.terms.len() > 1000 {
+        return Err(CoreError::invalid("terms", "Too many words"));
+    }
+    ok(json!({ "terms": settings::set_private_terms(ctx.pool(), &actor, &r.terms).await? }))
+}
+
 pub fn register(r: &mut Registry) {
     r.add("ai.run.poll", MinRole::Member, poll);
     r.add("ai.run.cancel", MinRole::Member, cancel);
+    r.add("ai.settings", MinRole::Guardian, settings_get);
+    r.add("ai.provider.add", MinRole::Guardian, provider_add);
+    r.add("ai.provider.setKey", MinRole::Guardian, provider_set_key);
+    r.add("ai.provider.remove", MinRole::Guardian, provider_remove);
+    r.add("ai.provider.setBudget", MinRole::Guardian, provider_set_budget);
+    r.add("ai.provider.refreshModels", MinRole::Guardian, provider_refresh);
+    r.add("ai.model.probe", MinRole::Guardian, model_probe);
+    r.add("ai.model.update", MinRole::Guardian, model_update);
+    r.add("ai.feature.set", MinRole::Guardian, feature_set);
+    r.add("ai.student.set", MinRole::Guardian, student_set);
+    r.add("ai.privateTerms.set", MinRole::Guardian, private_terms_set);
 }
 
 #[cfg(test)]
@@ -188,5 +360,44 @@ mod tests {
         for id in ids.iter().skip(1) {
             k.guardian("ai.run.cancel", json!({ "runId": id })).await.unwrap();
         }
+    }
+
+    /// S300: Settings → AI through the API; a key never comes back.
+    #[tokio::test]
+    async fn settings_round_trip_without_keys() {
+        let k = Kit::new().await;
+        let added = k
+            .guardian("ai.provider.add", json!({ "kind": "anthropic", "label": "Anthropic API", "baseUrl": "https://api.anthropic.com", "apiKey": "sk-ant-SENTINEL-1234" }))
+            .await
+            .unwrap();
+        let id = added["id"].as_str().unwrap().to_string();
+        assert_eq!(added["reachable"], json!(false), "no real network in tests");
+        k.guardian("ai.provider.setBudget", json!({ "id": id, "monthlyBudgetCents": 500 })).await.unwrap();
+        k.guardian("ai.privateTerms.set", json!({ "terms": ["12 Oak Lane"] })).await.unwrap();
+        k.guardian(
+            "ai.student.set",
+            json!({ "studentId": k.eli, "key": "hint_tutor", "enabled": false, "dailyMinutes": 20 }),
+        )
+        .await
+        .unwrap();
+        assert!(
+            k.guardian("ai.feature.set", json!({ "key": "rubric", "enabled": true })).await.is_err(),
+            "not shipped yet"
+        );
+        k.guardian("ai.feature.set", json!({ "key": "rubric", "enabled": false })).await.unwrap();
+        let s = k.guardian("ai.settings", json!({})).await.unwrap();
+        assert_eq!(s["secrets"], json!("memory"));
+        let p = &s["providers"][0];
+        assert_eq!(
+            (p["label"].clone(), p["hasKey"].clone(), p["monthlyBudgetCents"].clone(), p["locality"].clone()),
+            (json!("Anthropic API"), json!(true), json!(500), json!("cloud"))
+        );
+        assert_eq!(s["privateTerms"], json!(["12 Oak Lane"]));
+        assert!(!s.to_string().contains("SENTINEL"));
+        k.guardian("ai.provider.setKey", json!({ "id": id })).await.unwrap();
+        let s = k.guardian("ai.settings", json!({})).await.unwrap();
+        assert_eq!(s["providers"][0]["hasKey"], json!(false));
+        k.guardian("ai.provider.remove", json!({ "id": id })).await.unwrap();
+        assert_eq!(k.guardian("ai.settings", json!({})).await.unwrap()["providers"], json!([]));
     }
 }

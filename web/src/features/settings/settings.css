@@ -114,3 +114,16 @@
   align-items: flex-end;
   margin-top: 8px;
 }
+
+/* Settings → AI */
+.ai-settings .ai-model {
+  border-top: 1px solid var(--line, #e3e6eb);
+  padding-top: 8px;
+}
+.ai-settings .ai-model-fields {
+  align-items: flex-end;
+  gap: 12px;
+}
+.ai-settings .ai-model-fields .field {
+  max-width: 16rem;
+}

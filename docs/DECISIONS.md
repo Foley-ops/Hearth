@@ -737,3 +737,23 @@ Decision: `hearth_ai_complete` is a gateway call (`ai::plugin` parses the input)
 - **Where it runs:** `App::plugin_run_options()` gives every app-side run (slots, actions, event delivery) the gateway.
 - **Uninstall:** uninstalling a plugin deletes its AI switch.
 Reason: S299. PLUGIN_API §6: "routed by the model gateway and subject to the guardian's AI settings"; non-negotiables 11–13 apply to plugins exactly as to Hearth's own features.
+
+## ADR-099: Settings → AI lists everything, and lets on only what ships
+Date: 2026-11-13
+Decision: Settings → AI follows `AISettings.dc.html`. It opens with "What leaves this computer" (features on, how many may use the cloud, "names are replaced"), then has tabs for Providers, Features, Students and Connected apps. The drafts inbox tab comes in S301.
+- **Providers:**
+  - Local and cloud providers are listed with their models.
+  - Each model shows what the probe found (tools, JSON output, images, context) or "Not checked yet", with a Check button and its tier ("Use for").
+  - A cloud model has dollar price fields, stored as cents per million tokens.
+  - A cloud provider shows where its key is kept (system keychain, encrypted file) and this month's spend against its budget, which can be edited.
+  - Adding a provider fetches its models at once; one that is not running yet can be re-checked later.
+  - API keys are typed into a password field, sent once, and never returned: the API reports only `hasKey`.
+  - A "Words never to send" box edits the private terms the pseudonymizer masks (ADR-092).
+- **Features:** each feature has an on switch, a model ("Automatic (local first)" or a chosen one), and a cloud allowance offered only up to the feature's own data class ("Never to the cloud", "planning data only", "student work too"). Plugins granted `ai:complete` have their own rows.
+- **Students:** the student helpers, per student.
+- **Connected apps:** says no apps are connected and that students can never connect one. Connecting arrives with MCP (Phase 23).
+
+**Availability:** a feature or helper can be switched on only once Hearth ships its prompt template. Until Phase 24 and 25 add them, they are listed as "Not available yet", so nothing claims to work that doesn't; the server refuses too.
+
+**API:** `ai.settings`, `ai.provider.{add,setKey,remove,setBudget,refreshModels}`, `ai.model.{probe,update}`, `ai.feature.set`, `ai.student.set` and `ai.privateTerms.set` are all guardian-only (matrix rows), backed by `ai::settings`.
+Reason: S300. AI_INTEGRATION §7.
