@@ -3,31 +3,9 @@ import { expect, test, vi } from 'vitest';
 import { axeViolations } from '../../test/axe';
 import { fixtures, renderAt, signedInGuardian } from '../../test/render';
 import { chartId, FlagCards } from './FlagCards';
-import type { StoredFlag } from './types';
+import { flag } from './fixtures';
 
 const eli = fixtures.students.find((s) => s.id === 'eli')!;
-
-export function flag(over: Partial<StoredFlag> = {}): StoredFlag {
-  return {
-    id: 'f1',
-    studentId: 'eli',
-    status: 'active',
-    raisedAt: '2026-11-12T15:00:00Z',
-    snoozedUntil: null,
-    rule: 'section_slowdown',
-    metric: 'B1',
-    subject: 'tb1',
-    title: 'Section 4.2 took about 2.3 times as long as usual',
-    detail: 'About 96 active minutes. Eli’s typical section in Prealgebra takes 41 minutes.',
-    ruleText: 'section time > 2 × median, or the latest 3 above the 75th percentile; 5+ sections',
-    severity: 2,
-    numbers: { minutes: 96, median: 41 },
-    thresholds: { factor: 2 },
-    from: '2026-11-10',
-    to: '2026-11-11',
-    ...over,
-  };
-}
 
 test('a flag card states the finding, its numbers and rule; dismiss and snooze', async () => {
   const calls = signedInGuardian({ 'progress.dismissFlag': {}, 'progress.snoozeFlag': {} });

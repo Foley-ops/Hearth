@@ -1271,6 +1271,21 @@
     "markHarder": "It's a harder or longer book",
     "markedHarder": "Marked as a harder or longer book.",
     "allClear": "Nothing unusual for {name}. Everything is within their usual range.",
-    "moreFlags": "{n} more to look at"
+    "moreFlags": "{n} more to look at",
+    "a1Title": "{name} finishes a book in about {n} days",
+    "a1Label": "Bar chart of days to finish each book for {name}",
+    "a1Sub": "Days to finish each book · line = running median of the last 5",
+    "a1Explain": "Each bar is one finished book, oldest on the left. Taller bars took more days. The line is the typical time for recent books, so one long bar next to a flat line usually just means a longer book.",
+    "a1Empty": "No finished books yet.",
+    "a2Title": "About {n} {unit} a week lately",
+    "a2Label": "Line chart of {unit} read per week for {name}",
+    "a2Sub": "{unit} per week, last 12 weeks",
+    "a2Explain": "Each point is one week's total {unit} from the reading log. Short dips are normal; a long, steady drop is what to look at.",
+    "a2Empty": "No reading logged in the last 12 weeks.",
+    "unit_chapters": "chapters",
+    "unit_pages": "pages",
+    "days": "Days",
+    "runningMedian": "Running median (last 5)",
+    "together": "(read together)"
   }
 }

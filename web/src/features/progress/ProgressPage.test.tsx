@@ -3,24 +3,8 @@ import { expect, test } from 'vitest';
 import { axeViolations } from '../../test/axe';
 import { renderAt, signedInGuardian } from '../../test/render';
 import { ProgressPage } from './ProgressPage';
+import { emptySummary } from './fixtures';
 import type { Summary } from './types';
-
-/** An empty summary (fixtures for the charts come with each card's tests). */
-export function emptySummary(studentId = 'eli', range: Summary['scope']['range'] = 'term'): Summary {
-  return {
-    scope: { studentId, range, from: '2026-08-17', to: '2026-11-12', term: 'Fall term' },
-    flags: { shown: [], waiting: [] },
-    a1: { books: [], median: null },
-    a2: { unit: 'chapters', weeks: [] },
-    a3: [],
-    textbooks: [],
-    courses: [],
-    d1: [],
-    d2: [],
-    e1: [],
-    tutorUsed: false,
-  };
-}
 
 test('shell: header, student toggle, range picker, sections in order', async () => {
   const calls = signedInGuardian({
