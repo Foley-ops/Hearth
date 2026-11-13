@@ -1,16 +1,15 @@
 {
-  "id": "org.hearth.example.faith-studies",
-  "version": "0.1.0",
-  "kind": "content-pack",
-  "title": "Example Faith Studies (example pack)",
-  "provides": [
-    "courses",
-    "calendar-overlay"
-  ],
-  "min_hearth": "0.2.0",
+  "api": "1",
+  "id": "org.hearth.example.faith",
+  "name": "Example Faith Studies (example pack)",
+  "version": "1.0.0",
+  "kind": "content",
+  "min_hearth": "0.5.0",
+  "authors": [{ "name": "Hearth maintainers" }],
   "license": "CC0-1.0",
-  "files": {
-    "courses": "courses.json",
-    "calendar-overlay": "overlay.ics"
+  "description": "A made-up example of a content pack: one course with placeholder lessons and a calendar overlay with two placeholder dates. It has no real religious content.",
+  "provides": {
+    "courses": "content/courses.json",
+    "calendar_overlay": "content/overlay.ics"
   }
 }

@@ -1,0 +1,22 @@
+{
+  "courses": [
+    {
+      "key": "faith-studies",
+      "title": "Faith Studies (example)",
+      "subject": "Religion",
+      "compliance_subjects": [],
+      "grade_band": "K-12",
+      "grading_scheme": "complete",
+      "units": [
+        {
+          "title": "Example unit",
+          "lessons": [
+            { "title": "Placeholder lesson 1 (example)", "objectives": "A placeholder for your own lesson.", "est_minutes": 20 },
+            { "title": "Placeholder lesson 2 (example)", "objectives": "A placeholder for your own lesson.", "est_minutes": 20 },
+            { "title": "Placeholder lesson 3 (example)", "objectives": "A placeholder for your own lesson.", "est_minutes": 20 }
+          ]
+        }
+      ]
+    }
+  ]
+}

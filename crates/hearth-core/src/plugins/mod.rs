@@ -721,22 +721,37 @@ mod example_pack {
         assert!(report::report(&pool, &w.actor, &at.id).await.is_ok());
     }
 
-    /// S206: the example pack installs and its course appears (`UPDATE_PACK_FIXTURES=1` rebuilds it).
+    /// S206, S254: the v1 example pack validates, installs, and its course and overlay appear
+    /// (`UPDATE_PACK_FIXTURES=1` rebuilds and re-signs it).
     #[tokio::test]
     async fn example_faith_pack() {
         let src = dir().join("example-faith");
+        let names = ["manifest.json", "content/courses.json", "content/overlay.ics"];
         if std::env::var("UPDATE_PACK_FIXTURES").is_ok() {
-            let read = |n: &str| std::fs::read_to_string(src.join(n)).unwrap();
-            let (m, c, o) = (read("manifest.json"), read("courses.json"), read("overlay.ics"));
-            let bytes = build(&[("manifest.json", &m), ("courses.json", &c), ("overlay.ics", &o)]);
+            let files: Vec<(&str, Vec<u8>)> = names.iter().map(|n| (*n, std::fs::read(src.join(n)).unwrap())).collect();
+            let refs: Vec<(&str, &[u8])> = files.iter().map(|(n, b)| (*n, b.as_slice())).collect();
+            let bytes = package::build(&refs);
             std::fs::write(dir().join("example-faith.hpack"), maintainers_sign(&bytes)).unwrap();
         }
         let bytes = std::fs::read(dir().join("example-faith.hpack")).expect("fixtures/packs/example-faith.hpack");
         let pool = open_in_memory().await.unwrap();
         let w = week(&pool).await;
         let blobs = BlobStore::new(&std::env::temp_dir().join(format!("hearth-example-{}", crate::ids::new_id())));
+        // The bundled package is exactly the v1 source, and valid.
+        let p = package::read(&bytes, env!("CARGO_PKG_VERSION")).expect("a valid v1 package");
+        let mut want = names.to_vec();
+        want.sort();
+        assert_eq!(p.files.keys().map(String::as_str).collect::<Vec<_>>(), want);
+        for n in names {
+            assert_eq!(
+                p.files[n],
+                std::fs::read(src.join(n)).unwrap(),
+                "{n} is out of date: rebuild with UPDATE_PACK_FIXTURES=1"
+            );
+        }
         let v = install(&pool, &blobs, &w.actor, &bytes, &InstallOptions::default()).await.unwrap();
         assert_eq!(v.name, "Example Faith Studies (example pack)");
+        assert_eq!((v.id.as_str(), v.api.as_str(), v.kind.as_str()), ("org.hearth.example.faith", "1", "content"));
         assert_eq!(v.signature["publisher"], signing::MAINTAINERS);
         let list = courses::list(&pool, &w.actor.household_id, None).await.unwrap();
         assert!(list.iter().any(|c| c.row.title == "Faith Studies (example)"));
