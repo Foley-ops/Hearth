@@ -1,0 +1,18 @@
+{
+  "json": {
+    "intro": "The last section took about twice Student A's usual time. Two small changes may help.",
+    "suggestions": [
+      {
+        "strategy": "retrieval_practice",
+        "section": "n1",
+        "why": "A quick review of 1.1 checks the basics before going on.",
+        "how": "Do three problems from 1.1 from memory, then check them."
+      },
+      {
+        "strategy": "smaller_chunks",
+        "why": "Shorter sittings keep a long section from dragging.",
+        "how": "Stop after the first half today."
+      }
+    ]
+  }
+}

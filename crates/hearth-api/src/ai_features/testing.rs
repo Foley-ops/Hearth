@@ -31,6 +31,7 @@ const COUNTABLE: &[&str] = &[
     "unit",
     "course",
     "schedule_block",
+    "block_exception",
     "assignment",
     "assignment_item",
     "comment",
@@ -348,15 +349,17 @@ pub(crate) async fn reading_this_week(k: &Kit) -> String {
 }
 
 impl AiKit {
-    /// Row counts of the tables accepting a draft could change: equal before and after a run
-    /// means a pending draft changed nothing.
-    pub async fn live_counts(&self) -> Vec<(&'static str, i64)> {
+    /// Row counts of the tables accepting a draft could change, plus every block's start and length
+    /// (moving a one-off block patches it in place, which a count can't see): equal before and
+    /// after a run means a pending draft changed nothing.
+    pub async fn live_counts(&self) -> Vec<(&'static str, String)> {
         let mut out = vec![];
         for t in [
             "lesson",
             "unit",
             "course",
             "schedule_block",
+            "block_exception",
             "assignment",
             "assignment_item",
             "comment",
@@ -365,10 +368,68 @@ impl AiKit {
             "reading_entry",
             "textbook",
         ] {
-            out.push((t, self.count(t).await));
+            out.push((t, self.count(t).await.to_string()));
         }
+        let blocks: Option<String> = sqlx::query_scalar(
+            "SELECT group_concat(id || '|' || start_at || '|' || duration_min, ',') FROM (SELECT * FROM schedule_block ORDER BY id)",
+        )
+        .fetch_one(&self.k.app.pool)
+        .await
+        .unwrap();
+        out.push(("schedule_block times", blocks.unwrap_or_default()));
+        // An exception is upserted per (block, occurrence, kind), so a count can miss a change too.
+        let exceptions: Option<String> = sqlx::query_scalar(
+            "SELECT group_concat(id || '|' || kind || '|' || coalesce(new_start_at, '') || '|' || coalesce(new_duration_min, '') || '|' || coalesce(status, ''), ',') FROM (SELECT * FROM block_exception ORDER BY id)",
+        )
+        .fetch_one(&self.k.app.pool)
+        .await
+        .unwrap();
+        out.push(("block_exception changes", exceptions.unwrap_or_default()));
         out
     }
+}
+
+/// Eli's next "Practice 1.2" session: an assignment in `k.course` and a one-off 40-minute block in
+/// Eli's lane linked to it, tomorrow (household time) at 15:00Z. Returns (block id, assignment id).
+pub(crate) async fn future_course_block(k: &Kit) -> (String, String) {
+    let today = local_today(k).await;
+    let work = hearth_core::assignments::create(
+        &k.app.pool,
+        &k.guardian,
+        hearth_core::assignments::AssignmentInput {
+            course_id: k.course.clone(),
+            student_id: k.eli.clone(),
+            title: "Section 1.2".into(),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap()
+    .row
+    .id;
+    let hid = &k.guardian.household_id;
+    let cat = hearth_core::categories::by_key(&k.app.pool, hid, &hearth_core::categories::student_key(&k.eli))
+        .await
+        .unwrap()
+        .id;
+    let block = hearth_core::scheduler::blocks::insert(
+        &k.app.pool,
+        hid,
+        &hearth_core::scheduler::blocks::NewBlock {
+            title: "Practice 1.2".into(),
+            category_id: cat,
+            start_at: format!("{}T15:00:00Z", (today + chrono::Duration::days(1)).format("%Y-%m-%d")),
+            duration_min: 40,
+            student_ids: vec![k.eli.clone()],
+            assignment_id: Some(work.clone()),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap()
+    .row
+    .id;
+    (block, work)
 }
 
 /// A `section_slowdown` (B1) flag on `textbook` as the rule writes one, ending `today`: section

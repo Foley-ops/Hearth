@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "struggle_playbook input: one stored progress flag, the strategies Hearth can draft for it (code-built offers), and the book's recent sections as refs (never ids, notes or birthdates)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["student", "flag", "strategies", "sections"],
+  "properties": {
+    "student": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "grade"],
+      "properties": {
+        "name": { "type": "string", "maxLength": 120 },
+        "grade": { "type": "string", "maxLength": 40 }
+      }
+    },
+    "flag": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["title", "detail", "rule", "facts", "from", "to"],
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "detail": { "type": "string", "maxLength": 400 },
+        "rule": { "type": "string", "maxLength": 300 },
+        "facts": {
+          "type": "array",
+          "maxItems": 12,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "value"],
+            "properties": {
+              "name": { "type": "string", "minLength": 1, "maxLength": 40 },
+              "value": { "type": "string", "maxLength": 200 }
+            }
+          }
+        },
+        "from": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+        "to": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" }
+      }
+    },
+    "strategies": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 6,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["key", "label", "offer"],
+        "properties": {
+          "key": {
+            "type": "string",
+            "enum": ["retrieval_practice", "spacing", "smaller_chunks", "representation_change", "placement_check", "rest"]
+          },
+          "label": { "type": "string", "minLength": 1, "maxLength": 40 },
+          "offer": { "type": "string", "minLength": 1, "maxLength": 200 }
+        }
+      }
+    },
+    "sections": {
+      "type": "array",
+      "maxItems": 7,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["ref", "label", "done"],
+        "properties": {
+          "ref": { "type": "string", "pattern": "^n[0-9]+$" },
+          "label": { "type": "string", "minLength": 1, "maxLength": 120 },
+          "done": { "type": "boolean" },
+          "firstTryPct": { "type": "integer", "minimum": 0, "maximum": 100 }
+        }
+      }
+    }
+  }
+}

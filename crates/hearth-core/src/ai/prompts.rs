@@ -39,6 +39,7 @@ use crate::{CoreError, CoreResult};
 pub const BUILTIN: &[(&str, &str)] = &[
     ("weekly_digest.md", include_str!("../../../../packs/ai/prompts/weekly_digest.md")),
     ("flag_explainer.md", include_str!("../../../../packs/ai/prompts/flag_explainer.md")),
+    ("struggle_playbook.md", include_str!("../../../../packs/ai/prompts/struggle_playbook.md")),
 ];
 /// Their schemas: (path under `packs/ai/prompts`, text).
 pub const SCHEMAS: &[(&str, &str)] = &[
@@ -54,6 +55,14 @@ pub const SCHEMAS: &[(&str, &str)] = &[
     (
         "schemas/flag_explainer.output.json",
         include_str!("../../../../packs/ai/prompts/schemas/flag_explainer.output.json"),
+    ),
+    (
+        "schemas/struggle_playbook.input.json",
+        include_str!("../../../../packs/ai/prompts/schemas/struggle_playbook.input.json"),
+    ),
+    (
+        "schemas/struggle_playbook.output.json",
+        include_str!("../../../../packs/ai/prompts/schemas/struggle_playbook.output.json"),
     ),
 ];
 

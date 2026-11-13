@@ -131,11 +131,20 @@ async fn write_items(pool: &Pool, assignment_id: &str, default_mode: &str, items
     Ok(())
 }
 
-/// Insert without audit (generators audit the batch).
-pub async fn insert(pool: &Pool, actor: &Actor, a: &AssignmentInput) -> CoreResult<Assignment> {
-    let (answer, grading) = validate(a)?;
+/// What `insert` checks before writing: the fields (title, answer and grading modes, due date,
+/// points), and that the course and student are the household's own. Returns the answer and
+/// grading modes it would store. Drafts are checked with this when proposed, so a draft the inbox
+/// shows passes the same checks when accepted (ADR-106).
+pub async fn check(pool: &Pool, actor: &Actor, a: &AssignmentInput) -> CoreResult<(String, String)> {
+    let modes = validate(a)?;
     courses::get(pool, &actor.household_id, &a.course_id).await?;
     crate::students::get_in(pool, actor, &a.student_id).await?;
+    Ok(modes)
+}
+
+/// Insert without audit (generators audit the batch).
+pub async fn insert(pool: &Pool, actor: &Actor, a: &AssignmentInput) -> CoreResult<Assignment> {
+    let (answer, grading) = check(pool, actor, a).await?;
     let id = new_id();
     let now = now_iso();
     sqlx::query(
@@ -296,6 +305,49 @@ mod tests {
     use crate::courses::{CourseInput, create as create_course};
     use crate::db::open_in_memory;
     use crate::scheduler::testkit::week;
+
+    /// `check` is exactly what `insert` checks, and writes nothing.
+    #[tokio::test]
+    async fn check_is_inserts_check_and_writes_nothing() {
+        let pool = open_in_memory().await.unwrap();
+        let w = week(&pool).await;
+        let c = create_course(
+            &pool,
+            &w.actor,
+            CourseInput { title: "Math 5".into(), grading_scheme: "points".into(), ..Default::default() },
+        )
+        .await
+        .unwrap();
+        let ok = AssignmentInput {
+            course_id: c.row.id.clone(),
+            student_id: w.eli.clone(),
+            title: "Review 1.1".into(),
+            answer_mode: Some("checkoff".into()),
+            due_date: Some("2026-11-16".into()),
+            ..Default::default()
+        };
+        assert_eq!(check(&pool, &w.actor, &ok).await.unwrap(), ("checkoff".into(), "parent".into()));
+        let bad = |f: &dyn Fn(&mut AssignmentInput)| {
+            let mut a = ok.clone();
+            f(&mut a);
+            a
+        };
+        for (a, field) in [
+            (bad(&|a| a.title = "  ".into()), "title"),
+            (bad(&|a| a.grading_mode = Some("ai".into())), "gradingMode"),
+            (bad(&|a| a.answer_mode = Some("essay".into())), "answerMode"),
+        ] {
+            let e = check(&pool, &w.actor, &a).await.unwrap_err();
+            assert!(matches!(&e, CoreError::Invalid { field: f, .. } if f == field), "{e:?}");
+            assert!(insert(&pool, &w.actor, &a).await.is_err(), "insert refuses it too");
+        }
+        let e = check(&pool, &w.actor, &bad(&|a| a.course_id = "nope".into())).await.unwrap_err();
+        assert!(matches!(e, CoreError::NotFound(_)), "{e:?}");
+        let e = check(&pool, &w.actor, &bad(&|a| a.student_id = "nope".into())).await.unwrap_err();
+        assert!(matches!(e, CoreError::NotFound(_)), "{e:?}");
+        let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM assignment").fetch_one(&pool).await.unwrap();
+        assert_eq!(n, 0);
+    }
 
     #[tokio::test]
     async fn crud_items_and_due_window() {

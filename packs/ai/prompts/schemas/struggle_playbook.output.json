@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "struggle_playbook output: one to three of the offered strategies, each with why it fits and one instruction for the child",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["intro", "suggestions"],
+  "properties": {
+    "intro": { "type": "string", "minLength": 1, "maxLength": 500 },
+    "suggestions": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 3,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["strategy", "why", "how"],
+        "properties": {
+          "strategy": {
+            "type": "string",
+            "enum": ["retrieval_practice", "spacing", "smaller_chunks", "representation_change", "placement_check", "rest"]
+          },
+          "section": { "type": "string", "pattern": "^n[0-9]+$" },
+          "why": { "type": "string", "minLength": 1, "maxLength": 300 },
+          "how": { "type": "string", "minLength": 1, "maxLength": 200 }
+        }
+      }
+    }
+  }
+}

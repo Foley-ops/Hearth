@@ -1370,7 +1370,8 @@
     "planned": "Planned",
     "done": "Done",
     "carryOvers": "Left undone",
-    "hours": "hours"
+    "hours": "hours",
+    "playbookAI": "What could help? (AI)"
   },
   "myProgress": {
     "title": "My progress",

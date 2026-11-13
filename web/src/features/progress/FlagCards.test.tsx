@@ -85,6 +85,66 @@ test('"Explain (AI)" asks for a draft about that flag', async () => {
   expect(await axeViolations(container)).toEqual([]);
 });
 
+test('"What could help? (AI)" shows only while the struggle playbook is on, after "Explain (AI)"', async () => {
+  signedInGuardian({
+    'ai.features': { features: [{ key: 'flag_explainer', label: 'Flag explainer' }], inbox: true },
+  });
+  const { unmount } = renderAt(<FlagCards flags={{ shown: [flag()], waiting: [] }} student={eli} />);
+  await screen.findByRole('button', { name: 'Explain (AI)' });
+  expect(screen.queryByRole('button', { name: 'What could help? (AI)' })).toBeNull();
+  unmount();
+
+  signedInGuardian({
+    'ai.features': {
+      features: [
+        { key: 'flag_explainer', label: 'Flag explainer' },
+        { key: 'struggle_playbook', label: 'Struggle playbook' },
+      ],
+      inbox: true,
+    },
+  });
+  renderAt(<FlagCards flags={{ shown: [flag()], waiting: [] }} student={eli} />);
+  const card = screen.getByRole('article', { name: 'Section 4.2 took about 2.3 times as long as usual' });
+  await within(card).findByRole('button', { name: 'What could help? (AI)' });
+  const names = within(card)
+    .getAllByRole('button')
+    .map((b) => b.textContent);
+  expect(names.indexOf('Explain (AI)')).toBeLessThan(names.indexOf('What could help? (AI)'));
+});
+
+test('"What could help? (AI)" asks for drafts about that flag; nothing changes until accepted', async () => {
+  const calls = signedInGuardian({
+    'ai.features': { features: [{ key: 'struggle_playbook', label: 'Struggle playbook' }], inbox: true },
+    'ai.run': { runId: 'r2' },
+    'ai.run.poll': {
+      seq: 1,
+      done: true,
+      result: {
+        draftIds: ['d1', 'd2', 'd3'],
+        summary: 'Next steps: Section 4.2 took about 2.3 times as long as usual',
+        status: 'pending',
+      },
+      error: null,
+    },
+  });
+  const { container } = renderAt(<FlagCards flags={{ shown: [flag()], waiting: [] }} student={eli} />);
+  const card = screen.getByRole('article', { name: 'Section 4.2 took about 2.3 times as long as usual' });
+  fireEvent.click(await within(card).findByRole('button', { name: 'What could help? (AI)' }));
+  await waitFor(() =>
+    expect(calls.find((c) => c.command === 'ai.run')?.payload).toEqual({
+      feature: 'struggle_playbook',
+      input: { flagId: 'f1' },
+    }),
+  );
+  expect(await within(card).findByRole('link', { name: 'Open the drafts inbox' })).toHaveAttribute(
+    'href',
+    '/settings/ai?tab=inbox',
+  );
+  // Only the run: no assignment, schedule or flag command until a draft is accepted.
+  expect(calls.map((c) => c.command).filter((c) => !c.startsWith('ai.'))).toEqual([]);
+  expect(await axeViolations(container)).toEqual([]);
+});
+
 test('a long-book flag can be answered with "harder or longer book"', async () => {
   const calls = signedInGuardian({ 'reading.setHarder': {} });
   const f = flag({ rule: 'long_book', metric: 'A1', subject: 'entry9', title: 'Hatchet took 40 days' });

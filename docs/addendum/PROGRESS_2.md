@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, answer IDEA.md questions 1–10 and IDEA_ADDENDUM.md questions 11–15.
 
-**Current step:** S318
+**Current step:** S319
 
 ## Starting point (S233)
 
@@ -290,7 +290,7 @@ New deferrals this plan will need (logged when their steps run): the maintainers
 
 - [x] S316 · Feature framework — 0976030
 - [x] S317 · Weekly progress digest — 6c9800e
-- [ ] S318 · Flag explainer
+- [x] S318 · Flag explainer — fc162d7
 - [ ] S319 · Struggle playbook
 - [ ] S320 · Mastery gap review
 - [ ] S321 · Syllabus / scope and sequence
@@ -518,6 +518,8 @@ A review workflow checked Phase 23 (the MCP server, S303–S314). There was one 
 
 ## Noticed (not in the current step)
 
+- DRIFT (found 2026-11-13, fix before gate S345 closes): AI_INTEGRATION §5 lists two Phase 24 features that BUILD_PLAN_2 has no step for, and R25 in IDEA_ADDENDUM requires the §5 uses: **Family rhythm helper** (§5.1, `rhythm_helper`, D1; the key is already in features.rs) and **Placement interpretation** (§5.4, D2; explains placement results from the assessment engine in parent terms; not in features.rs yet). Build both with the S316 framework as part of phase gate 24, before tagging v0.7.0. Narration transcription and voice activity logging (also in §5) are covered by S348 in Phase 25.
+
 - S234/S237: Plugin API v1 has no `assessment` content kind; assessment packs keep the pre-v1 manifest. Proposal for v1.1: add `assessments` (directory of assessment packs) to `provides`.
 - S238: PLUGIN_API §5 says report layouts "read from approved data" but defines no binding; v1 layouts are static UI documents and data-driven reports come from code plugins (`run_report`). A v1.1 binding (entity, fields, filter, needing `read:` capabilities) would let content packs ship live reports.
 - S241: On a hosted Hearth, `pack.install` stays operator-only, because pack definitions are shared catalogs. Once code plugins move to `pack.*` (S243), a hosted household cannot install a code plugin itself. Allowing code-only packages (no `provides`) per household would fix that, but it is outside S241.
@@ -552,3 +554,6 @@ A review workflow checked Phase 23 (the MCP server, S303–S314). There was one 
 - S318: `lifecycle::list` (used for the explainer's "other open flags") also re-activates flags whose snooze has run out, as the Progress page does on every view. That is the flag lifecycle's own housekeeping, not an AI change, but it means an explainer run can be the moment an expired snooze is cleared.
 - S318: When "Explain (AI)" finishes, its "Draft ready… Open the drafts inbox" line sits inside the flag card's button row (AiAction renders it under its own button), so on a wide card the line sits between "Explain (AI)" and "Snooze". Cosmetic; an AiAction `status` slot outside the row would tidy it.
 - S318: Every flag card's "Explain (AI)" button has the same accessible name, while "Snooze" and "Dismiss" add the flag's title in visually hidden text. `<AiAction>` has no way to add a hidden suffix to its label; an optional `srLabel` (or `aria-describedby`) prop would let screen-reader users tell the cards' explain buttons apart.
+- S319: For textbook and course flags the playbook finds a session to shorten or move only when the block is linked to one of the child's assignments in that course. A course block linked only to a lesson, or not linked at all (like the fixture household's "Math" block), is not found, so "Smaller chunks" and "A short break" are not offered for it. Matching by the student's category or by a lesson in the course would find more sessions.
+- S319: Accepted review assignments use category "Practice". Once the guardian grades one, it counts as a practice item in the C charts and in `practice_test_gap`, like any practice the guardian adds by hand; review work could get its own category if those charts should leave it out.
+- S319: A flag whose textbook or course has since been deleted makes the playbook answer NotFound ("textbook"/"course not found") rather than "nothing to draft"; the flag itself is resolved at the next nightly check.

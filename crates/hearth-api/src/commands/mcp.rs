@@ -20,11 +20,8 @@ use hearth_core::drafts;
 use hearth_core::grading::math::Average;
 use hearth_core::mcp::connections::{self, NewConnection};
 use hearth_core::mcp::{Caller, Scope};
-use hearth_core::scheduler::blocks::{self, Block, NewBlock};
-use hearth_core::scheduler::conflicts::all_occurrences;
-use hearth_core::scheduler::ops::Scope as MoveScope;
 use hearth_core::templates::generate::{PreviewRequest, Range as GenRange};
-use hearth_core::time::{format_iso, local_to_utc, parse_date, parse_iso, today};
+use hearth_core::time::{local_to_utc, parse_date, today};
 use hearth_core::{CoreError, CoreResult, assignments, books, courses, household, students};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
@@ -975,227 +972,8 @@ async fn draft_assignments(ctx: Ctx, v: Value) -> CoreResult<Value> {
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct ScheduleChangeReq {
-    changes: Vec<Change>,
+    changes: Vec<proposals::Change>,
     summary: Option<String>,
-}
-
-#[derive(Deserialize)]
-#[serde(tag = "op", rename_all = "lowercase")]
-enum Change {
-    Add(AddBlock),
-    Move(MoveBlock),
-    Update(UpdateBlock),
-}
-
-/// A new block. No repeat rule, source or rhythm key: an app can't add a program date or a series
-/// (Critique A3).
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct AddBlock {
-    title: String,
-    category_id: String,
-    start_at: String,
-    duration_min: i64,
-    #[serde(default)]
-    student_ids: Vec<String>,
-    #[serde(default)]
-    together: bool,
-    lesson_id: Option<String>,
-    assignment_id: Option<String>,
-    #[serde(default)]
-    pinned: bool,
-    notes: Option<String>,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct MoveBlock {
-    block_id: String,
-    occurrence_start: String,
-    new_start: String,
-    new_duration_min: Option<i64>,
-    scope: Option<MoveScope>,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct UpdateBlock {
-    block_id: String,
-    patch: BlockPatchIn,
-}
-
-/// The fields an app may change on a block: never its id, repeat rule or source.
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct BlockPatchIn {
-    #[serde(skip_serializing_if = "Option::is_none")]
-    title: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    category_id: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    start_at: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    duration_min: Option<i64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    student_ids: Option<Vec<String>>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    together: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    lesson_id: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    assignment_id: Option<String>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pinned: Option<bool>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    notes: Option<String>,
-}
-
-/// A block an app may change: the household's own, not a program window's tentative date (those
-/// come only from the signed program feed), an imported calendar event or a pack's overlay date.
-async fn changeable_block(ctx: &Ctx, hid: &str, id: &str) -> CoreResult<Block> {
-    let b = blocks::get(ctx.pool(), hid, id).await?;
-    match b.row.source.as_str() {
-        "program" => {
-            Err(CoreError::invalid("blockId", "Program dates come from the program's feed and can't be changed"))
-        }
-        "external" => Err(CoreError::invalid("blockId", "Events from other calendars are read-only")),
-        _ if b.row.source_pack_id.is_some() => {
-            Err(CoreError::invalid("blockId", "This date comes from a pack and can't be changed"))
-        }
-        _ => Ok(b),
-    }
-}
-
-/// The lesson and assignment a block is for must be the household's own.
-async fn check_links(ctx: &Ctx, hid: &str, lesson: Option<&str>, assignment: Option<&str>) -> CoreResult<()> {
-    if let Some(id) = lesson {
-        hearth_core::lessons::get(ctx.pool(), hid, id)
-            .await
-            .map_err(|_| CoreError::invalid("lessonId", "Unknown lesson"))?;
-    }
-    if let Some(id) = assignment {
-        assignments::get(ctx.pool(), hid, id)
-            .await
-            .map_err(|_| CoreError::invalid("assignmentId", "Unknown assignment"))?;
-    }
-    Ok(())
-}
-
-/// A UTC instant as the schema allows it: seconds are optional (`2026-11-10T15:00Z`).
-fn instant(field: &str, s: &str) -> CoreResult<hearth_core::time::UtcTime> {
-    let full = match s.strip_suffix('Z') {
-        Some(hm) if hm.len() == 16 => format!("{hm}:00Z"),
-        _ => s.to_string(),
-    };
-    parse_iso(&full).map_err(|_| CoreError::invalid(field, "Use a UTC time like 2026-11-10T15:00:00Z"))
-}
-
-/// What a block looked like before the change, for the inbox's before → after line.
-fn before(title: &str, start: &str, duration_min: i64, student_ids: &[String], together: bool) -> Value {
-    let end = parse_iso(start).map(|s| format_iso(s + Duration::minutes(duration_min))).ok();
-    serde_json::json!({ "title": title, "start": start, "end": end, "studentIds": student_ids, "together": together })
-}
-
-/// Check one change against live data, as the command that applies it will, and build its draft.
-async fn schedule_proposal(ctx: &Ctx, hid: &str, change: Change) -> CoreResult<Proposal> {
-    match change {
-        Change::Add(a) => {
-            let nb = NewBlock {
-                title: required_text("title", &a.title)?,
-                category_id: a.category_id,
-                start_at: format_iso(instant("startAt", &a.start_at)?),
-                duration_min: a.duration_min,
-                rrule: None,
-                student_ids: a.student_ids,
-                together: a.together,
-                lesson_id: a.lesson_id,
-                assignment_id: a.assignment_id,
-                pinned: a.pinned,
-                notes: a.notes,
-                source: None,
-                rhythm_apply_key: None,
-            };
-            blocks::validate(ctx.pool(), hid, &nb).await?;
-            check_links(ctx, hid, nb.lesson_id.as_deref(), nb.assignment_id.as_deref()).await?;
-            let data = compact(serde_json::json!({
-                "title": nb.title,
-                "categoryId": nb.category_id,
-                "startAt": nb.start_at,
-                "durationMin": nb.duration_min,
-                "studentIds": nb.student_ids,
-                "together": nb.together,
-                "lessonId": nb.lesson_id,
-                "assignmentId": nb.assignment_id,
-                "pinned": nb.pinned,
-                "notes": nb.notes,
-            }));
-            Ok(Proposal { target_type: "schedule", target_id: None, op: "create", data, meta: serde_json::json!({}) })
-        }
-        Change::Update(u) => {
-            let cur = changeable_block(ctx, hid, &u.block_id).await?;
-            let p = u.patch;
-            if let Some(t) = &p.title {
-                required_text("title", t)?;
-            }
-            let start_at = p.start_at.as_deref().map(|s| instant("startAt", s).map(format_iso)).transpose()?;
-            // The block as it will be once the patch is applied (as `blocks::apply_patch` merges it).
-            let mut nb = NewBlock {
-                title: p.title.clone().unwrap_or_else(|| cur.row.title.clone()),
-                category_id: p.category_id.clone().unwrap_or_else(|| cur.row.category_id.clone()),
-                start_at: start_at.clone().unwrap_or_else(|| cur.row.start_at.clone()),
-                duration_min: p.duration_min.unwrap_or(cur.row.duration_min),
-                rrule: cur.row.rrule.clone(),
-                student_ids: p.student_ids.clone().unwrap_or_else(|| cur.student_ids.clone()),
-                together: p.together.unwrap_or(cur.together),
-                lesson_id: p.lesson_id.clone().or_else(|| cur.row.lesson_id.clone()),
-                assignment_id: p.assignment_id.clone().or_else(|| cur.row.assignment_id.clone()),
-                pinned: p.pinned.unwrap_or(cur.row.pinned),
-                notes: p.notes.clone().or_else(|| cur.row.notes.clone()),
-                source: Some(cur.row.source.clone()),
-                rhythm_apply_key: None,
-            };
-            if nb.together {
-                nb.student_ids.clear();
-            }
-            blocks::validate(ctx.pool(), hid, &nb).await?;
-            check_links(ctx, hid, p.lesson_id.as_deref(), p.assignment_id.as_deref()).await?;
-            // The block to change is the validated one, never an id the app put in the patch.
-            let mut data = serde_json::to_value(BlockPatchIn { start_at, ..p }).map_err(CoreError::internal)?;
-            data["id"] = Value::String(cur.row.id.clone());
-            let r = &cur.row;
-            let meta = serde_json::json!({
-                "before": before(&r.title, &r.start_at, r.duration_min, &cur.student_ids, cur.together),
-                "recurring": r.rrule.is_some(),
-            });
-            Ok(Proposal { target_type: "schedule", target_id: Some(cur.row.id), op: "update", data, meta })
-        }
-        Change::Move(m) => {
-            let cur = changeable_block(ctx, hid, &m.block_id).await?;
-            let occ = instant("occurrenceStart", &m.occurrence_start)?;
-            let to = instant("newStart", &m.new_start)?;
-            if m.new_duration_min.is_some_and(|d| d <= 0) {
-                return Err(CoreError::invalid("newDurationMin", "Duration must be more than zero"));
-            }
-            let near = all_occurrences(ctx.pool(), hid, occ - Duration::days(1), occ + Duration::days(1)).await?;
-            let o = near
-                .into_iter()
-                .find(|o| o.block_id == cur.row.id && parse_iso(&o.occurrence_start).is_ok_and(|s| s == occ))
-                .ok_or_else(|| CoreError::invalid("occurrenceStart", "That block doesn't happen at that time"))?;
-            let scope = m.scope.unwrap_or(MoveScope::This);
-            let data = compact(serde_json::json!({
-                "blockId": cur.row.id,
-                "occurrenceStart": format_iso(occ),
-                "newStart": format_iso(to),
-                "newDuration": m.new_duration_min,
-                "scope": scope,
-            }));
-            let meta = serde_json::json!({
-                "before": before(&o.title, &o.start, o.duration_min, &o.student_ids, o.together),
-                "recurring": o.recurring,
-            });
-            Ok(Proposal { target_type: "schedule", target_id: Some(cur.row.id), op: "move", data, meta })
-        }
-    }
 }
 
 /// One draft per change, grouped. The whole call is checked before any draft is stored: if one
@@ -1212,7 +990,7 @@ async fn draft_schedule_change(ctx: Ctx, v: Value) -> CoreResult<Value> {
     let count = r.changes.len();
     let mut list = Vec::with_capacity(count);
     for (i, change) in r.changes.into_iter().enumerate() {
-        let mut p = schedule_proposal(&ctx, &hid, change).await.map_err(|e| at("changes", i, e))?;
+        let mut p = proposals::schedule_change(&ctx, &hid, change).await.map_err(|e| at("changes", i, e))?;
         p.meta["groupId"] = Value::String(group.clone());
         p.meta["part"] = serde_json::json!(i + 1);
         p.meta["of"] = serde_json::json!(count);

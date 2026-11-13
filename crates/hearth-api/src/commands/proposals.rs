@@ -7,9 +7,16 @@
 //! can apply, and its size must fit), then all are stored in one transaction, so one call or one
 //! AI answer stores all of its drafts or none.
 
+use chrono::Duration;
 use hearth_core::ai::gateway::Provenance;
+use hearth_core::assignments::{self, AssignmentInput};
 use hearth_core::drafts::{self, NewDraft, Source};
+use hearth_core::scheduler::blocks::{self, Block, NewBlock};
+use hearth_core::scheduler::conflicts::all_occurrences;
+use hearth_core::scheduler::ops::Scope as MoveScope;
+use hearth_core::time::{format_iso, parse_iso};
 use hearth_core::{CoreError, CoreResult};
+use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
 use crate::registry::Ctx;
@@ -105,9 +112,297 @@ pub(crate) async fn store(ctx: &Ctx, origin: Origin, list: Vec<Proposal>) -> Cor
     drafts::create_all(ctx.pool(), &hid, drafts).await
 }
 
+// ---- Assignments ----
+
+/// One `assignments`/`create` draft, checked now exactly as `assignment.create` will check it when
+/// the guardian accepts (`assignments::check`: title, answer and grading modes, due date, points,
+/// the household's own course and student). `data` is the command's request (camelCase
+/// `AssignmentInput`), built by the proposer from validated values. The caller may set
+/// `target_id` (the section the work is about) for the inbox; nothing applies it.
+pub(crate) async fn assignment_create(ctx: &Ctx, data: Value, meta: Value) -> CoreResult<Proposal> {
+    let input: AssignmentInput = serde_json::from_value(data.clone())
+        .map_err(|e| CoreError::Internal(format!("assignment draft data doesn't fit assignment.create: {e}")))?;
+    assignments::check(ctx.pool(), ctx.actor()?, &input).await?;
+    Ok(Proposal { target_type: "assignments", target_id: None, op: "create", data: compact(data), meta })
+}
+
+// ---- Schedule changes (moved from `commands::mcp` in S319; shared by connected apps and features) ----
+
+#[derive(Deserialize)]
+#[serde(tag = "op", rename_all = "lowercase")]
+pub(crate) enum Change {
+    Add(AddBlock),
+    Move(MoveBlock),
+    Update(UpdateBlock),
+}
+
+/// A new block. No repeat rule, source or rhythm key: an app can't add a program date or a series
+/// (Critique A3).
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct AddBlock {
+    pub(crate) title: String,
+    pub(crate) category_id: String,
+    pub(crate) start_at: String,
+    pub(crate) duration_min: i64,
+    #[serde(default)]
+    pub(crate) student_ids: Vec<String>,
+    #[serde(default)]
+    pub(crate) together: bool,
+    pub(crate) lesson_id: Option<String>,
+    pub(crate) assignment_id: Option<String>,
+    #[serde(default)]
+    pub(crate) pinned: bool,
+    pub(crate) notes: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct MoveBlock {
+    pub(crate) block_id: String,
+    pub(crate) occurrence_start: String,
+    pub(crate) new_start: String,
+    pub(crate) new_duration_min: Option<i64>,
+    pub(crate) scope: Option<MoveScope>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct UpdateBlock {
+    pub(crate) block_id: String,
+    pub(crate) patch: BlockPatchIn,
+}
+
+/// The fields an app may change on a block: never its id, repeat rule or source.
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct BlockPatchIn {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) title: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) category_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) start_at: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) duration_min: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) student_ids: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) together: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) lesson_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) assignment_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) pinned: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) notes: Option<String>,
+}
+
+/// A block an app may change: the household's own, not a program window's tentative date (those
+/// come only from the signed program feed), an imported calendar event or a pack's overlay date.
+pub(crate) async fn changeable_block(ctx: &Ctx, hid: &str, id: &str) -> CoreResult<Block> {
+    let b = blocks::get(ctx.pool(), hid, id).await?;
+    match b.row.source.as_str() {
+        "program" => {
+            Err(CoreError::invalid("blockId", "Program dates come from the program's feed and can't be changed"))
+        }
+        "external" => Err(CoreError::invalid("blockId", "Events from other calendars are read-only")),
+        _ if b.row.source_pack_id.is_some() => {
+            Err(CoreError::invalid("blockId", "This date comes from a pack and can't be changed"))
+        }
+        _ => Ok(b),
+    }
+}
+
+/// The lesson and assignment a block is for must be the household's own.
+pub(crate) async fn check_links(
+    ctx: &Ctx,
+    hid: &str,
+    lesson: Option<&str>,
+    assignment: Option<&str>,
+) -> CoreResult<()> {
+    if let Some(id) = lesson {
+        hearth_core::lessons::get(ctx.pool(), hid, id)
+            .await
+            .map_err(|_| CoreError::invalid("lessonId", "Unknown lesson"))?;
+    }
+    if let Some(id) = assignment {
+        assignments::get(ctx.pool(), hid, id)
+            .await
+            .map_err(|_| CoreError::invalid("assignmentId", "Unknown assignment"))?;
+    }
+    Ok(())
+}
+
+/// A UTC instant as the schema allows it: seconds are optional (`2026-11-10T15:00Z`).
+pub(crate) fn instant(field: &str, s: &str) -> CoreResult<hearth_core::time::UtcTime> {
+    let full = match s.strip_suffix('Z') {
+        Some(hm) if hm.len() == 16 => format!("{hm}:00Z"),
+        _ => s.to_string(),
+    };
+    parse_iso(&full).map_err(|_| CoreError::invalid(field, "Use a UTC time like 2026-11-10T15:00:00Z"))
+}
+
+/// What a block looked like before the change, for the inbox's before → after line.
+pub(crate) fn before(title: &str, start: &str, duration_min: i64, student_ids: &[String], together: bool) -> Value {
+    let end = parse_iso(start).map(|s| format_iso(s + Duration::minutes(duration_min))).ok();
+    json!({ "title": title, "start": start, "end": end, "studentIds": student_ids, "together": together })
+}
+
+/// Check one schedule change against live data, as the command that applies it will, and build its
+/// draft (`schedule` create, update or move; `meta.before` for the inbox's before → after line).
+/// Used by the connected-app tool `hearth_draft_schedule_change` and by AI features (S319 on).
+pub(crate) async fn schedule_change(ctx: &Ctx, hid: &str, change: Change) -> CoreResult<Proposal> {
+    match change {
+        Change::Add(a) => {
+            let nb = NewBlock {
+                title: required_text("title", &a.title)?,
+                category_id: a.category_id,
+                start_at: format_iso(instant("startAt", &a.start_at)?),
+                duration_min: a.duration_min,
+                rrule: None,
+                student_ids: a.student_ids,
+                together: a.together,
+                lesson_id: a.lesson_id,
+                assignment_id: a.assignment_id,
+                pinned: a.pinned,
+                notes: a.notes,
+                source: None,
+                rhythm_apply_key: None,
+            };
+            blocks::validate(ctx.pool(), hid, &nb).await?;
+            check_links(ctx, hid, nb.lesson_id.as_deref(), nb.assignment_id.as_deref()).await?;
+            let data = compact(json!({
+                "title": nb.title,
+                "categoryId": nb.category_id,
+                "startAt": nb.start_at,
+                "durationMin": nb.duration_min,
+                "studentIds": nb.student_ids,
+                "together": nb.together,
+                "lessonId": nb.lesson_id,
+                "assignmentId": nb.assignment_id,
+                "pinned": nb.pinned,
+                "notes": nb.notes,
+            }));
+            Ok(Proposal { target_type: "schedule", target_id: None, op: "create", data, meta: json!({}) })
+        }
+        Change::Update(u) => {
+            let cur = changeable_block(ctx, hid, &u.block_id).await?;
+            let p = u.patch;
+            if let Some(t) = &p.title {
+                required_text("title", t)?;
+            }
+            let start_at = p.start_at.as_deref().map(|s| instant("startAt", s).map(format_iso)).transpose()?;
+            // The block as it will be once the patch is applied (as `blocks::apply_patch` merges it).
+            let mut nb = NewBlock {
+                title: p.title.clone().unwrap_or_else(|| cur.row.title.clone()),
+                category_id: p.category_id.clone().unwrap_or_else(|| cur.row.category_id.clone()),
+                start_at: start_at.clone().unwrap_or_else(|| cur.row.start_at.clone()),
+                duration_min: p.duration_min.unwrap_or(cur.row.duration_min),
+                rrule: cur.row.rrule.clone(),
+                student_ids: p.student_ids.clone().unwrap_or_else(|| cur.student_ids.clone()),
+                together: p.together.unwrap_or(cur.together),
+                lesson_id: p.lesson_id.clone().or_else(|| cur.row.lesson_id.clone()),
+                assignment_id: p.assignment_id.clone().or_else(|| cur.row.assignment_id.clone()),
+                pinned: p.pinned.unwrap_or(cur.row.pinned),
+                notes: p.notes.clone().or_else(|| cur.row.notes.clone()),
+                source: Some(cur.row.source.clone()),
+                rhythm_apply_key: None,
+            };
+            if nb.together {
+                nb.student_ids.clear();
+            }
+            blocks::validate(ctx.pool(), hid, &nb).await?;
+            check_links(ctx, hid, p.lesson_id.as_deref(), p.assignment_id.as_deref()).await?;
+            // The block to change is the validated one, never an id the app put in the patch.
+            let mut data = serde_json::to_value(BlockPatchIn { start_at, ..p }).map_err(CoreError::internal)?;
+            data["id"] = Value::String(cur.row.id.clone());
+            let r = &cur.row;
+            let meta = json!({
+                "before": before(&r.title, &r.start_at, r.duration_min, &cur.student_ids, cur.together),
+                "recurring": r.rrule.is_some(),
+            });
+            Ok(Proposal { target_type: "schedule", target_id: Some(cur.row.id), op: "update", data, meta })
+        }
+        Change::Move(m) => {
+            let cur = changeable_block(ctx, hid, &m.block_id).await?;
+            let occ = instant("occurrenceStart", &m.occurrence_start)?;
+            let to = instant("newStart", &m.new_start)?;
+            if m.new_duration_min.is_some_and(|d| d <= 0) {
+                return Err(CoreError::invalid("newDurationMin", "Duration must be more than zero"));
+            }
+            let near = all_occurrences(ctx.pool(), hid, occ - Duration::days(1), occ + Duration::days(1)).await?;
+            let o = near
+                .into_iter()
+                .find(|o| o.block_id == cur.row.id && parse_iso(&o.occurrence_start).is_ok_and(|s| s == occ))
+                .ok_or_else(|| CoreError::invalid("occurrenceStart", "That block doesn't happen at that time"))?;
+            let scope = m.scope.unwrap_or(MoveScope::This);
+            let data = compact(json!({
+                "blockId": cur.row.id,
+                "occurrenceStart": format_iso(occ),
+                "newStart": format_iso(to),
+                "newDuration": m.new_duration_min,
+                "scope": scope,
+            }));
+            let meta = json!({
+                "before": before(&o.title, &o.start, o.duration_min, &o.student_ids, o.together),
+                "recurring": o.recurring,
+            });
+            Ok(Proposal { target_type: "schedule", target_id: Some(cur.row.id), op: "move", data, meta })
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// An assignment draft is checked as `assignment.create` checks it, before anything is stored,
+    /// and accepting it applies exactly its data.
+    #[tokio::test]
+    async fn assignment_create_checks_as_the_command_does() {
+        let k = crate::testkit::Kit::new().await;
+        let ctx = Ctx::new(k.app.clone(), Some(k.guardian.clone()), None);
+        let data = json!({ "courseId": k.course, "studentId": k.eli, "title": "Review: 1.1",
+                           "steps": [{ "id": "do", "label": "Three problems from memory." }],
+                           "answerMode": "checkoff", "gradingMode": "parent", "dueDate": "2026-11-16",
+                           "pointsPossible": null });
+        let p = assignment_create(&ctx, data, json!({ "section": { "label": "1.1" } })).await.unwrap();
+        assert_eq!((p.target_type, p.op, p.target_id.clone()), ("assignments", "create", None));
+        assert!(p.data.get("pointsPossible").is_none(), "nulls are dropped: {}", p.data);
+        let bad = |f: &str, v: Value| {
+            let mut d = p.data.clone();
+            d[f] = v;
+            d
+        };
+        for (d, field) in [
+            (bad("gradingMode", json!("ai")), "gradingMode"),
+            (bad("title", json!(" ")), "title"),
+            (bad("dueDate", json!("next week")), "date"),
+        ] {
+            let e = assignment_create(&ctx, d, json!({})).await.unwrap_err();
+            assert!(matches!(&e, CoreError::Invalid { field: f, .. } if f == field), "{e:?}");
+        }
+        let b = crate::isolation::other_household(&k).await;
+        let bctx = Ctx::new(k.app.clone(), Some(b.guardian.clone()), None);
+        let e = assignment_create(&bctx, p.data.clone(), json!({})).await.unwrap_err();
+        assert!(matches!(e, CoreError::NotFound(_)), "another household's course: {e:?}");
+        let e = assignment_create(&ctx, json!({ "title": "No course" }), json!({})).await.unwrap_err();
+        assert!(matches!(e, CoreError::Internal(_)), "a proposer bug, not the guardian's: {e:?}");
+        let before = hearth_core::assignments::list(&k.app.pool, &k.guardian.household_id, &Default::default())
+            .await
+            .unwrap()
+            .len();
+        let made = k.guardian("assignment.create", p.data.clone()).await.unwrap();
+        assert_eq!((made["title"].as_str(), made["gradingMode"].as_str()), (Some("Review: 1.1"), Some("parent")));
+        assert_eq!(made["structureNodeId"], Value::Null);
+        let after = hearth_core::assignments::list(&k.app.pool, &k.guardian.household_id, &Default::default())
+            .await
+            .unwrap()
+            .len();
+        assert_eq!(after, before + 1);
+    }
 
     #[test]
     fn a_document_takes_extra_fields_and_overrides() {
