@@ -269,7 +269,25 @@ pub fn ai_complete(ctx: &HostCtx, input: Value) -> Result<Value, HostError> {
     use crate::ai::validate::Fallback;
     ctx.require("ai:complete")?;
     let Some(gw) = &ctx.ai else { return Err(HostError::Failed("AI is not set up in this Hearth".into())) };
-    let p = crate::ai::plugin::parse_input(&input)?;
+    let p = match crate::ai::plugin::parse_input(&input) {
+        Ok(p) => p,
+        Err(e @ crate::CoreError::Forbidden(_)) => {
+            // Asking to send sensitive notes is refused, and shown in the AI log (gate 22).
+            let who = format!("plugin:{}", ctx.plugin_id);
+            let logged = ctx.rt.block_on(gw.record_refusal(
+                &ctx.actor.household_id,
+                who.clone(),
+                &who,
+                crate::ai::DataClass::D3,
+                "denied_d3_plugin",
+            ));
+            if let Err(l) = logged {
+                tracing::warn!("could not log a refused AI request: {l}");
+            }
+            return Err(e.into());
+        }
+        Err(e) => return Err(e.into()),
+    };
     let class = p.declared.max(crate::ai::plugin::floor_class(&ctx.granted));
     let call = AiCall {
         requester: Requester::Plugin { actor: ctx.actor.clone(), plugin_id: ctx.plugin_id.clone() },

@@ -1559,6 +1559,7 @@
     "outcome_started": "In progress",
     "outcome_blocked_pii": "Refused: private words",
     "outcome_denied": "Refused: {why}",
+    "outcome_denied_d3_plugin": "Refused: a plugin asked to send sensitive notes",
     "outcome_refused": "The model declined",
     "outcome_timeout": "Timed out",
     "outcome_unreachable": "Could not reach",

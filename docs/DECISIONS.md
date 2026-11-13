@@ -774,3 +774,10 @@ Decision: Settings → AI gains two tabs, "Drafts inbox" and "AI log".
   - At most 1000 rows; 500 by default.
   - "Download CSV" saves the filtered rows with the same columns.
 Reason: S301. AI_INTEGRATION §7: AI never finalizes anything, and the guardian can see every call.
+
+## ADR-101: The AI log keeps where a call went, and plugin D3 attempts
+Date: 2026-11-13
+Decision:
+- `ai_call_log` gains `provider_label` and `provider_local` (migration 0037). Both are copied from the household's provider when the row is written, and existing rows are backfilled. `ai.log` prefers them over the live provider row. Removing a provider therefore no longer blanks "Where" on earlier calls.
+- A plugin asking to send sensitive notes (D3) is refused before the gateway, as before. It is now also logged as `denied_d3_plugin`, with the plugin as actor.
+Reason: Phase gate 22, question 13: student data sent to a cloud model must stay visible in the AI log.

@@ -834,6 +834,11 @@ pub(crate) mod tests {
             let a = setup(&["ai:complete"], vec![MockReply::Text("x".into())], false, None).await;
             assert!(ask(&a, msg("notes", "D3")).await.is_err());
             assert_eq!(a.mock.requests().len(), 0);
+            assert_eq!(
+                log(&a.pool).await,
+                [(format!("plugin:{PROBE}"), format!("plugin:{PROBE}"), "denied_d3_plugin".into())],
+                "the attempt is in the AI log"
+            );
         }
 
         #[tokio::test(flavor = "multi_thread")]

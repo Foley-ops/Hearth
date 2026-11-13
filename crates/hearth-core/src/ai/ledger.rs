@@ -36,8 +36,11 @@ impl CallId {
 async fn insert(pool: &Pool, r: &CallRecord<'_>, outcome: &str) -> CoreResult<CallId> {
     let id = ids::new_id();
     sqlx::query(
-        "INSERT INTO ai_call_log (id, at, household_id, actor, feature_key, mcp_app_id, data_class, provider_id, model, outcome)
-         VALUES (?,?,?,?,?,?,?,?,?,?)",
+        "INSERT INTO ai_call_log (id, at, household_id, actor, feature_key, mcp_app_id, data_class, provider_id, model, outcome,
+                                  provider_label, provider_local)
+         VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,
+                 (SELECT label FROM ai_provider WHERE id = ?8 AND household_id = ?3),
+                 (SELECT is_local FROM ai_provider WHERE id = ?8 AND household_id = ?3))",
     )
     .bind(&id)
     .bind(time::now_iso())
@@ -146,8 +149,11 @@ pub async fn begin_reserved(
 ) -> CoreResult<Result<CallId, BudgetHit>> {
     let id = ids::new_id();
     let done = sqlx::query(
-        "INSERT INTO ai_call_log (id, at, household_id, actor, feature_key, mcp_app_id, data_class, provider_id, model, cost_microcents, outcome)
-         SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 'started'
+        "INSERT INTO ai_call_log (id, at, household_id, actor, feature_key, mcp_app_id, data_class, provider_id, model, cost_microcents, outcome,
+                                  provider_label, provider_local)
+         SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 'started',
+                (SELECT label FROM ai_provider WHERE id = ?8 AND household_id = ?3),
+                (SELECT is_local FROM ai_provider WHERE id = ?8 AND household_id = ?3)
          WHERE (?11 IS NULL OR (SELECT COALESCE(SUM(cost_microcents), 0) FROM ai_call_log
                                 WHERE household_id = ?3 AND provider_id = ?8 AND at >= ?13) + ?10 <= ?11 * 1000000)
            AND (?12 IS NULL OR (SELECT COALESCE(SUM(cost_microcents), 0) FROM ai_call_log
@@ -276,9 +282,9 @@ pub async fn list(pool: &Pool, actor: &crate::auth::Actor, f: &LogFilter) -> Cor
         Some(_) => return Err(crate::CoreError::invalid("kind", "answered, refused or failed")),
     };
     let rows: Vec<LogTuple> = sqlx::query_as(
-        "SELECT l.id, l.at, l.actor, l.feature_key, l.mcp_app_id, l.data_class, l.provider_id, p.label, p.is_local, l.model,
+        "SELECT l.id, l.at, l.actor, l.feature_key, l.mcp_app_id, l.data_class, l.provider_id, COALESCE(l.provider_label, p.label), COALESCE(l.provider_local, p.is_local), l.model,
                 l.tokens_in, l.tokens_out, l.cost_cents, l.outcome
-         FROM ai_call_log l LEFT JOIN ai_provider p ON p.id = l.provider_id
+         FROM ai_call_log l LEFT JOIN ai_provider p ON p.id = l.provider_id AND p.household_id = l.household_id
          WHERE l.household_id = ?1
            AND (?2 IS NULL OR l.feature_key = ?2)
            AND (?3 IS NULL OR l.at >= ?3) AND (?4 IS NULL OR l.at < ?4)
@@ -478,5 +484,40 @@ mod tests {
         assert!(list(&pool, &w.actor, &old).await.unwrap().is_empty());
         let co = crate::auth::Actor { role: crate::auth::Role::Coteacher, ..w.actor.clone() };
         assert!(list(&pool, &co, &LogFilter::default()).await.is_err());
+    }
+
+    /// Gate 22: a log row keeps where the call went after its provider is removed, so the guardian
+    /// can still see that student work went to a cloud model.
+    #[tokio::test]
+    async fn the_log_keeps_where_a_call_went_after_the_provider_is_removed() {
+        let pool = open_in_memory().await.unwrap();
+        let w = week(&pool).await;
+        let h = w.actor.household_id.clone();
+        sqlx::query(
+            "INSERT INTO ai_provider (id, household_id, kind, label, base_url, is_local, created_at)
+             VALUES ('pc', ?, 'anthropic', 'Anthropic API', 'https://api.anthropic.com', 0, '2026-11-13T00:00:00Z')",
+        )
+        .bind(&h)
+        .execute(&pool)
+        .await
+        .unwrap();
+        let r = CallRecord {
+            household_id: &h,
+            actor: format!("user:{}", w.actor.user_id),
+            feature_key: Some("rubric"),
+            mcp_app_id: None,
+            data_class: DataClass::D2,
+            provider_id: Some("pc"),
+            model: Some("claude-haiku-5-5"),
+        };
+        let id = begin(&pool, &r).await.unwrap();
+        finish(&pool, &id, "ok", Usage::default()).await.unwrap();
+        let secrets = crate::ai::secrets::MemorySecrets::default();
+        crate::ai::providers::remove(&pool, &secrets, &w.actor, "pc").await.unwrap();
+        let rows = list(&pool, &w.actor, &LogFilter::default()).await.unwrap();
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].provider.as_deref(), Some("Anthropic API"));
+        assert_eq!(rows[0].local, Some(false));
+        assert_eq!(rows[0].data_class, "D2");
     }
 }

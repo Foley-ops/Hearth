@@ -171,6 +171,28 @@ fn rec<'a>(
 }
 
 impl Gateway {
+    /// Log a request refused before it reached the policy step (a plugin asking to send sensitive
+    /// notes), so the guardian sees the attempt in the AI log.
+    pub async fn record_refusal(
+        &self,
+        household_id: &str,
+        actor: String,
+        feature_key: &str,
+        class: DataClass,
+        outcome: &str,
+    ) -> crate::CoreResult<()> {
+        let r = CallRecord {
+            household_id,
+            actor,
+            feature_key: Some(feature_key),
+            mcp_app_id: None,
+            data_class: class,
+            provider_id: None,
+            model: None,
+        };
+        ledger::record(&self.pool, &r, outcome).await
+    }
+
     pub fn new(pool: Pool, secrets: Arc<dyn SecretStore>, hosted: bool) -> Self {
         Gateway {
             runs: RunHub::new(pool.clone()),

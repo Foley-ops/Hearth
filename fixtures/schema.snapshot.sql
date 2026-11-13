@@ -32,7 +32,7 @@ CREATE TABLE ai_cache (input_hash TEXT NOT NULL, household_id TEXT NOT NULL REFE
   PRIMARY KEY (household_id, input_hash));
 CREATE TABLE ai_call_log (id TEXT PRIMARY KEY, at TEXT NOT NULL, household_id TEXT NOT NULL REFERENCES household(id),
   actor TEXT NOT NULL, feature_key TEXT, mcp_app_id TEXT, data_class TEXT NOT NULL, provider_id TEXT, model TEXT,
-  tokens_in INTEGER, tokens_out INTEGER, cost_cents INTEGER, outcome TEXT NOT NULL, cost_microcents INTEGER);
+  tokens_in INTEGER, tokens_out INTEGER, cost_cents INTEGER, outcome TEXT NOT NULL, cost_microcents INTEGER, provider_label TEXT, provider_local INTEGER);
 CREATE TABLE ai_draft (id TEXT PRIMARY KEY, household_id TEXT NOT NULL REFERENCES household(id),
   feature_key TEXT NOT NULL, target_type TEXT, target_id TEXT, payload_json TEXT NOT NULL,
   status TEXT NOT NULL CHECK (status IN ('pending','accepted','edited','discarded')),

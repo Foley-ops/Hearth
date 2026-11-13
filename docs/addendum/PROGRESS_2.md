@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, answer IDEA.md questions 1–10 and IDEA_ADDENDUM.md questions 11–15.
 
-**Current step:** S301
+**Current step:** S302
 
 ## Starting point (S233)
 
@@ -267,7 +267,7 @@ New deferrals this plan will need (logged when their steps run): the maintainers
 - [x] S298 · Cache, budget, log — af93cac
 - [x] S299 · Plugin host function `hearth_ai_complete` — 1284d64
 - [x] S300 · AI settings screens — cf8f8ef
-- [ ] S301 · Drafts inbox UI and AI log UI
+- [x] S301 · Drafts inbox UI and AI log UI — 6ccbda7
 - [ ] S302 · Phase gate 22
 
 ### Phase 23 — MCP server
@@ -456,6 +456,35 @@ Q9: everything traces to R26 (progress graphs and early trends) and R27 (the stu
 Q11: every chart and flag works with AI off (no AI exists yet; "Explain (AI)" is hidden until Phase 24). Q12: Progress writes nothing on its own: flags are findings shown to the guardian, who dismisses or snoozes them. The plugin progress.report slot goes through the Plugin API v1 boundary.
 Q13: no student data goes to any model; there is no provider. Q14 (with care): every number is computed in Rust from stored records by pure functions with unit tests. Each flag carries its numbers, thresholds and rule in words, is reproducible from them, and links to its chart. Every chart has a data table with the numbers it draws. A child is compared only with their own history.
 Q15: plugins read Progress only through the documented `read:progress` view (flags in words), with the guardian's grant. Plugins holding it run only for guardians. Their reports appear in the `progress.report` slot through the S258 boundary.
+```
+
+```
+Gate: S302  Date: 2026-11-13
+1 offline ok: yes
+2 data local unless guardian enabled sync: yes
+3 students blocked from siblings/guardian data: yes
+4 every student feature works in browser + tablet, no phone: yes
+5 schedule changes by drag and drop, undoable: yes
+6 program dates from feed/pack with source + last checked: yes
+7 no textbook text or problems stored or shipped: yes
+8 screens match mockups: yes
+9 every feature traces to R1–R27 / non-negotiables: yes
+10 everything exportable: yes
+11 works with all AI off: yes
+12 every AI/plugin output goes through guardian approval: yes
+13 student data to cloud only where enabled, visible in AI log: yes
+14 charts/trends/flags computed in code, reproducible, with evidence: yes
+15 plug-ins only through the documented API and approved capabilities: yes
+Notes:
+Phase 22 (AI gateway, S286–S301) was checked by a review workflow: one checker per question group (11, 12, 13, 14–15, 1–10), and an adversarial verifier for each claimed defect.
+- 11: With AI off (the default, no provider), startup, migrations, plugins, the web and every non-AI command behave as before. Gateway::new makes no network calls; plugins without ai:complete get a clean refusal.
+- 12: The gateway never writes household records. Plugin output reaches the database only as pending drafts. draft.accept is guardian-only, claims atomically, and applies through the normal command (edits revalidated). A failed apply puts the draft back to pending.
+- 13: Policy, router, factory locality re-check and adapter guard keep D2 off the cloud unless allowed; D3 never goes. Every gateway path writes an AI-log row.
+  - First answer was "no" (confirmed): log rows lost their destination when a provider was removed. Fixed with migration 0037: each row now keeps the provider label and locality.
+  - A plugin's D3 request, refused before the gateway, is now logged too as denied_d3_plugin (ADR-101).
+- 14: Phase 22 adds no chart, trend or flag. Model output only reaches drafts.
+- 15: ai_complete requires the ai:complete grant and the guardian's plugin:<id> switch. The class is floored by the plugin's grants. Uninstalling removes the switch.
+- 1–10: Offline and local-first are kept (providers are reached only when configured). ai.* and draft.* are guardian-only, so students are blocked. No book text is stored. Program dates are untouched. The Settings → AI screens follow AISettings.dc.html. New tables are in the export scope; secrets are excluded.
 ```
 
 ## Noticed (not in the current step)
