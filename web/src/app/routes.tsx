@@ -30,6 +30,7 @@ import { StudentAssessment } from '../features/student/StudentAssessment';
 import { StudentShell } from '../features/student/StudentShell';
 import { StudentToday } from '../features/student/StudentToday';
 import { Placeholder } from './Placeholder';
+import { StudentProgress } from '../features/student/StudentProgress';
 
 /** Every route in PROJECT §B6. Screens replace their placeholder as they are built. */
 export const routes: RouteObject[] = [
@@ -74,6 +75,7 @@ export const routes: RouteObject[] = [
       { path: 'books', element: <StudentBooks /> },
       { path: 'grades', element: <StudentGrades /> },
       { path: 'portfolio', element: <StudentPortfolio /> },
+      { path: 'progress', element: <StudentProgress /> },
     ],
   },
   { path: '*', element: <Placeholder title="Page not found" /> },

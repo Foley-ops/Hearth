@@ -534,3 +534,79 @@ fieldset.choices {
 fieldset.choices label {
   min-height: var(--touch-min);
 }
+
+/* My progress (StudentProgress.dc.html): growth, not alarms. */
+.my-progress .book-shelf {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  list-style: none;
+  padding: 8px 0 0;
+  margin: 0;
+  border-bottom: 6px solid var(--color-border);
+  overflow-x: auto;
+}
+
+.my-progress .spine {
+  width: 40px;
+  border-radius: 4px 4px 0 0;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  padding-bottom: 6px;
+  flex: none;
+}
+
+.my-progress .spine span {
+  writing-mode: vertical-rl;
+  transform: rotate(180deg);
+  font-size: 0.75rem;
+  font-weight: 600;
+  overflow: hidden;
+  max-height: 140px;
+}
+
+.my-progress .spine-blue {
+  background: var(--student-blue-solid);
+  color: var(--student-blue-on-solid);
+}
+
+.my-progress .spine-amber {
+  background: var(--student-amber-solid);
+  color: var(--student-amber-on-solid);
+}
+
+.my-progress .spine-plum {
+  background: var(--student-plum-solid);
+  color: var(--student-plum-on-solid);
+}
+
+.my-progress .spine-teal {
+  background: var(--student-teal-solid);
+  color: var(--student-teal-on-solid, #ffffff);
+}
+
+.my-progress .stat-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 12px;
+}
+
+.my-progress .stat-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.young-progress .sticker-count {
+  font-size: 1.25rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  align-items: center;
+}
+
+.young-progress .sticker {
+  color: var(--student-amber-solid);
+  font-size: 1.75rem;
+}

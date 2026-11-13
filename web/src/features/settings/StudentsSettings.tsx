@@ -6,6 +6,7 @@ import { studentMeta } from '../../app/GuardianShell';
 import { Avatar, Button, Card, Checkbox, Dialog, Field, studentColors, useToast } from '../../components';
 import { t } from '../../i18n';
 import { useSession } from '../../app/session';
+import { StudentProgressOptions } from './StudentProgressOptions';
 
 const PALETTE = ['blue', 'amber', 'plum', 'teal'];
 
@@ -212,6 +213,7 @@ export function StudentsSettings() {
   return (
     <>
       <StudentSignInLink />
+      <StudentProgressOptions />
       <Card
         title={t('students.title')}
         actions={

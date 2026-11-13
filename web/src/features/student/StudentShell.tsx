@@ -2,6 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { createContext, useContext, useEffect, useState } from 'react';
 import { Navigate, NavLink, Outlet, useNavigate } from 'react-router';
 import { call } from '../../api/call';
+import { useCommand } from '../../api/hooks';
 import type { Me } from '../../api/types';
 import { useSession } from '../../app/session';
 import { Avatar, Button } from '../../components';
@@ -52,6 +53,7 @@ export const STUDENT_TABS: { to: string; key: string; phone?: boolean }[] = [
   { to: '/student/today', key: 'portal.today', phone: true },
   { to: '/student/work', key: 'portal.assignments', phone: true },
   { to: '/student/books', key: 'portal.books', phone: true },
+  { to: '/student/progress', key: 'portal.progress' },
   { to: '/student/grades', key: 'portal.grades' },
   { to: '/student/portfolio', key: 'portal.portfolio' },
 ];
@@ -83,6 +85,16 @@ export function StudentShell() {
   const me = s?.me;
   const simplified = me?.student?.simplifiedMode ?? false;
   const layout = useLayout(simplified);
+  // "My progress" shows only when a guardian turned it on (PROGRESS_ANALYTICS §6).
+  const progress = useCommand<{ enabled: boolean }>(
+    'progress.studentView',
+    {},
+    {
+      enabled: me?.role === 'student',
+      staleTime: 300_000,
+    },
+  );
+  const progressOn = progress.data?.enabled ?? false;
   if (session.isLoading) return <div className="shell-loading">{t('common.loading')}</div>;
   if (!s?.signedIn || !me) return <Navigate to="/login?student=1" replace />;
   if (me.role !== 'student' || !me.student) return <Navigate to="/today" replace />;
@@ -137,11 +149,13 @@ export function StudentShell() {
             <span className="small muted">{t('portal.subtitle', { household: me.household.name })}</span>
           </div>
           <nav aria-label={t('portal.nav')} className="portal-tabs">
-            {STUDENT_TABS.filter((x) => x.key !== 'portal.grades' || student.canSeeGrades).map((x) => (
-              <NavLink key={x.to} to={x.to} className={({ isActive }) => (isActive ? 'active' : '')}>
-                {t(x.key)}
-              </NavLink>
-            ))}
+            {STUDENT_TABS.filter((x) => x.key !== 'portal.grades' || student.canSeeGrades)
+              .filter((x) => x.key !== 'portal.progress' || progressOn)
+              .map((x) => (
+                <NavLink key={x.to} to={x.to} className={({ isActive }) => (isActive ? 'active' : '')}>
+                  {t(x.key)}
+                </NavLink>
+              ))}
           </nav>
           <div className="row">
             <Avatar name={student.displayName} color={student.color} size={32} />

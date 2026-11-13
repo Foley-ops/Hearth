@@ -466,3 +466,15 @@ Reason: PROGRESS_ANALYTICS §5 and the mockup.
 Date: 2026-11-12
 Decision: Every chart in the kit has a "Download CSV" button. It writes the same table the chart renders under "Show the numbers", so the file and the picture can never disagree. The portfolio PDF builder has "Add progress charts": days to finish each book (A1), reading pace (A2), each textbook's plan vs actual (B2), grades over time per course (C1), and planned vs done school hours (D1). `portfolio.buildPdf` takes `progress: [keys]`. The PDF draws each chart as simple gray bars with its numbers in a table, for the portfolio's period, from the same `analytics` code. Mastery levels shown as percent are marked "(level)".
 Reason: PROGRESS_ANALYTICS §3 ("CSV export, and inclusion in the portfolio PDF on request") and drift question 10 (everything exportable).
+
+## ADR-081: The student's progress page is opt-in, per student, and shows growth only
+Date: 2026-11-12
+Decision: `/student/progress` exists only when a guardian turns it on for that student in Settings → Students ("Progress pages"). The "My progress" tab appears only then, and opening the page while it is off goes back to Today. It shows:
+- a bookshelf of the books finished this term, with spines taller for longer reads;
+- the book being read now and the reading streak;
+- the quickest finish and the biggest read;
+- per textbook, the sections done this week, done of total, and either "Getting faster" (the student's own section times trend down by Theil–Sen) or "Steady work.";
+- "My classes" trend arrows only if the guardian ticked "Show a trend arrow for each class", and otherwise a note to ask a parent.
+
+The younger-student page shows only the shelf and a sticker count. The page never shows flags, percentiles, numbers about other people, or anything about a sibling.
+Reason: PROGRESS_ANALYTICS §6 and StudentProgress.dc.html. Growth framing and a guardian's say about grade arrows protect a child from feeling graded by a dashboard.

@@ -89,6 +89,8 @@ pub struct StudentView {
     pub shelf: Vec<ShelfBook>,
     /// Books finished this term (the younger page's sticker count).
     pub stickers: usize,
+    /// The book being read now, if any.
+    pub reading_now: Option<String>,
     pub streak_days: i64,
     pub fastest_book: Option<ShelfBook>,
     pub longest_book: Option<ShelfBook>,
@@ -104,6 +106,7 @@ impl StudentView {
             younger: false,
             shelf: vec![],
             stickers: 0,
+            reading_now: None,
             streak_days: 0,
             fastest_book: None,
             longest_book: None,
@@ -165,6 +168,8 @@ pub async fn view(pool: &Pool, actor: &Actor, student_id: &str, now: DateTime<Ut
     let fastest_book = a1.books.iter().min_by_key(|b| (b.days, b.finished_on)).map(shelf_book);
     let longest_book = a1.books.iter().max_by_key(|b| (b.days, std::cmp::Reverse(b.finished_on))).map(shelf_book);
     let days_read: Vec<NaiveDate> = sessions.iter().map(|s| s.on).collect();
+    let reading_now =
+        books.iter().filter(|b| b.status == "reading").max_by_key(|b| b.started_on).map(|b| b.title.clone());
 
     let tbs: Vec<String> =
         sqlx::query_scalar("SELECT id FROM textbook WHERE student_id=? AND status='in_use' ORDER BY created_at")
@@ -208,6 +213,7 @@ pub async fn view(pool: &Pool, actor: &Actor, student_id: &str, now: DateTime<Ut
         younger: o.younger,
         shelf,
         stickers,
+        reading_now,
         streak_days: streak(&days_read, today),
         fastest_book,
         longest_book,

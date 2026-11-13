@@ -533,7 +533,8 @@
     "saveAnswer": "Save answer",
     "readItAloud": "I read it to my parent",
     "part": "Part {n}",
-    "backToWork": "Back to my work"
+    "backToWork": "Back to my work",
+    "progress": "My progress"
   },
   "student": {
     "dueToday": "due today",
@@ -1357,5 +1358,36 @@
     "done": "Done",
     "carryOvers": "Left undone",
     "hours": "hours"
+  },
+  "myProgress": {
+    "title": "My progress",
+    "shelf": "Books finished this term",
+    "spineTip": "{title} · {days} days",
+    "booksFinished": "{n} books finished this term",
+    "noBooksYet": "When you finish a book, it goes on your shelf here.",
+    "readingNow": "Reading now: {title}",
+    "streak": "Reading streak",
+    "days": "{n} days",
+    "quickest": "Quickest finish",
+    "biggest": "Biggest read",
+    "finishedIt": "{n} days, and you finished it",
+    "thisWeek": "{n} sections done this week",
+    "ofSections": "{done} of {total} sections",
+    "gettingFaster": "Getting faster: your sections are taking less time than before.",
+    "steady": "Steady work.",
+    "classes": "My classes",
+    "askParent": "Ask your parent about how your classes are going. They can turn on class trends here.",
+    "dir_up": "going up",
+    "dir_steady": "steady",
+    "dir_down": "a little lower lately",
+    "stickers": "{n} books finished!",
+    "stickersLabel": "{n} books finished"
+  },
+  "studentProgress": {
+    "title": "Progress pages",
+    "body": "Each child can have a page that shows their own growth: books finished, reading streak, and textbook progress. It never shows warnings, percentiles or brothers and sisters.",
+    "enabled": "Let {name} see their progress page",
+    "showGrades": "Show a trend arrow for each class",
+    "younger": "Younger-student page: just the bookshelf and stickers"
   }
 }
