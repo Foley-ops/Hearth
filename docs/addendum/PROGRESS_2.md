@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, answer IDEA.md questions 1–10 and IDEA_ADDENDUM.md questions 11–15.
 
-**Current step:** S239
+**Current step:** S240
 
 ## Starting point (S233)
 
@@ -199,7 +199,7 @@ New deferrals this plan will need (logged when their steps run): the maintainers
 
 - [x] S237 · Manifest schema — a141208
 - [x] S238 · Content file schemas — 02da323
-- [ ] S239 · Package reader
+- [x] S239 · Package reader — e35a002
 - [ ] S240 · Namespacing
 - [ ] S241 · Disable, uninstall, update semantics
 - [ ] S242 · Signing

@@ -5,8 +5,23 @@
 
 use regex::Regex;
 
-/// Translate one SQLite migration to Postgres.
+/// Translate one SQLite migration to Postgres. Sections between `-- sqlite-only:begin` and
+/// `-- sqlite-only:end` (data fixes for existing SQLite households) are left out: a new Postgres
+/// database has no such data.
 pub fn translate(sqlite: &str) -> String {
+    let mut kept = String::new();
+    let mut skipping = false;
+    for line in sqlite.split_inclusive('\n') {
+        let t = line.trim();
+        if t.starts_with("-- sqlite-only:begin") {
+            skipping = true;
+        } else if t.starts_with("-- sqlite-only:end") {
+            skipping = false;
+        } else if !skipping {
+            kept.push_str(line);
+        }
+    }
+    let sqlite = kept.as_str();
     let int = Regex::new(r"\bINTEGER\b").unwrap();
     let real = Regex::new(r"\bREAL\b").unwrap();
     let ifnull = Regex::new(r"(?i)\bIFNULL\(").unwrap();
@@ -62,6 +77,19 @@ mod tests {
     fn translation_rules() {
         assert_eq!(translate("a INTEGER NOT NULL, b REAL, c TEXT"), "a BIGINT NOT NULL, b DOUBLE PRECISION, c TEXT");
         assert_eq!(translate("ON t(a, IFNULL(b, ''))"), "ON t(a, COALESCE(b, ''))");
+        assert_eq!(
+            translate(
+                "A;
+-- sqlite-only:begin
+PRAGMA x;
+-- sqlite-only:end
+B;
+"
+            ),
+            "A;
+B;
+"
+        );
     }
 
     /// Runs only with `--features postgres` and `HEARTH_PG_URL` (CI's Postgres service).

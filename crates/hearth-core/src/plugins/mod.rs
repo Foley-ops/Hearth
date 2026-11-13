@@ -7,6 +7,19 @@
 //! the household's own once made and are only removed on uninstall if nothing uses them.
 
 pub mod content;
+
+/// The id a pack-provided definition gets (Plugin API v1 §4): `<plugin id>/<kind>/<key>`, e.g.
+/// `org.example.faith/course/catechism-6-12`. Two packs can never collide with each other or
+/// with Hearth's own rows, which never contain `/`.
+pub fn namespaced(plugin_id: &str, kind: &str, key: &str) -> String {
+    format!("{plugin_id}/{kind}/{key}")
+}
+
+/// A key from a title: lowercase letters, digits and dashes.
+pub fn slug(title: &str) -> String {
+    let s: String = title.to_lowercase().chars().map(|c| if c.is_alphanumeric() { c } else { '-' }).collect();
+    s.split('-').filter(|p| !p.is_empty()).collect::<Vec<_>>().join("-")
+}
 pub mod manifest;
 pub mod package;
 
@@ -157,7 +170,8 @@ async fn apply(pool: &Pool, actor: &Actor, p: &Pack, first_install: bool) -> Cor
             "templates" => {
                 let list: Vec<Value> = serde_json::from_str(text).map_err(|e| bad(format!("templates: {e}")))?;
                 for t in list {
-                    let t = templates::parse(&t.to_string())?;
+                    let mut t = templates::parse(&t.to_string())?;
+                    t.key = namespaced(id, "template", &t.key);
                     templates::upsert(pool, &t, Some(id)).await?;
                 }
             }
@@ -180,9 +194,16 @@ async fn apply(pool: &Pool, actor: &Actor, p: &Pack, first_install: bool) -> Cor
             }
             "compliance" => {
                 let mut c = crate::compliance::packs::parse(text)?;
-                // Community packs are drafts until a maintainer verifies them.
+                // Community packs are drafts until a maintainer verifies them, and live under the
+                // plugin's own id so they can never replace a built-in jurisdiction.
                 c.verified = false;
+                c.jurisdiction = namespaced(id, "compliance", &c.jurisdiction);
                 crate::compliance::packs::upsert(pool, &c).await?;
+                sqlx::query("UPDATE jurisdiction SET source_pack_id=? WHERE id=?")
+                    .bind(id)
+                    .bind(&c.jurisdiction)
+                    .execute(pool)
+                    .await?;
             }
             "structure" => {
                 let doc: Value = serde_json::from_str(text).map_err(|e| bad(format!("structure: {e}")))?;
@@ -213,8 +234,9 @@ async fn apply(pool: &Pool, actor: &Actor, p: &Pack, first_install: bool) -> Cor
                         },
                     )
                     .await?;
-                    sqlx::query("UPDATE schedule_block SET external_event_id=? WHERE id=?")
-                        .bind(format!("pack:{id}:{uid}"))
+                    sqlx::query("UPDATE schedule_block SET external_event_id=?, source_pack_id=? WHERE id=?")
+                        .bind(namespaced(id, "overlay", &uid))
+                        .bind(id)
                         .bind(&b.row.id)
                         .execute(pool)
                         .await?;
@@ -260,6 +282,17 @@ async fn apply(pool: &Pool, actor: &Actor, p: &Pack, first_install: bool) -> Cor
                             .await?;
                         }
                     }
+                    let key = c
+                        .get("key")
+                        .and_then(Value::as_str)
+                        .map(str::to_string)
+                        .unwrap_or_else(|| slug(&course.row.title));
+                    sqlx::query("UPDATE course SET source_pack_id=?, pack_key=? WHERE id=?")
+                        .bind(id)
+                        .bind(namespaced(id, "course", &key))
+                        .bind(&course.row.id)
+                        .execute(pool)
+                        .await?;
                     created.push(course.row.id);
                 }
             }
@@ -278,9 +311,9 @@ async fn retract(pool: &Pool, household_id: &str, id: &str) -> CoreResult<()> {
         sqlx::query("DELETE FROM study WHERE pack_id=?").bind(&pid).execute(pool).await?;
         sqlx::query("DELETE FROM pack WHERE id=?").bind(&pid).execute(pool).await?;
     }
-    sqlx::query("DELETE FROM schedule_block WHERE household_id=? AND external_event_id LIKE ?")
+    sqlx::query("DELETE FROM schedule_block WHERE household_id=? AND source_pack_id=?")
         .bind(household_id)
-        .bind(format!("pack:{id}:%"))
+        .bind(id)
         .execute(pool)
         .await?;
     Ok(())
@@ -461,28 +494,64 @@ mod tests {
         assert_eq!((v.title.as_str(), v.enabled), ("Test pack", true));
         assert_eq!(count(&pool, "SELECT COUNT(*) FROM course WHERE title='Nature Study'").await, 1);
         assert_eq!(count(&pool, "SELECT COUNT(*) FROM lesson WHERE title='Leaf walk'").await, 1);
-        assert_eq!(count(&pool, "SELECT COUNT(*) FROM assignment_template WHERE key='nature-journal'").await, 1);
+        // Everything the pack added is namespaced under its id and tagged with it (Plugin API v1 §4).
+        let ns = "org.example.test-pack";
+        assert_eq!(count(&pool, "SELECT COUNT(*) FROM assignment_template WHERE key='org.example.test-pack/template/nature-journal' AND source_pack_id='org.example.test-pack'").await, 1);
+        assert_eq!(count(&pool, "SELECT COUNT(*) FROM assignment_template WHERE key='nature-journal'").await, 0);
+        assert_eq!(count(&pool, "SELECT COUNT(*) FROM course WHERE title='Nature Study' AND source_pack_id='org.example.test-pack' AND pack_key='org.example.test-pack/course/nature-study'").await, 1);
+        assert_eq!(count(&pool, "SELECT COUNT(*) FROM resource WHERE id LIKE 'org.example.test-pack/resource/%' AND source_pack_id='org.example.test-pack'").await, 1);
+        assert_eq!(count(&pool, "SELECT COUNT(*) FROM jurisdiction WHERE id='org.example.test-pack/compliance/US-ZZ' AND source_pack_id='org.example.test-pack'").await, 1);
+        assert_eq!(
+            count(
+                &pool,
+                "SELECT COUNT(*) FROM schedule_block WHERE external_event_id LIKE 'org.example.test-pack/overlay/%'"
+            )
+            .await,
+            1
+        );
+        let _ = ns;
         assert!(library::resources(&pool).await.unwrap().iter().any(|r| r.name == "Field guide"));
-        assert_eq!(count(&pool, "SELECT COUNT(*) FROM schedule_block WHERE external_event_id LIKE 'pack:%'").await, 1);
+        assert_eq!(count(&pool, "SELECT COUNT(*) FROM schedule_block WHERE source_pack_id IS NOT NULL").await, 1);
         // The compliance pack stays hidden even though it claims to be verified.
         let picker = crate::compliance::selectable_jurisdictions(&pool).await.unwrap();
-        assert!(picker.iter().all(|j| j.id != "US-ZZ"));
+        assert!(picker.iter().all(|j| !j.id.contains("US-ZZ")));
 
         let v = set_enabled(&pool, &blobs, &w.actor, &v.id, false).await.unwrap();
         assert!(!v.enabled);
-        assert_eq!(count(&pool, "SELECT COUNT(*) FROM assignment_template WHERE key='nature-journal'").await, 0);
+        assert_eq!(
+            count(
+                &pool,
+                "SELECT COUNT(*) FROM assignment_template WHERE key='org.example.test-pack/template/nature-journal'"
+            )
+            .await,
+            0
+        );
         assert!(!library::resources(&pool).await.unwrap().iter().any(|r| r.name == "Field guide"));
-        assert_eq!(count(&pool, "SELECT COUNT(*) FROM schedule_block WHERE external_event_id LIKE 'pack:%'").await, 0);
+        assert_eq!(count(&pool, "SELECT COUNT(*) FROM schedule_block WHERE source_pack_id IS NOT NULL").await, 0);
         assert_eq!(count(&pool, "SELECT COUNT(*) FROM course WHERE title='Nature Study'").await, 1, "courses stay");
 
         set_enabled(&pool, &blobs, &w.actor, &v.id, true).await.unwrap();
-        assert_eq!(count(&pool, "SELECT COUNT(*) FROM assignment_template WHERE key='nature-journal'").await, 1);
+        assert_eq!(
+            count(
+                &pool,
+                "SELECT COUNT(*) FROM assignment_template WHERE key='org.example.test-pack/template/nature-journal'"
+            )
+            .await,
+            1
+        );
         assert_eq!(count(&pool, "SELECT COUNT(*) FROM course WHERE title='Nature Study'").await, 1, "not duplicated");
 
         uninstall(&pool, &w.actor, &v.id).await.unwrap();
         assert!(list(&pool).await.unwrap().is_empty());
         assert_eq!(count(&pool, "SELECT COUNT(*) FROM course WHERE title='Nature Study'").await, 0);
-        assert_eq!(count(&pool, "SELECT COUNT(*) FROM assignment_template WHERE key='nature-journal'").await, 0);
+        assert_eq!(
+            count(
+                &pool,
+                "SELECT COUNT(*) FROM assignment_template WHERE key='org.example.test-pack/template/nature-journal'"
+            )
+            .await,
+            0
+        );
         let _ = std::fs::remove_dir_all(dir);
     }
 
@@ -595,12 +664,11 @@ mod example_pack {
             .await
             .unwrap();
         assert_eq!(lessons, 3);
-        let dates: Vec<String> = sqlx::query_scalar(
-            "SELECT title FROM schedule_block WHERE external_event_id LIKE 'pack:%' ORDER BY start_at",
-        )
-        .fetch_all(&pool)
-        .await
-        .unwrap();
+        let dates: Vec<String> =
+            sqlx::query_scalar("SELECT title FROM schedule_block WHERE source_pack_id IS NOT NULL ORDER BY start_at")
+                .fetch_all(&pool)
+                .await
+                .unwrap();
         assert_eq!(dates, ["Example observance (placeholder date)", "Example celebration (placeholder date)"]);
     }
 }

@@ -131,3 +131,98 @@ async fn schema_snapshot() {
     let expected = std::fs::read_to_string(&path).unwrap().replace("\r\n", "\n");
     assert_eq!(dump, expected, "schema changed: update fixtures/schema.snapshot.sql");
 }
+
+/// S240: a v0.5 database with packs installed by the v0.5 installer (fixtures/db/v0.5-packs.sqlite)
+/// gets namespaced, source-tagged pack rows; built-in and household rows are untouched.
+#[tokio::test]
+async fn m0021_plugin_namespacing_on_a_v05_database() {
+    use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
+    let dir = std::env::temp_dir().join(format!("hearth-m21-{}", crate::ids::new_id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let db = dir.join("hearth.db");
+    std::fs::copy(concat!(env!("CARGO_MANIFEST_DIR"), "/../../fixtures/db/v0.5-packs.sqlite"), &db).unwrap();
+    let opts = SqliteConnectOptions::new().filename(&db).foreign_keys(true);
+    let pool = SqlitePoolOptions::new().max_connections(1).connect_with(opts).await.unwrap();
+    let applied: i64 = sqlx::query_scalar("SELECT MAX(version) FROM _sqlx_migrations").fetch_one(&pool).await.unwrap();
+    assert_eq!(applied, 20, "the fixture is a v0.5 database");
+    // Rows the v0.5 installer could have written for a pack that provided templates and resources
+    // (the fixture's packs provide courses, an overlay and an assessment).
+    let course: String = sqlx::query_scalar("SELECT id FROM course WHERE title='Faith Studies (example)'")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    for sql in [
+        "INSERT INTO assignment_template (id,key,name,definition_json,source_pack_id) VALUES ('t1','aops-section-alt','Alt','{}','org.hearth.example.faith-studies')",
+        "INSERT INTO pack (id,kind,version,title,manifest_json,enabled,installed_at) VALUES ('org.hearth.example.faith-studies#resources','resources','1','R','{}',1,'2026-11-01T00:00:00Z')",
+        "INSERT INTO resource (id,pack_id,name,url,description,cost,grades,subjects_json,formats_json,approaches_json,license) VALUES ('org.hearth.example.faith-studies#resources:bible-project','org.hearth.example.faith-studies#resources','BibleProject','https://bibleproject.com','Videos','Free','K-12','[]','[]','[]',NULL)",
+    ] {
+        sqlx::query(sql).execute(&pool).await.unwrap();
+    }
+    sqlx::query("INSERT INTO course_resource (course_id, resource_id, added_at) VALUES (?, 'org.hearth.example.faith-studies#resources:bible-project', '2026-11-01T00:00:00Z')")
+        .bind(&course)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let builtins_before: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM assignment_template WHERE source_pack_id IS NULL")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+
+    super::migrate(&pool).await.unwrap();
+
+    let (src, key): (Option<String>, Option<String>) =
+        sqlx::query_as("SELECT source_pack_id, pack_key FROM course WHERE id=?")
+            .bind(&course)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(src.as_deref(), Some("org.hearth.example.faith-studies"));
+    assert_eq!(key.as_deref(), Some("org.hearth.example.faith-studies/course/faith-studies-example"));
+    let overlay: Vec<(String, Option<String>)> =
+        sqlx::query_as("SELECT external_event_id, source_pack_id FROM schedule_block WHERE external_event_id IS NOT NULL ORDER BY start_at")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    assert!(!overlay.is_empty());
+    for (ext, src) in &overlay {
+        assert!(ext.starts_with("org.hearth.example.faith-studies/overlay/"), "{ext}");
+        assert_eq!(src.as_deref(), Some("org.hearth.example.faith-studies"));
+    }
+    let t: String =
+        sqlx::query_scalar("SELECT key FROM assignment_template WHERE id='t1'").fetch_one(&pool).await.unwrap();
+    assert_eq!(t, "org.hearth.example.faith-studies/template/aops-section-alt");
+    let builtins: Vec<String> = sqlx::query_scalar("SELECT key FROM assignment_template WHERE source_pack_id IS NULL")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert_eq!(builtins.len() as i64, builtins_before);
+    assert!(builtins.iter().all(|k| !k.contains('/')), "built-in templates keep their keys");
+    let (rid, rsrc): (String, Option<String>) =
+        sqlx::query_as("SELECT id, source_pack_id FROM resource WHERE name='BibleProject'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(rid, "org.hearth.example.faith-studies/resource/bible-project");
+    assert_eq!(rsrc.as_deref(), Some("org.hearth.example.faith-studies"));
+    let linked: String = sqlx::query_scalar("SELECT resource_id FROM course_resource WHERE course_id=?")
+        .bind(&course)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(linked, rid, "the course still links the resource");
+    let core: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM resource WHERE source_pack_id IS NULL AND id LIKE 'core-resources:%'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert!(core > 0, "built-in resources keep their ids");
+    let demo: Option<String> =
+        sqlx::query_scalar("SELECT source_pack_id FROM assessment").fetch_one(&pool).await.unwrap();
+    assert_eq!(demo.as_deref(), Some("org.hearth.demo.math-check"));
+    let fk: Vec<(String, i64, String, i64)> =
+        sqlx::query_as("PRAGMA foreign_key_check").fetch_all(&pool).await.unwrap();
+    assert!(fk.is_empty(), "foreign keys still hold: {fk:?}");
+    pool.close().await;
+    let _ = std::fs::remove_dir_all(dir);
+}

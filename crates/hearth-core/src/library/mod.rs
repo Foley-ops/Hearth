@@ -89,11 +89,17 @@ pub async fn load_resources(pool: &Pool, p: &ResourcePack) -> CoreResult<()> {
     .bind(crate::time::now_iso())
     .execute(&mut *tx)
     .await?;
+    // A plugin's resources come as the sub-pack '<plugin id>#resources' and get namespaced ids
+    // ('<plugin id>/resource/<key>', Plugin API v1 §4); built-in catalogs keep '<pack>:<key>'.
+    let source = p.id.split_once('#').map(|(plugin, _)| plugin.to_string());
     for r in &p.resources {
-        let id = format!("{}:{}", p.id, r.id);
+        let id = match &source {
+            Some(plugin) => crate::plugins::namespaced(plugin, "resource", &r.id),
+            None => format!("{}:{}", p.id, r.id),
+        };
         sqlx::query(
-            "INSERT INTO resource (id, pack_id, name, url, description, cost, grades, subjects_json, formats_json, approaches_json, license)
-             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11)
+            "INSERT INTO resource (id, pack_id, name, url, description, cost, grades, subjects_json, formats_json, approaches_json, license, source_pack_id)
+             VALUES (?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12)
              ON CONFLICT(id) DO UPDATE SET name=?3, url=?4, description=?5, cost=?6, grades=?7, subjects_json=?8,
                formats_json=?9, approaches_json=?10, license=?11,
                link_status=CASE WHEN resource.url=?4 THEN resource.link_status ELSE 'unchecked' END",
@@ -109,6 +115,7 @@ pub async fn load_resources(pool: &Pool, p: &ResourcePack) -> CoreResult<()> {
         .bind(serde_json::to_string(&r.tags).map_err(CoreError::internal)?)
         .bind(serde_json::to_string(&r.approaches).map_err(CoreError::internal)?)
         .bind(&r.license)
+        .bind(&source)
         .execute(&mut *tx)
         .await?;
     }

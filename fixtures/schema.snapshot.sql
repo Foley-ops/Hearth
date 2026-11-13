@@ -2,9 +2,13 @@ CREATE INDEX assessment_attempt_student ON assessment_attempt(student_id, starte
 CREATE INDEX audit_log_household ON audit_log(household_id);
 CREATE UNIQUE INDEX block_lane_uq ON block_lane(block_id, IFNULL(student_id, ''));
 CREATE INDEX consent_household ON consent(household_id, granted_at);
+CREATE INDEX course_source_pack ON course(source_pack_id);
 CREATE INDEX external_result_student ON external_result(student_id, taken_on);
 CREATE UNIQUE INDEX household_signin_code ON household(signin_code);
 CREATE INDEX note_student ON note(student_id, on_date);
+CREATE INDEX resource_source_pack ON resource(source_pack_id);
+CREATE INDEX schedule_block_source_pack ON schedule_block(source_pack_id);
+CREATE INDEX study_source_pack ON study(source_pack_id);
 CREATE INDEX transcript_entry_student ON transcript_entry(student_id, school_year);
 CREATE TABLE answer_key (id TEXT PRIMARY KEY, household_id TEXT NOT NULL REFERENCES household(id),
   textbook_id TEXT NOT NULL, problem_label TEXT NOT NULL, answer TEXT NOT NULL,
@@ -51,7 +55,7 @@ CREATE TABLE block_category (id TEXT PRIMARY KEY, household_id TEXT NOT NULL REF
   key TEXT NOT NULL, label TEXT NOT NULL,
   kind TEXT NOT NULL CHECK (kind IN ('academic','together','life','physical','meal','outdoor','enrichment','coop','appointment')),
   student_id TEXT REFERENCES student(id), color_bg TEXT NOT NULL, color_fg TEXT NOT NULL,
-  compliance_subjects_json TEXT NOT NULL DEFAULT '[]', UNIQUE (household_id, key));
+  compliance_subjects_json TEXT NOT NULL DEFAULT '[]', source_pack_id TEXT, UNIQUE (household_id, key));
 CREATE TABLE block_exception (id TEXT PRIMARY KEY, block_id TEXT NOT NULL REFERENCES schedule_block(id) ON DELETE CASCADE,
   occurrence_start TEXT NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('moved','cancelled','status')),
   new_start_at TEXT, new_duration_min INTEGER, status TEXT, UNIQUE (block_id, occurrence_start, kind));
@@ -84,7 +88,7 @@ CREATE TABLE course (id TEXT PRIMARY KEY, household_id TEXT NOT NULL REFERENCES 
   subject_id TEXT REFERENCES subject(id), title TEXT NOT NULL, grade_band TEXT,
   grading_scheme TEXT NOT NULL CHECK (grading_scheme IN ('weighted','points','letter','mastery4','complete')),
   weights_json TEXT NOT NULL DEFAULT '{}', textbook_id TEXT,
-  created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL, source_pack_id TEXT, pack_key TEXT);
 CREATE TABLE course_resource (course_id TEXT NOT NULL REFERENCES course(id) ON DELETE CASCADE,
   resource_id TEXT NOT NULL REFERENCES resource(id) ON DELETE CASCADE, added_at TEXT NOT NULL,
   PRIMARY KEY (course_id, resource_id));
@@ -105,7 +109,7 @@ CREATE TABLE household (
   timezone TEXT NOT NULL, day_start TEXT NOT NULL DEFAULT '08:00', day_end TEXT NOT NULL DEFAULT '15:00',
   created_at TEXT NOT NULL, updated_at TEXT NOT NULL, signin_code TEXT);
 CREATE TABLE jurisdiction (id TEXT PRIMARY KEY, name TEXT NOT NULL, pack_version TEXT NOT NULL,
-  last_verified TEXT, verified INTEGER NOT NULL DEFAULT 0, summary TEXT, sources_json TEXT NOT NULL DEFAULT '[]');
+  last_verified TEXT, verified INTEGER NOT NULL DEFAULT 0, summary TEXT, sources_json TEXT NOT NULL DEFAULT '[]', source_pack_id TEXT);
 CREATE TABLE lesson (id TEXT PRIMARY KEY, unit_id TEXT NOT NULL REFERENCES unit(id), student_id TEXT REFERENCES student(id),
   position INTEGER NOT NULL, title TEXT NOT NULL, objectives TEXT, est_minutes INTEGER,
   status TEXT NOT NULL DEFAULT 'planned' CHECK (status IN ('planned','in_progress','done','skipped')),
@@ -143,7 +147,7 @@ CREATE TABLE requirement (id TEXT PRIMARY KEY, jurisdiction_id TEXT NOT NULL REF
 CREATE TABLE resource (id TEXT PRIMARY KEY, pack_id TEXT NOT NULL, name TEXT NOT NULL, url TEXT NOT NULL,
   description TEXT NOT NULL, cost TEXT NOT NULL, grades TEXT, subjects_json TEXT NOT NULL, formats_json TEXT NOT NULL,
   approaches_json TEXT NOT NULL DEFAULT '[]', license TEXT, link_status TEXT NOT NULL DEFAULT 'unchecked',
-  link_checked_at TEXT);
+  link_checked_at TEXT, source_pack_id TEXT);
 CREATE TABLE rhythm (id TEXT PRIMARY KEY, household_id TEXT NOT NULL REFERENCES household(id), name TEXT NOT NULL);
 CREATE TABLE rhythm_block (id TEXT PRIMARY KEY, rhythm_id TEXT NOT NULL REFERENCES rhythm(id) ON DELETE CASCADE,
   title TEXT NOT NULL, category_id TEXT NOT NULL REFERENCES block_category(id),
@@ -156,7 +160,7 @@ CREATE TABLE schedule_block (id TEXT PRIMARY KEY, household_id TEXT NOT NULL REF
   status TEXT NOT NULL DEFAULT 'planned' CHECK (status IN ('planned','now','done','skipped')),
   notes TEXT, source TEXT NOT NULL DEFAULT 'local' CHECK (source IN ('local','external','program')),
   external_event_id TEXT, rhythm_apply_key TEXT,
-  created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL, source_pack_id TEXT);
 CREATE TABLE session (id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES app_user(id),
   created_at TEXT NOT NULL, expires_at TEXT NOT NULL, device TEXT, csrf_token TEXT NOT NULL);
 CREATE TABLE setting (key TEXT PRIMARY KEY, value TEXT NOT NULL);
@@ -174,7 +178,7 @@ CREATE TABLE student (
   created_at TEXT NOT NULL, updated_at TEXT NOT NULL, previously_enrolled INTEGER NOT NULL DEFAULT 0, homeschool_start TEXT);
 CREATE TABLE study (id TEXT PRIMARY KEY, pack_id TEXT NOT NULL, title TEXT NOT NULL, authors TEXT NOT NULL,
   venue TEXT, year INTEGER, evidence_label TEXT NOT NULL, design TEXT, categories_json TEXT NOT NULL,
-  summary TEXT NOT NULL, url TEXT, doi TEXT);
+  summary TEXT NOT NULL, url TEXT, doi TEXT, source_pack_id TEXT);
 CREATE TABLE subject (id TEXT PRIMARY KEY, household_id TEXT NOT NULL REFERENCES household(id),
   name TEXT NOT NULL, compliance_subjects_json TEXT NOT NULL DEFAULT '[]');
 CREATE TABLE submission (id TEXT PRIMARY KEY, assignment_id TEXT NOT NULL REFERENCES assignment(id),

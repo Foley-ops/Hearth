@@ -93,12 +93,17 @@ pub async fn load(pool: &Pool, p: &ResearchPack) -> CoreResult<()> {
     .execute(&mut *tx)
     .await?;
     sqlx::query("DELETE FROM study WHERE pack_id=?").bind(&p.id).execute(&mut *tx).await?;
+    // A plugin's studies come as '<plugin id>#research' and get namespaced ids (Plugin API v1 §4).
+    let source = p.id.split_once('#').map(|(plugin, _)| plugin.to_string());
     for s in &p.studies {
         sqlx::query(
-            "INSERT INTO study (id, pack_id, title, authors, venue, year, evidence_label, design, categories_json, summary, url, doi)
-             VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
+            "INSERT INTO study (id, pack_id, title, authors, venue, year, evidence_label, design, categories_json, summary, url, doi, source_pack_id)
+             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
         )
-        .bind(format!("{}:{}", p.id, s.id))
+        .bind(match &source {
+            Some(plugin) => crate::plugins::namespaced(plugin, "study", &s.id),
+            None => format!("{}:{}", p.id, s.id),
+        })
         .bind(&p.id)
         .bind(&s.title)
         .bind(&s.authors)
@@ -110,6 +115,7 @@ pub async fn load(pool: &Pool, p: &ResearchPack) -> CoreResult<()> {
         .bind(&s.summary)
         .bind(&s.url)
         .bind(&s.doi)
+        .bind(&source)
         .execute(&mut *tx)
         .await?;
     }
