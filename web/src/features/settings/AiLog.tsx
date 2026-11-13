@@ -31,6 +31,13 @@ function outcome(o: string): string {
   return o.startsWith('denied_') ? t('aiLog.outcome_denied', { why: o.slice(7).replace(/_/g, ' ') }) : o;
 }
 
+/** A connected AI app's call (`mcp:<tool, listing, resource or prompt>`, S313); the app is in Who. */
+function mcpCall(key: string): string | null {
+  if (!key.startsWith('mcp:')) return null;
+  const what = key.slice(4);
+  return what === 'auth' ? t('aiLog.mcpAuth') : t('aiLog.mcpCall', { what });
+}
+
 const when = (iso: string) =>
   new Date(iso).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
@@ -49,7 +56,7 @@ export function AiLog({ features }: { features: { key: string; label: string }[]
   };
   const log = useCommand<LogRow[]>('ai.log', filter);
   const rows = log.data ?? [];
-  const label = (k: string | null) => (k ? (features.find((f) => f.key === k)?.label ?? k) : '');
+  const label = (k: string | null) => (k ? (features.find((f) => f.key === k)?.label ?? mcpCall(k) ?? k) : '');
   const where = (r: LogRow) =>
     r.provider
       ? `${r.local ? t('aiLog.local') : t('aiLog.cloud')} · ${r.provider}${r.model ? ` · ${r.model}` : ''}`

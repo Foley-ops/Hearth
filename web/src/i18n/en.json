@@ -1608,6 +1608,17 @@
     "outcome_rate_limited": "Rate limited",
     "outcome_auth": "Key rejected",
     "outcome_cancelled": "Cancelled",
-    "outcome_model_unavailable": "Model unavailable"
+    "outcome_model_unavailable": "Model unavailable",
+    "outcome_denied_scope": "Refused: outside the app's access",
+    "outcome_denied_revoked": "Refused: connection revoked",
+    "outcome_denied_expired": "Refused: connection expired",
+    "outcome_denied_owner": "Refused: its creator is no longer a guardian",
+    "outcome_denied_transport": "Refused: wrong kind of connection",
+    "outcome_invalid_input": "Failed: input didn't match",
+    "outcome_tool_error": "Hearth couldn't do that",
+    "outcome_not_found": "Not found",
+    "outcome_error": "Failed",
+    "mcpCall": "AI app: {what}",
+    "mcpAuth": "AI app: connection check"
   }
 }

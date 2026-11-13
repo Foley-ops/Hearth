@@ -3,6 +3,7 @@
 
 mod connections;
 mod draft_tools;
+mod log;
 mod read_tools;
 mod resources_prompts;
 

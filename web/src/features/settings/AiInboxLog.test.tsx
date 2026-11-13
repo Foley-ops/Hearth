@@ -216,3 +216,48 @@ test('log: who, what, where and outcome; filters go to the command; CSV download
   expect(csv).toContain('Dana');
   expect(csv).toContain('Refused: cloud not allowed');
 });
+
+test('log: mcp rows show the tool and the app', async () => {
+  const app = (over: Partial<LogRow>): LogRow => ({
+    ...rows[0],
+    actor: 'app:c1',
+    who: 'Claude Desktop',
+    mcpAppId: 'c1',
+    providerId: null,
+    provider: null,
+    local: null,
+    model: null,
+    tokensIn: null,
+    tokensOut: null,
+    costCents: null,
+    ...over,
+  });
+  const calls = signedInGuardian({
+    'ai.log': [
+      app({ id: 'm1', featureKey: 'mcp:hearth_get_gradebook', dataClass: 'D2', outcome: 'ok' }),
+      app({ id: 'm2', featureKey: 'mcp:hearth_apply_draft', dataClass: 'D0', outcome: 'denied_scope' }),
+      app({ id: 'm3', featureKey: 'mcp:auth', dataClass: 'D0', outcome: 'denied_revoked' }),
+    ],
+  });
+  const features = [
+    { key: 'syllabus', label: 'Syllabus' },
+    { key: 'app:c1', label: 'Claude Desktop' },
+  ];
+  const { container } = renderAt(<AiLog features={features} />);
+  const table = await screen.findByRole('table', { name: 'AI log' });
+  const [, gradebook, apply, auth] = within(table).getAllByRole('row');
+  expect(gradebook).toHaveTextContent('Claude Desktop');
+  expect(gradebook).toHaveTextContent('AI app: hearth_get_gradebook');
+  expect(gradebook).toHaveTextContent('D2');
+  expect(gradebook).toHaveTextContent('Answered');
+  expect(apply).toHaveTextContent('AI app: hearth_apply_draft');
+  expect(apply).toHaveTextContent("Refused: outside the app's access");
+  expect(auth).toHaveTextContent('AI app: connection check');
+  expect(auth).toHaveTextContent('Refused: connection revoked');
+  expect(await axeViolations(container)).toEqual([]);
+
+  fireEvent.change(screen.getByLabelText('Feature or app'), { target: { value: 'app:c1' } });
+  await waitFor(() =>
+    expect(calls.filter((c) => c.command === 'ai.log').at(-1)?.payload).toEqual({ feature: 'app:c1' }),
+  );
+});

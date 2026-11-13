@@ -99,10 +99,17 @@ function names(o: AiOverview) {
   };
 }
 
-const logFeatures = (o: AiOverview) => [
+const logFeatures = (o: AiOverview, apps: Connection[]) => [
   ...o.features.map((f) => ({ key: f.key, label: f.label })),
   ...o.plugins.map((p) => ({ key: `plugin:${p.pluginId}`, label: p.name })),
+  ...apps.map((a) => ({ key: `app:${a.id}`, label: a.appName })),
 ];
+
+/** The AI log, filterable by feature, plugin or connected AI app (S313). */
+function LogTab({ o }: { o: AiOverview }) {
+  const apps = useCommand<Connection[]>('mcp.connection.list', {});
+  return <AiLog features={logFeatures(o, apps.data ?? [])} />;
+}
 
 const dollars = (cents: number) => `$${(cents / 100).toFixed(2)}`;
 
@@ -146,7 +153,7 @@ export function AISettings() {
         {o && tab === 'students' && <StudentsTab o={o} />}
         {o && tab === 'apps' && <AppsTab hosted={o.hosted} />}
         {tab === 'inbox' && <DraftsInbox names={o && names(o)} />}
-        {o && tab === 'log' && <AiLog features={logFeatures(o)} />}
+        {o && tab === 'log' && <LogTab o={o} />}
       </TabPanel>
     </div>
   );

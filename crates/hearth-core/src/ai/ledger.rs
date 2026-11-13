@@ -234,8 +234,8 @@ pub struct LogRow {
     pub outcome: String,
 }
 
-/// What to show: by feature (or `plugin:<id>`), by kind of outcome, by date (household dates,
-/// inclusive), newest first, at most 1000.
+/// What to show: by feature (or `plugin:<id>`, or `app:<id>` for one connected AI app's calls), by
+/// kind of outcome, by date (household dates, inclusive), newest first, at most 1000.
 #[derive(Debug, Clone, Default, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct LogFilter {
@@ -281,12 +281,18 @@ pub async fn list(pool: &Pool, actor: &crate::auth::Actor, f: &LogFilter) -> Cor
         Some(k @ ("answered" | "refused" | "failed")) => Some(k),
         Some(_) => return Err(crate::CoreError::invalid("kind", "answered, refused or failed")),
     };
+    // `app:<id>` filters by connected app (its rows have `mcp:<what>` feature keys).
+    let (feature, app) = match f.feature.as_deref() {
+        Some(a) if a.starts_with("app:") => (None, a.strip_prefix("app:")),
+        other => (other, None),
+    };
     let rows: Vec<LogTuple> = sqlx::query_as(
         "SELECT l.id, l.at, l.actor, l.feature_key, l.mcp_app_id, l.data_class, l.provider_id, COALESCE(l.provider_label, p.label), COALESCE(l.provider_local, p.is_local), l.model,
                 l.tokens_in, l.tokens_out, l.cost_cents, l.outcome
          FROM ai_call_log l LEFT JOIN ai_provider p ON p.id = l.provider_id AND p.household_id = l.household_id
          WHERE l.household_id = ?1
            AND (?2 IS NULL OR l.feature_key = ?2)
+           AND (?7 IS NULL OR l.mcp_app_id = ?7)
            AND (?3 IS NULL OR l.at >= ?3) AND (?4 IS NULL OR l.at < ?4)
            AND (?5 IS NULL
                 OR (?5 = 'answered' AND l.outcome IN ('ok','repaired','fallback_text','fallback_schema','cache_hit'))
@@ -296,14 +302,15 @@ pub async fn list(pool: &Pool, actor: &crate::auth::Actor, f: &LogFilter) -> Cor
          ORDER BY l.at DESC, l.rowid DESC LIMIT ?6",
     )
     .bind(h)
-    .bind(&f.feature)
+    .bind(feature)
     .bind(&from)
     .bind(&to)
     .bind(kind)
     .bind(f.limit.unwrap_or(500).clamp(1, 1000))
+    .bind(app)
     .fetch_all(pool)
     .await?;
-    // Who: a person's name, or a plugin's.
+    // Who: a person's name, a plugin's, or a connected AI app's.
     let users: Vec<(String, String)> =
         sqlx::query_as("SELECT id, display_name FROM app_user WHERE household_id=?").bind(h).fetch_all(pool).await?;
     let plugins: Vec<(String, String)> =
@@ -311,6 +318,8 @@ pub async fn list(pool: &Pool, actor: &crate::auth::Actor, f: &LogFilter) -> Cor
             .bind(h)
             .fetch_all(pool)
             .await?;
+    let apps: Vec<(String, String)> =
+        sqlx::query_as("SELECT id, app_name FROM mcp_connection WHERE household_id=?").bind(h).fetch_all(pool).await?;
     let who = |a: &str| -> String {
         if let Some(u) = a.strip_prefix("user:") {
             return users
@@ -321,6 +330,14 @@ pub async fn list(pool: &Pool, actor: &crate::auth::Actor, f: &LogFilter) -> Cor
         }
         if let Some(p) = a.strip_prefix("plugin:") {
             return plugins.iter().find(|(id, _)| id == p).map(|(_, n)| n.clone()).unwrap_or_else(|| p.to_string());
+        }
+        // A revoked connection keeps its row and its name; a removed one never shows its raw id.
+        if let Some(c) = a.strip_prefix("app:") {
+            return apps
+                .iter()
+                .find(|(id, _)| id == c)
+                .map(|(_, n)| n.clone())
+                .unwrap_or_else(|| "A removed app".into());
         }
         a.to_string()
     };
@@ -484,6 +501,78 @@ mod tests {
         assert!(list(&pool, &w.actor, &old).await.unwrap().is_empty());
         let co = crate::auth::Actor { role: crate::auth::Role::Coteacher, ..w.actor.clone() };
         assert!(list(&pool, &co, &LogFilter::default()).await.is_err());
+    }
+
+    /// S313: a connected app's rows name the app (still after it is revoked, "A removed app" once its
+    /// row is gone, never the raw id) and `app:<id>` filters to that app's rows.
+    #[tokio::test]
+    async fn app_rows_name_the_app_and_filter_by_it() {
+        use crate::mcp::connections::{self, NewConnection};
+        use crate::mcp::{Scope, Transport};
+        let pool = open_in_memory().await.unwrap();
+        // Connections reference a real guardian user.
+        let (_, user) = crate::auth::users::signup_guardian(
+            &pool,
+            crate::auth::users::SetupGuardian {
+                guardian_name: "Sam".into(),
+                login: "sam".into(),
+                password: "correct horse battery".into(),
+                household_name: "Home".into(),
+                jurisdiction_id: "US-TX".into(),
+                timezone: "America/Chicago".into(),
+            },
+        )
+        .await
+        .unwrap();
+        let actor = user.actor().unwrap();
+        let h = actor.household_id.clone();
+        let new = |name: &str| NewConnection {
+            app_name: name.into(),
+            scope: Scope::Read,
+            transport: Transport::Http,
+            acknowledge_admin: false,
+        };
+        let now = crate::time::now_utc();
+        let a = connections::create_at(&pool, &actor, new("Claude Desktop"), false, now).await.unwrap().connection.id;
+        let b = connections::create_at(&pool, &actor, new("Other app"), false, now).await.unwrap().connection.id;
+        let app_row = |id: &str, what: &'static str| {
+            let (pool, h, id) = (pool.clone(), h.clone(), id.to_string());
+            async move {
+                let r = CallRecord {
+                    household_id: &h,
+                    actor: format!("app:{id}"),
+                    feature_key: Some(what),
+                    mcp_app_id: Some(&id),
+                    data_class: DataClass::D1,
+                    provider_id: None,
+                    model: None,
+                };
+                record(&pool, &r, "ok").await.unwrap();
+            }
+        };
+        app_row(&a, "mcp:hearth_list_students").await;
+        app_row(&a, "mcp:tools/list").await;
+        app_row(&b, "mcp:hearth_list_students").await;
+        let by = |f: Option<String>| {
+            let (pool, actor) = (pool.clone(), actor.clone());
+            async move { list(&pool, &actor, &LogFilter { feature: f, ..Default::default() }).await.unwrap() }
+        };
+        let all = by(None).await;
+        assert_eq!(all.len(), 3);
+        assert_eq!(all.iter().filter(|r| r.who == "Claude Desktop").count(), 2);
+        let only_a = by(Some(format!("app:{a}"))).await;
+        assert_eq!(only_a.len(), 2);
+        assert!(only_a.iter().all(|r| r.mcp_app_id.as_deref() == Some(a.as_str()) && r.who == "Claude Desktop"));
+        assert!(by(Some("app:nobody".into())).await.is_empty());
+        // A feature filter still matches the feature key exactly.
+        assert_eq!(by(Some("mcp:hearth_list_students".into())).await.len(), 2);
+
+        connections::revoke_at(&pool, &actor, &a, now).await.unwrap();
+        assert!(by(Some(format!("app:{a}"))).await.iter().all(|r| r.who == "Claude Desktop"), "revoked keeps its name");
+        sqlx::query("DELETE FROM mcp_connection WHERE id=?").bind(&a).execute(&pool).await.unwrap();
+        let gone = by(Some(format!("app:{a}"))).await;
+        assert_eq!(gone.len(), 2, "the log outlives the connection");
+        assert!(gone.iter().all(|r| r.who == "A removed app"), "{gone:?}");
     }
 
     /// Gate 22: a log row keeps where the call went after its provider is removed, so the guardian

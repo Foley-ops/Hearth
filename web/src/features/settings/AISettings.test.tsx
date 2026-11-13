@@ -495,3 +495,16 @@ test('a hosted Hearth connects apps through sign-in, not tokens', async () => {
   expect(await screen.findByText('On a hosted Hearth, connect from your AI app with sign-in.')).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Create connection token' })).toBeNull();
 });
+
+test('the AI log can be filtered by each connected app', async () => {
+  const calls = signedInGuardian({ 'ai.settings': overview(), 'mcp.connection.list': apps(), 'ai.log': [] });
+  renderWithClient();
+  fireEvent.click(await screen.findByRole('tab', { name: 'AI log' }));
+  const filter = await screen.findByLabelText('Feature or app');
+  await waitFor(() => expect(within(filter).getByRole('option', { name: 'Claude Desktop' })).toBeInTheDocument());
+  expect(within(filter).getByRole('option', { name: 'Old helper' })).toBeInTheDocument();
+  fireEvent.change(filter, { target: { value: 'app:c1' } });
+  await waitFor(() =>
+    expect(calls.filter((c) => c.command === 'ai.log').at(-1)?.payload).toEqual({ feature: 'app:c1' }),
+  );
+});

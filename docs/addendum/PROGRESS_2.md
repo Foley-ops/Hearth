@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, answer IDEA.md questions 1–10 and IDEA_ADDENDUM.md questions 11–15.
 
-**Current step:** S312
+**Current step:** S313
 
 ## Starting point (S233)
 
@@ -281,7 +281,7 @@ New deferrals this plan will need (logged when their steps run): the maintainers
 - [x] S309 · stdio transport — 5bb38ed
 - [x] S310 · Streamable HTTP transport — f804b24
 - [x] S311 · Hosted-mode authorization — c775eef
-- [ ] S312 · Connected AI apps UI
+- [x] S312 · Connected AI apps UI — 0a18605
 - [ ] S313 · AI log for MCP calls
 - [ ] S314 · Conformance
 - [ ] S315 · Phase gate 23
@@ -512,3 +512,4 @@ Phase 22 (AI gateway, S286–S301) was checked by a review workflow: one checker
 - S310: The desktop's household-server mode serves plain HTTP on the LAN, so an AI app's `POST /mcp` bearer token (like the guardian's session cookie) crosses the home network unencrypted. HTTPS for the household server, or a note on the connected-apps screen, would close it.
 - S310: `[mcp] allowed_origins` only lets through clients that send an `Origin` without enforcing CORS (for example some desktop apps built on web tech). A browser page on an allowed origin still cannot call `/mcp`: its CORS preflight (`OPTIONS`, no `Authorization`) gets 401 from the bearer guard, and no response carries `Access-Control-Allow-Origin`. If browser-based AI apps are ever meant to connect, `/mcp` needs a CORS layer for the allowed origins that answers preflights before the guard.
 - S311: Sign-in connections (`transport = 'oauth'`, no token) are returned by `mcp.connection.list` and can be revoked like any other. S312's connected-apps screen should label them as signed-in apps (no token or setup snippet to show). Their scope never widens after creation (ADR-110): a guardian who wants an app to have more access revokes it and the app signs in again.
+- S312: If the guardian closes the create-connection dialog while the create call is still running, the connection is still created but its token is never shown. It lists as "never used" and can be revoked, so nothing leaks; disabling close while creating (or revoking on close) would tidy it.

@@ -277,3 +277,34 @@ async fn revoking_mid_session_stops_the_next_request() {
     assert_eq!(log.last(), Some(&("mcp:auth".to_string(), "denied_revoked".to_string())), "{log:?}");
     let _ = client.cancel().await;
 }
+
+/// S313: a refused bearer token that names a connection is one AI log row (the app, `mcp:auth`,
+/// D0, `denied_revoked`); a token that names no connection has no household to log under and
+/// writes no row. Nothing the request carried is logged.
+#[tokio::test(flavor = "multi_thread")]
+async fn bearer_denials_are_logged() {
+    let l = Local::new().await;
+    let url = l.serve_http().await;
+    let count = || async {
+        sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM ai_call_log").fetch_one(&l.kit.app.pool).await.unwrap()
+    };
+
+    let unknown = "hm1_1111111111111111111111111111111111111111111111111111111111111111";
+    let r = raw_post(&url, &[("Authorization", &format!("Bearer {unknown}"))]).await;
+    assert_eq!(r.status().as_u16(), 401);
+    assert_eq!(count().await, 0, "an unknown token writes no row");
+
+    let revoked = l.connect(Transport::Http, Scope::Draft).await;
+    connections::revoke_at(&l.kit.app.pool, &l.kit.guardian, &revoked.connection.id, now_utc()).await.unwrap();
+    let r = raw_post(&url, &[("Authorization", &format!("Bearer {}", revoked.token))]).await;
+    assert_eq!(r.status().as_u16(), 401);
+    assert_eq!(count().await, 1, "one request, one row");
+    let row: (String, String, String, String, Option<String>) = sqlx::query_as(
+        "SELECT actor, mcp_app_id, feature_key, data_class || '/' || outcome, provider_id FROM ai_call_log",
+    )
+    .fetch_one(&l.kit.app.pool)
+    .await
+    .unwrap();
+    let id = &revoked.connection.id;
+    assert_eq!(row, (format!("app:{id}"), id.clone(), "mcp:auth".into(), "D0/denied_revoked".into(), None));
+}
