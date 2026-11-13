@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { Student } from '../../api/types';
 import { EmptyState, SelectField } from '../../components';
+import { AiAction } from '../../components/ai/AiAction';
 import { BarChart, BurnUp, Heatmap } from '../../components/charts/charts';
 import { t } from '../../i18n';
 import { ChartCard } from './cards';
@@ -10,7 +11,12 @@ import { shortDate, type Summary, type TextbookCharts as Book } from './types';
 
 const fmt1 = (n: number) => Math.round(n * 10) / 10;
 
-/** B1, B2 and B3 for the chosen textbook (PROGRESS_ANALYTICS §3). */
+/** A B3 cell the mastery review counts as a gap (`mastery_review.rs`: weak or shaky, 3+ problems). */
+const isGap = (c: Book['b3'][number]) => (c.band === 'weak' || c.band === 'shaky') && c.problems >= 3;
+
+/** B1, B2 and B3 for the chosen textbook (PROGRESS_ANALYTICS §3). Under a mastery map with a weak or
+ * shaky section, "Make a review plan (AI)" appears while the mastery review is on; its answer waits as
+ * drafts in the drafts inbox, and nothing changes until the guardian accepts one. */
 export function TextbookCharts({ s, student }: { s: Summary; student: Student }) {
   const [chosen, setChosen] = useState<string | null>(null);
   if (s.textbooks.length === 0) return <EmptyState>{t('progress.noTextbooks')}</EmptyState>;
@@ -41,6 +47,7 @@ export function TextbookCharts({ s, student }: { s: Summary; student: Student })
       ? t('progress.b2NotFlagged', { n: b2.behindBy, done: doneNow, planned: plannedNow })
       : t('progress.b2Counts', { done: doneNow, planned: plannedNow, total: b2.total, unit });
   const hasMastery = book.b3.some((c) => c.firstTryPct != null);
+  const hasGap = book.b3.some(isGap);
   return (
     <>
       {s.textbooks.length > 1 && (
@@ -110,6 +117,13 @@ export function TextbookCharts({ s, student }: { s: Summary; student: Student })
             <Heatmap
               title={t('progress.b3Title', { book: book.title })}
               cells={book.b3.map((c) => ({ label: c.label, value: c.firstTryPct, band: c.band }))}
+            />
+          )}
+          {hasGap && (
+            <AiAction
+              feature="mastery_review"
+              input={{ textbookId: book.textbookId }}
+              label={t('progress.masteryReviewAI')}
             />
           )}
         </ChartCard>

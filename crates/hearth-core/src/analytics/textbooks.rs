@@ -15,6 +15,7 @@ use serde::Serialize;
 
 use super::{stats, week_start};
 use crate::CoreResult;
+use crate::auth::Actor;
 use crate::books::projection::units;
 use crate::books::structure::{Node, nodes};
 use crate::db::Pool;
@@ -383,6 +384,38 @@ pub async fn load(pool: &Pool, textbook_id: &str, tz: Tz) -> CoreResult<Book> {
     Ok(Book { textbook_id: textbook_id.into(), title, started_on, pace_per_week: pace, unit_kind, sections, breaks })
 }
 
+/// The problems the textbook's student got wrong on the first try, per section (structure node):
+/// item **labels** only (structure, never a problem's text, the student's answer or the key), in
+/// the order they were assigned, each label once. The same attempts B3 counts (`item_attempt`
+/// attempt 1 on assignments made from the book's sections). Household- and student-scoped through
+/// `books::textbooks::get`.
+pub async fn first_try_misses(
+    pool: &Pool,
+    actor: &Actor,
+    textbook_id: &str,
+) -> CoreResult<BTreeMap<String, Vec<String>>> {
+    let tb = crate::books::textbooks::get(pool, actor, textbook_id).await?;
+    let rows: Vec<(String, String)> = sqlx::query_as(
+        "SELECT a.structure_node_id, i.label FROM item_attempt ia
+         JOIN assignment_item i ON i.id = ia.assignment_item_id JOIN assignment a ON a.id = i.assignment_id
+         JOIN structure_node n ON n.id = a.structure_node_id
+         WHERE n.textbook_id = ? AND ia.student_id = ? AND ia.attempt_no = 1 AND ia.result = 'incorrect'
+         ORDER BY a.structure_node_id, a.created_at, a.id, i.position",
+    )
+    .bind(textbook_id)
+    .bind(&tb.row.student_id)
+    .fetch_all(pool)
+    .await?;
+    let mut out: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for (node, label) in rows {
+        let labels = out.entry(node).or_default();
+        if !labels.contains(&label) {
+            labels.push(label);
+        }
+    }
+    Ok(out)
+}
+
 /// Units done per Monday-start week (dated ones only); used by the flags.
 pub fn by_week_done(book: &Book) -> BTreeMap<NaiveDate, i64> {
     let mut m = BTreeMap::new();
@@ -559,5 +592,43 @@ mod tests {
         let s = b.sections.iter().find(|s| s.node_id == node).unwrap();
         assert_eq!((s.done, s.active_minutes), (true, Some(0.5)));
         assert!(s.done_on.is_some());
+    }
+
+    #[tokio::test]
+    async fn first_try_misses_are_the_labels_b3_counts_wrong() {
+        use crate::answers::keys::{KeyEntry, set};
+        use crate::submissions::{AnswerInput, DraftInput, get_or_create_draft, save_draft, submit};
+        let pool = crate::db::open_in_memory().await.unwrap();
+        let fx = crate::submissions::tests::fixture(&pool, "auto").await;
+        let node = fx.assignment.row.structure_node_id.clone().unwrap();
+        assert!(first_try_misses(&pool, &fx.w.actor, &fx.textbook).await.unwrap().is_empty());
+        let e = |l: &str, a: &str| KeyEntry { problem_label: l.into(), answer: a.into(), require_lowest_terms: false };
+        set(&pool, &fx.w.actor, &fx.textbook, &[e("4.3.1", "1/2"), e("4.3.2", "12"), e("4.3.3", "3")]).await.unwrap();
+        let d = get_or_create_draft(&pool, &fx.eli, &fx.assignment.row.id).await.unwrap();
+        let answers = fx
+            .assignment
+            .items
+            .iter()
+            .zip(["0.5", "13", "4"])
+            .map(|(i, v)| AnswerInput { item_id: i.id.clone(), value: Some(v.into()) })
+            .collect();
+        save_draft(&pool, &fx.eli, DraftInput { id: d.submission.id.clone(), answers, ..Default::default() })
+            .await
+            .unwrap();
+        submit(&pool, &fx.eli, &d.submission.id).await.unwrap();
+
+        let misses = first_try_misses(&pool, &fx.w.actor, &fx.textbook).await.unwrap();
+        assert_eq!(misses.len(), 1);
+        assert_eq!(misses[&node], ["4.3.2", "4.3.3"]);
+        // The same attempts as B3: 1 of 3 right on the first try.
+        let tz = crate::household::get(&pool, &fx.w.actor.household_id).await.unwrap().tz();
+        let cell = mastery_map(&load(&pool, &fx.textbook, tz).await.unwrap()).into_iter().find(|c| c.node_id == node);
+        assert_eq!(cell.map(|c| (c.problems, c.band)), Some((3, "weak".to_string())));
+        // The student may read their own; a sibling may not.
+        assert_eq!(first_try_misses(&pool, &fx.eli, &fx.textbook).await.unwrap(), misses);
+        let june = Actor { student_id: Some(fx.w.june.clone()), ..fx.eli.clone() };
+        assert!(matches!(first_try_misses(&pool, &june, &fx.textbook).await, Err(crate::CoreError::Forbidden(_))));
+        let other = Actor { household_id: "elsewhere".into(), ..fx.w.actor.clone() };
+        assert!(matches!(first_try_misses(&pool, &other, &fx.textbook).await, Err(crate::CoreError::NotFound(_))));
     }
 }

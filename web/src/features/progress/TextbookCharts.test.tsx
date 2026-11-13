@@ -1,7 +1,8 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { expect, test } from 'vitest';
+import { AiAction } from '../../components/ai/AiAction';
 import { axeViolations } from '../../test/axe';
-import { fixtures } from '../../test/render';
+import { fixtures, renderAt, signedInGuardian } from '../../test/render';
 import { emptySummary, flag } from './fixtures';
 import { TextbookCharts } from './TextbookCharts';
 import type { Summary, TextbookCharts as Book } from './types';
@@ -99,4 +100,78 @@ test('B3: first-try mastery, gray with no data; the picker switches books', () =
 test('no textbooks', () => {
   render(<TextbookCharts s={emptySummary()} student={eli} />);
   expect(screen.getByText('No textbooks in use yet.')).toBeInTheDocument();
+});
+
+/** The summary with section 4.2 of Prealgebra weak (33% on the first try) over `problems` problems. */
+function withGap(problems: number): Summary {
+  const s = summary();
+  s.textbooks[0].b3[1] = { nodeId: 'n1', label: '4.2', firstTryPct: 33, band: 'weak', problems };
+  return s;
+}
+
+const masteryOn = {
+  'ai.features': { features: [{ key: 'mastery_review', label: 'Mastery gap review' }], inbox: true },
+};
+
+test('"Make a review plan (AI)" shows only with a weak or shaky section and the mastery review on', async () => {
+  // Feature off (another feature's button shows, so the list has loaded): no button.
+  signedInGuardian({ 'ai.features': { features: [{ key: 'weekly_digest', label: 'Weekly digest' }], inbox: true } });
+  const off = renderAt(
+    <>
+      <TextbookCharts s={withGap(6)} student={eli} />
+      <AiAction feature="weekly_digest" input={{}} label="Digest (AI)" />
+    </>,
+  );
+  await screen.findByRole('button', { name: 'Digest (AI)' });
+  expect(screen.queryByRole('button', { name: 'Make a review plan (AI)' })).toBeNull();
+  off.unmount();
+
+  // Feature on, but every section solid, or the weak one on too few problems: no button.
+  for (const s of [summary(), withGap(2)]) {
+    signedInGuardian(masteryOn);
+    const r = renderAt(
+      <>
+        <TextbookCharts s={s} student={eli} />
+        <AiAction feature="mastery_review" input={{}} label="Probe (AI)" />
+      </>,
+    );
+    await screen.findByRole('button', { name: 'Probe (AI)' });
+    expect(screen.queryByRole('button', { name: 'Make a review plan (AI)' })).toBeNull();
+    r.unmount();
+  }
+
+  // Feature on and a gap: the button sits in the B3 card.
+  signedInGuardian(masteryOn);
+  renderAt(<TextbookCharts s={withGap(6)} student={eli} />);
+  const fig = screen.getByRole('figure', { name: 'Right on the first try, by section (Prealgebra)' });
+  const card = fig.closest('.chart-card') as HTMLElement;
+  expect(await within(card).findByRole('button', { name: 'Make a review plan (AI)' })).toBeInTheDocument();
+});
+
+test('"Make a review plan (AI)" asks for drafts about that textbook; nothing changes until accepted', async () => {
+  const calls = signedInGuardian({
+    ...masteryOn,
+    'ai.run': { runId: 'r3' },
+    'ai.run.poll': {
+      seq: 1,
+      done: true,
+      result: { draftIds: ['d1', 'd2'], summary: 'Review plan: Prealgebra', status: 'pending' },
+      error: null,
+    },
+  });
+  const { container } = renderAt(<TextbookCharts s={withGap(6)} student={eli} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Make a review plan (AI)' }));
+  await waitFor(() =>
+    expect(calls.find((c) => c.command === 'ai.run')?.payload).toEqual({
+      feature: 'mastery_review',
+      input: { textbookId: 'tb1' },
+    }),
+  );
+  expect(await screen.findByRole('link', { name: 'Open the drafts inbox' })).toHaveAttribute(
+    'href',
+    '/settings/ai?tab=inbox',
+  );
+  // Only the run: no assignment command until a draft is accepted.
+  expect(calls.map((c) => c.command).filter((c) => !c.startsWith('ai.'))).toEqual([]);
+  expect(await axeViolations(container)).toEqual([]);
 });

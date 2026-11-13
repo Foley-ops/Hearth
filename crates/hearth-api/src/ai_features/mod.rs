@@ -53,6 +53,7 @@ use crate::commands::proposals::Proposal;
 pub mod common;
 pub mod evidence;
 pub mod flag_explainer;
+pub mod mastery_review;
 pub mod overnight;
 pub mod run;
 pub mod struggle_playbook;
@@ -224,6 +225,7 @@ pub static CATALOG: &[&'static dyn AiFeature] = &[
     &weekly_digest::WeeklyDigest,         // S317
     &flag_explainer::FlagExplainer,       // S318
     &struggle_playbook::StrugglePlaybook, // S319
+    &mastery_review::MasteryReview,       // S320
 ];
 
 #[cfg(test)]

@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "mastery_review input: a textbook's weak and shaky sections (B3, computed by code from first tries) as refs, never ids, problem text, answers or the answer key",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["student", "book", "sections"],
+  "properties": {
+    "student": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "grade"],
+      "properties": {
+        "name": { "type": "string", "maxLength": 120 },
+        "grade": { "type": "string", "maxLength": 40 }
+      }
+    },
+    "book": { "type": "string", "minLength": 1, "maxLength": 200 },
+    "sections": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 8,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["ref", "label", "firstTryPct", "band", "problems", "rightFirstTry", "missed"],
+        "properties": {
+          "ref": { "type": "string", "pattern": "^n[0-9]+$" },
+          "label": { "type": "string", "minLength": 1, "maxLength": 120 },
+          "firstTryPct": { "type": "integer", "minimum": 0, "maximum": 100 },
+          "band": { "type": "string", "enum": ["weak", "shaky"] },
+          "problems": { "type": "integer", "minimum": 0, "maximum": 100000 },
+          "rightFirstTry": { "type": "integer", "minimum": 0, "maximum": 100000 },
+          "missed": { "type": "integer", "minimum": 0, "maximum": 100000 }
+        }
+      }
+    }
+  }
+}

@@ -34,6 +34,7 @@ const COUNTABLE: &[&str] = &[
     "block_exception",
     "assignment",
     "assignment_item",
+    "item_attempt",
     "comment",
     "portfolio_item",
     "grade",
@@ -483,4 +484,44 @@ pub(crate) async fn seed_flag(
 /// A flag's stored status.
 pub(crate) async fn flag_status(k: &Kit, id: &str) -> String {
     sqlx::query_scalar("SELECT status FROM progress_flag WHERE id=?").bind(id).fetch_one(&k.app.pool).await.unwrap()
+}
+
+/// Eli's first tries on a section: an assignment in `k.course` made from `node` with one item per
+/// label, and an `item_attempt` at attempt 1 for each (`true` = right), as auto-checking writes
+/// them. B3 then counts them. Returns the assignment id.
+pub(crate) async fn seed_first_tries(k: &Kit, node: &str, tries: &[(&str, bool)]) -> String {
+    let a = hearth_core::assignments::create(
+        &k.app.pool,
+        &k.guardian,
+        hearth_core::assignments::AssignmentInput {
+            course_id: k.course.clone(),
+            student_id: k.eli.clone(),
+            structure_node_id: Some(node.to_string()),
+            title: "Section work".into(),
+            answer_mode: Some("answer".into()),
+            grading_mode: Some("auto".into()),
+            items: tries
+                .iter()
+                .map(|(l, _)| hearth_core::assignments::ItemInput { label: l.to_string(), ..Default::default() })
+                .collect(),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    for (item, (_, right)) in a.items.iter().zip(tries) {
+        sqlx::query(
+            "INSERT INTO item_attempt (id, assignment_item_id, student_id, attempt_no, result, assisted, at)
+             VALUES (?, ?, ?, 1, ?, 0, ?)",
+        )
+        .bind(hearth_core::ids::new_id())
+        .bind(&item.id)
+        .bind(&k.eli)
+        .bind(if *right { "correct" } else { "incorrect" })
+        .bind(hearth_core::time::now_iso())
+        .execute(&k.app.pool)
+        .await
+        .unwrap();
+    }
+    a.row.id
 }

@@ -1371,7 +1371,8 @@
     "done": "Done",
     "carryOvers": "Left undone",
     "hours": "hours",
-    "playbookAI": "What could help? (AI)"
+    "playbookAI": "What could help? (AI)",
+    "masteryReviewAI": "Make a review plan (AI)"
   },
   "myProgress": {
     "title": "My progress",
