@@ -47,10 +47,24 @@ pub fn run() {
             let hearth = tauri::async_runtime::block_on(startup::startup(&config_dir, &data_dir))?;
             // Spawned on Tauri's tokio runtime; never blocks the window.
             tauri::async_runtime::block_on(async { hearth.start_background() });
-            let state = bridge::DesktopState::new(hearth);
+            let state = bridge::DesktopState::new(hearth, &config_dir);
             if let Err(e) = tauri::async_runtime::block_on(state.household.restore()) {
                 tracing::warn!("household server not restored: {e}");
             }
+            // The local MCP endpoint runs while a stdio connection exists (S309); the hourly check
+            // closes it once the last one expires.
+            if let Err(e) = tauri::async_runtime::block_on(state.mcp_local.sync()) {
+                tracing::warn!("MCP local endpoint not started: {e}");
+            }
+            let mcp_local = state.mcp_local.clone();
+            tauri::async_runtime::spawn(async move {
+                loop {
+                    tokio::time::sleep(std::time::Duration::from_secs(3600)).await;
+                    if let Err(e) = mcp_local.sync().await {
+                        tracing::warn!("MCP local endpoint not updated: {e}");
+                    }
+                }
+            });
             app.manage(state);
             let open = MenuItem::with_id(app, MENU_OPEN_STUDENT, "Open student window…", true, None::<&str>)?;
             let menu = Menu::with_items(app, &[&Submenu::with_items(app, "Hearth", true, &[&open])?])?;
@@ -75,6 +89,15 @@ pub fn run() {
             }
         })
         .invoke_handler(tauri::generate_handler![bridge::invoke_api])
-        .run(tauri::generate_context!())
-        .expect("error while running Hearth");
+        .build(tauri::generate_context!())
+        .expect("error while running Hearth")
+        .run(|app, event| {
+            // Close the local MCP endpoint and remove its file on the way out (S309, ADR-108), so a
+            // later `hearth-mcp` never sends its token to whatever reuses the port.
+            if let tauri::RunEvent::Exit = event
+                && let Some(state) = app.try_state::<bridge::DesktopState>()
+            {
+                tauri::async_runtime::block_on(state.mcp_local.stop());
+            }
+        });
 }

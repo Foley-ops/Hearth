@@ -2910,6 +2910,7 @@ version = "0.6.0"
 dependencies = [
  "hearth-api",
  "hearth-core",
+ "hearth-mcp",
  "hearth-server",
  "mdns-sd",
  "reqwest",

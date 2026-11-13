@@ -804,7 +804,7 @@ Request/response are JSON. Errors are `{"error": {"code": "not_found" | "forbidd
 | export | `export.json`, `export.csv`, `import.preview`, `import.apply` |
 | backup | `backup.now`, `backup.list`, `backup.restorePreview`, `backup.restore` |
 | pack | `pack.list`, `pack.install`, `pack.setEnabled` |
-| server | `server.status`, `server.enableHousehold {port}`, `server.disableHousehold` (desktop only) |
+| server | `server.status`, `server.enableHousehold {port}`, `server.disableHousehold`, `server.mcpInfo` (how to launch `hearth-mcp`: `{command, exists, householdId, running}`) (desktop only) |
 | settings | `settings.get`, `settings.set` |
 
 ## B5. Authentication, roles and the household server

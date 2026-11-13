@@ -3,6 +3,7 @@
 //! window can be signed in as a student while the main window stays with the guardian.
 
 use std::collections::HashMap;
+use std::path::Path;
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
@@ -26,14 +27,25 @@ pub struct DesktopState {
     pub kiosks: Mutex<HashMap<String, KioskLock>>,
     next_kiosk: AtomicU32,
     pub household: crate::household::HouseholdServer,
+    /// The local endpoint `hearth-mcp` connects to; it runs only while a stdio connection exists
+    /// (S309, ADR-108).
+    pub mcp_local: Arc<hearth_mcp::local::LocalEndpoint>,
 }
 
 impl DesktopState {
-    pub fn new(app: Arc<App>) -> Self {
+    /// `config_dir` is the desktop's config directory (Tauri `app_config_dir`), where the MCP
+    /// endpoint file is written.
+    pub fn new(app: Arc<App>, config_dir: &Path) -> Self {
+        let registry = hearth_api::registry();
         Self {
+            mcp_local: Arc::new(hearth_mcp::local::LocalEndpoint::new(
+                app.clone(),
+                Arc::new(registry.clone()),
+                config_dir,
+            )),
             household: crate::household::HouseholdServer::new(app.clone(), "0.0.0.0"),
             app,
-            registry: hearth_api::registry(),
+            registry,
             sessions: Mutex::new(HashMap::new()),
             kiosks: Mutex::new(HashMap::new()),
             next_kiosk: AtomicU32::new(1),
@@ -79,6 +91,9 @@ pub async fn bridge(state: &DesktopState, label: &str, command: &str, payload: V
     }
     match state.registry.call(ctx, command, payload).await {
         Ok(mut v) => {
+            if SYNCS_MCP.contains(&command) {
+                sync_mcp(state).await;
+            }
             if let Some(obj) = v.as_object_mut() {
                 if let Some(s) = obj.remove(SESSION_KEY) {
                     state.set_session(label, s["id"].as_str().map(str::to_string));
@@ -91,6 +106,32 @@ pub async fn bridge(state: &DesktopState, label: &str, command: &str, payload: V
         }
         Err(e) => Err(e.to_json()),
     }
+}
+
+/// Commands after which the household's stdio connections may have changed, so the local MCP
+/// endpoint is started or stopped to match (S309, Critique C6).
+const SYNCS_MCP: [&str; 4] = ["mcp.connection.create", "mcp.connection.revoke", "import.apply", "backup.restore"];
+
+/// Start or stop the local MCP endpoint to match the household's connections. A failure is only
+/// logged: the command that triggered it has already succeeded.
+pub async fn sync_mcp(state: &DesktopState) {
+    if let Err(e) = state.mcp_local.sync().await {
+        tracing::warn!("MCP local endpoint not updated: {e}");
+    }
+}
+
+/// `server.mcpInfo`: how an AI app on this computer launches `hearth-mcp` for this household.
+/// `exists` says whether the binary is next to Hearth's own (the installer bundles it from S362,
+/// D23), so the UI never shows a command that can't run.
+async fn mcp_info(state: &DesktopState, household_id: &str) -> CoreResult<Value> {
+    let name = format!("hearth-mcp{}", std::env::consts::EXE_SUFFIX);
+    let command = std::env::current_exe().map_err(CoreError::internal)?.with_file_name(name);
+    Ok(json!({
+        "command": command.to_string_lossy(),
+        "exists": command.is_file(),
+        "householdId": household_id,
+        "running": state.mcp_local.addr().await.is_some(),
+    }))
 }
 
 /// Does any guardian in the actor's household have this password?
@@ -179,6 +220,9 @@ async fn desktop_command(
         hearth_core::audit::record(&state.app.pool, Some(&actor), "kiosk.open", student_id, json!({})).await?;
         return Ok(json!({ "label": kiosk_label, "title": student.display_name }));
     }
+    if command == "server.mcpInfo" {
+        return mcp_info(state, &actor.household_id).await;
+    }
     let status = match command {
         "server.status" => state.household.status().await?,
         "server.enableHousehold" => {
@@ -222,8 +266,12 @@ mod tests {
     use super::*;
     use hearth_core::students::NewStudent;
 
+    fn temp_dir() -> std::path::PathBuf {
+        std::env::temp_dir().join(format!("hearth-desktop-{}", hearth_core::ids::new_id()))
+    }
+
     async fn setup() -> DesktopState {
-        let state = DesktopState::new(App::in_memory().await);
+        let state = DesktopState::new(App::in_memory().await, &temp_dir());
         let setup = json!({ "guardianName": "Nick", "login": "nick", "password": "a long password", "householdName": "Home", "jurisdictionId": "US-TX", "timezone": "America/Chicago" });
         bridge(&state, MAIN, "auth.setupGuardian", setup).await.unwrap();
         state
@@ -231,7 +279,7 @@ mod tests {
 
     #[tokio::test]
     async fn bridge_routes_auth_status_and_keeps_session() {
-        let state = DesktopState::new(App::in_memory().await);
+        let state = DesktopState::new(App::in_memory().await, &temp_dir());
         let st = bridge(&state, MAIN, "auth.status", json!({})).await.unwrap();
         assert_eq!(st["setupNeeded"], true);
         let setup = json!({ "guardianName": "Nick", "login": "nick", "password": "a long password", "householdName": "Home", "jurisdictionId": "US-TX", "timezone": "America/Chicago" });
@@ -287,5 +335,34 @@ mod tests {
         bridge(&state, &k, "kiosk.leave", json!({ "password": "a long password" })).await.unwrap();
         // The kiosk session is gone.
         assert_eq!(bridge(&state, &k, "auth.me", json!({})).await.unwrap_err()["error"]["code"], "forbidden");
+    }
+
+    /// S309: creating a stdio connection starts the local MCP endpoint, `server.mcpInfo` says how
+    /// to launch `hearth-mcp`, and revoking the last stdio connection stops the endpoint.
+    #[tokio::test]
+    async fn stdio_connections_start_and_stop_the_local_mcp_endpoint() {
+        let state = setup().await;
+        let file = state.mcp_local.endpoint_file().to_path_buf();
+        let info = bridge(&state, MAIN, "server.mcpInfo", json!({})).await.unwrap();
+        assert_eq!(info["running"], false);
+        assert!(info["command"].as_str().unwrap().contains("hearth-mcp"), "{info}");
+        assert!(info["exists"].is_boolean());
+
+        let http = json!({ "appName": "Web app", "scope": "read", "transport": "http" });
+        bridge(&state, MAIN, "mcp.connection.create", http).await.unwrap();
+        assert_eq!(bridge(&state, MAIN, "server.mcpInfo", json!({})).await.unwrap()["running"], false);
+
+        let stdio = json!({ "appName": "Desk app", "scope": "read", "transport": "stdio" });
+        let created = bridge(&state, MAIN, "mcp.connection.create", stdio).await.unwrap();
+        let info = bridge(&state, MAIN, "server.mcpInfo", json!({})).await.unwrap();
+        assert_eq!(info["running"], true);
+        assert_eq!(info["householdId"], created["householdId"]);
+        assert!(file.exists());
+
+        let id = created["connection"]["id"].clone();
+        bridge(&state, MAIN, "mcp.connection.revoke", json!({ "id": id })).await.unwrap();
+        assert_eq!(bridge(&state, MAIN, "server.mcpInfo", json!({})).await.unwrap()["running"], false);
+        assert!(!file.exists());
+        let _ = std::fs::remove_dir_all(file.parent().unwrap());
     }
 }

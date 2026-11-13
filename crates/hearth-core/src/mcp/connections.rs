@@ -168,6 +168,20 @@ pub async fn revoke_at(pool: &Pool, actor: &Actor, id: &str, now: UtcTime) -> Co
     get(pool, &actor.household_id, id).await
 }
 
+/// The household that has an unrevoked stdio connection not yet expired at `now`, if any: the
+/// desktop's local endpoint runs only while one exists (S309, ADR-108). A desktop database holds one
+/// household; were there more, the oldest connection's household is returned.
+pub async fn stdio_household_at(pool: &Pool, now: UtcTime) -> CoreResult<Option<String>> {
+    Ok(sqlx::query_scalar(
+        "SELECT household_id FROM mcp_connection
+         WHERE transport='stdio' AND revoked_at IS NULL AND expires_at > ?
+         ORDER BY created_at, id LIMIT 1",
+    )
+    .bind(format_iso(now))
+    .fetch_optional(pool)
+    .await?)
+}
+
 /// Why a token was refused. The variants that name a connection are written to the AI log
 /// ([`super::log::log_denial`]); an unknown token names no household, so it is not.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -610,5 +624,21 @@ mod tests {
         assert_eq!(crate::drafts::get(&pool, &g, &id).await.unwrap().mcp_app_name.as_deref(), Some("Desk app"));
         revoke_at(&pool, &g, &c.connection.id, t0()).await.unwrap();
         assert_eq!(crate::drafts::get(&pool, &g, &id).await.unwrap().mcp_app_name.as_deref(), Some("Desk app"));
+    }
+
+    /// The desktop's local endpoint runs only while a live stdio connection exists (S309).
+    #[tokio::test]
+    async fn stdio_household_is_found_only_for_a_live_stdio_connection() {
+        let pool = open_in_memory().await.unwrap();
+        let g = guardian(&pool, "sam").await;
+        assert_eq!(stdio_household_at(&pool, t0()).await.unwrap(), None);
+        create(&pool, &g, Transport::Http, t0()).await;
+        assert_eq!(stdio_household_at(&pool, t0()).await.unwrap(), None, "an HTTP connection doesn't count");
+        let c = create(&pool, &g, Transport::Stdio, t0()).await;
+        assert_eq!(stdio_household_at(&pool, t0()).await.unwrap().as_deref(), Some(g.household_id.as_str()));
+        let later = t0() + Duration::days(LIFETIME_DAYS);
+        assert_eq!(stdio_household_at(&pool, later).await.unwrap(), None, "expired");
+        revoke_at(&pool, &g, &c.connection.id, t0()).await.unwrap();
+        assert_eq!(stdio_household_at(&pool, t0()).await.unwrap(), None, "revoked");
     }
 }

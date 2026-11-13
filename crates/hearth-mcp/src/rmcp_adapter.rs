@@ -12,7 +12,9 @@ use rmcp::model::{
     ResourceTemplate, Role, ServerCapabilities, ServerConfig, Tool, ToolAnnotations,
 };
 use rmcp::service::RequestContext;
-use rmcp::{RoleServer, ServerHandler};
+use rmcp::{RoleServer, ServerHandler, ServiceExt};
+use tokio::io::{AsyncRead, AsyncWrite};
+use tokio_util::sync::CancellationToken;
 
 use crate::surface::{Caller, McpSurface, PromptInfo, ProtocolError, ToolInfo, ToolOutcome, Transport};
 
@@ -51,6 +53,21 @@ impl<S: McpSurface> RmcpServer<S> {
     /// connection or reaching its expiry takes effect at once.
     pub fn local(surface: S, token: impl Into<Arc<str>>) -> Self {
         Self { surface, auth: Auth::Token(token.into()) }
+    }
+
+    /// Serve one MCP session over a byte stream (the desktop's local socket, S309) until the peer
+    /// closes it or `ct` is cancelled.
+    pub(crate) async fn serve_stream<R, W>(self, r: R, w: W, ct: CancellationToken) -> Result<(), String>
+    where
+        R: AsyncRead + Send + Unpin + 'static,
+        W: AsyncWrite + Send + Unpin + 'static,
+    {
+        // `serve` waits for the client's first message, so cancellation is watched here too.
+        let running = tokio::select! {
+            r = self.serve_with_ct((r, w), ct.clone()) => r.map_err(|e| e.to_string())?,
+            _ = ct.cancelled() => return Ok(()),
+        };
+        running.waiting().await.map(|_| ()).map_err(|e| e.to_string())
     }
 
     #[cfg(test)]
