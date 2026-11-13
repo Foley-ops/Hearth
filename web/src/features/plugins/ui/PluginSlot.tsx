@@ -53,24 +53,42 @@ export function PluginView({
 }
 
 /** Every view plugins contribute to `slot`, each in its own card with the plugin named. */
-export function PluginSlot({ slot, params }: { slot: Contribution['slot']; params?: Record<string, unknown> }) {
+export function PluginSlot({
+  slot,
+  params,
+  heading,
+}: {
+  slot: Contribution['slot'];
+  params?: Record<string, unknown>;
+  /** A section heading, shown only when some plugin fills the slot. */
+  heading?: string;
+}) {
   const list = useCommand<Contribution[]>('plugin.slots', { slot }, { staleTime: 60_000 });
   if (!list.data?.length) return null;
+  const cards = list.data.map((c) => (
+    <Card key={`${c.pluginId}/${c.view}`} className="plugin-card" as="aside">
+      <p className="overline">{t('pluginUi.from', { name: c.pluginName })}</p>
+      <PluginView c={c} params={params} />
+    </Card>
+  ));
+  if (!heading) return <>{cards}</>;
   return (
-    <>
-      {list.data.map((c) => (
-        <Card key={`${c.pluginId}/${c.view}`} className="plugin-card" as="aside">
-          <p className="overline">{t('pluginUi.from', { name: c.pluginName })}</p>
-          <PluginView c={c} params={params} />
-        </Card>
-      ))}
-    </>
+    <section className="progress-section" aria-labelledby={`slot-${slot}-h`}>
+      <h2 id={`slot-${slot}-h`}>{heading}</h2>
+      {cards}
+    </section>
   );
 }
 
-/** Progress → reports from plugins (the Progress screen arrives in Phase 21). */
+/** Progress → reports from plugins (the `progress.report` slot), for the student on screen. */
 export function PluginReports({ studentId }: { studentId?: string }) {
-  return <PluginSlot slot="progress.report" params={studentId ? { student_id: studentId } : {}} />;
+  return (
+    <PluginSlot
+      slot="progress.report"
+      params={studentId ? { student_id: studentId } : {}}
+      heading={t('pluginUi.moreReports')}
+    />
+  );
 }
 
 /** Sidebar links to plugin pages. */

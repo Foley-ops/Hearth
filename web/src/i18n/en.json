@@ -1150,7 +1150,8 @@
     "failed": "{name} could not show this view: {why}",
     "actionDone": "{label}: done.",
     "draftsWaiting": "{n} drafts are waiting for your approval.",
-    "draftsRefused": "Dropped proposals the plugin may not make: {n}."
+    "draftsRefused": "Dropped proposals the plugin may not make: {n}.",
+    "moreReports": "More reports"
   },
   "install": {
     "title": "Install {name}?",

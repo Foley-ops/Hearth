@@ -46,3 +46,61 @@ test('the nav has Progress between Gradebook and Books', async () => {
   expect(keys.indexOf('nav.progress')).toBe(keys.indexOf('nav.gradebook') + 1);
   expect(keys.indexOf('nav.books')).toBe(keys.indexOf('nav.progress') + 1);
 });
+
+test('the reading-report plugin renders on /progress for the student on screen', async () => {
+  const calls = signedInGuardian({
+    'progress.summary': (p: { studentId: string }) => emptySummary(p.studentId),
+    'plugin.slots': (p: { slot: string }) =>
+      p.slot === 'progress.report'
+        ? [
+            {
+              pluginId: 'org.hearth.example.reading-report',
+              pluginName: 'Reading minutes report',
+              slot: 'progress.report',
+              view: 'ui/report.json',
+              title: 'Reading minutes by week',
+              actions: [{ id: 'export_csv', label: 'Export reading minutes (CSV)', confirm: null }],
+            },
+          ]
+        : [],
+    'plugin.render': (p: { params: { student_id?: string } }) => ({
+      ui: '1',
+      title: 'Reading minutes by week',
+      blocks: [
+        {
+          type: 'stat',
+          label: 'This week',
+          value: p.params.student_id === 'eli' ? '55 min' : '0 min',
+          note: 'Week of Nov 9',
+        },
+        {
+          type: 'chart',
+          kind: 'bar',
+          title: 'Minutes per week',
+          x: ['Nov 2', 'Nov 9'],
+          series: [{ name: 'Eli', values: [20, 55] }],
+        },
+        {
+          type: 'table',
+          caption: 'Minutes per week',
+          columns: ['Week of', 'Eli'],
+          rows: [
+            ['Nov 9', 55],
+            ['Nov 2', 20],
+          ],
+        },
+        { type: 'button', label: 'Export CSV', action: 'export_csv' },
+      ],
+    }),
+  });
+  const { container } = renderAt(<ProgressPage />, '/progress');
+  const section = await screen.findByRole('region', { name: 'More reports' });
+  expect(await within(section).findByText('55 min')).toBeInTheDocument();
+  expect(within(section).getByText('From Reading minutes report')).toBeInTheDocument();
+  expect(calls.find((c) => c.command === 'plugin.render')?.payload).toMatchObject({
+    pluginId: 'org.hearth.example.reading-report',
+    slot: 'progress.report',
+    params: { student_id: 'eli' },
+  });
+  expect(await axeViolations(container)).toEqual([]);
+});
