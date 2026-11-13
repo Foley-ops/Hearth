@@ -215,6 +215,17 @@ pub async fn summary(pool: &Pool, actor: &Actor, now: DateTime<Utc>) -> CoreResu
             });
         }
     }
+    // Plugins paused after failed event deliveries (Plugin API v1 §7): the guardian is told here.
+    if actor.is_guardian() {
+        for (id, name) in crate::plugins::events::paused(pool, &actor.household_id).await? {
+            needs.push(Need {
+                kind: "plugin".into(),
+                title: format!("{name} was paused"),
+                detail: "It failed five times in a row. Its events are waiting.".into(),
+                target: id,
+            });
+        }
+    }
     let windows = crate::programs::window::list(pool, &hh.jurisdiction_id, now).await?;
     for w in &windows {
         let opens = w.opens_at.as_deref().and_then(|o| DateTime::parse_from_rfc3339(o).ok());

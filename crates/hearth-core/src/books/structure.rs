@@ -197,8 +197,16 @@ pub async fn set_status(pool: &Pool, actor: &Actor, id: &str, status: &str) -> C
     if !STATUSES.contains(&status) {
         return Err(CoreError::invalid("status", "Unknown status"));
     }
-    get_node(pool, actor, id).await?;
+    let before = get_node(pool, actor, id).await?;
     sqlx::query("UPDATE structure_node SET status=? WHERE id=?").bind(status).bind(id).execute(pool).await?;
+    if status == "done" && before.status != "done" {
+        let student: Option<String> = sqlx::query_scalar("SELECT student_id FROM textbook WHERE id=?")
+            .bind(&before.textbook_id)
+            .fetch_optional(pool)
+            .await?;
+        let ev = json!({ "textbook_id": before.textbook_id, "node_id": id, "student_id": student });
+        crate::plugins::events::emit(pool, &actor.household_id, "textbook.section_done", ev).await;
+    }
     get_node(pool, actor, id).await
 }
 

@@ -78,6 +78,25 @@ impl App {
     pub fn start_background(self: &Arc<Self>) {
         let clock = Arc::new(hearth_core::programs::poller::SystemClock);
         self.programs.clone().spawn(clock);
+        // Plugin events (Plugin API v1 §7): delivered soon after they are emitted, retried every minute;
+        // clock events (week, term, compliance due) are checked on the same beat.
+        let app = self.clone();
+        tokio::spawn(async move {
+            loop {
+                let opts = hearth_core::plugins::runtime::RunOptions::default();
+                let blobs = |h: &str| app.blobs_for(h);
+                if let Err(e) = hearth_core::plugins::events::tick(&app.pool, chrono::Utc::now()).await {
+                    tracing::warn!("plugin clock events failed: {e}");
+                }
+                if let Err(e) = hearth_core::plugins::events::deliver(&app.pool, &blobs, &opts).await {
+                    tracing::warn!("plugin event delivery failed: {e}");
+                }
+                tokio::select! {
+                    _ = hearth_core::plugins::events::WAKE.notified() => {}
+                    _ = tokio::time::sleep(std::time::Duration::from_secs(60)) => {}
+                }
+            }
+        });
         let app = self.clone();
         tokio::spawn(async move {
             loop {

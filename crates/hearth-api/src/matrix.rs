@@ -263,6 +263,7 @@ pub const ROWS: &[Row] = &[
     ("pack.uninstallPreview", r#"{"id":"missing"}"#, [A, D, D, D]),
     ("pack.uninstall", r#"{"id":"missing","confirm":true}"#, [A, D, D, D]),
     ("pack.approveUpdate", r#"{"id":"missing","approved":[]}"#, [A, D, D, D]),
+    ("pack.resume", r#"{"id":"missing"}"#, [A, D, D, D]),
     // library
     ("library.resources", "{}", [A, A, D, D]),
     ("library.studies", "{}", [A, A, D, D]),

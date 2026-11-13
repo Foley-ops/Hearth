@@ -22,8 +22,24 @@ pub const DRAFTABLE: [&str; 5] = ["schedule", "assignments", "lessons", "portfol
 /// `{ entity, op: create|update, data }` → `{ draft_id }`, with `draft:<entity>`. The change lands in
 /// the guardian's drafts inbox; nothing is written until a guardian accepts it.
 pub fn draft(ctx: &HostCtx, input: Value) -> Result<Value, HostError> {
+    let id = ctx.rt.block_on(propose(&ctx.pool, &ctx.actor.household_id, &ctx.plugin_id, &ctx.granted, &input))?;
+    Ok(json!({ "draft_id": id }))
+}
+
+/// Check a proposed change (`{ entity, op, data }`) against the plugin's grants and store it as a
+/// pending draft. Shared by `hearth_draft` and the `drafts` an export returns.
+pub async fn propose(
+    pool: &crate::db::Pool,
+    household_id: &str,
+    plugin_id: &str,
+    granted: &[String],
+    input: &Value,
+) -> Result<String, HostError> {
     let entity = input["entity"].as_str().unwrap_or("");
-    ctx.require(&format!("draft:{entity}"))?;
+    let cap = format!("draft:{entity}");
+    if !granted.contains(&cap) {
+        return Err(HostError::Denied(format!("capability denied: {cap}")));
+    }
     if !DRAFTABLE.contains(&entity) {
         return Err(HostError::Failed(format!("{entity} cannot be drafted")));
     }
@@ -41,14 +57,13 @@ pub fn draft(ctx: &HostCtx, input: Value) -> Result<Value, HostError> {
     };
     let d = crate::drafts::NewDraft {
         source: crate::drafts::Source::Plugin,
-        feature_key: ctx.plugin_id.clone(),
-        plugin_id: Some(ctx.plugin_id.clone()),
+        feature_key: plugin_id.to_string(),
+        plugin_id: Some(plugin_id.to_string()),
         target_type: entity.to_string(),
         target_id,
         payload: json!({ "op": op, "data": data }),
     };
-    let id = ctx.rt.block_on(crate::drafts::create(&ctx.pool, &ctx.actor.household_id, d))?;
-    Ok(json!({ "draft_id": id }))
+    Ok(crate::drafts::create(pool, household_id, d).await?)
 }
 
 /// Plugin-private storage per plugin per household (§6).

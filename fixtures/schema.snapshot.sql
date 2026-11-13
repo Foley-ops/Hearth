@@ -9,6 +9,8 @@ CREATE UNIQUE INDEX household_signin_code ON household(signin_code);
 CREATE INDEX note_student ON note(student_id, on_date);
 CREATE INDEX plugin_call_log_plugin ON plugin_call_log(household_id, plugin_id, at);
 CREATE INDEX plugin_definition_plugin ON plugin_definition(plugin_id, kind);
+CREATE INDEX plugin_delivery_pending ON plugin_delivery(status, household_id, plugin_id);
+CREATE INDEX plugin_event_seq ON plugin_event(household_id, seq);
 CREATE INDEX resource_source_pack ON resource(source_pack_id);
 CREATE INDEX schedule_block_source_pack ON schedule_block(source_pack_id);
 CREATE INDEX study_source_pack ON study(source_pack_id);
@@ -133,11 +135,18 @@ CREATE TABLE plugin_call_log (id TEXT PRIMARY KEY, household_id TEXT NOT NULL RE
   bytes_in INTEGER NOT NULL, bytes_out INTEGER NOT NULL, at TEXT NOT NULL);
 CREATE TABLE plugin_definition (id TEXT PRIMARY KEY, plugin_id TEXT NOT NULL, kind TEXT NOT NULL,
   key TEXT NOT NULL, body_json TEXT NOT NULL);
+CREATE TABLE plugin_delivery (household_id TEXT NOT NULL REFERENCES household(id), plugin_id TEXT NOT NULL,
+  event_id TEXT NOT NULL REFERENCES plugin_event(id) ON DELETE CASCADE,
+  status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','delivered')),
+  attempts INTEGER NOT NULL DEFAULT 0, last_error TEXT, delivered_at TEXT,
+  PRIMARY KEY (household_id, plugin_id, event_id));
+CREATE TABLE plugin_event (id TEXT PRIMARY KEY, household_id TEXT NOT NULL REFERENCES household(id),
+  seq INTEGER NOT NULL, event TEXT NOT NULL, payload_json TEXT NOT NULL, at TEXT NOT NULL);
 CREATE TABLE plugin_install (household_id TEXT NOT NULL REFERENCES household(id), plugin_id TEXT NOT NULL,
   api TEXT NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('content','code')), version TEXT NOT NULL, name TEXT NOT NULL,
   manifest_json TEXT NOT NULL, package_blob TEXT NOT NULL, granted_json TEXT NOT NULL DEFAULT '[]', pending_json TEXT,
   enabled INTEGER NOT NULL DEFAULT 1, paused INTEGER NOT NULL DEFAULT 0, signature_json TEXT NOT NULL DEFAULT '{}',
-  installed_at TEXT NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY (household_id, plugin_id));
+  installed_at TEXT NOT NULL, updated_at TEXT NOT NULL, event_failures INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (household_id, plugin_id));
 CREATE TABLE plugin_kv (household_id TEXT NOT NULL REFERENCES household(id), plugin_id TEXT NOT NULL,
   key TEXT NOT NULL, value_json TEXT NOT NULL, size INTEGER NOT NULL, updated_at TEXT NOT NULL,
   PRIMARY KEY (household_id, plugin_id, key));

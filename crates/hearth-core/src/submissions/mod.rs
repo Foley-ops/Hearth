@@ -240,6 +240,9 @@ pub async fn submit(pool: &Pool, actor: &Actor, id: &str) -> CoreResult<Detail> 
         .await?;
     assignments::set_status(pool, &d.assignment.row.id, "submitted").await?;
     audit::record(pool, Some(actor), "submission.submit", id, json!({})).await?;
+    let ev =
+        json!({ "assignment_id": d.assignment.row.id, "student_id": d.assignment.row.student_id, "submitted_at": now });
+    crate::plugins::events::emit(pool, &actor.household_id, "assignment.submitted", ev).await;
     if d.assignment.row.grading_mode == "auto" && !d.assignment.items.is_empty() {
         let fresh = get(pool, actor, id).await?;
         let (correct, review) = auto_check(pool, &fresh).await?;

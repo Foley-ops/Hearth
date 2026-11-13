@@ -106,6 +106,7 @@ export function PluginsPage() {
   const packs = useCommand<PackView[]>('pack.list', {});
   const setEnabled = useMutationCommand('pack.setEnabled', INVALIDATE);
   const approve = useMutationCommand('pack.approveUpdate', INVALIDATE);
+  const resume = useMutationCommand('pack.resume', INVALIDATE);
   const [busy, setBusy] = useState(false);
   const [summary, setSummary] = useState<UninstallSummary | null>(null);
   const [unsigned, setUnsigned] = useState<{ data: string; message: string } | null>(null);
@@ -176,6 +177,15 @@ export function PluginsPage() {
         >
           <p className="small muted">{[p.id, `v${p.version}`, p.license].filter(Boolean).join(' · ')}</p>
           {!p.enabled && <p className="small">{t('plugins.hiddenNote')}</p>}
+          {p.enabled && p.paused && (
+            <div className="pending-update" role="status">
+              <p className="small">{t('plugins.pausedNote')}</p>
+              <Button size="small" onClick={() => resume.mutate({ id: p.id })}>
+                {t('plugins.resume')}
+                <span className="visually-hidden">{`: ${p.name}`}</span>
+              </Button>
+            </div>
+          )}
           <div className="row wrap">
             <span className="small strong">{t('plugins.provides')}</span>
             {p.provides.map((x) => (

@@ -180,7 +180,17 @@ impl Loaded {
     }
     pub fn requested(&self) -> Vec<String> {
         match self {
-            Loaded::V1(p) => p.manifest.capabilities.clone(),
+            Loaded::V1(p) => {
+                // Subscribing to an event is a grant too (`events:<event>`), shown on the install screen.
+                let mut caps = p.manifest.capabilities.clone();
+                for e in &p.manifest.events {
+                    let c = format!("events:{e}");
+                    if !caps.contains(&c) {
+                        caps.push(c);
+                    }
+                }
+                caps
+            }
             Loaded::Legacy(_) => vec![],
         }
     }
@@ -783,6 +793,11 @@ pub async fn uninstall(pool: &Pool, actor: &Actor, id: &str, confirm: bool) -> C
         .await?;
     crate::assessment::engine::remove_from_source(pool, &actor.household_id, id).await?;
     sqlx::query("DELETE FROM plugin_kv WHERE household_id=? AND plugin_id=?")
+        .bind(&actor.household_id)
+        .bind(id)
+        .execute(pool)
+        .await?;
+    sqlx::query("DELETE FROM plugin_delivery WHERE household_id=? AND plugin_id=?")
         .bind(&actor.household_id)
         .bind(id)
         .execute(pool)

@@ -101,6 +101,16 @@ test('an update asking for new permissions waits for approval', async () => {
   );
 });
 
+test('a plugin paused after failed deliveries can be resumed', async () => {
+  const paused = { ...pack, kind: 'code' as const, paused: true };
+  const calls = signedInGuardian({ 'pack.list': [paused], 'pack.resume': { ...paused, paused: false } });
+  const { container } = renderAt(<PluginsPage />);
+  expect(await screen.findByText(/paused after five failed deliveries/)).toBeInTheDocument();
+  expect(await axeViolations(container)).toEqual([]);
+  fireEvent.click(screen.getByRole('button', { name: `Resume: ${pack.name}` }));
+  await waitFor(() => expect(calls.find((c) => c.command === 'pack.resume')?.payload).toEqual({ id: pack.id }));
+});
+
 test('an unsigned package needs the guardian to choose to install it anyway', async () => {
   let tries = 0;
   const calls = signedInGuardian({

@@ -204,6 +204,20 @@ pub async fn set_status(
         return Err(CoreError::invalid("status", "Unknown status"));
     }
     let b = blocks::get(pool, &actor.household_id, block_id).await?;
+    let old: String = if b.row.rrule.is_none() {
+        b.row.status.clone()
+    } else {
+        let occ = format_iso(parse_iso(occurrence_start)?);
+        sqlx::query_scalar(
+            "SELECT status FROM block_exception WHERE block_id=? AND occurrence_start=? AND kind='status'",
+        )
+        .bind(block_id)
+        .bind(&occ)
+        .fetch_optional(pool)
+        .await?
+        .flatten()
+        .unwrap_or_else(|| b.row.status.clone())
+    };
     if b.row.rrule.is_none() {
         sqlx::query("UPDATE schedule_block SET status=?, updated_at=? WHERE id=?")
             .bind(status)
@@ -233,7 +247,12 @@ pub async fn set_status(
         block_id,
         json!({ "occurrenceStart": occurrence_start, "status": status }),
     )
-    .await
+    .await?;
+    if old != status {
+        let ev = json!({ "block_id": block_id, "occurrence": occurrence_start, "old": old, "new": status });
+        crate::plugins::events::emit(pool, &actor.household_id, "block.status_changed", ev).await;
+    }
+    Ok(())
 }
 
 #[cfg(test)]

@@ -158,6 +158,8 @@ pub async fn insert(pool: &Pool, actor: &Actor, a: &AssignmentInput) -> CoreResu
     .execute(pool)
     .await?;
     write_items(pool, &id, &answer, &a.items).await?;
+    let ev = json!({ "assignment_id": id, "student_id": a.student_id, "course_id": a.course_id, "due": a.due_date });
+    crate::plugins::events::emit(pool, &actor.household_id, "assignment.created", ev).await;
     get(pool, &actor.household_id, &id).await
 }
 

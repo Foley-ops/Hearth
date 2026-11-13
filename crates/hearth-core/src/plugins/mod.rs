@@ -8,8 +8,9 @@
 
 pub mod audit_log;
 pub mod content;
+pub mod events;
 pub mod host;
-mod host_fns;
+pub(crate) mod host_fns;
 pub mod install;
 pub mod manifest;
 pub mod package;

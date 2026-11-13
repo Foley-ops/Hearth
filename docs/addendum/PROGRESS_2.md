@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, answer IDEA.md questions 1–10 and IDEA_ADDENDUM.md questions 11–15.
 
-**Current step:** S246
+**Current step:** S247
 
 ## Starting point (S233)
 
@@ -206,7 +206,7 @@ New deferrals this plan will need (logged when their steps run): the maintainers
 - [x] S243 · Host runtime limits — a10df24
 - [x] S244 · Host functions: query and draft — 6105093
 - [x] S245 · Drafts inbox (shared) — d0160fa
-- [ ] S246 · Host functions: storage, http, log, now
+- [x] S246 · Host functions: storage, http, log, now — e51e9ab
 - [ ] S247 · Events bus
 - [ ] S248 · Declarative UI renderer
 - [ ] S249 · UI slots
@@ -389,3 +389,4 @@ Q15: code plugins reach Hearth only through capability-checked host functions. T
 - S238: PLUGIN_API §5 says report layouts "read from approved data" but defines no binding; v1 layouts are static UI documents and data-driven reports come from code plugins (`run_report`). A v1.1 binding (entity, fields, filter, needing `read:` capabilities) would let content packs ship live reports.
 - S241: On a hosted Hearth, `pack.install` stays operator-only, because pack definitions are shared catalogs. Once code plugins move to `pack.*` (S243), a hosted household cannot install a code plugin itself. Allowing code-only packages (no `provides`) per household would fix that, but it is outside S241.
 - S244: `read:progress` is in the capability vocabulary but has no `hearth_query` view yet; it is added with the progress analytics (Phase 21, S259+). Until then a query for `progress` fails with "progress cannot be read".
+- S247: `hearth_http` checks the URL's host name against `net:<host>` but does not check where it resolves; a listed public name that resolves to a private address would be reached. Consider refusing private and loopback addresses outside tests (v1.1 hardening).

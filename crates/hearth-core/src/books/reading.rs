@@ -123,6 +123,8 @@ pub async fn log_session(pool: &Pool, actor: &Actor, s: SessionInput) -> CoreRes
     .bind(s.chapters)
     .execute(pool)
     .await?;
+    let ev = json!({ "entry_id": e.id, "student_id": e.student_id, "minutes": s.minutes, "pages": s.pages, "chapters": s.chapters });
+    crate::plugins::events::emit(pool, &actor.household_id, "reading.session_logged", ev).await;
     audit::record(pool, Some(actor), "reading.logSession", &e.id, json!({ "minutes": s.minutes })).await?;
     Ok(sqlx::query_as("SELECT * FROM reading_session WHERE id=?").bind(&id).fetch_one(pool).await?)
 }
@@ -150,6 +152,9 @@ pub async fn finish(
         .execute(pool)
         .await?;
     audit::record(pool, Some(actor), "reading.finish", id, json!({})).await?;
+    let days = (parse_date(on)? - parse_date(&e.started_on)?).num_days() + 1;
+    let ev = json!({ "entry_id": e.id, "student_id": e.student_id, "days": days });
+    crate::plugins::events::emit(pool, &actor.household_id, "reading.finished", ev).await;
     get_entry(pool, actor, id).await
 }
 

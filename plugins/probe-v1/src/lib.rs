@@ -106,7 +106,8 @@ pub fn render_view(input: String) -> FnResult<String> {
     .to_string())
 }
 
-/// Records each event id in plugin storage; `payload.fail` makes delivery fail.
+/// Records each event id in plugin storage; `payload.fail` makes delivery fail;
+/// `payload.draft` is returned as a proposed draft.
 #[plugin_fn]
 pub fn on_event(input: String) -> FnResult<String> {
     let i = parse(&input)?;
@@ -117,5 +118,8 @@ pub fn on_event(input: String) -> FnResult<String> {
     let mut list = seen["value"].as_array().cloned().unwrap_or_default();
     list.push(json!({ "id": i["id"], "event": i["event"] }));
     host("kv_set", &json!({ "key": "events", "value": list }))?;
+    if !i["payload"]["draft"].is_null() {
+        return Ok(json!({ "ok": true, "drafts": [i["payload"]["draft"]] }).to_string());
+    }
     Ok(json!({ "ok": true }).to_string())
 }
