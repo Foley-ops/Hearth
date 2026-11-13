@@ -11,6 +11,7 @@ use chrono::{Datelike, Duration, NaiveDate};
 use serde::{Deserialize, Serialize};
 
 pub mod snapshot;
+pub mod stats;
 
 /// The range a chart covers (the page's range picker).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

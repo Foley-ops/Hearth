@@ -366,3 +366,16 @@ Reason: PROGRESS_ANALYTICS §2. B1 needs when sections were done, and D1 needs w
 Date: 2026-11-12
 Decision: `hearth-core/src/analytics/` holds one module per metric family (reading, textbooks, grades, habits, external), plus `stats` (robust statistics) and `flags`. Each family has a loader that reads the database into plain structs and pure functions that compute metrics from those structs. Tests feed hand-made tables to the pure functions. Ranges are `weeks4` (the last 28 days), `term` (the current term so far, or the last 12 weeks when there is none) and `year` (since July 1). Weeks run Monday to Sunday in the household's own dates. `metric_snapshot (student_id, metric_key, range_key, computed_at, json)` caches results. It is only a cache: any row can be deleted and computed again, so it never holds the only copy of anything.
 Reason: PROGRESS_ANALYTICS §7. Keeping the math pure makes every number reproducible from the stored data and testable without a database (drift question 14).
+
+## ADR-070: Robust statistics are implemented in-house and seeded
+Date: 2026-11-12
+Decision: `analytics::stats` implements its own statistics and adds no crate:
+- median and unscaled MAD;
+- percentiles by linear interpolation between ranks ("type 7");
+- a trailing rolling median;
+- EWMA, starting from a given value or the first one;
+- a one-sided downward CUSUM, S_t = max(0, S_(t−1) − z_t − k);
+- the Theil–Sen slope (median of pairwise slopes; intercept = median of y − slope·x);
+- a 90% interval from 1,000 bootstrap resamples drawn with a SplitMix64 generator, seeded by the caller.
+"Steady" means the interval includes zero. Trend labels need at least 6 points (§4).
+Reason: PROGRESS_ANALYTICS §4 wants methods that hold up with small samples, and drift question 14 wants every number reproducible from stored data. Seeding the bootstrap makes the same data always give the same interval. Each function is a few lines, and table tests check every one against hand-computed values.
