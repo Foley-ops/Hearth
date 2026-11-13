@@ -2607,7 +2607,7 @@ dependencies = [
 
 [[package]]
 name = "hearth-api"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "base64 0.23.1",
  "chrono",
@@ -2623,7 +2623,7 @@ dependencies = [
 
 [[package]]
 name = "hearth-cli"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "anyhow",
  "chrono",
@@ -2638,7 +2638,7 @@ dependencies = [
 
 [[package]]
 name = "hearth-codeplugins"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "chrono",
  "extism",
@@ -2653,7 +2653,7 @@ dependencies = [
 
 [[package]]
 name = "hearth-community-client"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "axum",
  "matrix-sdk",
@@ -2665,7 +2665,7 @@ dependencies = [
 
 [[package]]
 name = "hearth-core"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "ammonia",
  "argon2",
@@ -2705,7 +2705,7 @@ dependencies = [
 
 [[package]]
 name = "hearth-desktop"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "hearth-api",
  "hearth-core",
@@ -2723,7 +2723,7 @@ dependencies = [
 
 [[package]]
 name = "hearth-discovery"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "axum",
  "getrandom 0.4.3",
@@ -2738,7 +2738,7 @@ dependencies = [
 
 [[package]]
 name = "hearth-feedwatch"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
@@ -2758,7 +2758,7 @@ dependencies = [
 
 [[package]]
 name = "hearth-server"
-version = "0.3.0"
+version = "0.4.0"
 dependencies = [
  "anyhow",
  "axum",

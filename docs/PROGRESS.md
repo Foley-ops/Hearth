@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, fill in the drift checklist from `IDEA.md` §7.
 
-**Current step:** S226
+**Current step:** S227
 
 ## Steps
 
@@ -285,7 +285,7 @@ Update after every step: tick the box, add the commit hash. At each phase gate, 
 - [x] S223 · Student exclusion — 042df54
 - [x] S224 · Moderation — 8d13029
 - [x] S225 · WASM code plugins — d663581
-- [ ] S226 · Example code plugin
+- [x] S226 · Example code plugin — 9d709ea
 - [ ] S227 · v0.4 gate
 
 ### Phase 18 — v0.5: hosted mode, adaptive testing, mobile
@@ -568,6 +568,21 @@ Gate: S219  Date: 2026-11-12
 9 every feature traces to R1–R21 / non-negotiables: yes
 10 everything exportable: yes
 Notes: v0.3 gate. CHECK_E2E=1 scripts/check.sh passes (Rust incl. assessment pack schema/semantic validation, branching engine, skills profile/placement, demo pack end to end, transcript PDF, structure .hpack round trip with answer keys absent, Postgres schema sync; component tests; 12 Playwright specs incl. a new assessment.spec at tablet size and a11y over /assessments and /transcript). Q1/Q2: nothing new leaves the machine; Docker and Postgres are opt-in self-hosting. Q3: students see only their own attempts (matrix rows with $ELI_ATTEMPT; sibling gets 403; attachment ownership checked for assessment uploads); answers, rubrics and reports are adult-only. Q4: the check-in screen runs in the browser/tablet portal. Q7: structure packs refuse book-text and answer-key keys; assessment items are pack-authored (demo pack is the project's own fictional text). Q8: no mockups exist for Assessments, the report or Transcript; they reuse the existing page header, cards, pills and tables. Q9: R9 (testing for progress/placement, v0.3 fixed-form) and v0.3 row (Docker, assessment phase B, transcript PDFs, structure packs with review). Q10: new tables export via the generic exporter; packs are files. Postgres repository layer and educator content are in DEFERRED. Versions bumped to 0.3.0.
+```
+
+```
+Gate: S227  Date: 2026-11-12
+1 offline ok: yes
+2 data local unless guardian enabled sync: yes
+3 students blocked from siblings/guardian data: yes
+4 every student feature works in browser + tablet, no phone: yes
+5 schedule changes by drag and drop, undoable: yes
+6 program dates from feed/pack with source + last checked: yes
+7 no textbook text or problems stored or shipped: yes
+8 screens match mockups: yes
+9 every feature traces to R1–R21 / non-negotiables: yes
+10 everything exportable: yes
+Notes: v0.4 gate. CHECK_E2E=1 scripts/check.sh passes (Rust incl. community client against an in-process mock homeserver, discovery service with no-precise-location and rate-limit tests, moderation, code-plugin host with capability denial/timeouts/net allow-list and the reading-minutes example; component tests; 14 Playwright specs incl. community.spec and codeplugin.spec). Q3 checked with care: (a) students never reach the community: the registry refuses every community.* command for student actors regardless of its role (registry test iterates all community commands), the server answers 403 on /community, /community/ and /community/* for student sessions, the student shell has no Community link, and community.spec verifies 403 on all 19 commands and four paths as Eli; (b) siblings/guardian data: code plugins run as the household but codeplugin.list/runReport are adult-only and install/enable/uninstall guardian-only (matrix), plugin reads are household-scoped and capability-checked; (c) discovery describes children only as age bands and refuses per-child fields. Q1/Q2: community traffic happens only after a guardian configures a homeserver and signs in; plugin network access only to domains the guardian approved; the community session and first-seen date stay local and are excluded from exports. Q7: shared packs reuse the structure/text guards. Q8: Community and the code-plugin section have no mockups; they reuse the shell, cards, pills and tables (the Community nav item is from Main.dc.html). Q9: R10 (community, v0.4) and PROJECT 8.13/8.14. Q10: code_plugin rows export; the Matrix side lives on the homeserver by design. Versions bumped to 0.4.0.
 ```
 
 ## Noticed (not in the current step)

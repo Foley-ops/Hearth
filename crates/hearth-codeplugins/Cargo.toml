@@ -16,7 +16,7 @@ serde_json = "1.0.154"
 sqlx = { version = "0.9", default-features = false, features = ["sqlite", "runtime-tokio"] }
 tokio = { version = "1.54.1", features = ["full"] }
 zip = "9"
-hearth-core = { version = "0.3.0", path = "../hearth-core" }
+hearth-core = { version = "0.4.0", path = "../hearth-core" }
 
 [dev-dependencies]
-hearth-core = { version = "0.3.0", path = "../hearth-core", features = ["testkit"] }
+hearth-core = { version = "0.4.0", path = "../hearth-core", features = ["testkit"] }

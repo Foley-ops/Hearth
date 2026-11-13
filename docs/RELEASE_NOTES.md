@@ -1,5 +1,15 @@
 # Release notes
 
+## v0.4.0
+
+**Community (parents only).** When a Hearth points at a Matrix homeserver (`[community] homeserver`), guardians get **Community**: groups, direct messages, local events with **Add to calendar**, and sharing lesson plans and content packs (**Install pack**). Signing in requires agreeing to the code of conduct. Without a homeserver the community is hidden. Students can never reach it: every community page and command answers 403 for a student session.
+
+**Moderation.** Report a message to the server's administrators, block a parent (their messages disappear for you), make other parents group moderators, take down messages and remove members. New community accounts have lower limits for their first week.
+
+**Discovery service.** `hearth-discovery` is a separate, self-hostable service where parents can publish an opt-in profile (county or metro area only, children as age bands, approaches, interests) and search for others. It refuses coordinates, addresses and ZIP codes and rate-limits searches and new profiles. Hearth has no screen for it yet.
+
+**Code plugins.** WebAssembly plugins (`.hplugin`) run sealed off from your computer and can only do what you approve at install (read students or the reading log, add notes, add reports, reach a listed web domain). The example **Reading minutes by week** plugin adds a report.
+
 ## v0.3.0
 
 **Self-hosting.** A multi-stage `Dockerfile` and `docker-compose.yml` run `hearth-server` with the web app and a data volume (CI builds the image). A `postgres` cargo feature ships the schema translated for PostgreSQL 17 and checked in CI; the services themselves still run on SQLite (see DEFERRED.md).

@@ -87,6 +87,12 @@ Gradebook → **Assessments** keeps results from outside tests (scale score, per
 
 Portfolio → **Transcript** lists courses, final grades and credits by school year. **Add this year’s courses** copies your courses with their gradebook averages; set each final grade and the credits you award, then **Build transcript PDF**.
 
+### Community and code plugins
+
+**Community** appears in the sidebar only when your Hearth has a community server. Sign in with your community account (and agree to the code of conduct) to see your groups. Post a local event with a park or library, never a home address; other parents can add it to their calendar. Use **Report** or **Block** on any message that breaks the rules. Students never see the community.
+
+On **Plugins**, **Install code plugin** shows what the plugin asks to do; untick anything you do not want to allow. A plugin's reports have a **Run** button.
+
 ## 9. Backups and moving your data
 
 Hearth makes a backup every day (the database plus every photo and file) and keeps the last 14 days. **Settings → Backup** lets you choose the folder (an external drive or a synced folder is a good idea), change how many to keep, **Back up now**, and **Restore…** any backup after previewing what would change. A restore first saves a backup of how things are now.
