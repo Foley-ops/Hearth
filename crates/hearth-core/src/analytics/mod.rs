@@ -13,6 +13,7 @@ use serde::{Deserialize, Serialize};
 pub mod reading;
 pub mod snapshot;
 pub mod stats;
+pub mod textbooks;
 
 /// The range a chart covers (the page's range picker).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]

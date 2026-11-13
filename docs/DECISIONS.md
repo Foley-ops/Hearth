@@ -388,3 +388,11 @@ Decision:
 - A3 adds session minutes per week over the range, split by whether the book is read together.
 Weeks are the household's own dates; sessions are already stored by local date.
 Reason: PROGRESS_ANALYTICS §3. Families log either chapters or pages, so pace falls back rather than showing zeros.
+
+## ADR-072: Textbook metric definitions
+Date: 2026-11-12
+Decision: The units of a book are those the existing projection uses: its sections, or else lesson steps, page ranges or chapters. They are listed in book order (depth first, by position).
+- B1 shows each unit's active minutes, summed from `work_time` over the assignments linked to it, and its calendar days, from the first `opened` to the last `submitted` in the household's dates, inclusive. The band is the 25th–75th percentile of the done units' minutes (the mockup's "middle half"), shown with the median and the number of units it rests on.
+- B2 starts at the textbook's start week, or the first week with a unit done. Planned is pace × weeks, capped at the total; done is units marked done by each week's end. A unit done before events were kept counts from the first week. "Behind by" is planned minus done now, also in weeks of planned pace. The projection uses the median of the last 6 weeks' done counts as "likely", the 75th percentile as "early" and the 25th as "late" (none when that is zero). There is no projection before any dated progress or once the book is finished.
+- B3 is the share of auto-checked problems right on the first try, per unit, banded strong (≥ 90), solid (≥ 75), shaky (≥ 50) or weak, and gray when there is no data.
+Reason: PROGRESS_ANALYTICS §3 and the Progress mockup. Every number can be recomputed from stored events.
