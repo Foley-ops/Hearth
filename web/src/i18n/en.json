@@ -1139,5 +1139,14 @@
     "deleteBody": "This removes every record and file for your household and your children from this Hearth. It cannot be undone. Download your data first if you may want it.",
     "typeName": "Type “{name}” to confirm",
     "delete": "Delete everything"
+  },
+  "pluginUi": {
+    "chart": "Chart with {n} series",
+    "x": "Item",
+    "submit": "Submit",
+    "leaveTitle": "Leave Hearth?",
+    "leaveBody": "This opens {host} in your browser, outside Hearth.",
+    "leaveGo": "Open {host}",
+    "rejected": "This plugin view can't be shown: {why}."
   }
 }

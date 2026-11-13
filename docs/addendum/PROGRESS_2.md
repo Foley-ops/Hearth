@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, answer IDEA.md questions 1–10 and IDEA_ADDENDUM.md questions 11–15.
 
-**Current step:** S247
+**Current step:** S248
 
 ## Starting point (S233)
 
@@ -207,7 +207,7 @@ New deferrals this plan will need (logged when their steps run): the maintainers
 - [x] S244 · Host functions: query and draft — 6105093
 - [x] S245 · Drafts inbox (shared) — d0160fa
 - [x] S246 · Host functions: storage, http, log, now — e51e9ab
-- [ ] S247 · Events bus
+- [x] S247 · Events bus — 837a775
 - [ ] S248 · Declarative UI renderer
 - [ ] S249 · UI slots
 - [ ] S250 · Actions

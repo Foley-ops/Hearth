@@ -1,0 +1,96 @@
+/* Plugin UI documents (Plugin API v1 §8), drawn with the app's own tokens. */
+.plugin-doc h2,
+.plugin-doc h3 {
+  margin: 0;
+}
+
+.plugin-stat {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.plugin-stat strong {
+  font-size: 1.5rem;
+  color: var(--color-ink-strong);
+}
+
+.plugin-table {
+  overflow-x: auto;
+}
+
+.plugin-table table {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+.plugin-table th,
+.plugin-table td {
+  text-align: left;
+  padding: 6px 10px;
+  border-bottom: 1px solid var(--color-divider);
+}
+
+.plugin-table caption {
+  text-align: left;
+  font-weight: 600;
+  padding-bottom: 4px;
+}
+
+.plugin-chart svg {
+  width: 100%;
+  max-width: 560px;
+  height: auto;
+}
+
+.plugin-chart .axis {
+  stroke: var(--color-border);
+}
+
+.plugin-chart .tick {
+  font-size: 11px;
+  fill: var(--color-muted);
+}
+
+.plugin-chart .series-blue {
+  fill: var(--student-blue-solid);
+  stroke: var(--student-blue-solid);
+}
+
+.plugin-chart .series-amber {
+  fill: var(--student-amber-solid);
+  stroke: var(--student-amber-solid);
+}
+
+.plugin-chart .series-plum {
+  fill: var(--student-plum-solid);
+  stroke: var(--student-plum-solid);
+}
+
+.plugin-chart .series-teal {
+  fill: var(--student-teal-solid);
+  stroke: var(--student-teal-solid);
+}
+
+.plugin-chart polyline {
+  fill: none;
+}
+
+.plugin-chart .legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.plugin-divider {
+  border: 0;
+  border-top: 1px solid var(--color-divider);
+  width: 100%;
+}
+
+.plugin-doc-error {
+  background: var(--status-danger-bg);
+  color: var(--status-danger-fg);
+  border-radius: 8px;
+  padding: 10px 12px;
+}
