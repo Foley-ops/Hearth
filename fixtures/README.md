@@ -13,3 +13,4 @@ Tests never touch the live network. Everything a test needs from outside lives h
 | `openlibrary/` | Open Library `api/books?jscmd=data` responses by ISBN-13 (metadata only; `key` is a placeholder) |
 | `openalex/` | An OpenAlex work record shaped like the API response (a made-up example, not a real paper) for the research-pack CLI test |
 | `ai/mock/` | Hand-written replies for the mock model provider, by prompt key (see its README) |
+| `ai/openai/` | Hand-written OpenAI-compatible Chat Completions replies (SSE streams, a plain JSON body, errors, a model list) and golden request bodies for the adapter tests |

@@ -1,0 +1,39 @@
+//! An API key in memory. It never prints, serializes or clones itself; only the adapters read it.
+
+use crate::{CoreError, CoreResult};
+
+pub struct ApiKey(String);
+
+impl ApiKey {
+    /// Trims the key, and refuses an empty one, one over 4 KB, or one with control characters.
+    pub fn new(s: impl Into<String>) -> CoreResult<Self> {
+        let s = s.into().trim().to_string();
+        if s.is_empty() || s.len() > 4096 || s.chars().any(char::is_control) {
+            return Err(CoreError::invalid("apiKey", "That doesn't look like an API key"));
+        }
+        Ok(ApiKey(s))
+    }
+
+    pub(in crate::ai) fn expose(&self) -> &str {
+        &self.0
+    }
+}
+
+impl std::fmt::Debug for ApiKey {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("ApiKey(***)")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keys_never_print() {
+        let k = ApiKey::new("  sk-test-SENTINEL  ").unwrap();
+        assert_eq!(k.expose(), "sk-test-SENTINEL");
+        assert_eq!(format!("{k:?}"), "ApiKey(***)");
+        assert!(ApiKey::new(" ").is_err() && ApiKey::new("a\nb").is_err() && ApiKey::new("x".repeat(5000)).is_err());
+    }
+}

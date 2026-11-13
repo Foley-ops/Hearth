@@ -1,0 +1,1 @@
+{"object":"list","data":[{"id":"llama3.1:8b","object":"model","owned_by":"library","context_length":131072},{"id":"qwen2.5-vl:7b","object":"model","max_model_len":32768},{"id":"mistral","object":"model"}]}

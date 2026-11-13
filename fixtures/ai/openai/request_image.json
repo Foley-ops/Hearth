@@ -1,0 +1,12 @@
+{
+  "messages": [
+    { "role": "system", "content": "Be brief." },
+    {
+      "role": "user",
+      "content": [
+        { "type": "text", "text": "Colour?" },
+        { "type": "image_url", "image_url": { "url": "data:image/png;base64,AQID" } }
+      ]
+    }
+  ]
+}

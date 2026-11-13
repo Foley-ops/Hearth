@@ -11,12 +11,11 @@
 use std::collections::{HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use super::provider::{AiError, Cleared, Provider, guard};
+use super::provider::{AiError, Cleared, Provider, from_status, guard};
 use super::types::*;
 use super::{Cap, DataClass, Locality};
 
@@ -161,16 +160,6 @@ fn input_tokens(req: &ChatRequest) -> u32 {
     tokens(n)
 }
 
-/// An HTTP error status as the adapters map it (401/403 key, 429 busy, 5xx provider, other 4xx request).
-pub(in crate::ai) fn from_status(status: u16, body: &str, retry_after: Option<Duration>) -> AiError {
-    match status {
-        401 | 403 => AiError::Auth,
-        429 => AiError::RateLimited { retry_after },
-        500..=599 => AiError::Server { status },
-        _ => AiError::BadRequest(body.chars().take(300).collect()),
-    }
-}
-
 #[async_trait::async_trait]
 impl Provider for MockProvider {
     fn id(&self) -> &str {
@@ -260,6 +249,8 @@ impl Provider for MockProvider {
 
 #[cfg(test)]
 pub(crate) mod tests {
+    use std::time::Duration;
+
     use serde_json::json;
 
     use super::*;

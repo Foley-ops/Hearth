@@ -17,10 +17,18 @@
 
 use serde::{Deserialize, Serialize};
 
+mod http;
+pub mod key;
 pub mod mock;
+pub mod openai;
 pub mod provider;
+mod sse;
+#[cfg(test)]
+mod testing;
 pub mod types;
 
+pub use key::ApiKey;
+pub use openai::{Endpoint, OpenAiCompat};
 pub use provider::{AiError, Cleared, Provider};
 pub use types::*;
 

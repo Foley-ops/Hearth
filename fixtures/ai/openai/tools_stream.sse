@@ -1,0 +1,8 @@
+data: {"id":"chatcmpl-2","model":"llama3.1:8b","choices":[{"index":0,"delta":{"role":"assistant","tool_calls":[{"index":0,"id":"call_7","type":"function","function":{"name":"add","arguments":""}}]},"finish_reason":null}]}
+
+data: {"id":"chatcmpl-2","model":"llama3.1:8b","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":"{\"a\": 2,"}}]},"finish_reason":null}]}
+
+data: {"id":"chatcmpl-2","model":"llama3.1:8b","choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"function":{"arguments":" \"b\": 3}"}}]},"finish_reason":"tool_calls"}]}
+
+data: [DONE]
+

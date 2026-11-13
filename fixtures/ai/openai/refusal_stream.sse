@@ -1,0 +1,6 @@
+data: {"id":"chatcmpl-4","model":"gpt-x","choices":[{"index":0,"delta":{"role":"assistant","content":null,"refusal":"I can't "},"finish_reason":null}]}
+
+data: {"id":"chatcmpl-4","model":"gpt-x","choices":[{"index":0,"delta":{"refusal":"help with that."},"finish_reason":"stop"}]}
+
+data: [DONE]
+

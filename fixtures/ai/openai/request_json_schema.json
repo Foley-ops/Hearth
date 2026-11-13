@@ -1,0 +1,17 @@
+{
+  "model": "llama3.1:8b",
+  "messages": [
+    { "role": "system", "content": "Be brief." },
+    { "role": "user", "content": "Hello" }
+  ],
+  "stream": true,
+  "stream_options": { "include_usage": true },
+  "max_tokens": 256,
+  "response_format": {
+    "type": "json_schema",
+    "json_schema": {
+      "name": "sum",
+      "schema": { "type": "object", "properties": { "sum": { "type": "integer" } }, "required": ["sum"] }
+    }
+  }
+}

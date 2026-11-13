@@ -115,6 +115,16 @@ impl From<AiError> for CoreError {
     }
 }
 
+/// An HTTP error status as the adapters map it (401/403 key, 429 busy, 5xx provider, other 4xx request).
+pub(in crate::ai) fn from_status(status: u16, body: &str, retry_after: Option<Duration>) -> AiError {
+    match status {
+        401 | 403 => AiError::Auth,
+        429 => AiError::RateLimited { retry_after },
+        500..=599 => AiError::Server { status },
+        _ => AiError::BadRequest(body.chars().take(300).collect()),
+    }
+}
+
 /// A request that passed the gateway: policy, pseudonymization, the leak scan and the call log.
 /// Only `crate::ai` can build one (the gateway, and the probe's constant D0 requests).
 #[derive(Debug)]

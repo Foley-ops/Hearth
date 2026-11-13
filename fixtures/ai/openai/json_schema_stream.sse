@@ -1,0 +1,6 @@
+data: {"id":"chatcmpl-3","model":"llama3.1:8b","choices":[{"index":0,"delta":{"content":"{\"sum\""},"finish_reason":null}]}
+
+data: {"id":"chatcmpl-3","model":"llama3.1:8b","choices":[{"index":0,"delta":{"content":": 5}"},"finish_reason":"stop"}]}
+
+data: [DONE]
+
