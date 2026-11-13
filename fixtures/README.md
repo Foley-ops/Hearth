@@ -14,3 +14,4 @@ Tests never touch the live network. Everything a test needs from outside lives h
 | `openalex/` | An OpenAlex work record shaped like the API response (a made-up example, not a real paper) for the research-pack CLI test |
 | `ai/mock/` | Hand-written replies for the mock model provider, by prompt key (see its README) |
 | `ai/openai/` | Hand-written OpenAI-compatible Chat Completions replies (SSE streams, a plain JSON body, errors, a model list) and golden request bodies for the adapter tests |
+| `ai/anthropic/` | Hand-written Anthropic Messages API replies (SSE streams with thinking, tool use, JSON, refusal and error events; a 401 body; two model-list pages) and a golden request body |

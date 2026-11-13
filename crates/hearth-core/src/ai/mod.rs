@@ -17,6 +17,7 @@
 
 use serde::{Deserialize, Serialize};
 
+pub mod anthropic;
 mod http;
 pub mod key;
 pub mod mock;
@@ -27,6 +28,7 @@ mod sse;
 mod testing;
 pub mod types;
 
+pub use anthropic::Anthropic;
 pub use key::ApiKey;
 pub use openai::{Endpoint, OpenAiCompat};
 pub use provider::{AiError, Cleared, Provider};

@@ -530,3 +530,20 @@ Decision: `ai::OpenAiCompat` calls `POST {base}/chat/completions`; the stored ba
 - **No new crates:** reqwest's `chunk()` streams without `futures` or an event-source crate.
 - **Tests:** a test-only `FakeServer` replays hand-written fixtures in `fixtures/ai/openai/` in 7-byte pieces and records each request.
 Reason: S289. One adapter covers every local runtime Hearth recommends, and tests never reach the network.
+
+## ADR-088: The Anthropic adapter uses raw HTTP and sends only what every version accepts
+Date: 2026-11-13
+Decision: `ai::Anthropic` calls `POST {origin}/v1/messages` over raw HTTP, because Rust has no official Anthropic SDK. It shares the SSE decoder, client rules, redaction and timeouts with the OpenAI-compatible adapter (ADR-087). A base URL that already ends in `/v1` is accepted.
+- **Version:** `anthropic-version: 2026-10-21` (current) for `api.anthropic.com`, and `2023-06-01` for any other host, since local runtimes that expose an Anthropic-compatible API may know only that one. The request is valid on both. It never sends `temperature`, `top_p` or `top_k` (rejected on `2026-10-21`), documents in assistant turns, or citations.
+- **Never sent at all:** `thinking` (current models think by default, the reasoning is never shown, and its tokens count against `max_tokens`), and a forced `tool_choice` (current models reject it). Tool choice is always the model's.
+- **Structured output:** `output_config.format = {type: "json_schema", schema}`; `output_format` is deprecated. The API needs `additionalProperties: false` on every object and refuses numeric, string-length and array-size limits, so a copy of the schema without them is sent. Hearth still validates the answer against the full schema (S296).
+- **Request content:** images are base64 `image` blocks; tools are `{name, description, input_schema}`.
+- **Stream handling:**
+  - Thinking blocks, `thinking_delta` and `signature_delta` are skipped. `input_json_delta` pieces are joined at `content_block_stop`.
+  - `stop_reason: "refusal"` (HTTP 200) becomes `AiError::Refused` with its explanation.
+  - An `error` event maps `overloaded_error` to a 529 (another model may be tried), rate limits to "busy", and authentication errors to "key".
+  - A stream that ends without `message_stop` or a stop reason is "cut off", never a partial answer.
+- **Models:** `GET /v1/models` follows `has_more` / `last_id` (at most 20 pages) and reads `max_input_tokens` as the context window.
+- **Not added:** the server-side refusal fallback beta. Model choice and fallback belong to the gateway's router (S295), across every provider.
+- **Fixtures:** written by hand from the documented formats. Re-recording them against the real API is in DEFERRED.md.
+Reason: S290. Verified against the claude-api reference (API version 2026-10-21 notes, streaming events, structured-output schema limits, Models API fields).
