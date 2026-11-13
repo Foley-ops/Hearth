@@ -337,6 +337,48 @@ mod tests {
         assert_eq!(bridge(&state, &k, "auth.me", json!({})).await.unwrap_err()["error"]["code"], "forbidden");
     }
 
+    /// S312: the connected-apps screen reads `server.mcpInfo`; only a guardian in the main window
+    /// gets it (a student's kiosk window and a co-teacher are refused).
+    #[tokio::test]
+    async fn server_mcp_info_is_guardian_only() {
+        let state = setup().await;
+        let me = bridge(&state, MAIN, "auth.me", json!({})).await.unwrap();
+        let hh = me["household"]["id"].as_str().unwrap().to_string();
+        let user_id = me["user"]["id"].as_str().unwrap().to_string();
+        let info = bridge(&state, MAIN, "server.mcpInfo", json!({})).await.unwrap();
+        assert_eq!(info["householdId"], json!(hh));
+
+        let actor = hearth_core::auth::Actor {
+            user_id: user_id.clone(),
+            role: Role::Guardian,
+            household_id: hh,
+            student_id: None,
+        };
+        let eli = hearth_core::students::create(
+            &state.app.pool,
+            &actor,
+            NewStudent { display_name: "Eli".into(), birthdate: "2015-09-01".into(), ..Default::default() },
+        )
+        .await
+        .unwrap()
+        .id;
+        users::set_student_pin(&state.app.pool, &actor, &eli, "1111").await.unwrap();
+        let k = bridge(&state, MAIN, "kiosk.open", json!({ "studentId": eli })).await.unwrap()["label"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        let err = bridge(&state, &k, "server.mcpInfo", json!({})).await.unwrap_err();
+        assert_eq!(err["error"]["code"], "forbidden");
+
+        sqlx::query("UPDATE app_user SET role='coteacher' WHERE id=?")
+            .bind(&user_id)
+            .execute(&state.app.pool)
+            .await
+            .unwrap();
+        let err = bridge(&state, MAIN, "server.mcpInfo", json!({})).await.unwrap_err();
+        assert_eq!(err["error"]["code"], "forbidden");
+    }
+
     /// S309: creating a stdio connection starts the local MCP endpoint, `server.mcpInfo` says how
     /// to launch `hearth-mcp`, and revoking the last stdio connection stops the endpoint.
     #[tokio::test]

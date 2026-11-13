@@ -127,3 +127,47 @@
 .ai-settings .ai-model-fields .field {
   max-width: 16rem;
 }
+
+/* Settings → AI → Connected apps */
+.ai-settings .mcp-apps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: flex-start;
+}
+.ai-settings .mcp-apps-list {
+  flex: 2 1 460px;
+}
+.ai-settings .mcp-connect {
+  flex: 1 1 320px;
+}
+.ai-settings .mcp-app {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 10px;
+  background: var(--color-surface-subtle);
+}
+.ai-settings .mcp-app-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+.ai-settings .mcp-revoke {
+  color: var(--status-danger-fg);
+}
+.mcp-code {
+  margin: 0;
+  padding: 10px 12px;
+  border-radius: 8px;
+  background: var(--status-inverse-bg);
+  color: var(--status-inverse-fg);
+  font-size: 12px;
+  overflow-x: auto;
+  white-space: pre;
+  max-width: 100%;
+}

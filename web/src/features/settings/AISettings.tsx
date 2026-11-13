@@ -1,11 +1,13 @@
 import { AiLog } from './AiLog';
 import { DraftsInbox } from './DraftsInbox';
 import { useState, type FormEvent } from 'react';
-import type { ApiError } from '../../api/call';
+import { useQueryClient } from '@tanstack/react-query';
+import { call, isTauri, type ApiError } from '../../api/call';
 import { useCommand, useMutationCommand } from '../../api/hooks';
 import {
   Button,
   Card,
+  Checkbox,
   Dialog,
   EmptyState,
   Field,
@@ -142,7 +144,7 @@ export function AISettings() {
         {o && tab === 'providers' && <ProvidersTab o={o} />}
         {o && tab === 'features' && <FeaturesTab o={o} />}
         {o && tab === 'students' && <StudentsTab o={o} />}
-        {tab === 'apps' && <AppsTab />}
+        {o && tab === 'apps' && <AppsTab hosted={o.hosted} />}
         {tab === 'inbox' && <DraftsInbox names={o && names(o)} />}
         {o && tab === 'log' && <AiLog features={logFeatures(o)} />}
       </TabPanel>
@@ -606,16 +608,329 @@ function StudentsTab({ o }: { o: AiOverview }) {
   );
 }
 
-function AppsTab() {
+type Scope = 'read' | 'draft' | 'admin';
+type Transport = 'stdio' | 'http' | 'oauth';
+
+/** A connected AI app (`mcp.connection.list`); the token itself is never listed. */
+export interface Connection {
+  id: string;
+  appName: string;
+  scope: Scope;
+  transport: Transport;
+  createdBy: string;
+  createdAt: string;
+  expiresAt: string;
+  lastUsedAt: string | null;
+  revokedAt: string | null;
+}
+/** `server.mcpInfo` (desktop only): how an app on this computer starts `hearth-mcp`. */
+interface McpInfo {
+  command: string;
+  exists: boolean;
+  householdId: string;
+  running: boolean;
+}
+interface ServerStatus {
+  enabled: boolean;
+  port: number;
+  urls: string[];
+}
+interface Created {
+  connection: Connection;
+  token: string;
+  householdId: string;
+}
+
+const SCOPE_LABEL: Record<Scope, string> = {
+  read: 'aiSettings.scopeRead',
+  draft: 'aiSettings.scopeDraft',
+  admin: 'aiSettings.scopeAdmin',
+};
+const WHERE_LABEL: Record<Transport, string> = {
+  stdio: 'aiSettings.whereStdio',
+  http: 'aiSettings.whereHttp',
+  oauth: 'aiSettings.whereOauth',
+};
+
+/** "2 hours ago", "yesterday": how long since an app last used its connection. */
+function ago(iso: string, now: number): string {
+  const mins = Math.max(0, Math.floor((now - Date.parse(iso)) / 60_000));
+  if (mins < 1) return t('aiSettings.agoNow');
+  if (mins < 60) return mins === 1 ? t('aiSettings.agoMinute') : t('aiSettings.agoMinutes', { n: mins });
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return hours === 1 ? t('aiSettings.agoHour') : t('aiSettings.agoHours', { n: hours });
+  const days = Math.floor(hours / 24);
+  return days === 1 ? t('aiSettings.agoYesterday') : t('aiSettings.agoDays', { n: days });
+}
+
+const monthDay = (iso: string) => new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+
+function CodeBlock({ children }: { children: string }) {
   return (
-    <div className="stack">
-      <Card title={t('aiSettings.appsTitle')}>
-        <EmptyState>{t('aiSettings.noApps')}</EmptyState>
+    <pre className="mcp-code">
+      <code>{children}</code>
+    </pre>
+  );
+}
+
+/**
+ * Where an app on another device reaches `/mcp`: null while the household server is off, undefined
+ * while the desktop is still asking.
+ */
+function useHttpUrl(desktop: boolean): string | null | undefined {
+  const status = useCommand<ServerStatus>('server.status', {}, { enabled: desktop });
+  if (!desktop) return `${window.location.origin}/mcp`;
+  if (!status.data) return status.isError ? null : undefined;
+  const base = status.data.urls[0];
+  return base ? `${base}/mcp` : null;
+}
+
+/**
+ * Settings → AI → Connected apps (AISettings.dc.html, apps tab; AI_INTEGRATION §3.3): the apps a
+ * guardian connected over MCP, and a token to connect another. The token is shown once.
+ */
+function AppsTab({ hosted }: { hosted: boolean }) {
+  const desktop = isTauri();
+  const list = useCommand<Connection[]>('mcp.connection.list', {});
+  const info = useCommand<McpInfo>('server.mcpInfo', {}, { enabled: desktop });
+  const httpUrl = useHttpUrl(desktop);
+  const revoke = useMutationCommand<Connection, { id: string }>('mcp.connection.revoke', ['mcp.connection.']);
+  const toast = useToast();
+  const [creating, setCreating] = useState(false);
+  const apps = list.data ?? [];
+  // Ages are as of when the list was fetched (a refetch moves them on).
+  const now = list.dataUpdatedAt;
+  const stdio = desktop && !hosted ? info.data : undefined;
+  return (
+    <div className="mcp-apps">
+      <Card title={t('aiSettings.appsTitle')} className="mcp-apps-list">
+        {list.isPending && <p className="muted">{t('common.loading')}</p>}
+        {list.data && apps.length === 0 && <EmptyState>{t('aiSettings.noApps')}</EmptyState>}
+        {apps.length > 0 && (
+          <ul className="plain-list stack" aria-label={t('aiSettings.appsList')}>
+            {apps.map((a) => {
+              const expired = Date.parse(a.expiresAt) <= now;
+              return (
+                <li key={a.id} className="mcp-app">
+                  <div className="mcp-app-text">
+                    <strong>{a.appName}</strong>
+                    <span className="small muted">
+                      {[
+                        t(WHERE_LABEL[a.transport]),
+                        a.lastUsedAt
+                          ? t('aiSettings.lastUsed', { when: ago(a.lastUsedAt, now) })
+                          : t('aiSettings.neverUsed'),
+                        t('aiSettings.expires', { date: monthDay(a.expiresAt) }),
+                      ].join(' · ')}
+                    </span>
+                  </div>
+                  <div className="row">
+                    {expired ? (
+                      <Pill tone="neutral">{t('aiSettings.expired')}</Pill>
+                    ) : (
+                      <Pill tone="primary">{t(SCOPE_LABEL[a.scope])}</Pill>
+                    )}
+                    <Button
+                      size="small"
+                      className="mcp-revoke"
+                      disabled={revoke.isPending}
+                      onClick={() =>
+                        revoke.mutate(
+                          { id: a.id },
+                          { onError: (e) => toast.show((e as ApiError).message, { tone: 'error' }) },
+                        )
+                      }
+                    >
+                      {t('aiSettings.revoke')}
+                      <span className="visually-hidden">{`: ${a.appName}`}</span>
+                    </Button>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        )}
         <p className="small muted">{t('aiSettings.appsBody')}</p>
       </Card>
-      <Card title={t('aiSettings.connectTitle')}>
-        <p className="small muted">{t('aiSettings.connectLater')}</p>
+      <Card title={t('aiSettings.connectTitle')} className="mcp-connect">
+        {stdio && (
+          <>
+            <span className="small">{t('aiSettings.stdioLabel')}</span>
+            {stdio.exists ? (
+              <>
+                <CodeBlock>{`hearth-mcp --household ${stdio.householdId}`}</CodeBlock>
+                <p className="small muted">{t('aiSettings.stdioNotice')}</p>
+              </>
+            ) : (
+              <p className="small muted">{t('aiSettings.mcpNotInstalled')}</p>
+            )}
+          </>
+        )}
+        <span className="small">{t('aiSettings.httpLabel')}</span>
+        {httpUrl ? (
+          <CodeBlock>{httpUrl}</CodeBlock>
+        ) : (
+          httpUrl === null && <p className="small muted">{t('aiSettings.turnOnServerFirst')}</p>
+        )}
+        {hosted ? (
+          <p className="small muted">{t('aiSettings.hostedConnect')}</p>
+        ) : (
+          <div>
+            <Button variant="primary" onClick={() => setCreating(true)}>
+              {t('aiSettings.createToken')}
+            </Button>
+          </div>
+        )}
       </Card>
+      {creating && (
+        <CreateConnection
+          stdio={stdio?.exists ? stdio : undefined}
+          httpUrl={httpUrl ?? null}
+          onClose={() => setCreating(false)}
+        />
+      )}
     </div>
+  );
+}
+
+/**
+ * Create a connection, then show its token and setup once. The token is kept only in this
+ * dialog's state: the create call goes around react-query so no cache holds it (Critique C11),
+ * and closing the dialog drops it.
+ */
+function CreateConnection({
+  stdio,
+  httpUrl,
+  onClose,
+}: {
+  stdio: McpInfo | undefined;
+  httpUrl: string | null;
+  onClose: () => void;
+}) {
+  const qc = useQueryClient();
+  const [appName, setAppName] = useState('');
+  const [transport, setTransport] = useState<'stdio' | 'http'>(stdio ? 'stdio' : 'http');
+  const [scope, setScope] = useState<Scope>('read');
+  const [understand, setUnderstand] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [created, setCreated] = useState<Created | null>(null);
+  const close = () => {
+    setCreated(null);
+    onClose();
+  };
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    setBusy(true);
+    setError(null);
+    call<Created>('mcp.connection.create', { appName, scope, transport, acknowledgeAdmin: scope === 'admin' })
+      .then((r) => {
+        setCreated(r);
+        void qc.invalidateQueries({
+          predicate: (q) => typeof q.queryKey[0] === 'string' && q.queryKey[0].startsWith('mcp.connection.'),
+        });
+      })
+      .catch((er: unknown) => setError((er as ApiError).message))
+      .finally(() => setBusy(false));
+  };
+  if (created) {
+    const c = created.connection;
+    const setup =
+      c.transport === 'stdio'
+        ? {
+            mcpServers: {
+              hearth: {
+                command: stdio?.command ?? 'hearth-mcp',
+                args: ['--household', created.householdId],
+                env: { HEARTH_MCP_TOKEN: created.token },
+              },
+            },
+          }
+        : httpUrl
+          ? { url: httpUrl, headers: { Authorization: `Bearer ${created.token}` } }
+          : null;
+    const setupText = setup ? JSON.stringify(setup, null, 2) : '';
+    return (
+      <Dialog open title={t('aiSettings.createdTitle', { name: c.appName })} onClose={close}>
+        <div className="stack">
+          <p role="status">
+            <strong>{t('aiSettings.tokenOnce')}</strong>
+          </p>
+          <span className="small">{t('aiSettings.tokenLabel')}</span>
+          <CodeBlock>{created.token}</CodeBlock>
+          <div>
+            <Button size="small" onClick={() => void navigator.clipboard?.writeText(created.token)}>
+              {t('aiSettings.copy')}
+              <span className="visually-hidden">{`: ${t('aiSettings.tokenLabel')}`}</span>
+            </Button>
+          </div>
+          <span className="small">{t('aiSettings.setupLabel')}</span>
+          {setup ? (
+            <>
+              <CodeBlock>{setupText}</CodeBlock>
+              <div>
+                <Button size="small" onClick={() => void navigator.clipboard?.writeText(setupText)}>
+                  {t('aiSettings.copy')}
+                  <span className="visually-hidden">{`: ${t('aiSettings.setupLabel')}`}</span>
+                </Button>
+              </div>
+            </>
+          ) : (
+            <p className="small muted">{t('aiSettings.turnOnServerFirst')}</p>
+          )}
+          {c.transport === 'stdio' && <p className="small muted">{t('aiSettings.stdioNotice')}</p>}
+          <div className="dialog-actions">
+            <Button variant="primary" onClick={close}>
+              {t('aiSettings.done')}
+            </Button>
+          </div>
+        </div>
+      </Dialog>
+    );
+  }
+  return (
+    <Dialog open title={t('aiSettings.createTitle')} onClose={close}>
+      <form onSubmit={submit} className="stack">
+        <Field
+          label={t('aiSettings.appName')}
+          value={appName}
+          maxLength={80}
+          onChange={(e) => setAppName(e.target.value)}
+          required
+        />
+        <SelectField
+          label={t('aiSettings.connectsFrom')}
+          value={transport}
+          onChange={(e) => setTransport(e.target.value as 'stdio' | 'http')}
+        >
+          {stdio && <option value="stdio">{t('aiSettings.whereStdio')}</option>}
+          <option value="http">{t('aiSettings.whereHttp')}</option>
+        </SelectField>
+        <SelectField label={t('aiSettings.access')} value={scope} onChange={(e) => setScope(e.target.value as Scope)}>
+          <option value="read">{t('aiSettings.scopeRead')}</option>
+          <option value="draft">{t('aiSettings.scopeDraft')}</option>
+          {understand && <option value="admin">{t('aiSettings.scopeAdmin')}</option>}
+        </SelectField>
+        <Checkbox
+          label={t('aiSettings.adminUnderstand')}
+          checked={understand}
+          onChange={(e) => {
+            setUnderstand(e.target.checked);
+            if (!e.target.checked && scope === 'admin') setScope('draft');
+          }}
+        />
+        <p className="small muted">{t('aiSettings.adminHelp')}</p>
+        <p className="small">{t('aiSettings.cloudNotice')}</p>
+        {error && <p role="alert">{error}</p>}
+        <div className="dialog-actions">
+          <Button type="button" onClick={close}>
+            {t('common.cancel')}
+          </Button>
+          <Button type="submit" variant="primary" disabled={busy}>
+            {t('aiSettings.createToken')}
+          </Button>
+        </div>
+      </form>
+    </Dialog>
   );
 }

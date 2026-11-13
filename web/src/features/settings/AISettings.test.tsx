@@ -1,8 +1,10 @@
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { expect, test } from 'vitest';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { afterEach, expect, test } from 'vitest';
+import { ToastProvider } from '../../components';
 import { axeViolations } from '../../test/axe';
 import { renderAt, signedInGuardian } from '../../test/render';
-import { AISettings, type AiOverview } from './AISettings';
+import { AISettings, type AiOverview, type Connection } from './AISettings';
 
 const off = { enabled: false, modelId: null, allowCloud: null, monthlyBudgetCents: null };
 
@@ -178,13 +180,13 @@ test('features: off by default, not-yet-available ones cannot be turned on, clou
 });
 
 test('students and connected apps', async () => {
-  signedInGuardian({ 'ai.settings': overview() });
+  signedInGuardian({ 'ai.settings': overview(), 'mcp.connection.list': [] });
   renderAt(<AISettings />);
   fireEvent.click(await screen.findByRole('tab', { name: 'Students' }));
   expect(screen.getByRole('switch', { name: 'Hint tutor for Eli' })).toBeDisabled();
   expect(screen.getByText('Hints on assignment problems, never answers')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('tab', { name: 'Connected apps' }));
-  expect(screen.getByText('No AI apps are connected.')).toBeInTheDocument();
+  expect(await screen.findByText('No AI apps are connected.')).toBeInTheDocument();
   expect(screen.getByText(/Students can never connect an app/)).toBeInTheDocument();
 });
 
@@ -202,4 +204,294 @@ test('private words are saved one per line', async () => {
       terms: ['12 Oak Lane', 'Springfield'],
     }),
   );
+});
+
+// Connected AI apps (S312).
+
+const w = window as unknown as Record<string, unknown>;
+afterEach(() => delete w.__TAURI_INTERNALS__);
+
+const HOUR = 3_600_000;
+const at = (ms: number) => new Date(Date.now() + ms).toISOString();
+const TOKEN = 'hm1_' + 'a'.repeat(64);
+
+function apps(): Connection[] {
+  const base = { createdBy: 'u1', createdAt: at(-24 * HOUR), revokedAt: null };
+  return [
+    {
+      ...base,
+      id: 'c1',
+      appName: 'Claude Desktop',
+      scope: 'draft',
+      transport: 'stdio',
+      expiresAt: at(89 * 24 * HOUR),
+      lastUsedAt: at(-2 * HOUR - 60_000),
+    },
+    {
+      ...base,
+      id: 'c2',
+      appName: 'Local agent',
+      scope: 'read',
+      transport: 'http',
+      expiresAt: at(60 * 24 * HOUR),
+      lastUsedAt: null,
+    },
+    {
+      ...base,
+      id: 'c3',
+      appName: 'Old helper',
+      scope: 'admin',
+      transport: 'oauth',
+      expiresAt: at(-HOUR),
+      lastUsedAt: at(-30 * HOUR),
+    },
+  ];
+}
+
+/** Render with a query client the test can inspect afterwards. */
+function renderWithClient() {
+  const qc = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } });
+  const view = render(
+    <QueryClientProvider client={qc}>
+      <ToastProvider>
+        <AISettings />
+      </ToastProvider>
+    </QueryClientProvider>,
+  );
+  return { qc, ...view };
+}
+
+async function openApps() {
+  fireEvent.click(await screen.findByRole('tab', { name: 'Connected apps' }));
+}
+
+const row = (name: string) => screen.getByText(name).closest('li') as HTMLElement;
+
+test('lists connected apps with where, last used, expiry and scope', async () => {
+  signedInGuardian({ 'ai.settings': overview(), 'mcp.connection.list': apps() });
+  const { container } = renderWithClient();
+  await openApps();
+  const claude = await screen.findByText('Claude Desktop');
+  expect(claude.tagName).toBe('STRONG');
+  const c1 = row('Claude Desktop');
+  expect(
+    within(c1).getByText(/^This computer \(stdio\) · last used 2 hours ago · expires [A-Z][a-z]{2} \d{1,2}$/),
+  ).toBeInTheDocument();
+  expect(within(c1).getByText('Draft')).toBeInTheDocument();
+  const c2 = row('Local agent');
+  expect(within(c2).getByText(/^Another device on your network \(HTTP\) · never used · expires/)).toBeInTheDocument();
+  expect(within(c2).getByText('Read')).toBeInTheDocument();
+  // Past its expiry: "Expired" instead of the scope.
+  const c3 = row('Old helper');
+  expect(within(c3).getByText(/^Signed in online \(OAuth\) · last used yesterday · /)).toBeInTheDocument();
+  expect(within(c3).getByText('Expired')).toBeInTheDocument();
+  expect(within(c3).queryByText('Admin')).toBeNull();
+  expect(screen.getByText(/Students can never connect an app/)).toBeInTheDocument();
+  expect(await axeViolations(container)).toEqual([]);
+});
+
+test('create shows the token once, then forgets it', async () => {
+  const calls = signedInGuardian({
+    'ai.settings': overview(),
+    'mcp.connection.list': [],
+    'mcp.connection.create': (p: { appName: string; scope: string; transport: string }) => ({
+      connection: { ...apps()[1], id: 'c9', appName: p.appName, scope: p.scope, transport: p.transport },
+      token: TOKEN,
+      householdId: 'h1',
+    }),
+  });
+  const { qc, container } = renderWithClient();
+  await openApps();
+  // In a browser the app reaches this same server.
+  expect(await screen.findByText(`${window.location.origin}/mcp`)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Create connection token' }));
+  const dialog = screen.getByRole('dialog', { name: 'Connect an AI app' });
+  // No stdio from a browser: only the desktop app can start hearth-mcp.
+  const from = within(dialog).getByLabelText('Connects from');
+  expect(
+    within(from)
+      .getAllByRole('option')
+      .map((o) => o.textContent),
+  ).toEqual(['Another device on your network (HTTP)']);
+  expect(within(dialog).getByText(/may send what it reads, including names, grades/)).toBeInTheDocument();
+  expect(await axeViolations(container)).toEqual([]);
+  fireEvent.change(within(dialog).getByLabelText('App name'), { target: { value: 'Claude Desktop' } });
+  fireEvent.change(within(dialog).getByLabelText('Access'), { target: { value: 'draft' } });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Create connection token' }));
+
+  const shown = await screen.findByRole('dialog', { name: 'Connect Claude Desktop' });
+  expect(calls.find((c) => c.command === 'mcp.connection.create')?.payload).toEqual({
+    appName: 'Claude Desktop',
+    scope: 'draft',
+    transport: 'http',
+    acknowledgeAdmin: false,
+  });
+  expect(within(shown).getByText("Copy this token now. Hearth won't show it again.")).toBeInTheDocument();
+  expect(within(shown).getByText(TOKEN)).toBeInTheDocument();
+  const setup = within(shown).getByText(/"Authorization": "Bearer hm1_/);
+  expect(JSON.parse(setup.textContent ?? '')).toEqual({
+    url: `${window.location.origin}/mcp`,
+    headers: { Authorization: `Bearer ${TOKEN}` },
+  });
+  expect(within(shown).getByRole('button', { name: 'Copy: Connection token' })).toBeInTheDocument();
+  // The list is refetched behind the dialog.
+  await waitFor(() => expect(calls.filter((c) => c.command === 'mcp.connection.list').length).toBeGreaterThan(1));
+
+  fireEvent.click(within(shown).getByRole('button', { name: 'Done' }));
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(screen.queryByText(TOKEN)).toBeNull();
+  expect(screen.queryByText(/hm1_/)).toBeNull();
+  // Nothing react-query keeps holds the token.
+  const kept = JSON.stringify([
+    qc
+      .getMutationCache()
+      .getAll()
+      .map((m) => m.state),
+    qc
+      .getQueryCache()
+      .getAll()
+      .map((q) => q.state),
+  ]);
+  expect(kept).not.toContain(TOKEN);
+});
+
+test('admin is hidden until I understand is checked', async () => {
+  const calls = signedInGuardian({
+    'ai.settings': overview(),
+    'mcp.connection.list': [],
+    'mcp.connection.create': {
+      connection: { ...apps()[1], id: 'c9', appName: 'Agent', scope: 'admin' },
+      token: TOKEN,
+      householdId: 'h1',
+    },
+  });
+  renderWithClient();
+  await openApps();
+  fireEvent.click(await screen.findByRole('button', { name: 'Create connection token' }));
+  const dialog = screen.getByRole('dialog', { name: 'Connect an AI app' });
+  const access = within(dialog).getByLabelText('Access');
+  const options = () =>
+    within(access)
+      .getAllByRole('option')
+      .map((o) => o.textContent);
+  expect(options()).toEqual(['Read', 'Draft']);
+  expect(
+    within(dialog).getByText(
+      'Admin also lets the app confirm drafts you already accepted. It can never accept a draft for you.',
+    ),
+  ).toBeInTheDocument();
+  const understand = within(dialog).getByRole('checkbox', { name: 'I understand what admin access allows' });
+  fireEvent.click(understand);
+  expect(options()).toEqual(['Read', 'Draft', 'Admin']);
+  fireEvent.change(access, { target: { value: 'admin' } });
+  // Unchecking takes Admin away again, and the choice falls back to Draft.
+  fireEvent.click(understand);
+  expect(options()).toEqual(['Read', 'Draft']);
+  expect(access).toHaveValue('draft');
+  fireEvent.click(understand);
+  fireEvent.change(access, { target: { value: 'admin' } });
+  fireEvent.change(within(dialog).getByLabelText('App name'), { target: { value: 'Agent' } });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Create connection token' }));
+  await waitFor(() =>
+    expect(calls.find((c) => c.command === 'mcp.connection.create')?.payload).toEqual({
+      appName: 'Agent',
+      scope: 'admin',
+      transport: 'http',
+      acknowledgeAdmin: true,
+    }),
+  );
+});
+
+test('revoke calls mcp.connection.revoke and removes the row', async () => {
+  let live = apps();
+  const calls = signedInGuardian({
+    'ai.settings': overview(),
+    'mcp.connection.list': () => live,
+    'mcp.connection.revoke': ({ id }: { id: string }) => {
+      const gone = live.find((c) => c.id === id);
+      live = live.filter((c) => c.id !== id);
+      return { ...gone, revokedAt: at(0) };
+    },
+  });
+  renderWithClient();
+  await openApps();
+  await screen.findByText('Local agent');
+  fireEvent.click(screen.getByRole('button', { name: 'Revoke: Local agent' }));
+  // No confirmation step, as in the mockup.
+  expect(screen.queryByRole('dialog')).toBeNull();
+  await waitFor(() => expect(screen.queryByText('Local agent')).toBeNull());
+  expect(calls.find((c) => c.command === 'mcp.connection.revoke')?.payload).toEqual({ id: 'c2' });
+  expect(screen.getByText('Claude Desktop')).toBeInTheDocument();
+});
+
+test('stdio block only in the desktop app', async () => {
+  signedInGuardian({ 'ai.settings': overview(), 'mcp.connection.list': [] });
+  const browser = renderWithClient();
+  await openApps();
+  await screen.findByText('No AI apps are connected.');
+  expect(screen.queryByText(/hearth-mcp/)).toBeNull();
+  expect(screen.queryByText('Same computer (stdio):')).toBeNull();
+  browser.unmount();
+
+  w.__TAURI_INTERNALS__ = {};
+  const calls = signedInGuardian({
+    'ai.settings': overview(),
+    'mcp.connection.list': [],
+    'server.mcpInfo': { command: 'C:\\Hearth\\hearth-mcp.exe', exists: true, householdId: 'h1', running: false },
+    'server.status': { enabled: true, port: 8737, urls: ['http://192.168.1.20:8737'] },
+    'mcp.connection.create': {
+      connection: { ...apps()[0], id: 'c9', appName: 'Claude Desktop' },
+      token: TOKEN,
+      householdId: 'h1',
+    },
+  });
+  const { container } = renderWithClient();
+  await openApps();
+  expect(await screen.findByText('hearth-mcp --household h1')).toBeInTheDocument();
+  expect(screen.getByText('Same computer (stdio):')).toBeInTheDocument();
+  expect(screen.getByText(/Anyone who uses this computer account can use this connection/)).toBeInTheDocument();
+  expect(await screen.findByText('http://192.168.1.20:8737/mcp')).toBeInTheDocument();
+  expect(await axeViolations(container)).toEqual([]);
+
+  // On the desktop the dialog offers stdio first, and its setup starts hearth-mcp with the token.
+  fireEvent.click(screen.getByRole('button', { name: 'Create connection token' }));
+  const dialog = screen.getByRole('dialog', { name: 'Connect an AI app' });
+  expect(within(dialog).getByLabelText('Connects from')).toHaveValue('stdio');
+  fireEvent.change(within(dialog).getByLabelText('App name'), { target: { value: 'Claude Desktop' } });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Create connection token' }));
+  const shown = await screen.findByRole('dialog', { name: 'Connect Claude Desktop' });
+  expect(calls.find((c) => c.command === 'mcp.connection.create')?.payload).toMatchObject({ transport: 'stdio' });
+  const setup = within(shown).getByText(/"mcpServers"/);
+  expect(JSON.parse(setup.textContent ?? '')).toEqual({
+    mcpServers: {
+      hearth: {
+        command: 'C:\\Hearth\\hearth-mcp.exe',
+        args: ['--household', 'h1'],
+        env: { HEARTH_MCP_TOKEN: TOKEN },
+      },
+    },
+  });
+});
+
+test('desktop without the household server or hearth-mcp says what is missing', async () => {
+  w.__TAURI_INTERNALS__ = {};
+  signedInGuardian({
+    'ai.settings': overview(),
+    'mcp.connection.list': [],
+    'server.mcpInfo': { command: 'C:\\Hearth\\hearth-mcp.exe', exists: false, householdId: 'h1', running: false },
+    'server.status': { enabled: false, port: 8737, urls: [] },
+  });
+  renderWithClient();
+  await openApps();
+  expect(await screen.findByText(/hearth-mcp program isn't installed/)).toBeInTheDocument();
+  expect(await screen.findByText(/Turn on the household server first/)).toBeInTheDocument();
+  expect(screen.queryByText(/--household/)).toBeNull();
+});
+
+test('a hosted Hearth connects apps through sign-in, not tokens', async () => {
+  signedInGuardian({ 'ai.settings': { ...overview(), hosted: true }, 'mcp.connection.list': [] });
+  renderWithClient();
+  await openApps();
+  expect(await screen.findByText('On a hosted Hearth, connect from your AI app with sign-in.')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Create connection token' })).toBeNull();
 });
