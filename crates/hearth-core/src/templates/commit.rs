@@ -74,10 +74,14 @@ pub async fn commit(pool: &Pool, actor: &Actor, req: &CommitRequest, today: Naiv
         )
         .await?;
         out.block_ids.push(place::place(pool, actor, &a, date).await?);
-        sqlx::query("UPDATE structure_node SET status='in_progress' WHERE id=? AND status='todo'")
+        let started = sqlx::query("UPDATE structure_node SET status='in_progress' WHERE id=? AND status='todo'")
             .bind(&d.structure_node_id)
             .execute(pool)
-            .await?;
+            .await?
+            .rows_affected();
+        if started > 0 {
+            crate::books::structure::record_event(pool, &d.structure_node_id, "in_progress").await?;
+        }
         out.assignments.push(a);
     }
     audit::record(

@@ -4,6 +4,7 @@ CREATE INDEX assignment_event_by_assignment ON assignment_event(assignment_id, k
 CREATE INDEX assignment_event_by_student ON assignment_event(student_id, at);
 CREATE INDEX audit_log_household ON audit_log(household_id);
 CREATE UNIQUE INDEX block_lane_uq ON block_lane(block_id, IFNULL(student_id, ''));
+CREATE INDEX block_status_event_by_block ON block_status_event(block_id, at);
 CREATE INDEX consent_household ON consent(household_id, granted_at);
 CREATE INDEX course_source_pack ON course(source_pack_id);
 CREATE INDEX external_result_student ON external_result(student_id, taken_on);
@@ -16,6 +17,7 @@ CREATE INDEX plugin_delivery_pending ON plugin_delivery(status, household_id, pl
 CREATE INDEX plugin_event_seq ON plugin_event(household_id, seq);
 CREATE INDEX resource_source_pack ON resource(source_pack_id);
 CREATE INDEX schedule_block_source_pack ON schedule_block(source_pack_id);
+CREATE INDEX structure_event_by_student ON structure_event(student_id, at);
 CREATE INDEX study_source_pack ON study(source_pack_id);
 CREATE INDEX transcript_entry_student ON transcript_entry(student_id, school_year);
 CREATE TABLE ai_draft (id TEXT PRIMARY KEY, household_id TEXT NOT NULL REFERENCES household(id),
@@ -78,6 +80,8 @@ CREATE TABLE block_exception (id TEXT PRIMARY KEY, block_id TEXT NOT NULL REFERE
   new_start_at TEXT, new_duration_min INTEGER, status TEXT, UNIQUE (block_id, occurrence_start, kind));
 CREATE TABLE block_lane (block_id TEXT NOT NULL REFERENCES schedule_block(id) ON DELETE CASCADE,
   student_id TEXT REFERENCES student(id));
+CREATE TABLE block_status_event (id TEXT PRIMARY KEY, block_id TEXT NOT NULL REFERENCES schedule_block(id) ON DELETE CASCADE,
+  occurrence_start TEXT NOT NULL, status TEXT NOT NULL CHECK (status IN ('planned','now','done','skipped')), at TEXT NOT NULL);
 CREATE TABLE book (id TEXT PRIMARY KEY, household_id TEXT NOT NULL REFERENCES household(id),
   isbn TEXT, title TEXT NOT NULL, authors TEXT, publisher TEXT, pages INTEGER,
   kind TEXT NOT NULL CHECK (kind IN ('reading','textbook')), cover_attachment_id TEXT, openlibrary_id TEXT,
@@ -207,6 +211,9 @@ CREATE TABLE schedule_block (id TEXT PRIMARY KEY, household_id TEXT NOT NULL REF
 CREATE TABLE session (id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES app_user(id),
   created_at TEXT NOT NULL, expires_at TEXT NOT NULL, device TEXT, csrf_token TEXT NOT NULL);
 CREATE TABLE setting (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE structure_event (id TEXT PRIMARY KEY, node_id TEXT NOT NULL REFERENCES structure_node(id) ON DELETE CASCADE,
+  student_id TEXT NOT NULL REFERENCES student(id),
+  kind TEXT NOT NULL CHECK (kind IN ('todo','in_progress','done')), at TEXT NOT NULL);
 CREATE TABLE structure_node (id TEXT PRIMARY KEY, textbook_id TEXT NOT NULL REFERENCES textbook(id) ON DELETE CASCADE,
   parent_id TEXT REFERENCES structure_node(id) ON DELETE CASCADE,
   kind TEXT NOT NULL CHECK (kind IN ('part','chapter','section','problem_set','page_range','lesson_step')),

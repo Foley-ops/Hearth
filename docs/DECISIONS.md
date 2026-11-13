@@ -356,3 +356,8 @@ Reason: PROGRESS_ANALYTICS §2 and S260. Counting on the server keeps the client
 Date: 2026-11-12
 Decision: Every auto-check of a submission writes one `item_attempt` per problem: `attempt_no` counts that student's checks of that problem (1 is the first try), `result` is `correct`, `incorrect` or `unchecked` (no key, or no answer), and `assisted` is 0 until the hint tutor exists (Phase 25 sets it for items the tutor helped with). Self-check assignments are the student's own check against a solutions manual and are not recorded as attempts; parent-graded work has no per-item check. Analytics count only `correct`/`incorrect` toward accuracy.
 Reason: PROGRESS_ANALYTICS §2 ("auto-check at first submission"). Keeping later attempts too lets B3 and C3 tell a first try from a correction without another table.
+
+## ADR-068: Section and occurrence status changes are logged as events
+Date: 2026-11-12
+Decision: `structure_event (node_id, student_id, kind, at)` gets a row whenever a textbook section's status actually changes. `kind` is the new status: `in_progress` when work on it is generated or it is marked started, `done`, or `todo` when reopened. `student_id` comes from the textbook. `block_status_event (block_id, occurrence_start, status, at)` gets a row whenever a schedule occurrence's status actually changes, for a single block or one occurrence of a recurring block. Repeated "same status" calls add nothing. Both are household data, in the export (scoped through the student or the block) and removed with their section or block.
+Reason: PROGRESS_ANALYTICS §2. B1 needs when sections were done, and D1 needs when occurrences were done or skipped.

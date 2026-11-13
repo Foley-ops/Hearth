@@ -199,6 +199,9 @@ pub async fn set_status(pool: &Pool, actor: &Actor, id: &str, status: &str) -> C
     }
     let before = get_node(pool, actor, id).await?;
     sqlx::query("UPDATE structure_node SET status=? WHERE id=?").bind(status).bind(id).execute(pool).await?;
+    if before.status != status {
+        record_event(pool, id, status).await?;
+    }
     if status == "done" && before.status != "done" {
         let student: Option<String> = sqlx::query_scalar("SELECT student_id FROM textbook WHERE id=?")
             .bind(&before.textbook_id)
@@ -208,6 +211,21 @@ pub async fn set_status(pool: &Pool, actor: &Actor, id: &str, status: &str) -> C
         crate::plugins::events::emit(pool, &actor.household_id, "textbook.section_done", ev).await;
     }
     get_node(pool, actor, id).await
+}
+
+/// Record that a section moved to `status` (PROGRESS_ANALYTICS §2), for the textbook's student.
+pub async fn record_event(pool: &Pool, node_id: &str, status: &str) -> CoreResult<()> {
+    sqlx::query(
+        "INSERT INTO structure_event (id, node_id, student_id, kind, at)
+         SELECT ?, n.id, t.student_id, ?, ? FROM structure_node n JOIN textbook t ON t.id = n.textbook_id WHERE n.id = ?",
+    )
+    .bind(crate::ids::new_id())
+    .bind(status)
+    .bind(crate::time::now_iso())
+    .bind(node_id)
+    .execute(pool)
+    .await?;
+    Ok(())
 }
 
 /// "A few minutes" structure entry for a book the guardian owns.
@@ -368,5 +386,25 @@ pub(crate) mod tests {
         assert_eq!(upsert(&pool, &w.actor, input).await.unwrap().title.as_deref(), Some("Ratio tables"));
         delete(&pool, &w.actor, &t[1].node.id).await.unwrap();
         assert_eq!(tree(&pool, &w.actor, &tb).await.unwrap().len(), 1);
+    }
+
+    /// S262: a section's status changes are recorded with the textbook's student.
+    #[tokio::test]
+    async fn section_status_changes_are_recorded() {
+        let pool = crate::db::open_in_memory().await.unwrap();
+        let fx = crate::submissions::tests::fixture(&pool, "parent").await;
+        let node = fx.assignment.row.structure_node_id.clone().unwrap();
+        for s in ["in_progress", "in_progress", "done", "todo"] {
+            set_status(&pool, &fx.w.actor, &node, s).await.unwrap();
+        }
+        let rows: Vec<(String, String)> =
+            sqlx::query_as("SELECT student_id, kind FROM structure_event WHERE node_id=? ORDER BY at, rowid")
+                .bind(&node)
+                .fetch_all(&pool)
+                .await
+                .unwrap();
+        let kinds: Vec<&str> = rows.iter().map(|(_, k)| k.as_str()).collect();
+        assert_eq!(kinds, ["in_progress", "done", "todo"]);
+        assert!(rows.iter().all(|(s, _)| *s == fx.w.eli));
     }
 }

@@ -249,6 +249,16 @@ pub async fn set_status(
     )
     .await?;
     if old != status {
+        // PROGRESS_ANALYTICS §2: schedule adherence.
+        let occ = format_iso(parse_iso(occurrence_start)?);
+        sqlx::query("INSERT INTO block_status_event (id, block_id, occurrence_start, status, at) VALUES (?,?,?,?,?)")
+            .bind(new_id())
+            .bind(block_id)
+            .bind(&occ)
+            .bind(status)
+            .bind(crate::time::now_iso())
+            .execute(pool)
+            .await?;
         let ev = json!({ "block_id": block_id, "occurrence": occurrence_start, "old": old, "new": status });
         crate::plugins::events::emit(pool, &actor.household_id, "block.status_changed", ev).await;
     }
@@ -407,5 +417,30 @@ mod tests {
         let after = blocks::get(&pool, &w.actor.household_id, &b.row.id).await.unwrap();
         assert_eq!(after.row.duration_min, 30);
         assert_eq!(after.row.rrule.as_deref(), Some("FREQ=WEEKLY;BYDAY=WE"));
+    }
+
+    /// S262: each real status change of an occurrence is recorded for schedule adherence.
+    #[tokio::test]
+    async fn status_changes_are_recorded_per_occurrence() {
+        let pool = open_in_memory().await.unwrap();
+        let w = week(&pool).await;
+        let b = weekly(&pool, &w).await;
+        set_status(&pool, &w.actor, &b.row.id, "2026-11-02T15:00:00Z", "done").await.unwrap();
+        set_status(&pool, &w.actor, &b.row.id, "2026-11-02T15:00:00Z", "done").await.unwrap(); // unchanged
+        set_status(&pool, &w.actor, &b.row.id, "2026-11-09T15:00:00Z", "skipped").await.unwrap();
+        let rows: Vec<(String, String)> = sqlx::query_as(
+            "SELECT occurrence_start, status FROM block_status_event WHERE block_id=? ORDER BY occurrence_start",
+        )
+        .bind(&b.row.id)
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+        assert_eq!(
+            rows,
+            [
+                ("2026-11-02T15:00:00Z".to_string(), "done".to_string()),
+                ("2026-11-09T15:00:00Z".to_string(), "skipped".to_string())
+            ]
+        );
     }
 }
