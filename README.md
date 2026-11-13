@@ -1,17 +1,49 @@
 # Hearth
 
-A local-first homeschool management app: plan the week with drag and drop, track lessons, grades, books and textbooks, build assignments from textbook structure, run a student portal for browser and tablet, keep compliance and program deadlines current, and (later) connect with other homeschooling parents. Runs as a downloadable desktop app, a self-hosted server, or a hosted site.
+A local-first homeschool management app: plan the week with drag and drop, track lessons, grades, books and textbooks, build assignments from a textbook's structure, run a student portal for the browser and the tablet, keep compliance and program deadlines current, place students with educator-authored checks, and connect with other homeschooling parents. It runs as a downloadable desktop app, a self-hosted server, or a hosted site.
 
-Status: pre-build. The plan and specifications are in `docs/`.
+Status: **v0.5.0**. See `docs/RELEASE_NOTES.md` for what each release added, `docs/USER_GUIDE.md` for how to use it, and `docs/DEFERRED.md` for what still needs a person (signing certificates, OAuth registrations, hosting, legal review, educator content, verification of states beyond Texas).
+
+## Run it
+
+| How | Command |
+|---|---|
+| Desktop app (development) | `npm --prefix web ci && npm --prefix web exec tauri dev` in `crates/hearth-desktop` |
+| Desktop installer (Windows, unsigned) | `npm --prefix web exec tauri build` in `crates/hearth-desktop` |
+| Self-hosted server | `npm --prefix web run build && cargo run -p hearth-server` (serves `web/dist` on port 8737) |
+| Docker | `docker compose up` (data in the `hearth-data` volume) |
+| Hosted, many households | the server with `HEARTH_SERVER_HOSTED=true` |
+| Community (optional) | `[community] homeserver = "https://…"` (a Matrix homeserver); `hearth-discovery` is a separate service |
+| All checks | `bash scripts/check.sh` (`CHECK_E2E=1` adds the Playwright suite) |
+
+## Layout
+
+| Path | What it is |
+|---|---|
+| `crates/hearth-core` | Domain logic and storage (SQLite; PostgreSQL schema behind the `postgres` feature) |
+| `crates/hearth-api` | The command registry, roles and the authorization matrix and isolation suites |
+| `crates/hearth-server` | HTTP server (Axum) for the household server, self-hosting and hosted mode |
+| `crates/hearth-desktop` | Tauri desktop app (tray, kiosk student window, household server) |
+| `crates/hearth-cli` | `hearth-cli`: feeds, packs, research and maintenance |
+| `crates/hearth-feedwatch` | Program-feed watcher (service side) |
+| `crates/hearth-community-client` | Matrix client for the parent community |
+| `crates/hearth-discovery` | Opt-in parent discovery service |
+| `crates/hearth-codeplugins` | WASM code plugins (Extism) with capability checks |
+| `web` | React web app (guardian app and student portal) |
+| `e2e` | Playwright end-to-end tests |
+| `packs`, `feeds`, `plugins`, `fixtures` | Content packs, program feeds, plugin sources, test fixtures |
+
+## Documents
 
 | File | What it is |
 |---|---|
 | `CLAUDE.md` / `AGENTS.md` | Instructions for the coding agent (identical) |
 | `docs/IDEA.md` | The original idea in the owner's words, requirements, non-negotiables, drift checklist. The north star. |
 | `docs/PROJECT.md` | Technical write-up: Part A design, Part B implementation reference |
-| `docs/BUILD_PLAN.md` | 232 small, ordered steps from empty repo to v0.5 |
-| `docs/PROGRESS.md` | Step checklist and phase-gate log the agent keeps current |
-| `docs/design/UI_SPEC.md` | Every screen described in words |
-| `docs/design/tokens.json` | Design tokens |
-| `docs/design/mockups/` | Source of the ten approved screen mockups |
+| `docs/BUILD_PLAN.md` | The 232 ordered steps from empty repo to v0.5 |
+| `docs/PROGRESS.md` | Step checklist, phase-gate log and the final summary |
+| `docs/DECISIONS.md` | Architecture decision records |
+| `docs/DEFERRED.md` | Everything that needs a person, and the mock or fixture standing in |
+| `docs/USER_GUIDE.md`, `docs/RELEASE_NOTES.md`, `docs/FEED_OPERATIONS.md` | For families, for releases, for feed maintainers |
+| `docs/design/` | UI spec, design tokens and the approved mockups |
 | `docs/research/COMPETITORS.md` | Competitive research and the verified facts the design relies on |

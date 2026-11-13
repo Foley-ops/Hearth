@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, fill in the drift checklist from `IDEA.md` §7.
 
-**Current step:** S231
+**Current step:** none: all 232 steps are complete (v0.5.0).
 
 ## Steps
 
@@ -293,8 +293,38 @@ Update after every step: tick the box, add the commit hash. At each phase gate, 
 - [x] S228 · Multi-tenant hosted mode — 9653be8
 - [x] S229 · Privacy controls — cebfd2d
 - [x] S230 · Adaptive assessment — cc27f9f
-- [ ] S231 · Mobile builds
+- [x] S231 · Mobile builds — 5ffd9f3
 - [ ] S232 · Final release
+
+## Final summary (v0.5.0, 2026-11-12)
+
+All 232 build steps are done; `CHECK_E2E=1 scripts/check.sh` passes at the v0.5.0 tag: 214 Rust tests, 153 component tests (64 files, each with an axe check where it renders a screen) and 14 Playwright specs (accessibility at desktop, tablet and phone sizes; planner drag and drop; builder; gradebook; student portal; compliance feed states; assessments; community exclusion; code plugins; performance).
+
+### What was built
+
+- **Planning.** Week planner with a lane per student and a together lane, drag/resize with undo and a keyboard path, RRULE repeats (this/following/all), day rhythms, breaks and shifting, life blocks, conflicts, month and day views, the Unscheduled tray; Today dashboard; ICS feeds; two-way Google/Microsoft/CalDAV sync (adapters tested against mocks).
+- **Teaching and records.** Courses with five grading schemes, lessons board, gradebook, report cards, attendance, portfolio with starred samples and PDF, transcript by school year with PDF, external test results with a progress chart, full JSON/CSV export and import, automatic backups with restore preview.
+- **Books.** Reading log with comprehension checks; textbook shelf with structure only (never book text), pace projections; the assignment builder from structure with templates and a private answer key; shareable structure packs with a review status (answer keys refused).
+- **Student portal.** PIN sign-in, desktop/tablet/phone/younger layouts, typed work, photos, audio narration, self-check and auto-check, grades when allowed, kiosk student window; placement checks one section (or, adaptively, one question) at a time. Students see only their own work: the authorization matrix covers every command for own student and sibling.
+- **Compliance.** Verified, source-cited Texas pack with tasks, the withdrawal letter and subject coverage; the Texas Education Freedom Account window from the signed program feed (projected → announced → open → closed, with sources and last-checked times); the feed watcher and signing tools; five non-Texas drafts hidden until verified.
+- **Assessment.** External results; educator-authored assessment packs (YAML + JSON Schema) with five item types, branching, parent scoring, skills profile and placement; a demo pack labeled "Demo only, not for placement"; Rasch/2PL adaptive delivery for packs that ship calibration.
+- **Library and plugins.** Resource directory with weekly link checks; research library with honest evidence labels; data-only content packs; WASM code plugins with guardian-approved capabilities and the "Reading minutes by week" example.
+- **Community (guardians only).** Matrix-based groups, direct messages, local events with "Add to calendar", sharing lesson plans and packs, report/block/moderators/take-down, new-account limits and a code of conduct; students get 403 on every community page and command; a separate discovery service that only takes county or metro areas.
+- **Deployment.** Windows desktop installer (unsigned), household server for tablets, self-hosted server, Dockerfile and compose, a Postgres schema checked in CI, and hosted multi-household mode with per-household isolation (suite over every command), tenant blob folders, sign-in codes, consent records, full export and deletion.
+
+### What is in DEFERRED.md (needs a person)
+
+Project license; code signing and notarization; the feed signing key ceremony, feed hosting and key custody; encryption at rest (SQLCipher); Google and Microsoft OAuth registrations; building the Docker image (no Docker here); the PostgreSQL repository layer (schema only); a Matrix homeserver; hosting the discovery service; per-household content packs and calendar accounts in hosted mode; legal and privacy review for hosted mode; calibrated item banks; mobile builds (no Android/Apple tooling here); educator-authored assessment content; verifying compliance packs beyond Texas; a trademark search; app-store and developer accounts. Each has a mock, fixture or configuration switch so the product runs without it.
+
+### Releases
+
+| Tag | Step | Theme |
+|---|---|---|
+| `v0.1.0` | S194 | MVP: planner, teaching, books, builder, student portal, Texas compliance, desktop app |
+| `v0.2.0` | S209 | Calendar sync, library, content packs |
+| `v0.3.0` | S219 | Docker/Postgres self-hosting, external results, placement checks, transcript, shared structures |
+| `v0.4.0` | S227 | Parent community with moderation, discovery service, WASM code plugins |
+| `v0.5.0` | S232 | Hosted multi-household mode, privacy controls, adaptive assessment (mobile deferred) |
 
 ## Phase gate log
 
@@ -583,6 +613,21 @@ Gate: S227  Date: 2026-11-12
 9 every feature traces to R1–R21 / non-negotiables: yes
 10 everything exportable: yes
 Notes: v0.4 gate. CHECK_E2E=1 scripts/check.sh passes (Rust incl. community client against an in-process mock homeserver, discovery service with no-precise-location and rate-limit tests, moderation, code-plugin host with capability denial/timeouts/net allow-list and the reading-minutes example; component tests; 14 Playwright specs incl. community.spec and codeplugin.spec). Q3 checked with care: (a) students never reach the community: the registry refuses every community.* command for student actors regardless of its role (registry test iterates all community commands), the server answers 403 on /community, /community/ and /community/* for student sessions, the student shell has no Community link, and community.spec verifies 403 on all 19 commands and four paths as Eli; (b) siblings/guardian data: code plugins run as the household but codeplugin.list/runReport are adult-only and install/enable/uninstall guardian-only (matrix), plugin reads are household-scoped and capability-checked; (c) discovery describes children only as age bands and refuses per-child fields. Q1/Q2: community traffic happens only after a guardian configures a homeserver and signs in; plugin network access only to domains the guardian approved; the community session and first-seen date stay local and are excluded from exports. Q7: shared packs reuse the structure/text guards. Q8: Community and the code-plugin section have no mockups; they reuse the shell, cards, pills and tables (the Community nav item is from Main.dc.html). Q9: R10 (community, v0.4) and PROJECT 8.13/8.14. Q10: code_plugin rows export; the Matrix side lives on the homeserver by design. Versions bumped to 0.4.0.
+```
+
+```
+Gate: S232  Date: 2026-11-12
+1 offline ok: yes
+2 data local unless guardian enabled sync: yes
+3 students blocked from siblings/guardian data: yes
+4 every student feature works in browser + tablet, no phone: yes
+5 schedule changes by drag and drop, undoable: yes
+6 program dates from feed/pack with source + last checked: yes
+7 no textbook text or problems stored or shipped: yes
+8 screens match mockups: yes
+9 every feature traces to R1–R21 / non-negotiables: yes
+10 everything exportable: yes
+Notes: Final gate (full checklist). CHECK_E2E=1 scripts/check.sh passes: 214 Rust tests, 153 component tests, 14 Playwright specs. Q1: every feature works offline; networked features (calendar sync, community, discovery, plugin net access, feed sync) are off until a guardian or operator configures them. Q2: data stays on the machine (or on the household's own hosted server) unless a guardian turns on sync, the community or a plugin's network grant; community sessions stay local and are never exported. Q3: the authorization matrix (every command x guardian/co-teacher/own student/sibling), the unfiltered-list leak test, the registry-level community refusal for students (all community.* commands and /community pages, also in e2e), and the hosted isolation suite (every command as another household's guardian and student, no returned ids, no changed rows) all pass. Q4: every student feature (work, books, grades, portfolio, placement checks) runs in the desktop browser and at tablet size (e2e at 820x1180); no phone is required and no mobile app is needed. Q5: planner drag/drop with undo unchanged (week.spec). Q6: program dates only from the signed feed; compliance dates from the verified pack, each with source and last-checked time. Q7: textbooks keep structure only; structure packs refuse book-text and answer-key keys; assessment items are pack-authored and the bundled demo is the project's own fictional text. Q8: approved screens unchanged and matching their mockups; later screens without mockups (assessments, transcript, community, privacy, code plugins) reuse the same shell, cards, pills and tables. Q9: R1-R21 covered or deferred with a reason (R9 adaptive needs calibrated banks; mobile apps deferred, tablets use the portal). Q10: household export covers every table by scope rule (enforced by test), with files; deletion uses the same rules. Versions bumped to 0.5.0.
 ```
 
 ## Noticed (not in the current step)

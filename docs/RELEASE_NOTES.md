@@ -1,5 +1,15 @@
 # Release notes
 
+## v0.5.0
+
+**Hosted mode.** One Hearth server can host many households (`HEARTH_SERVER_HOSTED=true`). Parents sign up and create their own household; children never sign up. Each household's records and files are kept apart: an isolation suite runs every command as another household and fails on any leak or change. Each family gets its own student sign-in link, so a shared server never lists one family's children to another. Whole-server features (backups, imports, installing content packs, calendar accounts) are left to the server operator there.
+
+**Privacy controls.** Settings → Privacy lists what you agreed to (creating the household, each child's account, joining the community, plugin permissions), downloads everything in open formats, and deletes the whole household, every record and file, after you type its name. Legal review of the hosted service is still to come (see DEFERRED.md).
+
+**Adaptive assessment.** Assessment packs that ship calibrated item parameters can run adaptively: one question at a time, chosen to be most informative (Rasch or 2PL), stopping once the estimate is precise enough, with the ability estimate and its margin on the report. No calibrated pack exists yet; packs without calibration run as fixed-form checks as before.
+
+**Mobile.** Not built in this release: tablets use the student web portal. An Android build workflow is ready to run where the Android tools are installed.
+
 ## v0.4.0
 
 **Community (parents only).** When a Hearth points at a Matrix homeserver (`[community] homeserver`), guardians get **Community**: groups, direct messages, local events with **Add to calendar**, and sharing lesson plans and content packs (**Install pack**). Signing in requires agreeing to the code of conduct. Without a homeserver the community is hidden. Students can never reach it: every community page and command answers 403 for a student session.

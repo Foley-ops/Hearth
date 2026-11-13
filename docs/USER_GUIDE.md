@@ -99,6 +99,14 @@ Hearth makes a backup every day (the database plus every photo and file) and kee
 
 **Settings → Export / Import** downloads everything in open formats: a full export (JSON plus every file) or one CSV per table. On a new computer, restore a full export from the first-run screen.
 
+### Privacy
+
+Settings → **Privacy** shows what you have agreed to and when. **Download everything** saves all of your household's data (JSON plus your files). **Delete everything** removes your household, your children's records and every file from this Hearth; type your household's name to confirm. It cannot be undone.
+
+### Hosted Hearth
+
+If you use a hosted Hearth instead of the desktop app, sign up with **Create a household** on the sign-in page. Under Settings → Students you will find your family's **student sign-in link**: open it once on each tablet or computer your children use. Backups and content packs are handled by the people who run the server.
+
 ## 10. Getting help
 
 If something looks wrong, check **Settings → Backup** first: a restore can undo almost anything. Hearth never sends your data anywhere unless you turn on a feature that says so.
