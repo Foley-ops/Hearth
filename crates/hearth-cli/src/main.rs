@@ -32,6 +32,11 @@ enum Command {
         #[command(subcommand)]
         command: PackCommand,
     },
+    /// Plugin packages: publisher keys, signing and checking (Plugin API v1 §10).
+    Plugin {
+        #[command(subcommand)]
+        command: PluginCommand,
+    },
     /// Research pack maintenance.
     Research {
         #[command(subcommand)]
@@ -97,6 +102,31 @@ enum PackCommand {
 }
 
 #[derive(Subcommand)]
+enum PluginCommand {
+    /// Make a publisher key pair: writes <dir>/<name>.pub and prints the secret once (store it as HEARTH_PLUGIN_SK).
+    Keygen {
+        #[arg(long)]
+        name: String,
+        #[arg(long, default_value = ".")]
+        dir: PathBuf,
+        #[arg(long)]
+        force: bool,
+    },
+    /// Sign a package with the secret in HEARTH_PLUGIN_SK (adds or replaces SIGNATURE).
+    Sign {
+        package: PathBuf,
+        /// The publisher name shown on the install screen.
+        #[arg(long)]
+        publisher: String,
+        /// Write the signed package here instead of in place.
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
+    /// Check a package signature (verified, unknown_key, unsigned or invalid).
+    Verify { package: PathBuf },
+}
+
+#[derive(Subcommand)]
 enum ResearchCommand {
     /// Draft a study from OpenAlex by DOI into packs/research/_drafts.json for a maintainer to verify.
     Add {
@@ -149,6 +179,26 @@ async fn main() -> anyhow::Result<()> {
             let f = hearth_cli::packs::write_state(&dir, &code, &name)?;
             println!("Wrote {} (unverified draft; hidden from the jurisdiction picker).", f.display());
         }
+        Command::Plugin { command } => match command {
+            PluginCommand::Keygen { name, dir, force } => {
+                let secret = hearth_cli::plugin::keygen(&dir, &name, force)?;
+                println!("Wrote {}/{name}.pub. Keep this secret safe; it is shown once:", dir.display());
+                println!("{secret}");
+            }
+            PluginCommand::Sign { package, publisher, out } => {
+                let secret = std::env::var("HEARTH_PLUGIN_SK")
+                    .context("set HEARTH_PLUGIN_SK to the secret from plugin keygen")?;
+                hearth_cli::plugin::sign(&package, out.as_deref(), &secret, &publisher)?;
+                println!("Signed {} as {publisher}.", out.as_deref().unwrap_or(&package).display());
+            }
+            PluginCommand::Verify { package } => {
+                let s = hearth_cli::plugin::verify(&package)?;
+                println!("{}", serde_json::to_string_pretty(&s)?);
+                if s["status"] == "invalid" {
+                    std::process::exit(1);
+                }
+            }
+        },
         Command::Research { command: ResearchCommand::Add { doi, drafts } } => {
             let work = hearth_cli::research::fetch_work(&doi).await?;
             let d = hearth_cli::research::add_from_work(&work, &drafts)?;

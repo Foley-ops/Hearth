@@ -18,6 +18,15 @@ pub struct Config {
     pub ai: Ai,
     pub backup: Backup,
     pub community: Community,
+    pub plugins: Plugins,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Plugins {
+    /// Publisher keys this Hearth trusts besides the Hearth maintainers' key (`[[plugins.trusted_keys]]`
+    /// with `name` and base64 `key`).
+    pub trusted_keys: Vec<crate::plugins::signing::TrustedKey>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]

@@ -947,7 +947,9 @@
     "keeps_assessments": "Assessments your children took",
     "kind_block_categories": "Block categories",
     "kind_report_layouts": "Report layouts",
-    "kind_ai_prompts": "AI prompt templates"
+    "kind_ai_prompts": "AI prompt templates",
+    "unsignedTitle": "This package is not signed",
+    "installAnyway": "Install anyway"
   },
   "assessments": {
     "title": "Assessments",

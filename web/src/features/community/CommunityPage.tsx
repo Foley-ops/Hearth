@@ -130,7 +130,22 @@ function SharedCard({ s }: { s: Shared }) {
           disabled={done}
           onClick={() =>
             void act(
-              () => call('pack.install', { dataBase64: s.dataBase64 }),
+              async () => {
+                try {
+                  return await call('pack.install', { dataBase64: s.dataBase64 });
+                } catch (err) {
+                  // Packs shared by other parents are usually unsigned: the guardian decides (§10).
+                  const e = err as ApiError;
+                  if (
+                    e.details?.field !== 'unsigned' ||
+                    !window.confirm(`${e.message}
+
+${t('plugins.installAnyway')}?`)
+                  )
+                    throw err;
+                  return call('pack.install', { dataBase64: s.dataBase64, allowUnsigned: true });
+                }
+              },
               t('plugins.installed', { title: s.title }),
             )
           }

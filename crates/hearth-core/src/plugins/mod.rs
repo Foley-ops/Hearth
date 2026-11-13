@@ -202,13 +202,13 @@ pub(crate) async fn remove_overlay(pool: &Pool, household: &str, id: &str) -> Co
     Ok(())
 }
 
-/// Install a pack's compliance file as an unverified, hidden draft under the pack's namespace.
-/// Returns the namespaced jurisdiction id.
-pub(crate) async fn apply_compliance(pool: &Pool, id: &str, yaml: &str) -> CoreResult<String> {
+/// Install a pack's compliance file under the pack's namespace. It stays an unverified, hidden
+/// draft unless the Hearth maintainers' key signed the package (§5). Returns the jurisdiction id.
+pub(crate) async fn apply_compliance(pool: &Pool, id: &str, yaml: &str, maintainers: bool) -> CoreResult<String> {
     let mut c = crate::compliance::packs::parse(yaml)?;
-    // Plugin packs are drafts until a maintainer verifies them (§5), and live under the plugin's
-    // own id so they can never replace a built-in jurisdiction (§4).
-    c.verified = false;
+    // Plugin packs live under the plugin's own id so they can never replace a built-in
+    // jurisdiction (§4); only a maintainers-signed pack may keep its "verified" flag.
+    c.verified = c.verified && maintainers;
     c.jurisdiction = namespaced(id, "compliance", &c.jurisdiction);
     crate::compliance::packs::upsert(pool, &c).await?;
     sqlx::query("UPDATE jurisdiction SET source_pack_id=? WHERE id=?")
@@ -220,7 +220,7 @@ pub(crate) async fn apply_compliance(pool: &Pool, id: &str, yaml: &str) -> CoreR
 }
 
 /// Apply a pre-v1 pack's definitions (namespaced, tagged with the pack).
-pub(crate) async fn apply(pool: &Pool, actor: &Actor, p: &Pack) -> CoreResult<Keep> {
+pub(crate) async fn apply(pool: &Pool, actor: &Actor, p: &Pack, maintainers: bool) -> CoreResult<Keep> {
     let id = p.manifest.id.as_str();
     let mut keep = Keep::default();
     for (what, text) in &p.files {
@@ -253,7 +253,7 @@ pub(crate) async fn apply(pool: &Pool, actor: &Actor, p: &Pack) -> CoreResult<Ke
                 crate::assessment::engine::install(pool, actor, &a, Some(id)).await?;
             }
             "compliance" => {
-                keep.jurisdictions.insert(apply_compliance(pool, id, text).await?);
+                keep.jurisdictions.insert(apply_compliance(pool, id, text, maintainers).await?);
             }
             "structure" => {
                 let doc: Value = serde_json::from_str(text).map_err(|e| bad(format!("structure: {e}")))?;
@@ -340,6 +340,11 @@ mod tests {
         sqlx::query_scalar(sqlx::AssertSqlSafe(sql.to_string())).fetch_one(pool).await.unwrap()
     }
 
+    /// Test packages are unsigned: the guardian overrides the warning (§10).
+    fn unsigned() -> InstallOptions {
+        InstallOptions { allow_unsigned: true, ..Default::default() }
+    }
+
     fn blobs() -> BlobStore {
         BlobStore::new(&std::env::temp_dir().join(format!("hearth-plugins-{}", new_id())))
     }
@@ -362,7 +367,7 @@ mod tests {
         let pool = open_in_memory().await.unwrap();
         let w = week(&pool).await;
         let b = blobs();
-        let v = install(&pool, &b, &w.actor, &fixture(), &InstallOptions::default()).await.unwrap();
+        let v = install(&pool, &b, &w.actor, &fixture(), &unsigned()).await.unwrap();
         assert_eq!((v.name.as_str(), v.enabled, v.api.as_str()), ("Test pack", true, "0"));
         let tid: String =
             sqlx::query_scalar("SELECT id FROM assignment_template WHERE source_pack_id='org.example.test-pack'")
@@ -398,7 +403,7 @@ mod tests {
     async fn overlay_dates_are_read_only() {
         let pool = open_in_memory().await.unwrap();
         let w = week(&pool).await;
-        install(&pool, &blobs(), &w.actor, &fixture(), &InstallOptions::default()).await.unwrap();
+        install(&pool, &blobs(), &w.actor, &fixture(), &unsigned()).await.unwrap();
         let (bid, source): (String, String) =
             sqlx::query_as("SELECT id, source FROM schedule_block WHERE source_pack_id IS NOT NULL")
                 .fetch_one(&pool)
@@ -415,7 +420,7 @@ mod tests {
     async fn uninstall_summarizes_then_keeps_user_data() {
         let pool = open_in_memory().await.unwrap();
         let w = week(&pool).await;
-        let v = install(&pool, &blobs(), &w.actor, &fixture(), &InstallOptions::default()).await.unwrap();
+        let v = install(&pool, &blobs(), &w.actor, &fixture(), &unsigned()).await.unwrap();
         // The guardian starts using the pack's course: Eli is enrolled.
         let course: String =
             sqlx::query_scalar("SELECT id FROM course WHERE title='Nature Study'").fetch_one(&pool).await.unwrap();
@@ -489,7 +494,7 @@ mod tests {
         let pool = open_in_memory().await.unwrap();
         let w = week(&pool).await;
         let b = blobs();
-        let o = InstallOptions::default();
+        let o = unsigned();
         install(&pool, &b, &w.actor, &v1("1.0.0", "content", &[], &["alpha", "beta"]), &o).await.unwrap();
         let alpha: String =
             sqlx::query_scalar("SELECT id FROM assignment_template WHERE key='org.example.v1/template/alpha'")
@@ -523,22 +528,73 @@ mod tests {
         let pool = open_in_memory().await.unwrap();
         let w = week(&pool).await;
         let b = blobs();
-        let opts = InstallOptions { approved: vec!["read:students".into()], ..Default::default() };
+        let opts = InstallOptions { approved: vec!["read:students".into()], ..unsigned() };
         install(&pool, &b, &w.actor, &v1("1.0.0", "code", &["read:students"], &[]), &opts).await.unwrap();
         let more = v1("1.1.0", "code", &["read:students", "read:grades"], &[]);
-        let v = install(&pool, &b, &w.actor, &more, &InstallOptions::default()).await.unwrap();
+        let v = install(&pool, &b, &w.actor, &more, &unsigned()).await.unwrap();
         assert_eq!(v.version, "1.0.0", "still the old version");
         assert_eq!(v.granted, ["read:students"]);
         let p = v.pending.unwrap();
         assert_eq!((p.version.as_str(), p.added.clone()), ("1.1.0", vec!["read:grades".to_string()]));
-        assert!(approve_update(&pool, &b, &w.actor, "org.example.v1", &["read:everything".into()]).await.is_err());
+        assert!(approve_update(&pool, &b, &w.actor, "org.example.v1", &["read:everything".into()], &[]).await.is_err());
         let both = ["read:students".to_string(), "read:grades".to_string()];
-        let v = approve_update(&pool, &b, &w.actor, "org.example.v1", &both).await.unwrap();
+        let v = approve_update(&pool, &b, &w.actor, "org.example.v1", &both, &[]).await.unwrap();
         assert_eq!((v.version.as_str(), v.granted.len(), v.pending.is_none()), ("1.1.0", 2, true));
         // An update that asks for nothing new activates at once.
         let same = v1("1.2.0", "code", &["read:students"], &[]);
-        let v = install(&pool, &b, &w.actor, &same, &InstallOptions::default()).await.unwrap();
+        let v = install(&pool, &b, &w.actor, &same, &unsigned()).await.unwrap();
         assert_eq!(v.version, "1.2.0");
+    }
+
+    /// §10: unsigned packages need the guardian's override; a tampered signature never installs.
+    #[tokio::test]
+    async fn signatures_are_checked_at_install() {
+        let pool = open_in_memory().await.unwrap();
+        let w = week(&pool).await;
+        let b = blobs();
+        let e = install(&pool, &b, &w.actor, &fixture(), &InstallOptions::default()).await.unwrap_err();
+        assert!(matches!(&e, CoreError::Invalid { field, .. } if field == "unsigned"), "{e:?}");
+        assert!(list(&pool, &w.actor).await.unwrap().is_empty());
+        let signed = signing::sign(&fixture(), &signing::test_key(), "Example Press").unwrap();
+        let v = install(&pool, &b, &w.actor, &signed, &InstallOptions::default()).await.unwrap();
+        assert_eq!(v.signature["status"], "unknown_key");
+        let mut files = package::unzip(&signed).unwrap();
+        files.insert("courses.json".into(), b"{\"courses\": []}".to_vec());
+        let refs: Vec<(&str, &[u8])> = files.iter().map(|(n, b)| (n.as_str(), b.as_slice())).collect();
+        let tampered = package::build(&refs);
+        let e = install(&pool, &b, &w.actor, &tampered, &unsigned()).await.unwrap_err();
+        assert!(
+            matches!(&e, CoreError::Invalid { field, .. } if field == "signature"),
+            "even with the override: {e:?}"
+        );
+    }
+
+    /// §5: a pack's compliance file keeps "verified" only when the maintainers signed it.
+    #[tokio::test]
+    async fn plugin_compliance_is_trusted_only_from_the_maintainers() {
+        let pool = open_in_memory().await.unwrap();
+        let yaml = "jurisdiction: US-ZZ
+name: Example
+version: '1'
+last_verified: 2026-11-12
+verified: true
+sources: [https://example.org]
+requirements: []
+";
+        let id = apply_compliance(&pool, "org.example.a", yaml, false).await.unwrap();
+        let v: bool = sqlx::query_scalar("SELECT verified FROM jurisdiction WHERE id=?")
+            .bind(&id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert!(!v);
+        let id = apply_compliance(&pool, "org.example.b", yaml, true).await.unwrap();
+        let v: bool = sqlx::query_scalar("SELECT verified FROM jurisdiction WHERE id=?")
+            .bind(&id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert!(v);
     }
 
     #[tokio::test]
@@ -546,7 +602,7 @@ mod tests {
         let pool = open_in_memory().await.unwrap();
         let w = week(&pool).await;
         let b = blobs();
-        let o = InstallOptions::default();
+        let o = unsigned();
         assert!(install(&pool, &b, &w.actor, b"not a zip", &o).await.is_err());
         let m = |v: serde_json::Value| build(&[("manifest.json", &v.to_string())]);
         let base = json!({ "id": "org.example.x", "version": "1.0.0", "kind": "content-pack", "title": "X", "provides": [], "files": {} });
@@ -561,7 +617,7 @@ mod tests {
         assert!(install(&pool, &b, &w.actor, &m(missing), &o).await.is_err());
         let student = Actor { role: crate::auth::Role::Student, student_id: Some(w.eli.clone()), ..w.actor.clone() };
         assert!(install(&pool, &b, &student, &m(base.clone()), &o).await.is_err());
-        let unasked = InstallOptions { approved: vec!["read:grades".into()], ..Default::default() };
+        let unasked = InstallOptions { approved: vec!["read:grades".into()], ..unsigned() };
         assert!(install(&pool, &b, &w.actor, &m(base), &unasked).await.is_err());
         let y = json!({ "id": "org.example.y", "version": "1.0.0", "kind": "content-pack", "title": "Y", "provides": [], "files": {} });
         let traversal = build(&[("manifest.json", &y.to_string()), ("../evil", "x")]);
@@ -582,6 +638,17 @@ mod example_pack {
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/packs")
     }
 
+    /// Sign a rebuilt bundled pack with the maintainers' development key (`packs/keys/maintainers-dev.sk`,
+    /// never committed). CI only reads the committed, already-signed files.
+    fn maintainers_sign(bytes: &[u8]) -> Vec<u8> {
+        use base64::Engine;
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs/keys/maintainers-dev.sk");
+        let secret = std::fs::read_to_string(root).expect("packs/keys/maintainers-dev.sk (maintainers only)");
+        let b64 = secret.trim().rsplit(':').next().unwrap();
+        let seed: [u8; 32] = base64::engine::general_purpose::STANDARD.decode(b64).unwrap().try_into().unwrap();
+        signing::sign(bytes, &ed25519_dalek::SigningKey::from_bytes(&seed), signing::MAINTAINERS).unwrap()
+    }
+
     /// S216: the demo assessment pack installs and runs end to end (`UPDATE_PACK_FIXTURES=1` rebuilds it).
     #[tokio::test]
     async fn demo_assessment_pack() {
@@ -599,7 +666,7 @@ mod example_pack {
             }
             entries.extend(dir);
             let refs: Vec<(&str, &str)> = entries.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect();
-            std::fs::write(&hpack, build(&refs)).unwrap();
+            std::fs::write(&hpack, maintainers_sign(&build(&refs))).unwrap();
         }
         let bytes = std::fs::read(&hpack).expect("packs/assessments/demo-math.hpack");
         let pool = open_in_memory().await.unwrap();
@@ -607,6 +674,7 @@ mod example_pack {
         let blobs = BlobStore::new(&std::env::temp_dir().join(format!("hearth-demo-{}", crate::ids::new_id())));
         let v = install(&pool, &blobs, &w.actor, &bytes, &InstallOptions::default()).await.unwrap();
         assert_eq!(v.provides, ["assessment"]);
+        assert_eq!(v.signature["status"], "verified", "bundled packs are signed by the maintainers");
         let list = engine::list(&pool, &w.actor).await.unwrap();
         assert_eq!(list.len(), 1);
         assert_eq!(list[0].status, crate::assessment::pack::PackStatus::Demo);
@@ -644,7 +712,7 @@ mod example_pack {
             let read = |n: &str| std::fs::read_to_string(src.join(n)).unwrap();
             let (m, c, o) = (read("manifest.json"), read("courses.json"), read("overlay.ics"));
             let bytes = build(&[("manifest.json", &m), ("courses.json", &c), ("overlay.ics", &o)]);
-            std::fs::write(dir().join("example-faith.hpack"), bytes).unwrap();
+            std::fs::write(dir().join("example-faith.hpack"), maintainers_sign(&bytes)).unwrap();
         }
         let bytes = std::fs::read(dir().join("example-faith.hpack")).expect("fixtures/packs/example-faith.hpack");
         let pool = open_in_memory().await.unwrap();
@@ -652,6 +720,7 @@ mod example_pack {
         let blobs = BlobStore::new(&std::env::temp_dir().join(format!("hearth-example-{}", crate::ids::new_id())));
         let v = install(&pool, &blobs, &w.actor, &bytes, &InstallOptions::default()).await.unwrap();
         assert_eq!(v.name, "Example Faith Studies (example pack)");
+        assert_eq!(v.signature["publisher"], signing::MAINTAINERS);
         let list = courses::list(&pool, &w.actor.household_id, None).await.unwrap();
         assert!(list.iter().any(|c| c.row.title == "Faith Studies (example)"));
         let lessons: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM lesson WHERE title LIKE 'Placeholder lesson %'")

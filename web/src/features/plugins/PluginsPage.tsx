@@ -108,18 +108,23 @@ export function PluginsPage() {
   const approve = useMutationCommand('pack.approveUpdate', INVALIDATE);
   const [busy, setBusy] = useState(false);
   const [summary, setSummary] = useState<UninstallSummary | null>(null);
-  const install = async (file: File) => {
+  const [unsigned, setUnsigned] = useState<{ data: string; message: string } | null>(null);
+  const send = async (dataBase64: string, allowUnsigned: boolean) => {
     setBusy(true);
     try {
-      const v = await call<PackView>('pack.install', { dataBase64: await fileToBase64(file) });
+      const v = await call<PackView>('pack.install', allowUnsigned ? { dataBase64, allowUnsigned } : { dataBase64 });
       toast.show(v.pending ? t('plugins.updateWaiting', { title: v.name }) : t('plugins.installed', { title: v.name }));
       await packs.refetch();
     } catch (err) {
-      toast.show((err as ApiError).message, { tone: 'error' });
+      const e = err as ApiError;
+      // Unsigned: warn and let the guardian decide (Plugin API v1 §10).
+      if (e.details?.field === 'unsigned' && !allowUnsigned) setUnsigned({ data: dataBase64, message: e.message });
+      else toast.show(e.message, { tone: 'error' });
     } finally {
       setBusy(false);
     }
   };
+  const install = async (file: File) => send(await fileToBase64(file), false);
   const askUninstall = async (id: string) => {
     try {
       setSummary(await call<UninstallSummary>('pack.uninstallPreview', { id }));
@@ -201,6 +206,24 @@ export function PluginsPage() {
           </div>
         </Card>
       ))}
+      {unsigned && (
+        <Dialog open title={t('plugins.unsignedTitle')} onClose={() => setUnsigned(null)}>
+          <p>{unsigned.message}</p>
+          <div className="row">
+            <Button
+              variant="danger"
+              onClick={() => {
+                const data = unsigned.data;
+                setUnsigned(null);
+                void send(data, true);
+              }}
+            >
+              {t('plugins.installAnyway')}
+            </Button>
+            <Button onClick={() => setUnsigned(null)}>{t('codeplugins.cancel')}</Button>
+          </div>
+        </Dialog>
+      )}
       {summary && (
         <UninstallDialog
           summary={summary}

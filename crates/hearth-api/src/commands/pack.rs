@@ -24,7 +24,8 @@ struct InstallReq {
 /// Install a new plugin or update an installed one.
 async fn install(ctx: Ctx, v: Value) -> CoreResult<Value> {
     let actor = ctx.actor()?.clone();
-    let r: InstallReq = parse(v)?;
+    let mut r: InstallReq = parse(v)?;
+    r.options.trusted = ctx.app.config.plugins.trusted_keys.clone();
     let bytes = base64::engine::general_purpose::STANDARD
         .decode(r.data_base64.trim())
         .map_err(|_| CoreError::invalid("file", "The file could not be read"))?;
@@ -78,7 +79,8 @@ struct ApproveReq {
 async fn approve_update(ctx: Ctx, v: Value) -> CoreResult<Value> {
     let actor = ctx.actor()?.clone();
     let r: ApproveReq = parse(v)?;
-    ok(plugins::approve_update(ctx.pool(), &ctx.blobs()?, &actor, &r.id, &r.approved).await?)
+    let trusted = &ctx.app.config.plugins.trusted_keys;
+    ok(plugins::approve_update(ctx.pool(), &ctx.blobs()?, &actor, &r.id, &r.approved, trusted).await?)
 }
 
 pub fn register(r: &mut Registry) {

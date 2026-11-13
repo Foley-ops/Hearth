@@ -213,9 +213,12 @@ pub struct InstallOptions {
     /// Capabilities the guardian approved on the install screen (a subset of those requested).
     #[serde(default)]
     pub approved: Vec<String>,
-    /// The guardian chose to install an unsigned package anyway (S242).
+    /// The guardian chose to install an unsigned package anyway, after the warning (§10).
     #[serde(default)]
     pub allow_unsigned: bool,
+    /// Publisher keys this Hearth trusts, from configuration (never from the request).
+    #[serde(skip)]
+    pub trusted: Vec<super::signing::TrustedKey>,
 }
 
 /// Install a new plugin, or update an installed one (§4).
@@ -232,7 +235,7 @@ pub async fn install(
     if let Some(c) = opts.approved.iter().find(|c| !requested.contains(c)) {
         return Err(bad(format!("{c} was not requested by this plugin")));
     }
-    let signature = super::signing::check(&loaded, bytes, opts.allow_unsigned)?;
+    let signature = super::signing::check(&loaded, bytes, opts.allow_unsigned, &opts.trusted)?;
     let id = loaded.id().to_string();
     let existing = row(pool, &actor.household_id, &id).await?;
     let blob = blobs.put(bytes)?;
@@ -293,6 +296,7 @@ pub async fn approve_update(
     actor: &Actor,
     id: &str,
     approved: &[String],
+    trusted: &[super::signing::TrustedKey],
 ) -> CoreResult<PluginView> {
     actor.require_guardian()?;
     let cur = row(pool, &actor.household_id, id).await?.ok_or_else(|| CoreError::not_found("plugin"))?;
@@ -306,7 +310,8 @@ pub async fn approve_update(
     }
     let bytes = blobs.get(&pending.blob)?;
     let loaded = load(&bytes)?;
-    let signature = super::signing::check(&loaded, &bytes, true)?;
+    // The guardian already accepted this package's signature status when it arrived.
+    let signature = super::signing::check(&loaded, &bytes, true, trusted)?;
     activate(pool, actor, &loaded, &pending.blob, approved, &signature, Some(&cur)).await?;
     audit::record(
         pool,
@@ -331,7 +336,7 @@ async fn activate(
     previous: Option<&Row>,
 ) -> CoreResult<()> {
     let id = loaded.id();
-    let keep = apply(pool, actor, loaded).await?;
+    let keep = apply(pool, actor, loaded, super::signing::by_maintainers(signature)).await?;
     if previous.is_some() {
         remove_definitions(pool, &actor.household_id, id, Some(&keep)).await?;
     }
@@ -372,10 +377,12 @@ pub struct Keep {
     pub definitions: BTreeSet<String>,
 }
 
-async fn apply(pool: &Pool, actor: &Actor, loaded: &Loaded) -> CoreResult<Keep> {
+/// `maintainers`: signed with the Hearth maintainers' key, the only signer whose compliance
+/// packs are trusted (§5).
+async fn apply(pool: &Pool, actor: &Actor, loaded: &Loaded, maintainers: bool) -> CoreResult<Keep> {
     match loaded {
-        Loaded::Legacy(p) => super::apply(pool, actor, p).await,
-        Loaded::V1(p) => apply_v1(pool, actor, p).await,
+        Loaded::Legacy(p) => super::apply(pool, actor, p, maintainers).await,
+        Loaded::V1(p) => apply_v1(pool, actor, p, maintainers).await,
     }
 }
 
@@ -400,7 +407,7 @@ const EVIDENCE: [(&str, &str); 5] = [
     ("advocacy_organization", "Advocacy organization"),
 ];
 
-async fn apply_v1(pool: &Pool, actor: &Actor, p: &package::Package) -> CoreResult<Keep> {
+async fn apply_v1(pool: &Pool, actor: &Actor, p: &package::Package, maintainers: bool) -> CoreResult<Keep> {
     let id = p.manifest.id.as_str();
     let mut keep = Keep::default();
     for (_, text) in texts(p, "courses")? {
@@ -488,7 +495,7 @@ async fn apply_v1(pool: &Pool, actor: &Actor, p: &package::Package) -> CoreResul
         super::apply_overlay(pool, actor, id, &p.manifest.name, text).await?;
     }
     for (_, text) in texts(p, "compliance")? {
-        keep.jurisdictions.insert(super::apply_compliance(pool, id, text).await?);
+        keep.jurisdictions.insert(super::apply_compliance(pool, id, text, maintainers).await?);
     }
     for (_, text) in texts(p, "block_categories")? {
         let v: Value = serde_json::from_str(text).map_err(|e| bad(format!("categories: {e}")))?;
@@ -676,7 +683,8 @@ pub async fn set_enabled(
     actor.require_guardian()?;
     let r = row(pool, &actor.household_id, id).await?.ok_or_else(|| CoreError::not_found("plugin"))?;
     if enabled && !r.enabled && !r.package_blob.is_empty() {
-        apply(pool, actor, &load(&blobs.get(&r.package_blob)?)?).await?;
+        let sig: Value = serde_json::from_str(&r.signature_json).unwrap_or(json!({}));
+        apply(pool, actor, &load(&blobs.get(&r.package_blob)?)?, super::signing::by_maintainers(&sig)).await?;
     }
     sqlx::query("UPDATE plugin_install SET enabled=?, updated_at=? WHERE household_id=? AND plugin_id=?")
         .bind(enabled)

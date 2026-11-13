@@ -1,5 +1,6 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { expect, test } from 'vitest';
+import { ApiError } from '../../api/call';
 import { axeViolations } from '../../test/axe';
 import { renderAt, signedInGuardian } from '../../test/render';
 import { PluginsPage, type PackView } from './PluginsPage';
@@ -98,4 +99,29 @@ test('an update asking for new permissions waits for approval', async () => {
       approved: ['read:students', 'read:grades'],
     }),
   );
+});
+
+test('an unsigned package needs the guardian to choose to install it anyway', async () => {
+  let tries = 0;
+  const calls = signedInGuardian({
+    'pack.list': [],
+    'pack.install': (p: { allowUnsigned?: boolean }) => {
+      tries += 1;
+      if (!p.allowUnsigned) return new ApiError('invalid', 'This package is not signed.', 422, { field: 'unsigned' });
+      return pack;
+    },
+  });
+  renderAt(<PluginsPage />);
+  fireEvent.change(await screen.findByLabelText('Install from file'), {
+    target: { files: [new File(['PK'], 'x.hpack', { type: 'application/zip' })] },
+  });
+  const dialog = await screen.findByRole('dialog', { name: 'This package is not signed' });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Install anyway' }));
+  await waitFor(() =>
+    expect(calls.filter((c) => c.command === 'pack.install').map((c) => c.payload)).toEqual([
+      { dataBase64: 'UEs=' },
+      { dataBase64: 'UEs=', allowUnsigned: true },
+    ]),
+  );
+  expect(tries).toBe(2);
 });
