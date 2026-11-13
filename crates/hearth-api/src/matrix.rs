@@ -248,6 +248,17 @@ pub const ROWS: &[Row] = &[
     ("privacy.consents", "{}", [A, D, D, D]),
     ("privacy.deleteHousehold", r#"{"confirm":"not the name"}"#, [A, D, D, D]),
     // content packs
+    // progress analytics: guardians; the student view for the student it belongs to
+    ("progress.summary", r#"{"studentId":"$ELI","range":"term"}"#, [A, D, D, D]),
+    ("progress.metric", r#"{"studentId":"$ELI","metricKey":"A2"}"#, [A, D, D, D]),
+    ("progress.flags", r#"{"studentId":"$ELI"}"#, [A, D, D, D]),
+    ("progress.dismissFlag", r#"{"id":"missing"}"#, [A, D, D, D]),
+    ("progress.snoozeFlag", r#"{"id":"missing"}"#, [A, D, D, D]),
+    ("progress.settings.get", "{}", [A, D, D, D]),
+    ("progress.settings.set", r#"{"gapPoints":20}"#, [A, D, D, D]),
+    ("progress.studentOptions", r#"{"studentId":"$ELI"}"#, [A, D, D, D]),
+    ("progress.setStudentOptions", r#"{"studentId":"$ELI","enabled":false}"#, [A, D, D, D]),
+    ("progress.studentView", r#"{"studentId":"$ELI"}"#, [A, A, A, D]),
     // drafts inbox (guardians only)
     ("draft.list", "{}", [A, D, D, D]),
     ("draft.get", r#"{"id":"missing"}"#, [A, D, D, D]),

@@ -18,6 +18,7 @@ pub mod people;
 pub mod plugin_ui;
 pub mod portfolio;
 pub mod privacy;
+pub mod progress;
 pub mod schedule;
 pub mod terms;
 pub mod today;
@@ -34,6 +35,7 @@ pub fn register_all(r: &mut Registry) {
     plugin_ui::register(r);
     portfolio::register(r);
     privacy::register(r);
+    progress::register(r);
     terms::register(r);
     today::register(r);
     transcript::register(r);

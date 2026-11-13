@@ -18,6 +18,8 @@ pub mod lifecycle;
 pub mod reading;
 pub mod snapshot;
 pub mod stats;
+pub mod student_view;
+pub mod summary;
 pub mod textbooks;
 
 /// The range a chart covers (the page's range picker).

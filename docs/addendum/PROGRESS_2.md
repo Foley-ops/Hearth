@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, answer IDEA.md questions 1–10 and IDEA_ADDENDUM.md questions 11–15.
 
-**Current step:** S270
+**Current step:** S271
 
 ## Starting point (S233)
 
@@ -233,7 +233,7 @@ New deferrals this plan will need (logged when their steps run): the maintainers
 - [x] S267 · Metrics C1–C3 (grades) — 350f043
 - [x] S268 · Metrics D1–D2 and E1 — 7e32c18
 - [x] S269 · Flag rules — 1360247
-- [ ] S270 · Flag lifecycle
+- [x] S270 · Flag lifecycle — 85f9949
 - [ ] S271 · Progress commands
 - [ ] S272 · Chart library choice
 - [ ] S273 · Progress page shell

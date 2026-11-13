@@ -435,3 +435,15 @@ Reason: §4 asks that flags can always be reproduced and are robust with small s
 Date: 2026-11-12
 Decision: `progress_flag` keeps each raised flag with its JSON (numbers and thresholds) and a status: `active`, `snoozed` (until 14 days later, then active again), `dismissed` or `resolved`. A flag is identified by rule and subject (for example `section_slowdown:<textbook>`). A refresh raises new findings, emits the plugin event `progress.flag_raised` for them, updates findings that still fire without changing their status, and resolves flags that no longer fire. A dismissed flag therefore stays hidden until its finding goes away and comes back. Flags are computed on demand (`refresh`) and nightly: the hourly background loop runs `lifecycle::nightly`, which refreshes every active student once per household per local day (`progress.lastRun:<household>`). The Progress page shows at most three active flags per student, most serious first, then newest; the rest are listed as waiting. Only guardians see flags; students never do.
 Reason: PROGRESS_ANALYTICS §4. Keying by rule and subject lets "dismiss" mean "I've seen this", not "never warn me about this book again".
+
+## ADR-077: Progress commands and the student view's options
+Date: 2026-11-12
+Decision: Guardians only:
+- `progress.summary {studentId, range}` refreshes the student's flags, then returns the whole page: flags, A1–A3, B1–B3 per textbook in use or finished, C1–C3 per course graded in the range, D1–D2, E1, and whether the hint tutor was ever used (C3 shows only then).
+- `progress.metric {studentId, metricKey, range, subjectId}` returns one chart, for the book and course pickers.
+- `progress.flags`, `progress.dismissFlag` and `progress.snoozeFlag` manage flags. `progress.settings.get/set` read and write the household's flag thresholds.
+- `progress.studentOptions` and `progress.setStudentOptions` set what each student's own page shows: `enabled`, `showGrades` (trend arrows) and `younger` (shelf and stickers only). They are stored as `progress.studentView:<household>:<student>`, so they are in the household export.
+
+`progress.studentView` (any member) gives a student only their own view. The view is empty until a guardian enables it, and it carries no flags, percentiles or sibling data. Adults may preview it for a student of their household.
+Range defaults to the term. The authorization matrix covers all ten commands.
+Reason: PROGRESS_ANALYTICS §6–§7. One summary call keeps the page fast and consistent. The single-metric call serves the pickers without recomputing everything.
