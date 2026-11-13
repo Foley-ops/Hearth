@@ -14,6 +14,7 @@ pub mod external;
 pub mod flags;
 pub mod grades;
 pub mod habits;
+pub mod lifecycle;
 pub mod reading;
 pub mod snapshot;
 pub mod stats;

@@ -116,6 +116,10 @@ impl App {
                         tracing::warn!("link check failed: {e}");
                     }
                 }
+                // Progress flags (PROGRESS_ANALYTICS §4): once a day per household, in its own time zone.
+                if let Err(e) = hearth_core::analytics::lifecycle::nightly(&app.pool, chrono::Utc::now()).await {
+                    tracing::warn!("progress flags failed: {e}");
+                }
                 tokio::time::sleep(std::time::Duration::from_secs(3600)).await;
             }
         });

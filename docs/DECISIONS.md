@@ -430,3 +430,8 @@ Interpretations:
 
 Every threshold is a household setting (`progress.flags:<household>`) with the §4 defaults; settings that are not set fall back to the defaults.
 Reason: §4 asks that flags can always be reproduced and are robust with small samples. Storing the numbers and thresholds on each flag makes that possible.
+
+## ADR-076: Flags are stored with a lifecycle keyed by rule and subject
+Date: 2026-11-12
+Decision: `progress_flag` keeps each raised flag with its JSON (numbers and thresholds) and a status: `active`, `snoozed` (until 14 days later, then active again), `dismissed` or `resolved`. A flag is identified by rule and subject (for example `section_slowdown:<textbook>`). A refresh raises new findings, emits the plugin event `progress.flag_raised` for them, updates findings that still fire without changing their status, and resolves flags that no longer fire. A dismissed flag therefore stays hidden until its finding goes away and comes back. Flags are computed on demand (`refresh`) and nightly: the hourly background loop runs `lifecycle::nightly`, which refreshes every active student once per household per local day (`progress.lastRun:<household>`). The Progress page shows at most three active flags per student, most serious first, then newest; the rest are listed as waiting. Only guardians see flags; students never do.
+Reason: PROGRESS_ANALYTICS §4. Keying by rule and subject lets "dismiss" mean "I've seen this", not "never warn me about this book again".

@@ -15,6 +15,7 @@ CREATE INDEX plugin_call_log_plugin ON plugin_call_log(household_id, plugin_id, 
 CREATE INDEX plugin_definition_plugin ON plugin_definition(plugin_id, kind);
 CREATE INDEX plugin_delivery_pending ON plugin_delivery(status, household_id, plugin_id);
 CREATE INDEX plugin_event_seq ON plugin_event(household_id, seq);
+CREATE INDEX progress_flag_by_student ON progress_flag(household_id, student_id, status);
 CREATE INDEX resource_source_pack ON resource(source_pack_id);
 CREATE INDEX schedule_block_source_pack ON schedule_block(source_pack_id);
 CREATE INDEX structure_event_by_student ON structure_event(student_id, at);
@@ -183,6 +184,11 @@ CREATE TABLE program_window_history (window_id TEXT NOT NULL REFERENCES program_
   on_date TEXT NOT NULL, change TEXT NOT NULL);
 CREATE TABLE program_window_source (window_id TEXT NOT NULL REFERENCES program_window(id) ON DELETE CASCADE,
   url TEXT NOT NULL, role TEXT NOT NULL, checked_at TEXT NOT NULL, result TEXT NOT NULL);
+CREATE TABLE progress_flag (id TEXT PRIMARY KEY, household_id TEXT NOT NULL REFERENCES household(id),
+  student_id TEXT NOT NULL REFERENCES student(id), rule TEXT NOT NULL, fingerprint TEXT NOT NULL,
+  flag_json TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('active','snoozed','dismissed','resolved')),
+  raised_at TEXT NOT NULL, updated_at TEXT NOT NULL, snoozed_until TEXT, dismissed_by TEXT);
 CREATE TABLE reading_entry (id TEXT PRIMARY KEY, student_id TEXT NOT NULL REFERENCES student(id),
   book_id TEXT NOT NULL REFERENCES book(id),
   status TEXT NOT NULL CHECK (status IN ('reading','finished','abandoned')),
