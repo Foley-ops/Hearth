@@ -124,6 +124,24 @@ enum PluginCommand {
     },
     /// Check a package signature (verified, unknown_key, unsigned or invalid).
     Verify { package: PathBuf },
+    /// Scaffold a plugin project: <dir>/<last part of the id>.
+    New {
+        id: String,
+        #[arg(long, default_value = "content")]
+        kind: String,
+        #[arg(long, default_value = ".")]
+        dir: PathBuf,
+    },
+    /// Check the manifest, content files and code module against Plugin API v1.
+    Validate { dir: PathBuf },
+    /// Run the plugin's exports against the demo household on a fake clock and print the host calls.
+    Test { dir: PathBuf },
+    /// Build <id>-<version>.hpack (sign it with `plugin sign`).
+    Pack {
+        dir: PathBuf,
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
 }
 
 #[derive(Subcommand)]
@@ -190,6 +208,32 @@ async fn main() -> anyhow::Result<()> {
                     .context("set HEARTH_PLUGIN_SK to the secret from plugin keygen")?;
                 hearth_cli::plugin::sign(&package, out.as_deref(), &secret, &publisher)?;
                 println!("Signed {} as {publisher}.", out.as_deref().unwrap_or(&package).display());
+            }
+            PluginCommand::New { id, kind, dir } => {
+                let made = hearth_cli::plugin_dev::new(&dir, &id, &kind)?;
+                println!("Made {}. See its README.md for the next steps.", made.display());
+            }
+            PluginCommand::Validate { dir } => {
+                let problems = hearth_cli::plugin_dev::validate(&dir)?;
+                if problems.is_empty() {
+                    println!("{} is a valid Plugin API v1 plugin.", dir.display());
+                } else {
+                    for p in &problems {
+                        eprintln!("{p}");
+                    }
+                    std::process::exit(1);
+                }
+            }
+            PluginCommand::Test { dir } => {
+                let report = hearth_cli::plugin_dev::test(&dir).await?;
+                println!("{}", serde_json::to_string_pretty(&report)?);
+                if report["results"].as_array().is_some_and(|r| r.iter().any(|x| x["ok"] == false)) {
+                    std::process::exit(1);
+                }
+            }
+            PluginCommand::Pack { dir, out } => {
+                let path = hearth_cli::plugin_dev::pack(&dir, out.as_deref())?;
+                println!("Wrote {}. Sign it with `hearth-cli plugin sign`.", path.display());
             }
             PluginCommand::Verify { package } => {
                 let s = hearth_cli::plugin::verify(&package)?;

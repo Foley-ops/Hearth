@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, answer IDEA.md questions 1–10 and IDEA_ADDENDUM.md questions 11–15.
 
-**Current step:** S252
+**Current step:** S253
 
 ## Starting point (S233)
 
@@ -212,7 +212,7 @@ New deferrals this plan will need (logged when their steps run): the maintainers
 - [x] S249 · UI slots — 4d4ccbd
 - [x] S250 · Actions — 90d31bf
 - [x] S251 · Install screen — b55becf
-- [ ] S252 · Audit log and kill switch
+- [x] S252 · Audit log and kill switch — dc8190b
 - [ ] S253 · Developer CLI
 - [ ] S254 · Example: faith pack to v1
 - [ ] S255 · Example: reading report
@@ -390,3 +390,4 @@ Q15: code plugins reach Hearth only through capability-checked host functions. T
 - S241: On a hosted Hearth, `pack.install` stays operator-only, because pack definitions are shared catalogs. Once code plugins move to `pack.*` (S243), a hosted household cannot install a code plugin itself. Allowing code-only packages (no `provides`) per household would fix that, but it is outside S241.
 - S244: `read:progress` is in the capability vocabulary but has no `hearth_query` view yet; it is added with the progress analytics (Phase 21, S259+). Until then a query for `progress` fails with "progress cannot be read".
 - S247: `hearth_http` checks the URL's host name against `net:<host>` but does not check where it resolves; a listed public name that resolves to a private address would be reached. Consider refusing private and loopback addresses outside tests (v1.1 hardening).
+- S253: `books::pack` round-trip test was flaky (it looked for "42" in an export whose random ids can contain "42"); the planted answer is now distinctive.

@@ -2,6 +2,7 @@
 
 pub mod packs;
 pub mod plugin;
+pub mod plugin_dev;
 pub mod research;
 pub mod seed;
 pub mod seed_books;

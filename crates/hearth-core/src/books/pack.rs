@@ -291,7 +291,7 @@ mod tests {
         let t = import(&pool, &w.actor, &a, &sample()).await.unwrap();
         assert_eq!(t[0].children[0].children[0].node.problem_count, Some(8));
         sqlx::query(
-            "INSERT INTO answer_key (id,household_id,textbook_id,problem_label,answer) VALUES ('k1',?,?,'1.1.1','42')",
+            "INSERT INTO answer_key (id,household_id,textbook_id,problem_label,answer) VALUES ('k1',?,?,'1.1.1','secret-answer-forty-two')",
         )
         .bind(&w.actor.household_id)
         .bind(&a)
@@ -299,7 +299,7 @@ mod tests {
         .await
         .unwrap();
         let exported = export(&pool, &w.actor, &a, None).await.unwrap();
-        assert!(!exported.to_string().contains("42"), "answer keys are never exported");
+        assert!(!exported.to_string().contains("secret-answer"), "answer keys are never exported");
         validate(&exported).unwrap();
         import(&pool, &w.actor, &b, &exported).await.unwrap();
         let again = export(&pool, &w.actor, &b, None).await.unwrap();
