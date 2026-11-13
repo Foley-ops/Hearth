@@ -260,6 +260,26 @@ pub async fn snooze(pool: &Pool, actor: &Actor, id: &str, now: DateTime<Utc>) ->
     get(pool, actor, id).await
 }
 
+/// Each student's most serious active flag, for Today's "Needs you" (guardians only): (student id, flag).
+pub async fn top_per_student(pool: &Pool, actor: &Actor, now: DateTime<Utc>) -> CoreResult<Vec<(String, StoredFlag)>> {
+    if !actor.is_guardian() {
+        return Ok(vec![]);
+    }
+    let students: Vec<String> = sqlx::query_scalar(
+        "SELECT DISTINCT student_id FROM progress_flag WHERE household_id=? AND status IN ('active','snoozed')",
+    )
+    .bind(&actor.household_id)
+    .fetch_all(pool)
+    .await?;
+    let mut out = Vec::new();
+    for s in students {
+        if let Some(f) = list(pool, actor, &s, now).await?.shown.into_iter().next() {
+            out.push((s, f));
+        }
+    }
+    Ok(out)
+}
+
 /// The nightly run: once per household per local day, refresh every active student's flags.
 /// Returns how many students were computed.
 pub async fn nightly(pool: &Pool, now: DateTime<Utc>) -> CoreResult<usize> {
@@ -428,5 +448,24 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(flags, 1);
+    }
+
+    /// S281: each student's top flag shows in Today's "Needs you" for guardians.
+    #[tokio::test]
+    async fn the_top_flag_shows_on_today() {
+        let pool = open_in_memory().await.unwrap();
+        let w = week(&pool).await;
+        long_book_history(&pool, &w).await;
+        let now = t("2026-11-12T15:00:00Z");
+        refresh(&pool, &w.actor.household_id, &w.eli, now).await.unwrap();
+        let s = crate::today::summary(&pool, &w.actor, now).await.unwrap();
+        let need = s.needs_you.iter().find(|n| n.kind == "progress").expect("a progress need");
+        assert_eq!(
+            (need.title.as_str(), need.detail.as_str(), need.target.as_str()),
+            ("Book 4 took 40 days", "Eli", w.eli.as_str())
+        );
+        let co = Actor { role: crate::auth::Role::Coteacher, ..w.actor.clone() };
+        let s = crate::today::summary(&pool, &co, now).await.unwrap();
+        assert!(s.needs_you.iter().all(|n| n.kind != "progress"), "flags are for guardians");
     }
 }

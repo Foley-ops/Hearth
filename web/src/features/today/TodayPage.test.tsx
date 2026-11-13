@@ -93,3 +93,24 @@ test('all caught up', async () => {
   renderRoutes(routes, '/today');
   expect(await screen.findByText('All caught up.')).toBeInTheDocument();
 });
+
+test('a student’s top progress flag shows in Needs you and opens their Progress page', async () => {
+  const progress = {
+    kind: 'progress',
+    title: 'Section 4.2 took about 2.3 times as long as usual',
+    detail: 'Eli',
+    target: 'eli',
+  };
+  signedInGuardian({ 'today.summary': { ...summary, needsYou: [progress] } });
+  renderRoutes(
+    [
+      { path: '/today', element: <TodayPage /> },
+      { path: '/progress', element: <p>Progress page</p> },
+    ],
+    '/today',
+  );
+  expect(await screen.findByText('Section 4.2 took about 2.3 times as long as usual')).toBeInTheDocument();
+  expect(screen.getByText('Worth a look')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Look: Section 4.2 took about 2.3 times as long as usual' }));
+  expect(await screen.findByText('Progress page')).toBeInTheDocument();
+});

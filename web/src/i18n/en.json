@@ -808,7 +808,9 @@
     "readingTerm": "Reading this term",
     "booksBy": "books · {name}",
     "avgDays": "avg {n} days per book",
-    "lastFinished": "Last finished:"
+    "lastFinished": "Last finished:",
+    "tagProgress": "Worth a look",
+    "actLook": "Look"
   },
   "capture": {
     "title": "Add a note or photo",

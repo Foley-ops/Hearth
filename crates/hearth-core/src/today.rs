@@ -215,6 +215,10 @@ pub async fn summary(pool: &Pool, actor: &Actor, now: DateTime<Utc>) -> CoreResu
             });
         }
     }
+    // Each student's top progress flag (PROGRESS_ANALYTICS §4), guardians only.
+    for (sid, f) in crate::analytics::lifecycle::top_per_student(pool, actor, now).await? {
+        needs.push(Need { kind: "progress".into(), title: f.flag.title.clone(), detail: name_of(&sid), target: sid });
+    }
     // Plugins paused after failed event deliveries (Plugin API v1 §7): the guardian is told here.
     if actor.is_guardian() {
         for (id, name) in crate::plugins::events::paused(pool, &actor.household_id).await? {

@@ -32,7 +32,7 @@ interface StudentDay {
 }
 
 interface Need {
-  kind: 'grade' | 'overlap' | 'carry' | 'compliance' | 'window' | 'plugin';
+  kind: 'grade' | 'overlap' | 'carry' | 'compliance' | 'window' | 'plugin' | 'progress';
   title: string;
   detail: string;
   target: string;
@@ -78,6 +78,7 @@ const NEED: Record<Need['kind'], { tag: string; action: string; tone: string }> 
   compliance: { tag: 'today.tagCompliance', action: 'today.actOpen', tone: 'red' },
   window: { tag: 'today.tagProgram', action: 'today.actOpen', tone: 'amber' },
   plugin: { tag: 'today.tagPlugin', action: 'today.actOpen', tone: 'amber' },
+  progress: { tag: 'today.tagProgress', action: 'today.actLook', tone: 'red' },
 };
 
 function StudentCard({ s, tz }: { s: StudentDay; tz: string }) {
@@ -142,6 +143,7 @@ export function TodayPage() {
     else if (n.kind === 'overlap') navigate(`/week?week=${n.target.slice(0, 10)}`);
     else if (n.kind === 'carry') navigate('/week');
     else if (n.kind === 'plugin') navigate('/plugins');
+    else if (n.kind === 'progress') navigate(`/progress?student=${n.target}`);
     else navigate('/compliance');
   };
   const lastFinished = s.reading.find((r) => r.lastFinished);
