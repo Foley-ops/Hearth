@@ -159,7 +159,6 @@ pub trait Provider: Send + Sync {
 
 /// Defence in depth for adapters: a sealed request must match the provider's locality, and D3 never
 /// goes to a cloud provider, whatever the gateway decided.
-#[allow(dead_code)] // the adapters (S289, S290) call it first
 pub(in crate::ai) fn guard(p: &dyn Provider, req: &Cleared<ChatRequest>) -> Result<(), AiError> {
     if req.locality() != p.locality() || (p.locality() == Locality::Cloud && req.class() == DataClass::D3) {
         return Err(AiError::Policy("D3 never leaves this computer"));

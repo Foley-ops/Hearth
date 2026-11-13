@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, answer IDEA.md questions 1–10 and IDEA_ADDENDUM.md questions 11–15.
 
-**Current step:** S287
+**Current step:** S288
 
 ## Starting point (S233)
 
@@ -253,7 +253,7 @@ New deferrals this plan will need (logged when their steps run): the maintainers
 ### Phase 22 — Model gateway
 
 - [x] S286 · AI tables — b0f6acb
-- [ ] S287 · Provider trait
+- [x] S287 · Provider trait — d12ff01
 - [ ] S288 · Mock provider
 - [ ] S289 · OpenAI-compatible adapter
 - [ ] S290 · Anthropic adapter

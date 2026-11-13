@@ -17,6 +17,7 @@
 
 use serde::{Deserialize, Serialize};
 
+pub mod mock;
 pub mod provider;
 pub mod types;
 
