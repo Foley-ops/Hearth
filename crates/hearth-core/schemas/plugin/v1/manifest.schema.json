@@ -1,0 +1,332 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://hearth.invalid/schemas/plugin/v1/manifest.schema.json",
+  "title": "Hearth plugin manifest, Plugin API v1 (docs/addendum/PLUGIN_API.md §3)",
+  "type": "object",
+  "required": [
+    "api",
+    "id",
+    "name",
+    "version",
+    "kind",
+    "authors",
+    "license",
+    "description"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "api": {
+      "const": "1"
+    },
+    "id": {
+      "description": "Reverse-DNS, globally unique",
+      "type": "string",
+      "maxLength": 120,
+      "pattern": "^[a-z0-9]+(-[a-z0-9]+)*(\\.[a-z0-9]+(-[a-z0-9]+)*)+$"
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+    },
+    "version": {
+      "$ref": "#/$defs/semver"
+    },
+    "kind": {
+      "enum": [
+        "content",
+        "code"
+      ]
+    },
+    "min_hearth": {
+      "$ref": "#/$defs/semver"
+    },
+    "authors": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "name"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "url": {
+            "type": "string",
+            "pattern": "^https://"
+          },
+          "email": {
+            "type": "string",
+            "pattern": "^[^@\\s]+@[^@\\s]+$"
+          }
+        }
+      }
+    },
+    "license": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "description": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 1000
+    },
+    "provides": {
+      "type": "object",
+      "additionalProperties": false,
+      "minProperties": 1,
+      "properties": {
+        "courses": {
+          "$ref": "#/$defs/file"
+        },
+        "templates": {
+          "$ref": "#/$defs/dir"
+        },
+        "resources": {
+          "$ref": "#/$defs/file"
+        },
+        "studies": {
+          "$ref": "#/$defs/file"
+        },
+        "calendar_overlay": {
+          "$ref": "#/$defs/file"
+        },
+        "compliance": {
+          "$ref": "#/$defs/dir"
+        },
+        "structure": {
+          "$ref": "#/$defs/dir"
+        },
+        "block_categories": {
+          "$ref": "#/$defs/file"
+        },
+        "report_layouts": {
+          "$ref": "#/$defs/dir"
+        },
+        "ai_prompts": {
+          "$ref": "#/$defs/dir"
+        }
+      }
+    },
+    "code": {
+      "type": "object",
+      "required": [
+        "module",
+        "exports"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "module": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_-]+(/[A-Za-z0-9_-]+)*\\.wasm$"
+        },
+        "exports": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "hearth_init",
+              "on_event",
+              "run_report",
+              "run_action",
+              "render_view"
+            ]
+          }
+        },
+        "limits": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "memory_mb": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "timeout_ms": {
+              "type": "integer",
+              "minimum": 1
+            },
+            "max_output_kb": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      }
+    },
+    "capabilities": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "pattern": "^(read:(students|schedule|courses|assignments|submissions|grades|reading|textbooks|progress|compliance|portfolio)|draft:(schedule|assignments|lessons|portfolio|messages)|storage|ai:complete|ui:(sidebar|today_card|report|student_tab|assignment_template)|net:[a-z0-9]([a-z0-9-]*[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+|events:[a-z_]+\\.[a-z_]+)$"
+      }
+    },
+    "events": {
+      "type": "array",
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/event"
+      }
+    },
+    "ui": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "slot",
+          "view"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "slot": {
+            "enum": [
+              "sidebar",
+              "today_card",
+              "progress.report",
+              "student_tab",
+              "assignment_template"
+            ]
+          },
+          "view": {
+            "$ref": "#/$defs/file"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 80
+          }
+        }
+      }
+    },
+    "actions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "label"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9_]*$"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "confirm": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 200
+          }
+        }
+      }
+    },
+    "config_schema": {
+      "type": "object"
+    },
+    "mcp": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "expose_actions": {
+          "type": "boolean"
+        }
+      }
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "code"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "code"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "content"
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "provides"
+        ],
+        "not": {
+          "anyOf": [
+            {
+              "required": [
+                "code"
+              ]
+            },
+            {
+              "required": [
+                "events"
+              ]
+            },
+            {
+              "required": [
+                "actions"
+              ]
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "semver": {
+      "type": "string",
+      "pattern": "^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(-[0-9A-Za-z.-]+)?(\\+[0-9A-Za-z.-]+)?$"
+    },
+    "file": {
+      "type": "string",
+      "maxLength": 200,
+      "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.-]*(/[A-Za-z0-9_][A-Za-z0-9_.-]*)*$",
+      "description": "Relative path inside the package; no segment starts with a dot (so no .. or hidden files)"
+    },
+    "dir": {
+      "type": "string",
+      "maxLength": 200,
+      "pattern": "^[A-Za-z0-9_][A-Za-z0-9_.-]*(/[A-Za-z0-9_][A-Za-z0-9_.-]*)*/$",
+      "description": "Relative directory inside the package, ending in /"
+    },
+    "event": {
+      "enum": [
+        "assignment.created",
+        "assignment.submitted",
+        "assignment.graded",
+        "block.status_changed",
+        "reading.session_logged",
+        "reading.finished",
+        "textbook.section_done",
+        "progress.flag_raised",
+        "week.started",
+        "term.started",
+        "term.ended",
+        "compliance.task_due"
+      ]
+    }
+  }
+}

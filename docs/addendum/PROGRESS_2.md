@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, answer IDEA.md questions 1–10 and IDEA_ADDENDUM.md questions 11–15.
 
-**Current step:** S236
+**Current step:** S237
 
 ## Starting point (S233)
 
@@ -193,7 +193,7 @@ New deferrals this plan will need (logged when their steps run): the maintainers
 - [x] S233 · Confirm the starting point — ccbb533
 - [x] S234 · Inventory existing plugin code — 9c4364b
 - [x] S235 · Deferred review — 8a3dcb9
-- [ ] S236 · Phase gate 19
+- [x] S236 · Phase gate 19 — 707272d
 
 ### Phase 20 — Plugin API v1
 
