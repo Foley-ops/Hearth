@@ -96,7 +96,9 @@ pub fn normalize_rrule(rrule: &str, tz: chrono_tz::Tz) -> CoreResult<String> {
     Ok(r)
 }
 
-async fn validate(pool: &Pool, household_id: &str, b: &NewBlock) -> CoreResult<()> {
+/// The checks `insert` and `apply_patch` run on a block. Public so an AI app's schedule draft is
+/// checked when it is proposed exactly as it will be when the guardian accepts it (ADR-106).
+pub async fn validate(pool: &Pool, household_id: &str, b: &NewBlock) -> CoreResult<()> {
     if b.title.trim().is_empty() {
         return Err(CoreError::invalid("title", "Title is required"));
     }

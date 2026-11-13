@@ -1,7 +1,7 @@
 //! The commands connected AI apps call over MCP (AI_INTEGRATION §3.4). Each is a guardian-only
 //! wrapper with an MCP annotation and an allow-listed output, so existing UI commands are never
 //! exposed as they are. Only connected apps reach these (see the gate in `Registry::call`).
-//! Handlers arrive with the MCP steps (S305 read tools, S306 resources, S307 draft tools).
+//! Read tools (S305), resources (S306) and draft tools (S307, which only write pending drafts).
 //! Resources are the same kind of command as tools (ADR-105): the MCP layer maps a resource URI to
 //! its command and payload.
 //!
@@ -14,19 +14,19 @@ use std::collections::BTreeMap;
 
 use chrono::{Duration, NaiveDate, NaiveTime, Utc};
 use hearth_core::ai::DataClass::{self, D0, D1, D2};
+use hearth_core::drafts::{self, NewDraft, Source};
 use hearth_core::grading::math::Average;
-use hearth_core::mcp::Scope;
-use hearth_core::time::{local_to_utc, parse_date, today};
+use hearth_core::mcp::{Caller, Scope};
+use hearth_core::scheduler::blocks::{self, Block, NewBlock};
+use hearth_core::scheduler::conflicts::all_occurrences;
+use hearth_core::scheduler::ops::Scope as MoveScope;
+use hearth_core::templates::generate::{PreviewRequest, Range as GenRange};
+use hearth_core::time::{format_iso, local_to_utc, parse_date, parse_iso, today};
 use hearth_core::{CoreError, CoreResult, assignments, books, courses, household, students};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use crate::registry::{Ctx, Mcp, McpKind, MinRole, Registry, ok, parse};
-
-/// Not built yet: the handler arrives in a later MCP step.
-async fn pending(_ctx: Ctx, _v: Value) -> CoreResult<Value> {
-    Err(CoreError::Unavailable("Not built yet".into()))
-}
 
 fn date(field: &str, s: &str) -> CoreResult<NaiveDate> {
     parse_date(s).map_err(|_| CoreError::invalid(field, "Use a date like 2026-11-09"))
@@ -873,6 +873,700 @@ async fn compliance_resource(ctx: Ctx, v: Value) -> CoreResult<Value> {
     compliance_out(&ctx).await
 }
 
+// ---- Draft tools (S307, ADR-106) ----
+//
+// A draft tool only ever writes pending rows to the guardian's drafts inbox (`ai_draft`), from this
+// app (`mcp_app_id`). It never runs another command: `draft.accept` applies a draft later, through
+// the normal command for its target, with the guardian's own checks. Each tool checks its input
+// against live data first, with the same rules the applying command uses, so a draft the inbox
+// shows can be applied as shown. The `data` a draft applies is built here from validated input,
+// never copied from the app, and names the same record as the draft's `target_id` (Critique A2).
+
+/// Where the guardian finds an app's drafts.
+const INBOX: &str = "Settings → AI → Drafts inbox";
+
+/// One draft a tool writes: its target, the op and data `draft.accept` applies, and `meta`, which
+/// only the inbox reads (a preview, the state before a change, a group id).
+struct Proposal {
+    target_type: &'static str,
+    target_id: Option<String>,
+    op: &'static str,
+    data: Value,
+    meta: Value,
+}
+
+/// The connected app making this call. Draft tools are for connected apps only (the registry gate
+/// already says so; this is the handler not trusting its caller).
+fn connected(ctx: &Ctx) -> CoreResult<&Caller> {
+    ctx.mcp.as_ref().ok_or_else(|| CoreError::forbidden("Only connected AI apps use this"))
+}
+
+/// Drop the `null` fields of an object, so a draft's data holds only what was proposed.
+fn compact(v: Value) -> Value {
+    match v {
+        Value::Object(m) => Value::Object(m.into_iter().filter(|(_, v)| !v.is_null()).collect()),
+        other => other,
+    }
+}
+
+/// Text that must not be blank, trimmed.
+fn required_text(field: &str, s: &str) -> CoreResult<String> {
+    let t = s.trim();
+    if t.is_empty() {
+        return Err(CoreError::invalid(field, "This can't be blank"));
+    }
+    Ok(t.to_string())
+}
+
+/// Name an invalid field by its place in a list (`changes[2].categoryId`).
+fn at(list: &str, i: usize, e: CoreError) -> CoreError {
+    match e {
+        CoreError::Invalid { field, message } => CoreError::invalid(format!("{list}[{i}].{field}"), message),
+        other => other,
+    }
+}
+
+/// Store the proposals as pending drafts from the calling app; nothing else is written. Every
+/// draft is checked before any is stored, so a call stores all of its drafts or none.
+async fn propose(ctx: &Ctx, tool: &str, list: Vec<Proposal>) -> CoreResult<Value> {
+    let app = connected(ctx)?.connection_id.clone();
+    let hid = ctx.actor()?.household_id.clone();
+    let payloads: Vec<Value> =
+        list.iter().map(|p| serde_json::json!({ "op": p.op, "data": p.data, "meta": p.meta })).collect();
+    // The only check `drafts::create` makes.
+    if payloads.iter().any(|p| p.to_string().len() > drafts::MAX_PAYLOAD) {
+        return Err(CoreError::invalid("draft", "The draft is too large"));
+    }
+    let mut ids = Vec::with_capacity(list.len());
+    for (p, payload) in list.into_iter().zip(payloads) {
+        let d = NewDraft {
+            source: Source::Ai,
+            feature_key: format!("mcp:{tool}"),
+            plugin_id: None,
+            target_type: p.target_type.into(),
+            target_id: p.target_id,
+            payload,
+            provenance: None,
+            mcp_app_id: Some(app.clone()),
+        };
+        ids.push(drafts::create(ctx.pool(), &hid, d).await?);
+    }
+    ok(serde_json::json!({ "draftIds": ids, "status": "pending", "where": INBOX }))
+}
+
+// ---- hearth_draft_assignments ----
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct DraftAssignmentsReq {
+    textbook_id: String,
+    node_ids: Vec<String>,
+    template_key: String,
+    days: Vec<String>,
+    steps_enabled: Option<Vec<String>>,
+    range: Option<GenRange>,
+    answer_mode: Option<String>,
+    grading_mode: Option<String>,
+    start_date: Option<String>,
+    category: Option<String>,
+    note: Option<String>,
+}
+
+/// One `assignments` / `generate` draft: exactly the `assignment.generateCommit` request, checked
+/// as that command checks it (the textbook, its course, the template preview, days and start date).
+async fn draft_assignments(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    connected(&ctx)?;
+    let r: DraftAssignmentsReq = parse(v)?;
+    let actor = ctx.actor()?.clone();
+    let tb = books::textbooks::get(ctx.pool(), &actor, &r.textbook_id).await?;
+    if tb.row.course_id.is_none() {
+        return Err(CoreError::invalid("textbookId", "Link this textbook to a course first"));
+    }
+    for d in &r.days {
+        hearth_core::time::parse_weekday_code(d)?;
+    }
+    if let Some(d) = &r.start_date {
+        date("startDate", d)?;
+    }
+    if let Some(c) = &r.category {
+        required_text("category", c)?;
+    }
+    let req = PreviewRequest {
+        textbook_id: tb.row.id.clone(),
+        node_ids: r.node_ids.clone(),
+        template_key: r.template_key.clone(),
+        steps_enabled: r.steps_enabled.clone(),
+        range: r.range,
+        answer_mode: r.answer_mode.clone(),
+        grading_mode: r.grading_mode.clone(),
+    };
+    let preview = hearth_core::templates::generate::preview(ctx.pool(), &actor, &req).await?;
+    let data = compact(serde_json::json!({
+        "textbookId": req.textbook_id,
+        "nodeIds": req.node_ids,
+        "templateKey": req.template_key,
+        "stepsEnabled": req.steps_enabled,
+        "range": req.range,
+        "answerMode": req.answer_mode,
+        "gradingMode": req.grading_mode,
+        "days": r.days,
+        "startDate": r.start_date,
+        "category": r.category.as_deref().map(str::trim),
+    }));
+    let items: Vec<Value> = preview
+        .iter()
+        .map(|d| {
+            serde_json::json!({ "structureNodeId": d.structure_node_id, "title": d.title, "itemCount": d.items.len() })
+        })
+        .collect();
+    let meta = compact(serde_json::json!({ "preview": items, "note": r.note, "book": tb.book.title }));
+    let p = Proposal { target_type: "assignments", target_id: None, op: "generate", data, meta };
+    propose(&ctx, "hearth_draft_assignments", vec![p]).await
+}
+
+// ---- hearth_draft_schedule_change ----
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ScheduleChangeReq {
+    changes: Vec<Change>,
+    summary: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "op", rename_all = "lowercase")]
+enum Change {
+    Add(AddBlock),
+    Move(MoveBlock),
+    Update(UpdateBlock),
+}
+
+/// A new block. No repeat rule, source or rhythm key: an app can't add a program date or a series
+/// (Critique A3).
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct AddBlock {
+    title: String,
+    category_id: String,
+    start_at: String,
+    duration_min: i64,
+    #[serde(default)]
+    student_ids: Vec<String>,
+    #[serde(default)]
+    together: bool,
+    lesson_id: Option<String>,
+    assignment_id: Option<String>,
+    #[serde(default)]
+    pinned: bool,
+    notes: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct MoveBlock {
+    block_id: String,
+    occurrence_start: String,
+    new_start: String,
+    new_duration_min: Option<i64>,
+    scope: Option<MoveScope>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct UpdateBlock {
+    block_id: String,
+    patch: BlockPatchIn,
+}
+
+/// The fields an app may change on a block: never its id, repeat rule or source.
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct BlockPatchIn {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    title: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    category_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    start_at: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    duration_min: Option<i64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    student_ids: Option<Vec<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    together: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    lesson_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    assignment_id: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pinned: Option<bool>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    notes: Option<String>,
+}
+
+/// A block an app may change: the household's own, not a program window's tentative date (those
+/// come only from the signed program feed), an imported calendar event or a pack's overlay date.
+async fn changeable_block(ctx: &Ctx, hid: &str, id: &str) -> CoreResult<Block> {
+    let b = blocks::get(ctx.pool(), hid, id).await?;
+    match b.row.source.as_str() {
+        "program" => {
+            Err(CoreError::invalid("blockId", "Program dates come from the program's feed and can't be changed"))
+        }
+        "external" => Err(CoreError::invalid("blockId", "Events from other calendars are read-only")),
+        _ if b.row.source_pack_id.is_some() => {
+            Err(CoreError::invalid("blockId", "This date comes from a pack and can't be changed"))
+        }
+        _ => Ok(b),
+    }
+}
+
+/// The lesson and assignment a block is for must be the household's own.
+async fn check_links(ctx: &Ctx, hid: &str, lesson: Option<&str>, assignment: Option<&str>) -> CoreResult<()> {
+    if let Some(id) = lesson {
+        hearth_core::lessons::get(ctx.pool(), hid, id)
+            .await
+            .map_err(|_| CoreError::invalid("lessonId", "Unknown lesson"))?;
+    }
+    if let Some(id) = assignment {
+        assignments::get(ctx.pool(), hid, id)
+            .await
+            .map_err(|_| CoreError::invalid("assignmentId", "Unknown assignment"))?;
+    }
+    Ok(())
+}
+
+/// A UTC instant as the schema allows it: seconds are optional (`2026-11-10T15:00Z`).
+fn instant(field: &str, s: &str) -> CoreResult<hearth_core::time::UtcTime> {
+    let full = match s.strip_suffix('Z') {
+        Some(hm) if hm.len() == 16 => format!("{hm}:00Z"),
+        _ => s.to_string(),
+    };
+    parse_iso(&full).map_err(|_| CoreError::invalid(field, "Use a UTC time like 2026-11-10T15:00:00Z"))
+}
+
+/// What a block looked like before the change, for the inbox's before → after line.
+fn before(title: &str, start: &str, duration_min: i64, student_ids: &[String], together: bool) -> Value {
+    let end = parse_iso(start).map(|s| format_iso(s + Duration::minutes(duration_min))).ok();
+    serde_json::json!({ "title": title, "start": start, "end": end, "studentIds": student_ids, "together": together })
+}
+
+/// Check one change against live data, as the command that applies it will, and build its draft.
+async fn schedule_proposal(ctx: &Ctx, hid: &str, change: Change) -> CoreResult<Proposal> {
+    match change {
+        Change::Add(a) => {
+            let nb = NewBlock {
+                title: required_text("title", &a.title)?,
+                category_id: a.category_id,
+                start_at: format_iso(instant("startAt", &a.start_at)?),
+                duration_min: a.duration_min,
+                rrule: None,
+                student_ids: a.student_ids,
+                together: a.together,
+                lesson_id: a.lesson_id,
+                assignment_id: a.assignment_id,
+                pinned: a.pinned,
+                notes: a.notes,
+                source: None,
+                rhythm_apply_key: None,
+            };
+            blocks::validate(ctx.pool(), hid, &nb).await?;
+            check_links(ctx, hid, nb.lesson_id.as_deref(), nb.assignment_id.as_deref()).await?;
+            let data = compact(serde_json::json!({
+                "title": nb.title,
+                "categoryId": nb.category_id,
+                "startAt": nb.start_at,
+                "durationMin": nb.duration_min,
+                "studentIds": nb.student_ids,
+                "together": nb.together,
+                "lessonId": nb.lesson_id,
+                "assignmentId": nb.assignment_id,
+                "pinned": nb.pinned,
+                "notes": nb.notes,
+            }));
+            Ok(Proposal { target_type: "schedule", target_id: None, op: "create", data, meta: serde_json::json!({}) })
+        }
+        Change::Update(u) => {
+            let cur = changeable_block(ctx, hid, &u.block_id).await?;
+            let p = u.patch;
+            if let Some(t) = &p.title {
+                required_text("title", t)?;
+            }
+            let start_at = p.start_at.as_deref().map(|s| instant("startAt", s).map(format_iso)).transpose()?;
+            // The block as it will be once the patch is applied (as `blocks::apply_patch` merges it).
+            let mut nb = NewBlock {
+                title: p.title.clone().unwrap_or_else(|| cur.row.title.clone()),
+                category_id: p.category_id.clone().unwrap_or_else(|| cur.row.category_id.clone()),
+                start_at: start_at.clone().unwrap_or_else(|| cur.row.start_at.clone()),
+                duration_min: p.duration_min.unwrap_or(cur.row.duration_min),
+                rrule: cur.row.rrule.clone(),
+                student_ids: p.student_ids.clone().unwrap_or_else(|| cur.student_ids.clone()),
+                together: p.together.unwrap_or(cur.together),
+                lesson_id: p.lesson_id.clone().or_else(|| cur.row.lesson_id.clone()),
+                assignment_id: p.assignment_id.clone().or_else(|| cur.row.assignment_id.clone()),
+                pinned: p.pinned.unwrap_or(cur.row.pinned),
+                notes: p.notes.clone().or_else(|| cur.row.notes.clone()),
+                source: Some(cur.row.source.clone()),
+                rhythm_apply_key: None,
+            };
+            if nb.together {
+                nb.student_ids.clear();
+            }
+            blocks::validate(ctx.pool(), hid, &nb).await?;
+            check_links(ctx, hid, p.lesson_id.as_deref(), p.assignment_id.as_deref()).await?;
+            // The block to change is the validated one, never an id the app put in the patch.
+            let mut data = serde_json::to_value(BlockPatchIn { start_at, ..p }).map_err(CoreError::internal)?;
+            data["id"] = Value::String(cur.row.id.clone());
+            let r = &cur.row;
+            let meta = serde_json::json!({
+                "before": before(&r.title, &r.start_at, r.duration_min, &cur.student_ids, cur.together),
+                "recurring": r.rrule.is_some(),
+            });
+            Ok(Proposal { target_type: "schedule", target_id: Some(cur.row.id), op: "update", data, meta })
+        }
+        Change::Move(m) => {
+            let cur = changeable_block(ctx, hid, &m.block_id).await?;
+            let occ = instant("occurrenceStart", &m.occurrence_start)?;
+            let to = instant("newStart", &m.new_start)?;
+            if m.new_duration_min.is_some_and(|d| d <= 0) {
+                return Err(CoreError::invalid("newDurationMin", "Duration must be more than zero"));
+            }
+            let near = all_occurrences(ctx.pool(), hid, occ - Duration::days(1), occ + Duration::days(1)).await?;
+            let o = near
+                .into_iter()
+                .find(|o| o.block_id == cur.row.id && parse_iso(&o.occurrence_start).is_ok_and(|s| s == occ))
+                .ok_or_else(|| CoreError::invalid("occurrenceStart", "That block doesn't happen at that time"))?;
+            let scope = m.scope.unwrap_or(MoveScope::This);
+            let data = compact(serde_json::json!({
+                "blockId": cur.row.id,
+                "occurrenceStart": format_iso(occ),
+                "newStart": format_iso(to),
+                "newDuration": m.new_duration_min,
+                "scope": scope,
+            }));
+            let meta = serde_json::json!({
+                "before": before(&o.title, &o.start, o.duration_min, &o.student_ids, o.together),
+                "recurring": o.recurring,
+            });
+            Ok(Proposal { target_type: "schedule", target_id: Some(cur.row.id), op: "move", data, meta })
+        }
+    }
+}
+
+/// One draft per change, grouped. The whole call is checked before any draft is stored: if one
+/// change is refused, none is stored.
+async fn draft_schedule_change(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    connected(&ctx)?;
+    let r: ScheduleChangeReq = parse(v)?;
+    if r.changes.is_empty() {
+        return Err(CoreError::invalid("changes", "Propose at least one change"));
+    }
+    let hid = ctx.actor()?.household_id.clone();
+    let group = hearth_core::ids::new_id();
+    let summary = r.summary.as_deref().map(str::trim).filter(|s| !s.is_empty());
+    let count = r.changes.len();
+    let mut list = Vec::with_capacity(count);
+    for (i, change) in r.changes.into_iter().enumerate() {
+        let mut p = schedule_proposal(&ctx, &hid, change).await.map_err(|e| at("changes", i, e))?;
+        p.meta["groupId"] = Value::String(group.clone());
+        p.meta["part"] = serde_json::json!(i + 1);
+        p.meta["of"] = serde_json::json!(count);
+        if let Some(s) = summary {
+            p.meta["summary"] = Value::String(s.to_string());
+        }
+        list.push(p);
+    }
+    propose(&ctx, "hearth_draft_schedule_change", list).await
+}
+
+// ---- hearth_draft_message ----
+
+const MESSAGE_KINDS: [&str; 3] = ["email", "letter", "note"];
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct MessageReq {
+    kind: String,
+    body: String,
+    to_label: Option<String>,
+    subject: Option<String>,
+}
+
+/// One `messages` draft. Accepting it sends nothing: the guardian sends it themselves.
+async fn draft_message(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    connected(&ctx)?;
+    let r: MessageReq = parse(v)?;
+    if !MESSAGE_KINDS.contains(&r.kind.as_str()) {
+        return Err(CoreError::invalid("kind", "email, letter or note"));
+    }
+    let data = compact(serde_json::json!({
+        "kind": r.kind,
+        "toLabel": r.to_label.as_deref().map(str::trim).filter(|s| !s.is_empty()),
+        "subject": r.subject.as_deref().map(str::trim).filter(|s| !s.is_empty()),
+        "body": required_text("body", &r.body)?,
+    }));
+    let p = Proposal { target_type: "messages", target_id: None, op: "create", data, meta: serde_json::json!({}) };
+    propose(&ctx, "hearth_draft_message", vec![p]).await
+}
+
+// ---- hearth_draft_feedback ----
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct CriterionIn {
+    label: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    score: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    comment: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct FeedbackReq {
+    submission_id: String,
+    body: String,
+    suggested_score: Option<f64>,
+    #[serde(default)]
+    criteria: Vec<CriterionIn>,
+}
+
+/// One `feedback` draft for turned-in work. Accepting it adds the guardian's comment to the
+/// submission (`comment.add`); the suggested score is shown to the guardian and never set as a grade.
+async fn draft_feedback(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    connected(&ctx)?;
+    let r: FeedbackReq = parse(v)?;
+    let actor = ctx.actor()?.clone();
+    let s = hearth_core::submissions::get(ctx.pool(), &actor, &r.submission_id).await?;
+    if s.submission.status == "draft" {
+        return Err(CoreError::invalid("submissionId", "This work hasn't been turned in yet"));
+    }
+    let max = s.assignment.row.points_possible;
+    if let (Some(score), Some(max)) = (r.suggested_score, max)
+        && score > max
+    {
+        return Err(CoreError::invalid("suggestedScore", format!("The most this work can score is {max}")));
+    }
+    let data = serde_json::json!({
+        "targetType": "submission",
+        "targetId": s.submission.id,
+        "body": required_text("body", &r.body)?,
+    });
+    let meta = compact(serde_json::json!({
+        "assignmentId": s.assignment.row.id,
+        "assignmentTitle": s.assignment.row.title,
+        "suggestedScore": r.suggested_score,
+        "maxScore": max,
+        "criteria": r.criteria,
+    }));
+    let p = Proposal { target_type: "feedback", target_id: Some(s.submission.id), op: "create", data, meta };
+    propose(&ctx, "hearth_draft_feedback", vec![p]).await
+}
+
+// ---- hearth_draft_report_comments ----
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct CourseCommentIn {
+    course_id: String,
+    body: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ReportCommentsReq {
+    student_id: String,
+    term_id: Option<String>,
+    comments: Vec<CourseCommentIn>,
+}
+
+/// One `documents` draft: term comments for the guardian to use. Accepting it writes nothing.
+async fn draft_report_comments(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    connected(&ctx)?;
+    let r: ReportCommentsReq = parse(v)?;
+    let actor = ctx.actor()?.clone();
+    let student = students::get_in(ctx.pool(), &actor, &r.student_id).await?;
+    if r.comments.is_empty() {
+        return Err(CoreError::invalid("comments", "Write at least one comment"));
+    }
+    let enrolled: Vec<String> = courses::list(ctx.pool(), &actor.household_id, Some(&student.id))
+        .await?
+        .into_iter()
+        .map(|c| c.row.id)
+        .collect();
+    let mut comments = Vec::with_capacity(r.comments.len());
+    for (i, c) in r.comments.into_iter().enumerate() {
+        if !enrolled.contains(&c.course_id) {
+            return Err(CoreError::invalid(
+                format!("comments[{i}].courseId"),
+                format!("{} isn't in that course", student.display_name),
+            ));
+        }
+        let body = required_text("body", &c.body).map_err(|e| at("comments", i, e))?;
+        comments.push(CourseCommentIn { course_id: c.course_id, body });
+    }
+    if let Some(t) = &r.term_id {
+        let terms = hearth_core::terms::list(ctx.pool(), &actor.household_id).await?;
+        if !terms.iter().any(|x| &x.term.id == t) {
+            return Err(CoreError::invalid("termId", "Unknown term"));
+        }
+    }
+    let data = compact(serde_json::json!({
+        "kind": "report_comments",
+        "title": format!("Report comments: {}", student.display_name),
+        "studentId": student.id,
+        "termId": r.term_id,
+        "comments": comments,
+    }));
+    let p = Proposal {
+        target_type: "documents",
+        target_id: Some(student.id),
+        op: "create",
+        data,
+        meta: serde_json::json!({}),
+    };
+    propose(&ctx, "hearth_draft_report_comments", vec![p]).await
+}
+
+// ---- hearth_draft_plan ----
+
+const PLAN_KINDS: [&str; 3] = ["syllabus", "unit_study", "project_plan"];
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct MilestoneIn {
+    title: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    due: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct PlanLessonIn {
+    unit_id: String,
+    title: String,
+    student_id: Option<String>,
+    objectives: Option<String>,
+    est_minutes: Option<i64>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct PlanReq {
+    kind: String,
+    title: String,
+    body: String,
+    #[serde(default)]
+    student_ids: Vec<String>,
+    course_id: Option<String>,
+    #[serde(default)]
+    milestones: Vec<MilestoneIn>,
+    #[serde(default)]
+    lessons: Vec<PlanLessonIn>,
+}
+
+/// One `documents` draft for the plan, plus one `lessons` draft per lesson (each applied by
+/// `lesson.create` when accepted), grouped.
+async fn draft_plan(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    connected(&ctx)?;
+    let r: PlanReq = parse(v)?;
+    let actor = ctx.actor()?.clone();
+    let hid = actor.household_id.clone();
+    if !PLAN_KINDS.contains(&r.kind.as_str()) {
+        return Err(CoreError::invalid("kind", "syllabus, unit_study or project_plan"));
+    }
+    let title = required_text("title", &r.title)?;
+    for sid in &r.student_ids {
+        students::get_in(ctx.pool(), &actor, sid).await?;
+    }
+    if let Some(cid) = &r.course_id {
+        courses::get(ctx.pool(), &hid, cid).await?;
+    }
+    let mut milestones = Vec::with_capacity(r.milestones.len());
+    for (i, m) in r.milestones.into_iter().enumerate() {
+        let t = required_text("title", &m.title).map_err(|e| at("milestones", i, e))?;
+        if let Some(d) = &m.due {
+            date("due", d).map_err(|e| at("milestones", i, e))?;
+        }
+        milestones.push(MilestoneIn { title: t, due: m.due });
+    }
+    let group = hearth_core::ids::new_id();
+    let meta = serde_json::json!({ "groupId": group, "summary": title });
+    let mut list = vec![Proposal {
+        target_type: "documents",
+        target_id: None,
+        op: "create",
+        data: compact(serde_json::json!({
+            "kind": r.kind,
+            "title": title,
+            "studentIds": r.student_ids,
+            "courseId": r.course_id.clone(),
+            "body": r.body,
+            "milestones": milestones,
+        })),
+        meta: meta.clone(),
+    }];
+    for (i, l) in r.lessons.into_iter().enumerate() {
+        let lesson = async {
+            let unit = hearth_core::lessons::get_unit(ctx.pool(), &hid, &l.unit_id)
+                .await
+                .map_err(|_| CoreError::invalid("unitId", "Unknown unit"))?;
+            if r.course_id.as_ref().is_some_and(|c| *c != unit.course_id) {
+                return Err(CoreError::invalid("unitId", "That unit is in another course"));
+            }
+            if let Some(sid) = &l.student_id {
+                students::get_in(ctx.pool(), &actor, sid).await?;
+            }
+            if l.est_minutes.is_some_and(|m| m <= 0) {
+                return Err(CoreError::invalid("estMinutes", "Minutes must be more than zero"));
+            }
+            Ok(compact(serde_json::json!({
+                "unitId": unit.id,
+                "title": required_text("title", &l.title)?,
+                "studentId": l.student_id,
+                "objectives": l.objectives,
+                "estMinutes": l.est_minutes,
+            })))
+        };
+        let data = lesson.await.map_err(|e| at("lessons", i, e))?;
+        list.push(Proposal { target_type: "lessons", target_id: None, op: "create", data, meta: meta.clone() });
+    }
+    propose(&ctx, "hearth_draft_plan", list).await
+}
+
+// ---- hearth_apply_draft ----
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ApplyReq {
+    draft_id: String,
+}
+
+/// Reports what became of a draft this app proposed. Never applies anything: the guardian applies
+/// a draft by accepting it in the drafts inbox (ADR-106). Another app's draft, or one that isn't an
+/// app's, is not found.
+async fn apply_draft(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let app = connected(&ctx)?.connection_id.clone();
+    let r: ApplyReq = parse(v)?;
+    let d = match drafts::get(ctx.pool(), ctx.actor()?, &r.draft_id).await {
+        Ok(d) if d.mcp_app_id.as_deref() == Some(app.as_str()) => d,
+        Ok(_) | Err(CoreError::NotFound(_)) => return Err(CoreError::not_found("draft")),
+        Err(e) => return Err(e),
+    };
+    match d.status.as_str() {
+        "pending" => {
+            Err(CoreError::invalid("draftId", format!("Waiting for the guardian. Accept it in Hearth → {INBOX}.")))
+        }
+        "discarded" => Err(CoreError::invalid("draftId", "The guardian discarded this draft.")),
+        status => ok(serde_json::json!({
+            "status": "applied",
+            "draftId": d.id,
+            "decidedAt": d.decided_at,
+            "edited": status == "edited",
+            "targetType": d.target_type,
+        })),
+    }
+}
+
 struct Entry {
     command: &'static str,
     kind: McpKind,
@@ -1126,7 +1820,14 @@ pub fn register(r: &mut Registry) {
             // The same payload and output as the tool: `{studentId, range}` → `{summary}`.
             "mcp.resource.progress" => r.add_mcp(e.command, g, mcp, get_progress),
             "mcp.resource.compliance" => r.add_mcp(e.command, g, mcp, compliance_resource),
-            _ => r.add_mcp(e.command, g, mcp, pending),
+            "mcp.tool.draftAssignments" => r.add_mcp(e.command, g, mcp, draft_assignments),
+            "mcp.tool.draftScheduleChange" => r.add_mcp(e.command, g, mcp, draft_schedule_change),
+            "mcp.tool.draftMessage" => r.add_mcp(e.command, g, mcp, draft_message),
+            "mcp.tool.draftFeedback" => r.add_mcp(e.command, g, mcp, draft_feedback),
+            "mcp.tool.draftReportComments" => r.add_mcp(e.command, g, mcp, draft_report_comments),
+            "mcp.tool.draftPlan" => r.add_mcp(e.command, g, mcp, draft_plan),
+            "mcp.tool.applyDraft" => r.add_mcp(e.command, g, mcp, apply_draft),
+            other => panic!("{other} has no handler"),
         }
     }
 }
@@ -1317,7 +2018,7 @@ mod tests {
         let r = as_app(&k, &k.guardian, Scope::Read, "mcp.tool.listStudents").await;
         assert!(r.as_ref().is_ok_and(|v| v["students"].is_array()), "{r:?}");
         let r = as_app(&k, &k.guardian, Scope::Draft, "mcp.tool.draftMessage").await;
-        assert!(matches!(r, Err(CoreError::Unavailable(_))), "{r:?}");
+        assert!(matches!(r, Err(CoreError::Invalid { .. })), "past the gate, refused for its input: {r:?}");
         // The role still applies: an app acting as a student or a co-teacher is refused.
         let eli = k.student_actor(&k.eli);
         for actor in [&eli, &k.coteacher] {

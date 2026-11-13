@@ -11,7 +11,7 @@ use crate::Registry;
 use crate::registry::{Ctx, MinRole, ok, parse};
 
 /// The normal command that applies a draft of `target_type` with `op`. `None`: nothing to apply
-/// (a message draft is accepted for the guardian to send themselves).
+/// (a message or document draft is accepted for the guardian to use themselves).
 pub fn command_for(target_type: &str, op: &str) -> CoreResult<Option<&'static str>> {
     let c = match (target_type, op) {
         ("schedule", "create") => Some("schedule.createBlock"),
@@ -21,7 +21,14 @@ pub fn command_for(target_type: &str, op: &str) -> CoreResult<Option<&'static st
         ("lessons", "create") => Some("lesson.create"),
         ("lessons", "update") => Some("lesson.update"),
         ("portfolio", "create") => Some("portfolio.star"),
+        // From connected AI apps (ADR-106).
+        ("schedule", "move") => Some("schedule.moveOccurrence"),
+        ("assignments", "generate") => Some("assignment.generateCommit"),
+        // Feedback becomes the guardian's comment on the submission, never a grade.
+        ("feedback", "create") => Some("comment.add"),
         ("messages", _) => None,
+        // A plan or report comments: accepted for the guardian to use; nothing is written.
+        ("documents", _) => None,
         _ => return Err(CoreError::invalid("draft", format!("A {target_type} {op} draft cannot be applied"))),
     };
     Ok(c)
@@ -116,6 +123,7 @@ mod tests {
             target_id: None,
             payload,
             provenance: None,
+            mcp_app_id: None,
         };
         drafts::create(&k.app.pool, &k.guardian.household_id, d).await.unwrap()
     }
@@ -155,6 +163,20 @@ mod tests {
         // Never applied twice.
         assert!(matches!(k.guardian("draft.accept", json!({ "id": id })).await, Err(CoreError::Conflict(_))));
         assert_eq!(blocks(&k).await, before + 1);
+    }
+
+    #[test]
+    fn command_for_maps_mcp_drafts() {
+        assert_eq!(command_for("schedule", "move").unwrap(), Some("schedule.moveOccurrence"));
+        assert_eq!(command_for("assignments", "generate").unwrap(), Some("assignment.generateCommit"));
+        assert_eq!(command_for("feedback", "create").unwrap(), Some("comment.add"));
+        // Documents apply nothing, whatever the op.
+        assert_eq!(command_for("documents", "create").unwrap(), None);
+        assert_eq!(command_for("documents", "update").unwrap(), None);
+        // Feedback never updates anything (and never sets a grade).
+        assert!(command_for("feedback", "update").is_err());
+        assert!(command_for("feedback", "grade").is_err());
+        assert!(command_for("schedule", "delete").is_err());
     }
 
     #[tokio::test]

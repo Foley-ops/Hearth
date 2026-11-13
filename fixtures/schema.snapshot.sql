@@ -38,7 +38,7 @@ CREATE TABLE ai_draft (id TEXT PRIMARY KEY, household_id TEXT NOT NULL REFERENCE
   status TEXT NOT NULL CHECK (status IN ('pending','accepted','edited','discarded')),
   provider_id TEXT, model TEXT, prompt_version TEXT, input_hash TEXT, created_at TEXT NOT NULL,
   decided_at TEXT, decided_by TEXT,
-  source TEXT NOT NULL DEFAULT 'ai' CHECK (source IN ('plugin','ai')), plugin_id TEXT);
+  source TEXT NOT NULL DEFAULT 'ai' CHECK (source IN ('plugin','ai')), plugin_id TEXT, mcp_app_id TEXT);
 CREATE TABLE ai_feature_setting (feature_key TEXT NOT NULL, household_id TEXT NOT NULL REFERENCES household(id),
   enabled INTEGER NOT NULL DEFAULT 0, model_id TEXT, allow_cloud_class TEXT, monthly_budget_cents INTEGER,
   PRIMARY KEY (feature_key, household_id));

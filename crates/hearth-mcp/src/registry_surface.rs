@@ -2,7 +2,8 @@
 //!
 //! Tools are generated from the annotated commands (S305, ADR-104), and so are resources: a
 //! resource URI maps to its command and payload (S306, ADR-105). Prompts are static. Draft tools
-//! arrive in S307 and connection tokens in S308; until then every token is refused.
+//! only write pending drafts (S307, ADR-106). Connection tokens arrive in S308; until then every
+//! token is refused.
 
 use std::sync::Arc;
 

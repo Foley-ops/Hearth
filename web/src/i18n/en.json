@@ -1526,7 +1526,11 @@
     "editTitle": "Edit before accepting",
     "fields": "Fields (JSON)",
     "notJson": "That is not valid JSON.",
-    "acceptEdited": "Accept edited"
+    "acceptEdited": "Accept edited",
+    "fromApp": "From {app}",
+    "removedApp": "A removed app",
+    "before": "Before: {what}",
+    "after": "After: {what}"
   },
   "aiLog": {
     "title": "AI log",

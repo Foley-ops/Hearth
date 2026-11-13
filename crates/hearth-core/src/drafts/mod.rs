@@ -37,6 +37,8 @@ pub struct NewDraft {
     pub payload: Value,
     /// Where an AI answer came from (provider, model, prompt version, input hash).
     pub provenance: Option<crate::ai::gateway::Provenance>,
+    /// The connected AI app (`mcp_connection.id`) that proposed it, for MCP draft tools.
+    pub mcp_app_id: Option<String>,
 }
 
 /// Store a pending draft; returns its id.
@@ -48,8 +50,8 @@ pub async fn create(pool: &Pool, household_id: &str, d: NewDraft) -> CoreResult<
     let id = ids::new_id();
     sqlx::query(
         "INSERT INTO ai_draft (id, household_id, feature_key, target_type, target_id, payload_json, status, created_at, source, plugin_id,
-           provider_id, model, prompt_version, input_hash)
-         VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?)",
+           provider_id, model, prompt_version, input_hash, mcp_app_id)
+         VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(&id)
     .bind(household_id)
@@ -64,6 +66,7 @@ pub async fn create(pool: &Pool, household_id: &str, d: NewDraft) -> CoreResult<
     .bind(d.provenance.as_ref().map(|p| &p.model))
     .bind(d.provenance.as_ref().and_then(|p| p.prompt_version.as_ref()))
     .bind(d.provenance.as_ref().map(|p| &p.input_hash))
+    .bind(&d.mcp_app_id)
     .execute(pool)
     .await?;
     Ok(id)
@@ -91,11 +94,17 @@ pub struct Draft {
     pub created_at: String,
     pub decided_at: Option<String>,
     pub decided_by: Option<String>,
+    /// The connected AI app that proposed it, and its name (none once the app is removed).
+    pub mcp_app_id: Option<String>,
+    #[sqlx(default)]
+    pub mcp_app_name: Option<String>,
 }
 
 const COLUMNS: &str =
     "id, source, feature_key, plugin_id, target_type, target_id, payload_json, status, provider_id, model,
-     prompt_version, created_at, decided_at, decided_by";
+     prompt_version, created_at, decided_at, decided_by, mcp_app_id,
+     (SELECT app_name FROM mcp_connection c
+      WHERE c.id = ai_draft.mcp_app_id AND c.household_id = ai_draft.household_id) AS mcp_app_name";
 
 fn fill(mut d: Draft) -> Draft {
     d.payload = serde_json::from_str(&d.payload_json).unwrap_or(Value::Null);

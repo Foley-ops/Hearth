@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, answer IDEA.md questions 1–10 and IDEA_ADDENDUM.md questions 11–15.
 
-**Current step:** S306
+**Current step:** S307
 
 ## Starting point (S233)
 
@@ -275,7 +275,7 @@ New deferrals this plan will need (logged when their steps run): the maintainers
 - [x] S303 · Command annotations — 8c32665
 - [x] S304 · MCP crate — f46848b
 - [x] S305 · Tools from the registry — d3fb461
-- [ ] S306 · Resources and prompts
+- [x] S306 · Resources and prompts — 4671f71
 - [ ] S307 · Draft tools
 - [ ] S308 · Connections and tokens
 - [ ] S309 · stdio transport
@@ -503,3 +503,4 @@ Phase 22 (AI gateway, S286–S301) was checked by a review workflow: one checker
 - S285: The builder's start date and the gradebook's "today" still default to the UTC date (`toISOString`), which is tomorrow in the evening in the Americas. The reading dialogs now use `useHouseholdToday()`; the other two should too.
 - S303: The `hearth_move_block` input schema names the duration field `newDurationMin`, while `schedule.moveOccurrence` reads `newDuration`. The S307 handler builds `data` on the server (correction A2) and must map this field.
 - S305: `hearth_read_reading_log` returns each book's `minutes`, `pagesRead` and `chaptersRead` across all of its sessions, while `sessions` is filtered to the requested range. An app may misread the totals as range totals; consider range-scoped totals or a clearer field name.
+- S307: `schedule.createBlock` and `schedule.updateBlock` (`blocks::validate`) don't check that a block's `lessonId` or `assignmentId` belongs to the household (`assignment_id` has no foreign key; `lesson_id` only requires the lesson to exist). The MCP schedule draft tool checks both itself; the UI commands could too, which matters on a multi-household server.

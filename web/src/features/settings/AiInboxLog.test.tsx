@@ -30,10 +30,58 @@ function draft(over: Partial<DraftView>): DraftView {
     model: 'llama3.1:8b',
     promptVersion: 'syllabus@3',
     createdAt: '2026-11-13T15:00:00Z',
+    mcpAppId: null,
+    mcpAppName: null,
     payload: { op: 'create', data: { title: 'Week 1: Fractions', minutes: 30 } },
     ...over,
   };
 }
+
+test('inbox: a connected app’s drafts say which app, and schedule changes show before and after', async () => {
+  const app = {
+    source: 'ai' as const,
+    featureKey: 'mcp:hearth_draft_schedule_change',
+    providerId: null,
+    model: null,
+    promptVersion: null,
+  };
+  const calls = signedInGuardian({
+    'draft.list': [
+      draft({
+        ...app,
+        id: 'm1',
+        mcpAppId: 'c1',
+        mcpAppName: 'Planner app',
+        targetType: 'schedule',
+        targetId: 'b1',
+        payload: {
+          op: 'update',
+          data: { id: 'b1', title: 'Math: ratios' },
+          meta: { before: { title: 'Math', start: '2026-11-10T15:00:00Z' } },
+        },
+      }),
+      draft({
+        ...app,
+        id: 'm2',
+        mcpAppId: 'c2',
+        mcpAppName: null,
+        featureKey: 'mcp:hearth_draft_message',
+        targetType: 'messages',
+        payload: { op: 'create', data: { kind: 'note', body: 'Field trip Friday' } },
+      }),
+    ],
+    'draft.accept': { ok: true },
+  });
+  const { container } = renderAt(<DraftsInbox names={names} />);
+  const list = await screen.findByRole('list', { name: 'Drafts inbox' });
+  const fromApp = await within(list).findByRole('article', { name: 'From Planner app' });
+  expect(within(fromApp).getByText(/^Before: Math, .* → After: Math: ratios, /)).toBeInTheDocument();
+  const removed = within(list).getByRole('article', { name: 'From A removed app' });
+  expect(within(removed).getByText('Field trip Friday')).toBeInTheDocument();
+  expect(await axeViolations(container)).toEqual([]);
+  fireEvent.click(within(fromApp).getByRole('button', { name: 'Accept: From Planner app' }));
+  await waitFor(() => expect(calls.find((c) => c.command === 'draft.accept')?.payload).toEqual({ id: 'm1' }));
+});
 
 test('inbox: each draft shows what made it, and Accept, Edit and Discard act on it', async () => {
   const calls = signedInGuardian({

@@ -16,7 +16,10 @@ export interface DraftView {
   model: string | null;
   promptVersion: string | null;
   createdAt: string;
-  payload?: { op?: string; data?: Record<string, unknown> };
+  /** The connected AI app that proposed it (MCP), and its name; null name once the app is removed. */
+  mcpAppId: string | null;
+  mcpAppName: string | null;
+  payload?: { op?: string; data?: Record<string, unknown>; meta?: Record<string, unknown> };
 }
 
 interface Names {
@@ -25,10 +28,37 @@ interface Names {
   providers: Record<string, { label: string; local: boolean }>;
 }
 
-const INVALIDATE = ['draft.', 'ai.', 'today.', 'schedule.', 'assignment.', 'lesson.', 'portfolio.'];
+const INVALIDATE = [
+  'draft.',
+  'ai.',
+  'today.',
+  'schedule.',
+  'assignment.',
+  'lesson.',
+  'portfolio.',
+  'comment.',
+  'submission.',
+];
 
 const time = (iso: string) =>
   new Date(iso).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+
+const text = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined);
+
+/** For a schedule change an AI app proposed: the block before, and after (§3.4 "shown as a diff"). */
+function scheduleDiff(d: DraftView): { before: string; after: string } | null {
+  const op = d.payload?.op;
+  const before = d.payload?.meta?.before as Record<string, unknown> | undefined;
+  if (d.targetType !== 'schedule' || (op !== 'update' && op !== 'move') || !before) return null;
+  const data = d.payload?.data ?? {};
+  const was = { title: text(before.title) ?? '', start: text(before.start) };
+  const now =
+    op === 'move'
+      ? { title: was.title, start: text(data.newStart) ?? was.start }
+      : { title: text(data.title) ?? was.title, start: text(data.startAt) ?? was.start };
+  const line = (b: { title: string; start?: string }) => (b.start ? `${b.title}, ${time(b.start)}` : b.title);
+  return { before: line(was), after: line(now) };
+}
 
 /** One line about what a draft would do: its title, subject or caption, or its fields. */
 function summary(d: DraftView): string {
@@ -49,9 +79,11 @@ export function DraftsInbox({ names }: { names?: Names }) {
   const fail = (e: unknown) => toast.show((e as ApiError).message, { tone: 'error' });
   const drafts = list.data ?? [];
   const what = (d: DraftView) =>
-    d.source === 'plugin'
-      ? (names?.plugins[d.pluginId ?? ''] ?? d.pluginId ?? d.featureKey)
-      : (names?.features[d.featureKey] ?? d.featureKey);
+    d.mcpAppId
+      ? t('drafts.fromApp', { app: d.mcpAppName ?? t('drafts.removedApp') })
+      : d.source === 'plugin'
+        ? (names?.plugins[d.pluginId ?? ''] ?? d.pluginId ?? d.featureKey)
+        : (names?.features[d.featureKey] ?? d.featureKey);
   const meta = (d: DraftView) => {
     const p = d.providerId ? names?.providers[d.providerId] : undefined;
     return [
@@ -72,6 +104,7 @@ export function DraftsInbox({ names }: { names?: Names }) {
         <ul className="plain-list stack" aria-label={t('drafts.title')}>
           {drafts.map((d) => {
             const title = what(d);
+            const diff = scheduleDiff(d);
             return (
               <li key={d.id} className="draft-card">
                 <article aria-labelledby={`draft-${d.id}`}>
@@ -79,7 +112,13 @@ export function DraftsInbox({ names }: { names?: Names }) {
                     <h3 id={`draft-${d.id}`}>{title}</h3>
                     <Pill tone="primary">{d.source === 'plugin' ? t('drafts.pluginDraft') : t('drafts.aiDraft')}</Pill>
                   </div>
-                  <p>{summary(d)}</p>
+                  {diff ? (
+                    <p>
+                      {t('drafts.before', { what: diff.before })} → {t('drafts.after', { what: diff.after })}
+                    </p>
+                  ) : (
+                    <p>{summary(d)}</p>
+                  )}
                   <p className="small muted">{meta(d)}</p>
                   <div className="row wrap">
                     <Button

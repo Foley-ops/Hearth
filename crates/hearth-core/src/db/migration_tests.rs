@@ -316,3 +316,13 @@ async fn m0036_ai_cost() {
         assert_eq!(n, 1, "{table}.{col}");
     }
 }
+
+#[tokio::test]
+async fn m0038_mcp_drafts() {
+    let pool = assert_tables(&["ai_draft", "mcp_connection"]).await;
+    let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM pragma_table_info('ai_draft') WHERE name='mcp_app_id'")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(n, 1, "ai_draft.mcp_app_id");
+}

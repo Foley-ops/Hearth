@@ -72,6 +72,7 @@ pub async fn propose(
         target_id,
         payload: json!({ "op": op, "data": data }),
         provenance: provenance.cloned(),
+        mcp_app_id: None,
     };
     Ok(crate::drafts::create(pool, household_id, d).await?)
 }
