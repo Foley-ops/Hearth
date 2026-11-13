@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hearth — AI settings</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Space+Grotesk:wght@500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F4F5F7}
+a{color:#2952CC}a:hover{color:#1B3A94}
+</style>
+</helmet>
+<div style="font-family: Inter, system-ui, sans-serif; color: #161B26; background: #F4F5F7; display: flex; flex-wrap: wrap; min-height: 1000px">
+
+  <nav aria-label="Main" style="flex: 1 1 220px; max-width: 260px; box-sizing: border-box; padding: 24px 16px; background: #FFFFFF; border-right: 1px solid #DDE1E8; display: flex; flex-direction: column; gap: 20px">
+    <div style="display: flex; flex-direction: column; gap: 2px; padding: 0 8px">
+      <span style="font-family: 'Space Grotesk', Inter, sans-serif; font-size: 24px; font-weight: 700; letter-spacing: -0.02em">Hearth</span>
+      <span style="font-size: 12px; color: #545D6E">[FAMILY NAME] Homeschool</span>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 2px">
+      <sc-for list="{{ nav }}" as="n" hint-placeholder-count="10">
+        <a href="{{ n.href }}" style="display: block; padding: 10px 12px; border-radius: 8px; text-decoration: none; font-size: 14px; font-weight: 500; color: #2C3445">{{ n.label }}</a>
+      </sc-for>
+    </div>
+    <a href="#" aria-current="page" style="display: block; padding: 10px 12px; border-radius: 8px; text-decoration: none; font-size: 14px; font-weight: 700; background: #E3EAFB; color: #1B3A94">Settings</a>
+  </nav>
+
+  <main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 24px 28px; display: flex; flex-direction: column; gap: 18px">
+    <header style="display: flex; flex-direction: column; gap: 4px">
+      <span style="font-size: 13px; color: #545D6E">Settings › AI</span>
+      <h1 style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 30px; font-weight: 600; letter-spacing: -0.02em">AI</h1>
+      <p style="margin: 0; font-size: 14px; color: #3C4556">Off until you turn it on. Everything AI writes waits for your approval.</p>
+    </header>
+
+    <div style="padding: 14px 18px; border-radius: 12px; background: #E3EAFB; color: #1B3A94; display: flex; flex-wrap: wrap; gap: 6px 24px; font-size: 14px">
+      <strong>What leaves this computer</strong>
+      <span>{{ summaryLocal }}</span>
+      <span>{{ summaryCloud }}</span>
+      <span>Names are replaced before anything is sent.</span>
+    </div>
+
+    <div role="tablist" aria-label="AI settings sections" style="display: flex; flex-wrap: wrap; gap: 4px; padding: 4px; border-radius: 12px; background: #E9ECF1; align-self: flex-start">
+      <sc-for list="{{ tabs }}" as="t" hint-placeholder-count="5">
+        <button type="button" role="tab" aria-selected="{{ t.selected }}" onClick="{{ t.pick }}" style="height: 40px; padding: 0 16px; border-radius: 9px; border: none; background: {{ t.bg }}; color: #161B26; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer; box-shadow: {{ t.shadow }}">{{ t.label }}</button>
+      </sc-for>
+    </div>
+
+    <sc-if value="{{ isProviders }}" hint-placeholder-val="{{ true }}">
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(380px, 1fr)); gap: 16px; align-items: start">
+        <section style="background: #FFFFFF; border: 1px solid #DDE1E8; border-radius: 14px; padding: 18px 20px; display: flex; flex-direction: column; gap: 12px">
+          <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px">
+            <h2 style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 18px; font-weight: 600">On this computer</h2>
+            <span style="font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: #DDF0E4; color: #1C5432">Connected</span>
+          </div>
+          <span style="font-size: 13px; color: #545D6E">Ollama · http://localhost:11434/v1 · OpenAI-compatible</span>
+          <sc-for list="{{ localModels }}" as="m" hint-placeholder-count="4">
+            <div style="padding: 10px 12px; border-radius: 10px; background: #F7F8FA; display: flex; flex-direction: column; gap: 6px">
+              <div style="display: flex; justify-content: space-between; gap: 8px"><span style="font-size: 14px; font-weight: 600">{{ m.name }}</span><span style="font-size: 12px; color: #545D6E">{{ m.role }}</span></div>
+              <div style="display: flex; flex-wrap: wrap; gap: 6px">
+                <sc-for list="{{ m.caps }}" as="c" hint-placeholder-count="4">
+                  <span style="font-size: 11px; font-weight: 700; padding: 2px 8px; border-radius: 6px; background: {{ c.bg }}; color: {{ c.fg }}">{{ c.label }}</span>
+                </sc-for>
+              </div>
+            </div>
+          </sc-for>
+          <div style="display: flex; gap: 8px">
+            <button type="button" style="height: 38px; padding: 0 12px; border-radius: 8px; border: 1px solid #DDE1E8; background: #FFFFFF; font: inherit; font-size: 13px; color: #161B26; cursor: pointer">Re-check models</button>
+            <button type="button" style="height: 38px; padding: 0 12px; border-radius: 8px; border: 1px solid #DDE1E8; background: #FFFFFF; font: inherit; font-size: 13px; color: #161B26; cursor: pointer">Edit</button>
+          </div>
+        </section>
+        <section style="background: #FFFFFF; border: 1px solid #DDE1E8; border-radius: 14px; padding: 18px 20px; display: flex; flex-direction: column; gap: 12px">
+          <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px">
+            <h2 style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 18px; font-weight: 600">Cloud</h2>
+            <span style="font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: #FCEBD2; color: #7A4106">Used by 2 features</span>
+          </div>
+          <span style="font-size: 13px; color: #545D6E">Anthropic API · key stored in the system keychain</span>
+          <div style="display: flex; flex-direction: column; gap: 6px">
+            <div style="display: flex; justify-content: space-between; font-size: 13px"><span>This month</span><span style="font-weight: 600">$0.42 of $5.00 budget</span></div>
+            <div aria-hidden="true" style="height: 8px; border-radius: 999px; background: #EEF0F3; overflow: hidden"><div style="height: 8px; width: 8%; background: #F2A541; border-radius: 999px"></div></div>
+          </div>
+          <p style="margin: 0; font-size: 13px; color: #3C4556; line-height: 1.5">May receive planning data (schedules, course and textbook structure). Student work only for features where you allow it, with names replaced. Never sensitive notes.</p>
+          <button type="button" style="align-self: flex-start; height: 38px; padding: 0 12px; border-radius: 8px; border: 1px solid #DDE1E8; background: #FFFFFF; font: inherit; font-size: 13px; color: #161B26; cursor: pointer">Edit</button>
+        </section>
+        <section style="background: #FFFFFF; border: 1.5px dashed #B5BCC8; border-radius: 14px; padding: 18px 20px; display: flex; flex-direction: column; gap: 10px">
+          <h2 style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 18px; font-weight: 600">Add a provider</h2>
+          <span style="font-size: 13px; color: #3C4556">Local: Ollama, llama.cpp, LM Studio or any OpenAI-compatible server. Cloud: Anthropic or any OpenAI-compatible API.</span>
+          <div style="display: flex; gap: 8px">
+            <button type="button" style="height: 40px; padding: 0 14px; border-radius: 8px; border: none; background: #2952CC; font: inherit; font-size: 14px; font-weight: 600; color: #FFFFFF; cursor: pointer">Add local</button>
+            <button type="button" style="height: 40px; padding: 0 14px; border-radius: 8px; border: 1px solid #DDE1E8; background: #FFFFFF; font: inherit; font-size: 14px; color: #161B26; cursor: pointer">Add cloud</button>
+          </div>
+        </section>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{ isFeatures }}" hint-placeholder-val="{{ false }}">
+      <section style="background: #FFFFFF; border: 1px solid #DDE1E8; border-radius: 14px; padding: 8px 20px 16px; overflow-x: auto">
+        <table style="width: 100%; min-width: 760px; border-collapse: collapse; font-size: 14px">
+          <thead>
+            <tr style="text-align: left; color: #545D6E; font-size: 12px; text-transform: uppercase; letter-spacing: 0.05em">
+              <th scope="col" style="padding: 12px 8px 8px 0; font-weight: 600">Feature</th>
+              <th scope="col" style="padding: 12px 8px 8px; font-weight: 600">On</th>
+              <th scope="col" style="padding: 12px 8px 8px; font-weight: 600">Runs on</th>
+              <th scope="col" style="padding: 12px 0 8px 8px; font-weight: 600">Data it sends</th>
+            </tr>
+          </thead>
+          <tbody>
+            <sc-for list="{{ features }}" as="f" hint-placeholder-count="9">
+              <tr style="border-top: 1px solid #EEF0F3">
+                <th scope="row" style="padding: 10px 8px 10px 0; text-align: left"><div style="display: flex; flex-direction: column; gap: 2px"><span style="font-weight: 600">{{ f.name }}</span><span style="font-size: 12px; color: #545D6E; font-weight: 400">{{ f.desc }}</span></div></th>
+                <td style="padding: 10px 8px">
+                  <button type="button" role="switch" aria-checked="{{ f.checked }}" aria-label="{{ f.aria }}" onClick="{{ f.toggle }}" style="width: 48px; height: 28px; border-radius: 999px; border: none; background: {{ f.trackBg }}; position: relative; cursor: pointer; padding: 0">
+                    <span aria-hidden="true" style="position: absolute; top: 3px; left: {{ f.knobLeft }}; width: 22px; height: 22px; border-radius: 50%; background: #FFFFFF"></span>
+                  </button>
+                </td>
+                <td style="padding: 10px 8px"><span style="font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: {{ f.runBg }}; color: {{ f.runFg }}">{{ f.runs }}</span></td>
+                <td style="padding: 10px 0 10px 8px; font-size: 13px; color: #3C4556">{{ f.data }}</td>
+              </tr>
+            </sc-for>
+          </tbody>
+        </table>
+      </section>
+    </sc-if>
+
+    <sc-if value="{{ isStudents }}" hint-placeholder-val="{{ false }}">
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px">
+        <sc-for list="{{ students }}" as="s" hint-placeholder-count="2">
+          <section style="background: #FFFFFF; border: 1px solid #DDE1E8; border-radius: 14px; padding: 18px 20px; display: flex; flex-direction: column; gap: 10px">
+            <h2 style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 18px; font-weight: 600">{{ s.name }}</h2>
+            <sc-for list="{{ s.items }}" as="i" hint-placeholder-count="4">
+              <div style="display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 8px 0; border-top: 1px solid #EEF0F3">
+                <div style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 14px; font-weight: 600">{{ i.name }}</span><span style="font-size: 12px; color: #545D6E">{{ i.desc }}</span></div>
+                <button type="button" role="switch" aria-checked="{{ i.checked }}" aria-label="{{ i.aria }}" onClick="{{ i.toggle }}" style="flex: none; width: 48px; height: 28px; border-radius: 999px; border: none; background: {{ i.trackBg }}; position: relative; cursor: pointer; padding: 0">
+                  <span aria-hidden="true" style="position: absolute; top: 3px; left: {{ i.knobLeft }}; width: 22px; height: 22px; border-radius: 50%; background: #FFFFFF"></span>
+                </button>
+              </div>
+            </sc-for>
+            <span style="font-size: 12px; color: #545D6E">{{ s.note }}</span>
+          </section>
+        </sc-for>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{ isApps }}" hint-placeholder-val="{{ false }}">
+      <div style="display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start">
+        <section style="flex: 2 1 460px; min-width: 0; background: #FFFFFF; border: 1px solid #DDE1E8; border-radius: 14px; padding: 18px 20px; display: flex; flex-direction: column; gap: 10px">
+          <h2 style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 18px; font-weight: 600">Connected AI apps (MCP)</h2>
+          <sc-for list="{{ apps }}" as="a" hint-placeholder-count="2">
+            <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; padding: 12px; border-radius: 10px; background: #F7F8FA">
+              <div style="display: flex; flex-direction: column; gap: 2px"><span style="font-size: 14px; font-weight: 600">{{ a.name }}</span><span style="font-size: 12px; color: #545D6E">{{ a.meta }}</span></div>
+              <div style="display: flex; align-items: center; gap: 8px">
+                <span style="font-size: 12px; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: #E3EAFB; color: #1B3A94">{{ a.scope }}</span>
+                <button type="button" onClick="{{ a.revoke }}" style="height: 36px; padding: 0 12px; border-radius: 8px; border: 1px solid #DDE1E8; background: #FFFFFF; font: inherit; font-size: 13px; color: #A3261A; cursor: pointer">Revoke</button>
+              </div>
+            </div>
+          </sc-for>
+          <sc-if value="{{ noApps }}" hint-placeholder-val="{{ false }}">
+            <p style="margin: 0; font-size: 14px; color: #545D6E">No AI apps are connected.</p>
+          </sc-if>
+          <p style="margin: 0; font-size: 12px; color: #545D6E">Read: can look at your data. Draft: can also propose changes, which wait in your drafts inbox. Students can never connect an app.</p>
+        </section>
+        <section style="flex: 1 1 320px; min-width: 0; background: #FFFFFF; border: 1px solid #DDE1E8; border-radius: 14px; padding: 18px 20px; display: flex; flex-direction: column; gap: 10px">
+          <h2 style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 18px; font-weight: 600">Connect an app</h2>
+          <span style="font-size: 13px; color: #3C4556">Same computer (stdio):</span>
+          <code style="display: block; padding: 10px 12px; border-radius: 8px; background: #161B26; color: #FFFFFF; font-size: 12px; overflow-x: auto; white-space: pre">hearth-mcp --household demo</code>
+          <span style="font-size: 13px; color: #3C4556">Another device on your network (HTTP):</span>
+          <code style="display: block; padding: 10px 12px; border-radius: 8px; background: #161B26; color: #FFFFFF; font-size: 12px; overflow-x: auto; white-space: pre">http://[HOUSEHOLD ADDRESS]:8737/mcp</code>
+          <button type="button" style="align-self: flex-start; height: 40px; padding: 0 14px; border-radius: 8px; border: none; background: #2952CC; font: inherit; font-size: 14px; font-weight: 600; color: #FFFFFF; cursor: pointer">Create connection token</button>
+        </section>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{ isInbox }}" hint-placeholder-val="{{ false }}">
+      <section style="background: #FFFFFF; border: 1px solid #DDE1E8; border-radius: 14px; padding: 18px 20px; display: flex; flex-direction: column; gap: 12px">
+        <div style="display: flex; justify-content: space-between; align-items: baseline">
+          <h2 style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 18px; font-weight: 600">Drafts waiting for you</h2>
+          <span style="font-size: 13px; color: #545D6E">{{ draftCount }} pending</span>
+        </div>
+        <sc-for list="{{ drafts }}" as="d" hint-placeholder-count="3">
+          <article style="padding: 14px; border-radius: 12px; border: 1px solid #DDE1E8; display: flex; flex-direction: column; gap: 8px">
+            <div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px">
+              <span style="font-size: 15px; font-weight: 700">{{ d.title }}</span>
+              <span style="font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: #F1EEE8; color: #4A4337">AI draft</span>
+            </div>
+            <span style="font-size: 13px; color: #3C4556; line-height: 1.5">{{ d.body }}</span>
+            <span style="font-size: 12px; color: #545D6E">{{ d.meta }}</span>
+            <div style="display: flex; gap: 8px">
+              <button type="button" onClick="{{ d.accept }}" style="height: 36px; padding: 0 14px; border-radius: 8px; border: none; background: #2952CC; font: inherit; font-size: 13px; font-weight: 600; color: #FFFFFF; cursor: pointer">Accept</button>
+              <button type="button" style="height: 36px; padding: 0 14px; border-radius: 8px; border: 1px solid #DDE1E8; background: #FFFFFF; font: inherit; font-size: 13px; color: #161B26; cursor: pointer">Edit</button>
+              <button type="button" onClick="{{ d.discard }}" style="height: 36px; padding: 0 14px; border-radius: 8px; border: none; background: transparent; font: inherit; font-size: 13px; color: #545D6E; cursor: pointer">Discard</button>
+            </div>
+          </article>
+        </sc-for>
+        <sc-if value="{{ inboxEmpty }}" hint-placeholder-val="{{ false }}">
+          <p style="margin: 0; font-size: 14px; color: #1C5432">Inbox clear.</p>
+        </sc-if>
+      </section>
+    </sc-if>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1000}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = {
+      tab: 'providers',
+      feat: { digest: true, feedback: true, photo: true, syllabus: true, project: true, email: true, comments: false, compliance: true, ask: false },
+      stud: { 'eli-tutor': true, 'eli-coach': true, 'eli-read': false, 'eli-dict': false, 'june-tutor': false, 'june-coach': false, 'june-read': true, 'june-dict': true },
+      apps: ['a1', 'a2'],
+      drafts: ['d1', 'd2', 'd3']
+    };
+  }
+  sw(on) { return { checked: on ? 'true' : 'false', trackBg: on ? '#2952CC' : '#C9CFD9', knobLeft: on ? '23px' : '3px' }; }
+  renderVals() {
+    const s = this.state;
+    const navItems = [['Today', 'Today.dc.html'], ['Week planner', 'Main.dc.html'], ['Lessons', '#'], ['Gradebook', 'Gradebook.dc.html'], ['Progress', 'Progress.dc.html'], ['Books', 'Books.dc.html'], ['Compliance', 'Compliance.dc.html'], ['Library', 'Library.dc.html'], ['Community', '#'], ['Plugins', '#']];
+    const nav = navItems.map((n) => ({ label: n[0], href: n[1] }));
+    const tabs = [['providers', 'Providers'], ['features', 'Features'], ['students', 'Students'], ['apps', 'Connected apps'], ['inbox', 'Drafts inbox']].map((t) => {
+      const on = s.tab === t[0];
+      return { label: t[1], selected: on ? 'true' : 'false', bg: on ? '#FFFFFF' : 'transparent', shadow: on ? '0 1px 2px rgba(22, 27, 38, 0.12)' : 'none', pick: () => this.setState({ tab: t[0] }) };
+    });
+    const Y = { label: '', bg: '#DDF0E4', fg: '#1C5432' }, N = { label: '', bg: '#F1F2F5', fg: '#545D6E' };
+    const cap = (label, ok) => Object.assign({}, ok ? Y : N, { label: (ok ? '\u2713 ' : '\u2717 ') + label });
+    const localModels = [
+      { name: 'General model (8B)', role: 'drafting, planning, feedback', caps: [cap('Tools', true), cap('JSON output', true), cap('Images', false), cap('32k context', true)] },
+      { name: 'Vision model (7B)', role: 'photos of work, contents pages', caps: [cap('Tools', false), cap('JSON output', true), cap('Images', true)] },
+      { name: 'Speech: whisper.cpp', role: 'narrations, dictation', caps: [cap('Offline', true)] },
+      { name: 'Voice: Kokoro', role: 'read-aloud', caps: [cap('Offline', true)] }
+    ];
+    const F = [
+      ['digest', 'Weekly progress digest', 'Summary of the week from your charts, ready Monday morning', 'local', 'Student progress (stays here)'],
+      ['feedback', 'Writing feedback', 'Rubric comments and a suggested score; you set the grade', 'local', 'Student writing (stays here)'],
+      ['photo', 'Read answers from photos', 'Pulls final answers off worksheet photos for auto-check', 'local-v', 'Photos of work (stay here)'],
+      ['syllabus', 'Syllabus builder', 'Term plan from a textbook, your calendar and a pace', 'cloud', 'Textbook structure and calendar only'],
+      ['project', 'Project planner', 'Turns an idea into milestones and scheduled blocks', 'cloud', 'Project idea and calendar only'],
+      ['email', 'Messages and letters', 'Drafts emails, co-op notes and letters', 'local', 'Planning data (stays here)'],
+      ['comments', 'Report-card comments', 'Strengths and growth areas per course', 'local', 'Grades and samples (stays here)'],
+      ['compliance', 'Compliance questions', 'Answers only from your state pack, with sources', 'local', 'State pack text (stays here)'],
+      ['ask', 'Ask Hearth', 'Questions about your own records, with the records cited', 'local', 'Whatever the question needs (stays here)']
+    ];
+    const RUN = { local: ['Local · General', '#DDF0E4', '#1C5432'], 'local-v': ['Local · Vision', '#DDF0E4', '#1C5432'], cloud: ['Cloud · Anthropic', '#FCEBD2', '#7A4106'] };
+    const features = F.map((f) => {
+      const on = !!s.feat[f[0]];
+      return Object.assign({ name: f[1], desc: f[2], runs: RUN[f[3]][0], runBg: RUN[f[3]][1], runFg: RUN[f[3]][2], data: f[4], aria: 'Turn ' + f[1] + (on ? ' off' : ' on'),
+        toggle: () => { const m = Object.assign({}, this.state.feat); m[f[0]] = !m[f[0]]; this.setState({ feat: m }); } }, this.sw(on));
+    });
+    const localCount = F.filter((f) => f[3] !== 'cloud' && s.feat[f[0]]).length;
+    const cloudCount = F.filter((f) => f[3] === 'cloud' && s.feat[f[0]]).length;
+    const SI = [['tutor', 'Hint tutor', 'Hints on assignment problems, never answers'], ['coach', 'Writing coach', 'Asks questions about drafts, never rewrites'], ['read', 'Read-aloud', 'Reads pages and instructions out loud'], ['dict', 'Dictation', 'Speak instead of type']];
+    const students = [['eli', 'Eli · 11', 'Tutor limit 20 minutes a day, 3 hints per problem. You can read every conversation.'], ['june', 'June · 6', 'Younger-student mode: voice and read-aloud only.']].map((st) => ({
+      name: st[1], note: st[2],
+      items: SI.map((i) => { const k = st[0] + '-' + i[0]; const on = !!s.stud[k]; return Object.assign({ name: i[1], desc: i[2], aria: i[1] + ' for ' + st[1], toggle: () => { const m = Object.assign({}, this.state.stud); m[k] = !m[k]; this.setState({ stud: m }); } }, this.sw(on)); })
+    }));
+    const APPS = { a1: { name: 'Claude Desktop', meta: 'This computer (stdio) · last used 2 hours ago · expires Feb 10', scope: 'Draft' }, a2: { name: 'Local agent', meta: 'Workshop PC on your network (HTTP) · last used yesterday · expires Jan 28', scope: 'Read' } };
+    const apps = s.apps.map((id) => Object.assign({}, APPS[id], { revoke: () => this.setState({ apps: this.state.apps.filter((x) => x !== id) }) }));
+    const DR = {
+      d1: { title: 'Weekly digest · Nov 9–13', body: 'Eli finished 3 Prealgebra sections; section 4.2 ran long. Practice is strong but quiz scores dipped. June is on plan and read 2 books with you. Three suggestions inside.', meta: 'Weekly progress digest · Local · General model · prompt v1 · 6:02 AM' },
+      d2: { title: 'Catch-up plan · Prealgebra 4.2–4.4 (Eli)', body: 'Moves the Fractions quiz to Monday, adds two 15-minute review blocks (Tue, Thu) and keeps Friday light. 3 schedule changes; nothing removed.', meta: 'Catch-up plan · Local · General model · prompt v1' },
+      d3: { title: 'Feedback · Book report outline (Eli)', body: 'Clear thesis and order of events. Suggest adding one example of Long John Silver changing sides. Suggested score 16/20 by the rubric; the grade stays blank until you set it.', meta: 'Writing feedback · Local · General model · prompt v1' }
+    };
+    const rm = (id) => this.setState({ drafts: this.state.drafts.filter((x) => x !== id) });
+    const drafts = s.drafts.map((id) => Object.assign({}, DR[id], { accept: () => rm(id), discard: () => rm(id) }));
+    return {
+      nav: nav, tabs: tabs,
+      isProviders: s.tab === 'providers', isFeatures: s.tab === 'features', isStudents: s.tab === 'students', isApps: s.tab === 'apps', isInbox: s.tab === 'inbox',
+      summaryLocal: localCount + ' features run on your own computer.',
+      summaryCloud: cloudCount ? cloudCount + ' use the cloud, with planning data only.' : 'Nothing uses the cloud.',
+      localModels: localModels, features: features, students: students,
+      apps: apps, noApps: apps.length === 0,
+      drafts: drafts, draftCount: drafts.length, inboxEmpty: drafts.length === 0
+    };
+  }
+}
+</script>
+</body>
+</html>

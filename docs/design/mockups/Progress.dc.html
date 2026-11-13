@@ -1,0 +1,398 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hearth — Progress</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Space+Grotesk:wght@500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F4F5F7}
+a{color:#2952CC}a:hover{color:#1B3A94}
+</style>
+</helmet>
+<div style="font-family: Inter, system-ui, sans-serif; color: #161B26; background: #F4F5F7; display: flex; flex-wrap: wrap; min-height: 1500px">
+
+  <nav aria-label="Main" style="flex: 1 1 220px; max-width: 260px; box-sizing: border-box; padding: 24px 16px; background: #FFFFFF; border-right: 1px solid #DDE1E8; display: flex; flex-direction: column; gap: 20px">
+    <div style="display: flex; flex-direction: column; gap: 2px; padding: 0 8px">
+      <span style="font-family: 'Space Grotesk', Inter, sans-serif; font-size: 24px; font-weight: 700; letter-spacing: -0.02em">Hearth</span>
+      <span style="font-size: 12px; color: #545D6E">[FAMILY NAME] Homeschool</span>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 2px">
+      <sc-for list="{{ nav }}" as="n" hint-placeholder-count="10">
+        <a href="{{ n.href }}" style="display: block; padding: 10px 12px; border-radius: 8px; text-decoration: none; font-size: 14px; font-weight: {{ n.weight }}; background: {{ n.bg }}; color: {{ n.fg }}">{{ n.label }}</a>
+      </sc-for>
+    </div>
+    <div style="margin-top: auto; padding: 12px; border-radius: 10px; background: #F4F5F7; font-size: 12px; color: #545D6E; line-height: 1.5">Charts are computed on this computer from your own records.</div>
+  </nav>
+
+  <main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 24px 28px; display: flex; flex-direction: column; gap: 18px">
+    <header style="display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px">
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <span style="font-size: 13px; color: #545D6E">Fall term · weeks 1–13</span>
+        <h1 style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 30px; font-weight: 600; letter-spacing: -0.02em">Progress</h1>
+      </div>
+      <div style="display: flex; flex-wrap: wrap; gap: 10px">
+        <div role="group" aria-label="Student" style="display: flex; gap: 8px">
+          <sc-for list="{{ studentTabs }}" as="t" hint-placeholder-count="2">
+            <button type="button" aria-pressed="{{ t.pressed }}" onClick="{{ t.pick }}" style="height: 44px; padding: 0 18px; border-radius: 999px; border: 1px solid {{ t.border }}; background: {{ t.bg }}; color: {{ t.fg }}; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">{{ t.label }}</button>
+          </sc-for>
+        </div>
+        <div role="group" aria-label="Range" style="display: flex; border: 1px solid #DDE1E8; border-radius: 8px; overflow: hidden; background: #FFFFFF">
+          <button type="button" aria-pressed="false" style="height: 42px; padding: 0 14px; border: none; background: #FFFFFF; font: inherit; font-size: 14px; color: #161B26; cursor: pointer">4 weeks</button>
+          <button type="button" aria-pressed="true" style="height: 42px; padding: 0 14px; border: none; background: #161B26; font: inherit; font-size: 14px; color: #FFFFFF; cursor: pointer">Term</button>
+          <button type="button" aria-pressed="false" style="height: 42px; padding: 0 14px; border: none; background: #FFFFFF; font: inherit; font-size: 14px; color: #161B26; cursor: pointer">Year</button>
+        </div>
+      </div>
+    </header>
+
+    <section aria-labelledby="flags-h" style="display: flex; flex-direction: column; gap: 10px">
+      <h2 id="flags-h" style="margin: 0; font-size: 13px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #545D6E">Worth a look</h2>
+      <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px">
+        <sc-for list="{{ flags }}" as="f" hint-placeholder-count="2">
+          <article style="background: #FFFFFF; border: 1px solid #DDE1E8; border-radius: 14px; padding: 16px 18px; display: flex; flex-direction: column; gap: 8px">
+            <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px">
+              <span style="font-size: 11px; font-weight: 700; padding: 3px 9px; border-radius: 999px; background: #FDE7E4; color: #A3261A">{{ f.area }}</span>
+              <span style="font-size: 12px; color: #545D6E">{{ f.when }}</span>
+            </div>
+            <h3 style="margin: 0; font-size: 16px; font-weight: 700; line-height: 1.35">{{ f.title }}</h3>
+            <p style="margin: 0; font-size: 14px; color: #3C4556; line-height: 1.5">{{ f.detail }}</p>
+            <span style="font-size: 12px; color: #545D6E">Rule: {{ f.rule }}</span>
+            <div style="display: flex; flex-wrap: wrap; gap: 8px; margin-top: 2px">
+              <a href="{{ f.anchor }}" style="height: 36px; padding: 0 12px; border-radius: 8px; border: 1px solid #DDE1E8; font-size: 13px; font-weight: 600; color: #161B26; text-decoration: none; display: flex; align-items: center">Show chart</a>
+              <button type="button" style="height: 36px; padding: 0 12px; border-radius: 8px; border: 1px solid #DDE1E8; background: #FFFFFF; font: inherit; font-size: 13px; color: #161B26; cursor: pointer">Explain (AI)</button>
+              <button type="button" onClick="{{ f.dismiss }}" style="height: 36px; padding: 0 12px; border-radius: 8px; border: none; background: transparent; font: inherit; font-size: 13px; color: #545D6E; cursor: pointer">Dismiss</button>
+            </div>
+          </article>
+        </sc-for>
+      </div>
+      <sc-if value="{{ noFlags }}" hint-placeholder-val="{{ false }}">
+        <div style="padding: 16px 18px; border-radius: 12px; background: #DDF0E4; color: #1C5432; font-size: 15px; font-weight: 600">{{ noFlagsText }}</div>
+      </sc-if>
+    </section>
+
+    <h2 style="margin: 6px 0 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 20px; font-weight: 600">Reading</h2>
+    <article id="reading" style="background: #FFFFFF; border: 1px solid #DDE1E8; border-radius: 14px; padding: 18px 20px; display: flex; flex-direction: column; gap: 10px">
+      <div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; align-items: baseline">
+        <h3 style="margin: 0; font-size: 16px; font-weight: 700">{{ a1.title }}</h3>
+        <span style="font-size: 13px; color: #545D6E">Days to finish each book · line = running median of the last 5</span>
+      </div>
+      <svg viewBox="0 0 600 220" style="width: 100%; height: auto" role="img" aria-label="{{ a1.aria }}">
+        <sc-for list="{{ a1.ticks }}" as="t" hint-placeholder-count="3">
+          <line x1="40" x2="588" y1="{{ t.y }}" y2="{{ t.y }}" stroke="#EEF0F3" stroke-width="1"></line>
+          <text x="32" y="{{ t.ty }}" font-size="11" fill="#545D6E" text-anchor="end">{{ t.label }}</text>
+        </sc-for>
+        <sc-for list="{{ a1.bars }}" as="b" hint-placeholder-count="6">
+          <rect x="{{ b.x }}" y="{{ b.y }}" width="{{ b.w }}" height="{{ b.h }}" rx="4" fill="{{ b.fill }}"></rect>
+          <text x="{{ b.cx }}" y="{{ b.vy }}" font-size="11" font-weight="700" fill="#263042" text-anchor="middle">{{ b.value }}</text>
+          <text x="{{ b.cx }}" y="212" font-size="10" fill="#545D6E" text-anchor="middle">{{ b.label }}</text>
+        </sc-for>
+        <polyline points="{{ a1.line }}" fill="none" stroke="#161B26" stroke-width="2" stroke-dasharray="4 3"></polyline>
+      </svg>
+      <button type="button" onClick="{{ toggleA1 }}" aria-expanded="{{ a1Open }}" style="align-self: flex-start; border: none; background: transparent; padding: 0; font: inherit; font-size: 13px; font-weight: 600; color: #2952CC; cursor: pointer">What am I looking at?</button>
+      <sc-if value="{{ a1Show }}" hint-placeholder-val="{{ false }}">
+        <p style="margin: 0; font-size: 13px; color: #3C4556; line-height: 1.5">Each bar is one finished book, oldest on the left. Taller bars took more days. The dashed line is the typical time for recent books, so one long bar next to a flat line usually just means a longer book.</p>
+      </sc-if>
+    </article>
+
+    <h2 style="margin: 6px 0 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 20px; font-weight: 600">Textbooks</h2>
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 16px">
+      <article id="sections" style="background: #FFFFFF; border: 1px solid #DDE1E8; border-radius: 14px; padding: 18px 20px; display: flex; flex-direction: column; gap: 10px">
+        <div style="display: flex; flex-direction: column; gap: 2px">
+          <h3 style="margin: 0; font-size: 16px; font-weight: 700">{{ b1.title }}</h3>
+          <span style="font-size: 13px; color: #545D6E">{{ b1.sub }}</span>
+        </div>
+        <svg viewBox="0 0 600 220" style="width: 100%; height: auto" role="img" aria-label="{{ b1.aria }}">
+          <rect x="40" y="{{ b1.bandY }}" width="548" height="{{ b1.bandH }}" fill="{{ b1.bandFill }}"></rect>
+          <sc-for list="{{ b1.ticks }}" as="t" hint-placeholder-count="3">
+            <line x1="40" x2="588" y1="{{ t.y }}" y2="{{ t.y }}" stroke="#EEF0F3" stroke-width="1"></line>
+            <text x="32" y="{{ t.ty }}" font-size="11" fill="#545D6E" text-anchor="end">{{ t.label }}</text>
+          </sc-for>
+          <sc-for list="{{ b1.bars }}" as="b" hint-placeholder-count="8">
+            <rect x="{{ b.x }}" y="{{ b.y }}" width="{{ b.w }}" height="{{ b.h }}" rx="4" fill="{{ b.fill }}"></rect>
+            <text x="{{ b.cx }}" y="{{ b.vy }}" font-size="11" font-weight="700" fill="{{ b.vfill }}" text-anchor="middle">{{ b.value }}</text>
+            <text x="{{ b.cx }}" y="212" font-size="11" fill="#545D6E" text-anchor="middle">{{ b.label }}</text>
+          </sc-for>
+        </svg>
+        <span style="font-size: 12px; color: #545D6E">Shaded band: the middle half of this student's section times in this book. Minutes are active time in the portal, so they are approximate.</span>
+      </article>
+
+      <article style="background: #FFFFFF; border: 1px solid #DDE1E8; border-radius: 14px; padding: 18px 20px; display: flex; flex-direction: column; gap: 10px">
+        <div style="display: flex; flex-direction: column; gap: 2px">
+          <h3 style="margin: 0; font-size: 16px; font-weight: 700">{{ b2.title }}</h3>
+          <span style="font-size: 13px; color: #545D6E">Cumulative sections: planned (dashed) vs done (solid), by week</span>
+        </div>
+        <svg viewBox="0 0 600 220" style="width: 100%; height: auto" role="img" aria-label="{{ b2.aria }}">
+          <sc-for list="{{ b2.ticks }}" as="t" hint-placeholder-count="3">
+            <line x1="40" x2="588" y1="{{ t.y }}" y2="{{ t.y }}" stroke="#EEF0F3" stroke-width="1"></line>
+            <text x="32" y="{{ t.ty }}" font-size="11" fill="#545D6E" text-anchor="end">{{ t.label }}</text>
+          </sc-for>
+          <sc-for list="{{ b2.xlabels }}" as="x" hint-placeholder-count="7">
+            <text x="{{ x.x }}" y="212" font-size="11" fill="#545D6E" text-anchor="middle">{{ x.label }}</text>
+          </sc-for>
+          <polyline points="{{ b2.planned }}" fill="none" stroke="#7C8596" stroke-width="2" stroke-dasharray="6 4"></polyline>
+          <polyline points="{{ b2.done }}" fill="none" stroke="{{ color }}" stroke-width="3"></polyline>
+          <circle cx="{{ b2.lastX }}" cy="{{ b2.lastY }}" r="5" fill="{{ color }}"></circle>
+        </svg>
+        <span style="font-size: 13px; color: #3C4556">{{ b2.note }}</span>
+      </article>
+    </div>
+
+    <h2 style="margin: 6px 0 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 20px; font-weight: 600">Grades</h2>
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 16px">
+      <article id="grades" style="background: #FFFFFF; border: 1px solid #DDE1E8; border-radius: 14px; padding: 18px 20px; display: flex; flex-direction: column; gap: 10px">
+        <div style="display: flex; flex-direction: column; gap: 2px">
+          <h3 style="margin: 0; font-size: 16px; font-weight: 700">{{ c1.title }}</h3>
+          <span style="font-size: 13px; color: #545D6E">{{ c1.sub }}</span>
+        </div>
+        <svg viewBox="0 0 600 220" style="width: 100%; height: auto" role="img" aria-label="{{ c1.aria }}">
+          <rect x="40" y="{{ c1.bandY }}" width="548" height="{{ c1.bandH }}" fill="#F1F2F5"></rect>
+          <sc-for list="{{ c1.ticks }}" as="t" hint-placeholder-count="3">
+            <line x1="40" x2="588" y1="{{ t.y }}" y2="{{ t.y }}" stroke="#E4E7EC" stroke-width="1"></line>
+            <text x="32" y="{{ t.ty }}" font-size="11" fill="#545D6E" text-anchor="end">{{ t.label }}</text>
+          </sc-for>
+          <sc-for list="{{ c1.xlabels }}" as="x" hint-placeholder-count="7">
+            <text x="{{ x.x }}" y="212" font-size="11" fill="#545D6E" text-anchor="middle">{{ x.label }}</text>
+          </sc-for>
+          <polyline points="{{ c1.ewma }}" fill="none" stroke="#161B26" stroke-width="2"></polyline>
+          <sc-for list="{{ c1.dots }}" as="d" hint-placeholder-count="12">
+            <sc-if value="{{ d.isPractice }}" hint-placeholder-val="{{ true }}">
+              <circle cx="{{ d.x }}" cy="{{ d.y }}" r="5" fill="{{ d.fill }}"></circle>
+            </sc-if>
+            <sc-if value="{{ d.isQuiz }}" hint-placeholder-val="{{ false }}">
+              <rect x="{{ d.sx }}" y="{{ d.sy }}" width="11" height="11" fill="{{ d.fill }}"></rect>
+            </sc-if>
+            <sc-if value="{{ d.isProject }}" hint-placeholder-val="{{ false }}">
+              <polygon points="{{ d.diamond }}" fill="{{ d.fill }}"></polygon>
+            </sc-if>
+          </sc-for>
+        </svg>
+        <div style="display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12px; color: #3C4556">
+          <span style="display: flex; align-items: center; gap: 6px"><svg width="12" height="12" aria-hidden="true"><circle cx="6" cy="6" r="5" fill="{{ color }}"></circle></svg>Practice</span>
+          <span style="display: flex; align-items: center; gap: 6px"><svg width="12" height="12" aria-hidden="true"><rect x="1" y="1" width="10" height="10" fill="#A3261A"></rect></svg>Quiz / test</span>
+          <span style="display: flex; align-items: center; gap: 6px"><svg width="12" height="12" aria-hidden="true"><polygon points="6,0 12,6 6,12 0,6" fill="#1C5432"></polygon></svg>Project</span>
+          <span style="display: flex; align-items: center; gap: 6px"><svg width="18" height="12" aria-hidden="true"><line x1="0" y1="6" x2="18" y2="6" stroke="#161B26" stroke-width="2"></line></svg>Smoothed trend (EWMA)</span>
+          <span style="display: flex; align-items: center; gap: 6px"><svg width="18" height="12" aria-hidden="true"><rect x="0" y="0" width="18" height="12" fill="#F1F2F5"></rect></svg>Usual range</span>
+        </div>
+      </article>
+
+      <article style="background: #FFFFFF; border: 1px solid #DDE1E8; border-radius: 14px; padding: 18px 20px; display: flex; flex-direction: column; gap: 10px">
+        <div style="display: flex; flex-direction: column; gap: 2px">
+          <h3 style="margin: 0; font-size: 16px; font-weight: 700">{{ c2.title }}</h3>
+          <span style="font-size: 13px; color: #545D6E">Average accuracy, last 4 weeks</span>
+        </div>
+        <svg viewBox="0 0 600 220" style="width: 100%; height: auto" role="img" aria-label="{{ c2.aria }}">
+          <sc-for list="{{ c2.ticks }}" as="t" hint-placeholder-count="3">
+            <line x1="40" x2="588" y1="{{ t.y }}" y2="{{ t.y }}" stroke="#EEF0F3" stroke-width="1"></line>
+            <text x="32" y="{{ t.ty }}" font-size="11" fill="#545D6E" text-anchor="end">{{ t.label }}</text>
+          </sc-for>
+          <sc-for list="{{ c2.bars }}" as="b" hint-placeholder-count="2">
+            <rect x="{{ b.x }}" y="{{ b.y }}" width="{{ b.w }}" height="{{ b.h }}" rx="6" fill="{{ b.fill }}"></rect>
+            <text x="{{ b.cx }}" y="{{ b.vy }}" font-size="14" font-weight="700" fill="#263042" text-anchor="middle">{{ b.value }}</text>
+            <text x="{{ b.cx }}" y="212" font-size="12" fill="#545D6E" text-anchor="middle">{{ b.label }}</text>
+          </sc-for>
+        </svg>
+        <span style="font-size: 13px; color: #3C4556; line-height: 1.5">{{ c2.note }}</span>
+      </article>
+    </div>
+
+    <h2 style="margin: 6px 0 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 20px; font-weight: 600">Habits</h2>
+    <article style="background: #FFFFFF; border: 1px solid #DDE1E8; border-radius: 14px; padding: 18px 20px; display: flex; flex-direction: column; gap: 10px">
+      <div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; align-items: baseline">
+        <h3 style="margin: 0; font-size: 16px; font-weight: 700">{{ d1.title }}</h3>
+        <span style="font-size: 13px; color: #545D6E">School hours per week: planned (light) vs done (solid)</span>
+      </div>
+      <svg viewBox="0 0 600 200" style="width: 100%; height: auto" role="img" aria-label="{{ d1.aria }}">
+        <sc-for list="{{ d1.ticks }}" as="t" hint-placeholder-count="3">
+          <line x1="40" x2="588" y1="{{ t.y }}" y2="{{ t.y }}" stroke="#EEF0F3" stroke-width="1"></line>
+          <text x="32" y="{{ t.ty }}" font-size="11" fill="#545D6E" text-anchor="end">{{ t.label }}</text>
+        </sc-for>
+        <sc-for list="{{ d1.bars }}" as="b" hint-placeholder-count="12">
+          <rect x="{{ b.x }}" y="{{ b.y }}" width="{{ b.w }}" height="{{ b.h }}" rx="3" fill="{{ b.fill }}"></rect>
+        </sc-for>
+        <sc-for list="{{ d1.xlabels }}" as="x" hint-placeholder-count="6">
+          <text x="{{ x.x }}" y="192" font-size="11" fill="#545D6E" text-anchor="middle">{{ x.label }}</text>
+        </sc-for>
+      </svg>
+    </article>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1500}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { student: 'eli', dismissed: {}, a1Open: false };
+    this.data = {
+      eli: {
+        name: 'Eli', color: '#2952CC', tint: '#9FB2EA',
+        books: [['Peter Pan', 8], ['Heidi', 9], ['Secret Garden', 8], ['Jungle Book', 13], ['Black Beauty', 16], ['Wind/Willows', 12]],
+        bookName: 'Prealgebra',
+        sections: [['3.1', 38], ['3.2', 42], ['3.3', 35], ['3.4', 44], ['3.5', 40], ['3.6', 39], ['4.1', 47], ['4.2', 96]],
+        planned: [0, 2, 4, 5, 7, 9, 11, 12, 14, 16, 18, 19, 21, 23],
+        done: [0, 2, 4, 6, 7, 9, 10, 12, 13, 15, 16, 18, 20, 21],
+        course: 'Math 5',
+        grades: [[1, 90, 'p'], [2, 85, 'p'], [3, 92, 'p'], [3, 92, 'q'], [4, 88, 'p'], [5, 95, 'p'], [6, 90, 'p'], [6, 84, 'q'], [7, 85, 'p'], [8, 89, 'p'], [9, 92, 'p'], [9, 72, 'q'], [10, 87, 'p'], [10, 70, 'q'], [11, 90, 'p'], [11, 90, 'r'], [12, 88, 'p'], [12, 66, 'q'], [13, 91, 'p']],
+        hoursPlanned: [22, 22, 18, 22, 22, 22], hoursDone: [21, 20, 18, 19, 22, 20],
+        flags: [
+          { id: 'f1', area: 'Textbooks', when: 'This week', title: 'Section 4.2 took about twice as long as usual', detail: 'About 96 active minutes over 3 days. Eli\u2019s typical section in Prealgebra takes 41 minutes.', rule: 'section time > 2 \u00d7 median, 5+ sections', anchor: '#sections' },
+          { id: 'f2', area: 'Grades', when: 'Last 4 weeks', title: 'Practice is strong, quizzes are slipping', detail: 'Practice accuracy 89% vs quizzes 68% in Math 5, a 21-point gap. Often a sign that ideas are familiar but not yet secure without the book open.', rule: 'practice \u2212 quiz \u2265 20 points', anchor: '#grades' }
+        ]
+      },
+      june: {
+        name: 'June', color: '#F2A541', tint: '#E9B572',
+        books: [['Peter Rabbit', 3], ['Benjamin Bunny', 4], ['Velveteen Rabbit', 5], ['Squirrel Nutkin', 3], ['Jemima', 2], ['Tom Kitten', 2]],
+        bookName: 'Beast Academy 1B',
+        sections: [['Step 1', 18], ['Step 2', 22], ['Step 3', 20], ['Step 4', 25], ['Step 5', 19], ['Step 6', 21]],
+        planned: [0, 3, 6, 9, 12, 15, 18, 21, 24, 27, 30, 33, 36, 39],
+        done: [0, 3, 6, 10, 12, 15, 19, 21, 25, 27, 31, 34, 36, 40],
+        course: 'Math 1',
+        grades: [[1, 75, 'p'], [2, 100, 'p'], [3, 75, 'p'], [4, 100, 'p'], [5, 100, 'p'], [6, 75, 'p'], [7, 100, 'p'], [8, 100, 'p'], [9, 100, 'p'], [10, 75, 'p'], [11, 100, 'p'], [12, 100, 'p'], [13, 100, 'p']],
+        hoursPlanned: [16, 16, 14, 16, 16, 16], hoursDone: [16, 15, 14, 16, 15, 16],
+        flags: []
+      }
+    };
+  }
+
+  renderVals() {
+    const s = this.state;
+    const d = this.data[s.student];
+    const W = 600, PL = 40, PR = 12, PT = 14, IW = W - PL - PR;
+    const fx = (n) => Math.round(n * 10) / 10;
+
+    const navItems = [['Today', 'Today.dc.html'], ['Week planner', 'Main.dc.html'], ['Lessons', '#'], ['Gradebook', 'Gradebook.dc.html'], ['Progress', 'Progress.dc.html'], ['Books', 'Books.dc.html'], ['Compliance', 'Compliance.dc.html'], ['Library', 'Library.dc.html'], ['Community', '#'], ['Plugins', '#']];
+    const nav = navItems.map((n) => { const a = n[0] === 'Progress'; return { label: n[0], href: n[1], bg: a ? '#E3EAFB' : 'transparent', fg: a ? '#1B3A94' : '#2C3445', weight: a ? '700' : '500' }; });
+    const studentTabs = ['eli', 'june'].map((id) => { const on = s.student === id; const x = this.data[id]; return { label: x.name, pressed: on ? 'true' : 'false', bg: on ? x.color : '#FFFFFF', fg: on ? (id === 'june' ? '#3D2103' : '#FFFFFF') : '#161B26', border: on ? x.color : '#DDE1E8', pick: () => this.setState({ student: id }) }; });
+
+    const ticksFor = (max, ih, step) => { const t = []; for (let v = 0; v <= max; v += step) { const y = PT + ih - v / max * ih; t.push({ y: fx(y), ty: fx(y + 4), label: String(v) }); } return t; };
+    const bars = (vals, labels, max, ih, color, flagIdx, unit) => {
+      const n = vals.length, slot = IW / n, w = Math.min(56, slot * 0.6);
+      return vals.map((v, i) => { const h = v / max * ih; const x = PL + i * slot + (slot - w) / 2; const flagged = flagIdx.indexOf(i) >= 0;
+        return { x: fx(x), y: fx(PT + ih - h), w: fx(w), h: fx(h), cx: fx(x + w / 2), vy: fx(PT + ih - h - 5), value: v + (unit || ''), label: labels[i], fill: flagged ? '#A3261A' : color, vfill: flagged ? '#A3261A' : '#263042' }; });
+    };
+    const median = (arr) => { const a = arr.slice().sort((p, q) => p - q); const m = Math.floor(a.length / 2); return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2; };
+    const pct = (arr, p) => { const a = arr.slice().sort((x, y) => x - y); const idx = (a.length - 1) * p; const lo = Math.floor(idx), hi = Math.ceil(idx); return a[lo] + (a[hi] - a[lo]) * (idx - lo); };
+
+    // A1 reading
+    const IH = 176;
+    const bookDays = d.books.map((b) => b[1]);
+    const maxA = Math.max(20, Math.ceil(Math.max.apply(null, bookDays) / 5) * 5);
+    const a1Bars = bars(bookDays, d.books.map((b) => b[0]), maxA, IH, d.color, [], '');
+    const a1Line = a1Bars.map((b, i) => { const win = bookDays.slice(Math.max(0, i - 4), i + 1); return b.cx + ',' + fx(PT + IH - median(win) / maxA * IH); }).join(' ');
+    const medAll = median(bookDays.slice(-5));
+    const a1 = { title: d.name + ' finishes a book in about ' + medAll + ' days', aria: 'Bar chart of days to finish each book for ' + d.name, ticks: ticksFor(maxA, IH, 5), bars: a1Bars, line: a1Line };
+
+    // B1 sections
+    const mins = d.sections.map((x) => x[1]);
+    const medS = median(mins);
+    const flagIdx = mins.map((v, i) => (v > 2 * medS ? i : -1)).filter((i) => i >= 0);
+    const maxB = Math.ceil(Math.max.apply(null, mins) / 20) * 20 + 20;
+    const p25 = pct(mins, 0.25), p75 = pct(mins, 0.75);
+    const b1 = {
+      title: flagIdx.length ? 'Sections are taking longer in Chapter 4' : 'Section times are steady',
+      sub: d.bookName + ' · active minutes per section · median ' + medS + ' min',
+      aria: 'Bar chart of minutes per textbook section for ' + d.name,
+      ticks: ticksFor(maxB, IH, maxB / 4), bars: bars(mins, d.sections.map((x) => x[0]), maxB, IH, d.color, flagIdx, ''),
+      bandY: fx(PT + IH - p75 / maxB * IH), bandH: fx((p75 - p25) / maxB * IH), bandFill: s.student === 'june' ? '#FDF0DC' : '#EEF2FC'
+    };
+
+    // B2 burn-up
+    const maxP = Math.ceil(Math.max(d.planned[d.planned.length - 1], d.done[d.done.length - 1]) / 10) * 10;
+    const nW = d.planned.length - 1;
+    const px = (i) => fx(PL + i / nW * IW);
+    const py = (v) => fx(PT + IH - v / maxP * IH);
+    const lastDone = d.done[d.done.length - 1], lastPlan = d.planned[d.planned.length - 1];
+    const diff = lastDone - lastPlan;
+    const b2 = {
+      title: diff >= 0 ? 'On or ahead of plan' : 'Slightly behind plan',
+      aria: 'Line chart of planned versus done sections for ' + d.name,
+      ticks: ticksFor(maxP, IH, maxP / 4),
+      xlabels: [0, 2, 4, 6, 8, 10, 12].map((w) => ({ x: px(w), label: 'Wk ' + w })),
+      planned: d.planned.map((v, i) => px(i) + ',' + py(v)).join(' '),
+      done: d.done.map((v, i) => px(i) + ',' + py(v)).join(' '),
+      lastX: px(nW), lastY: py(lastDone),
+      note: (diff >= 0 ? (diff === 0 ? 'Exactly on plan' : diff + ' ahead of plan') : Math.abs(diff) + ' behind plan') + ' after week ' + nW + ' (' + lastDone + ' done, ' + lastPlan + ' planned). Not flagged: the alert starts at 3 behind.'
+    };
+
+    // C1 grades with EWMA
+    const g = d.grades;
+    const base = g.slice(0, 8).map((x) => x[1]);
+    const mean = base.reduce((a, b) => a + b, 0) / base.length;
+    const sd = Math.max(3, Math.sqrt(base.reduce((a, b) => a + (b - mean) * (b - mean), 0) / (base.length - 1)));
+    const lam = 0.3;
+    const limit = 2 * sd * Math.sqrt(lam / (2 - lam));
+    let e = mean;
+    const ewmaPts = [];
+    const yMin = 50, yMax = 100;
+    const gx = (wk) => fx(PL + (wk - 1) / 12 * IW);
+    const gy = (v) => fx(PT + (yMax - Math.max(yMin, Math.min(yMax, v))) / (yMax - yMin) * IH);
+    g.forEach((x) => { e = lam * x[1] + (1 - lam) * e; ewmaPts.push(gx(x[0]) + ',' + gy(e)); });
+    const below = e < mean - limit;
+    const dots = g.map((x) => { const X = gx(x[0]), Y = gy(x[1]); const fill = x[2] === 'q' ? '#A3261A' : (x[2] === 'r' ? '#1C5432' : d.color);
+      return { x: X, y: Y, sx: fx(X - 5.5), sy: fx(Y - 5.5), diamond: fx(X) + ',' + fx(Y - 7) + ' ' + fx(X + 7) + ',' + fx(Y) + ' ' + fx(X) + ',' + fx(Y + 7) + ' ' + fx(X - 7) + ',' + fx(Y), isPractice: x[2] === 'p', isQuiz: x[2] === 'q', isProject: x[2] === 'r', fill: fill }; });
+    const c1 = {
+      title: below ? d.course + ': trend has dipped below the usual range' : d.course + ': steady within the usual range',
+      sub: 'Each mark is one graded item · baseline from the first 8 items' + (s.student === 'june' ? ' · mastery levels shown as percent' : ''),
+      aria: 'Dot chart of grades over time with a smoothed trend line for ' + d.name,
+      ticks: [50, 75, 100].map((v) => ({ y: gy(v), ty: fx(gy(v) + 4), label: v + '%' })),
+      xlabels: [1, 3, 5, 7, 9, 11, 13].map((w) => ({ x: gx(w), label: 'Wk ' + w })),
+      ewma: ewmaPts.join(' '), dots: dots,
+      bandY: gy(mean + limit), bandH: fx(gy(mean - limit) - gy(mean + limit))
+    };
+
+    // C2 practice vs quiz
+    const last = g.filter((x) => x[0] >= 10);
+    const avg = (arr) => (arr.length ? Math.round(arr.reduce((a, b) => a + b, 0) / arr.length) : null);
+    const pr = avg(last.filter((x) => x[2] === 'p').map((x) => x[1]));
+    const qz = avg(last.filter((x) => x[2] === 'q').map((x) => x[1]));
+    const cVals = qz === null ? [pr] : [pr, qz];
+    const cLabels = qz === null ? ['Practice'] : ['Practice', 'Quizzes'];
+    const c2Bars = cVals.map((v, i) => { const slot = IW / 2, w = 120; const h = v / 100 * IH; const x = PL + i * slot + (slot - w) / 2;
+      return { x: fx(x), y: fx(PT + IH - h), w: w, h: fx(h), cx: fx(x + w / 2), vy: fx(PT + IH - h - 6), value: v + '%', label: cLabels[i], fill: i === 1 ? '#A3261A' : d.color }; });
+    const c2 = {
+      title: qz === null ? 'Practice only so far' : 'Practice ' + pr + '% vs quizzes ' + qz + '%',
+      aria: 'Bar chart comparing practice and quiz accuracy for ' + d.name,
+      ticks: [0, 50, 100].map((v) => ({ y: fx(PT + IH - v / 100 * IH), ty: fx(PT + IH - v / 100 * IH + 4), label: v + '%' })),
+      bars: c2Bars,
+      note: qz === null ? 'No quizzes yet in ' + d.course + '. The comparison appears once there are a few.' : 'A gap of ' + (pr - qz) + ' points. Short spaced review quizzes (a few problems from earlier sections, a few days apart) are the best-supported way to close this kind of gap.'
+    };
+
+    // D1 habits
+    const IH2 = 156;
+    const maxH = 25;
+    const n = d.hoursPlanned.length, slot = IW / n, bw = Math.min(28, slot * 0.3);
+    const d1bars = [];
+    d.hoursPlanned.forEach((v, i) => {
+      const x0 = PL + i * slot + slot / 2 - bw - 2;
+      const h1 = v / maxH * IH2, h2 = d.hoursDone[i] / maxH * IH2;
+      d1bars.push({ x: fx(x0), y: fx(PT + IH2 - h1), w: fx(bw), h: fx(h1), fill: d.tint });
+      d1bars.push({ x: fx(x0 + bw + 4), y: fx(PT + IH2 - h2), w: fx(bw), h: fx(h2), fill: d.color });
+    });
+    const sumP = d.hoursPlanned.reduce((a, b) => a + b, 0), sumD = d.hoursDone.reduce((a, b) => a + b, 0);
+    const d1 = {
+      title: d.name + ' did ' + Math.round(sumD / sumP * 100) + '% of planned school hours in the last 6 weeks',
+      aria: 'Grouped bar chart of planned and done school hours per week for ' + d.name,
+      ticks: [0, 10, 20].map((v) => ({ y: fx(PT + IH2 - v / maxH * IH2), ty: fx(PT + IH2 - v / maxH * IH2 + 4), label: v + 'h' })),
+      bars: d1bars,
+      xlabels: [8, 9, 10, 11, 12, 13].map((w, i) => ({ x: fx(PL + i * slot + slot / 2), label: 'Wk ' + w }))
+    };
+
+    const flags = d.flags.filter((f) => !s.dismissed[f.id]).map((f) => Object.assign({}, f, { dismiss: () => { const m = Object.assign({}, this.state.dismissed); m[f.id] = true; this.setState({ dismissed: m }); } }));
+
+    return {
+      nav: nav, studentTabs: studentTabs, color: d.color,
+      flags: flags, noFlags: flags.length === 0,
+      noFlagsText: 'Nothing unusual for ' + d.name + '. Everything is within ' + (s.student === 'june' ? 'her' : 'his') + ' usual range.',
+      a1: a1, b1: b1, b2: b2, c1: c1, c2: c2, d1: d1,
+      a1Open: s.a1Open ? 'true' : 'false', a1Show: s.a1Open,
+      toggleA1: () => this.setState({ a1Open: !this.state.a1Open })
+    };
+  }
+}
+</script>
+</body>
+</html>
