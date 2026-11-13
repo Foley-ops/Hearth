@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, answer IDEA.md questions 1–10 and IDEA_ADDENDUM.md questions 11–15.
 
-**Current step:** S234
+**Current step:** S235
 
 ## Starting point (S233)
 
@@ -159,13 +159,39 @@ Critic additions and corrections:
 | keep | ui | tag-chip style and fileToBase64 helper used by the plugins page | web/src/styles/ui.css:562-568; web/src/lib/download.ts (fileToBase64) | Layout-neutral helpers. PLUGIN_API §8 says plugin UI uses Hearth's own shared kit, so the S248 renderer should reuse them. |
 | keep | file | PROJECT.md §8.13 and §B8 plugin descriptions | docs/PROJECT.md:373-381 (and §B8 manifest) | Leave the original spec as written. PLUGIN_API §6 (plugins never write directly; net:<host>) and §3 supersede it, so record the supersession in the new ADR that replaces ADR-033/ADR-040 instead of editing PROJECT.md. |
 
+## Deferred review (S235)
+
+I re-read all 19 items in `docs/DEFERRED.md` against BUILD_PLAN_2.
+
+**Blocking this plan: none.** Each one either already has a mock, fixture or config switch, or BUILD_PLAN_2 itself plans a mock for it.
+
+| DEFERRED item | Effect on this plan |
+|---|---|
+| Project license | None. Plugin manifests carry their own `license`. |
+| Code signing / notarization | None (installers stay unsigned). Separate from plugin package signing (S242), which uses ed25519 keys Hearth controls. |
+| Feed signing key ceremony, feed hosting, key custody | None. S242 reuses the ed25519 code and the test-key pattern. A **maintainers' plugin signing key** joins this ceremony: plugin compliance packs (§5) are trusted only when signed by it, so until the ceremony they stay hidden. S242 will log this as a new deferral. |
+| Encryption at rest (SQLCipher) | Not blocking. S291 stores AI provider keys in the OS keychain on desktop and encrypts them at rest on servers, without SQLCipher. Partly addressed for secrets only. |
+| Google/Microsoft OAuth registrations | None. |
+| Docker image build | None. New server routes (`/mcp`) ship in the same image. |
+| PostgreSQL repository layer | Not blocking. New migrations are translated by the existing sync test. Repository code stays SQLite. |
+| Matrix homeserver, discovery hosting | None. MCP and AI never touch community data (PLUGIN_API §6 "never grantable"). |
+| Hosted mode: per-household content packs and calendar accounts | **Partly resolved by S240–S241.** Every pack row gets `source_pack_id` and a namespaced key, so packs can no longer overwrite built-ins or each other. Installing packs on a hosted Hearth stays operator-only. |
+| Legal and privacy review for hosted mode | **Extended by S360.** Cloud AI processing of student data needs separate COPPA consent in hosted mode (AI_INTEGRATION §6). S360 adds this to the legal review item. |
+| Calibrated item banks | None. |
+| Mobile builds | None. Student AI features are web and tablet only (S352). |
+| Educator-authored assessment content | None. Assessment packs keep the pre-v1 manifest (see the inventory decisions). |
+| Verifying compliance packs beyond Texas | None. Plugin compliance packs stay unverified and hidden (§5). Compliance Q&A (S341) answers only from installed packs. |
+| Trademark search, app-store accounts | None. |
+
+New deferrals this plan will need (logged when their steps run): the maintainers' plugin signing key (S242); real AI provider API keys and local model downloads, for evals and tests (S288–S292, S344); the OAuth 2.1 authorization server for hosted MCP (S311); whisper.cpp and Kokoro binaries and models (S346–S347); the legal review of AI data flows (S360).
+
 ## Steps
 
 
 ### Phase 19 — Handoff check
 
 - [x] S233 · Confirm the starting point — ccbb533
-- [ ] S234 · Inventory existing plugin code
+- [x] S234 · Inventory existing plugin code — 9c4364b
 - [ ] S235 · Deferred review
 - [ ] S236 · Phase gate 19
 
