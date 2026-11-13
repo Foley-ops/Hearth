@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, answer IDEA.md questions 1–10 and IDEA_ADDENDUM.md questions 11–15.
 
-**Current step:** S264
+**Current step:** S265
 
 ## Starting point (S233)
 
@@ -227,7 +227,7 @@ New deferrals this plan will need (logged when their steps run): the maintainers
 - [x] S261 · Event capture: first-try correctness — e4f6497
 - [x] S262 · Event capture: sections and blocks — 5d804fb
 - [x] S263 · Analytics module skeleton — 12f7b4e
-- [ ] S264 · Robust statistics helpers
+- [x] S264 · Robust statistics helpers — 9fd74ed
 - [ ] S265 · Metrics A1–A3 (reading)
 - [ ] S266 · Metrics B1–B3 (textbooks)
 - [ ] S267 · Metrics C1–C3 (grades)

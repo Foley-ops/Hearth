@@ -379,3 +379,12 @@ Decision: `analytics::stats` implements its own statistics and adds no crate:
 - a 90% interval from 1,000 bootstrap resamples drawn with a SplitMix64 generator, seeded by the caller.
 "Steady" means the interval includes zero. Trend labels need at least 6 points (§4).
 Reason: PROGRESS_ANALYTICS §4 wants methods that hold up with small samples, and drift question 14 wants every number reproducible from stored data. Seeding the bootstrap makes the same data always give the same interval. Each function is a few lines, and table tests check every one against hand-computed values.
+
+## ADR-071: Reading metric definitions
+Date: 2026-11-12
+Decision:
+- A1 lists every finished book in the order it was finished, with days = finished − started + 1. Abandoned and unfinished books are left out, and read-together books are marked. The rolling median of the last 5 is computed over all of the student's finished books, so a short range still shows the true trend line.
+- A2 counts chapters per Monday-to-Sunday week for the 12 weeks ending this week. When no chapters were logged in those weeks it counts pages, and says so (`unit`).
+- A3 adds session minutes per week over the range, split by whether the book is read together.
+Weeks are the household's own dates; sessions are already stored by local date.
+Reason: PROGRESS_ANALYTICS §3. Families log either chapters or pages, so pace falls back rather than showing zeros.
