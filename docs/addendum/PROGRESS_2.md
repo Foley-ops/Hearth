@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, answer IDEA.md questions 1–10 and IDEA_ADDENDUM.md questions 11–15.
 
-**Current step:** S320
+**Current step:** S321
 
 ## Starting point (S233)
 
@@ -292,7 +292,7 @@ New deferrals this plan will need (logged when their steps run): the maintainers
 - [x] S317 · Weekly progress digest — 6c9800e
 - [x] S318 · Flag explainer — fc162d7
 - [x] S319 · Struggle playbook — 8cdaccb
-- [ ] S320 · Mastery gap review
+- [x] S320 · Mastery gap review — 9c8c9c5
 - [ ] S321 · Syllabus / scope and sequence
 - [ ] S322 · Week plan draft
 - [ ] S323 · Catch-up plan
@@ -558,3 +558,5 @@ A review workflow checked Phase 23 (the MCP server, S303–S314). There was one 
 - S319: For textbook and course flags the playbook finds a session to shorten or move only when the block is linked to one of the child's assignments in that course. A course block linked only to a lesson, or not linked at all (like the fixture household's "Math" block), is not found, so "Smaller chunks" and "A short break" are not offered for it. Matching by the student's category or by a lesson in the course would find more sessions.
 - S319: Accepted review assignments use category "Practice". Once the guardian grades one, it counts as a practice item in the C charts and in `practice_test_gap`, like any practice the guardian adds by hand; review work could get its own category if those charts should leave it out.
 - S319: A flag whose textbook or course has since been deleted makes the playbook answer NotFound ("textbook"/"course not found") rather than "nothing to draft"; the flag itself is resolved at the next nightly check.
+- S321: The gateway's text normalization (`ai::pseudo::normalize`) folds typographic dashes and backticks to ASCII in everything sent, so a fenced JSON placeholder reaches the model as `'''json … '''` rather than a Markdown code fence, and "Nov 16–20" as "Nov 16-20". Harmless for the mock; worth checking against real models in the S344 evals (an exemption for the fences the template renderer itself writes would keep them intact).
+- S321: The textbook card's pace slider runs 2 to 6 while a textbook's pace may be 1 to 14; the syllabus uses the slider's value, so a book saved at pace 8 is planned at 6 once the slider is touched. The slider range is the mockup's; a wider range or a typed pace would match the stored one.

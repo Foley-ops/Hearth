@@ -34,10 +34,136 @@ pub fn command_for(target_type: &str, op: &str) -> CoreResult<Option<&'static st
     Ok(c)
 }
 
+/// The ops a `batch` draft of `target_type` may hold (S321, ADR-119). Each change is applied by its
+/// own normal command (`command_for(target_type, op)`) and undone by [`undo_for`]'s, so every op
+/// listed here must have an undo.
+pub fn batch_ops(target_type: &str) -> &'static [&'static str] {
+    match target_type {
+        "schedule" => &["create"],
+        _ => &[],
+    }
+}
+
 /// Whether `draft.accept` can apply a draft of `target_type` with `op` (whatever it maps to).
 /// Proposers check this before storing, so the inbox never holds a draft accept would refuse.
 pub fn applyable(target_type: &str, op: &str) -> CoreResult<()> {
+    if op == "batch" {
+        return if batch_ops(target_type).is_empty() {
+            Err(CoreError::invalid("draft", format!("A {target_type} batch draft cannot be applied")))
+        } else {
+            Ok(())
+        };
+    }
     command_for(target_type, op).map(|_| ())
+}
+
+/// The most changes one batch draft may hold.
+pub const MAX_BATCH: usize = 60;
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Batch {
+    changes: Vec<BatchChange>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct BatchChange {
+    op: String,
+    data: Value,
+}
+
+/// The normal command that undoes one applied change of a batch, and its request.
+fn undo_for(target_type: &str, op: &str, result: &Value) -> Option<(&'static str, Value)> {
+    match (target_type, op) {
+        // `Block` serializes its row flattened, so the new block's id is at the top level.
+        ("schedule", "create") => Some(("schedule.deleteBlock", json!({ "id": result["id"] }))),
+        _ => None,
+    }
+}
+
+/// Why a batch did not apply. `partial` holds the results of changes that stayed applied because
+/// undoing them failed (`None`: nothing was changed).
+struct BatchFailure {
+    err: CoreError,
+    partial: Option<Vec<Value>>,
+}
+
+impl From<CoreError> for BatchFailure {
+    fn from(err: CoreError) -> Self {
+        BatchFailure { err, partial: None }
+    }
+}
+
+/// Test hook: households whose batch undo fails, to exercise the "partly applied" path.
+#[cfg(test)]
+static BREAK_UNDO: std::sync::Mutex<Vec<String>> = std::sync::Mutex::new(Vec::new());
+
+async fn undo_one(ctx: &Ctx, cmd: &'static str, data: Value) -> CoreResult<Value> {
+    #[cfg(test)]
+    if BREAK_UNDO.lock().unwrap().contains(&ctx.actor()?.household_id) {
+        return Err(CoreError::Internal("undo refused by the test hook".into()));
+    }
+    crate::registry().call(ctx.clone(), cmd, data).await
+}
+
+/// Apply a batch draft's changes in order, each through its normal command (same checks, same
+/// audit). If one fails, the ones already applied are undone, newest first, through normal
+/// commands too, so the guardian gets the whole plan or none of it. Nothing is written before
+/// every change's op is known to be allowed.
+async fn apply_batch(ctx: &Ctx, target_type: &str, data: Value) -> Result<Value, BatchFailure> {
+    let b: Batch = serde_json::from_value(data)
+        .map_err(|e| CoreError::invalid("changes", format!("Not a list of changes: {e}")))?;
+    if b.changes.is_empty() || b.changes.len() > MAX_BATCH {
+        return Err(CoreError::invalid("changes", format!("A plan holds 1 to {MAX_BATCH} changes")).into());
+    }
+    let ops = batch_ops(target_type);
+    for (i, c) in b.changes.iter().enumerate() {
+        if !ops.contains(&c.op.as_str()) {
+            return Err(CoreError::invalid(format!("changes[{i}].op"), "This change can't be part of a plan").into());
+        }
+        if c.data.get("scope").is_some_and(|s| s != "this") {
+            return Err(
+                CoreError::invalid(format!("changes[{i}].scope"), "A plan moves single occurrences only").into()
+            );
+        }
+    }
+    let mut results: Vec<Value> = vec![];
+    let mut undo: Vec<(&'static str, Value)> = vec![];
+    for (i, c) in b.changes.into_iter().enumerate() {
+        let step = async {
+            let cmd = command_for(target_type, &c.op)?
+                .ok_or_else(|| CoreError::Internal(format!("{target_type} {} applies nothing", c.op)))?;
+            let r = crate::registry().call(ctx.clone(), cmd, c.data).await?;
+            let u = undo_for(target_type, &c.op, &r)
+                .ok_or_else(|| CoreError::Internal(format!("{target_type} {} has no undo", c.op)))?;
+            Ok::<_, CoreError>((r, u))
+        }
+        .await;
+        match step {
+            Ok((r, u)) => {
+                results.push(r);
+                undo.push(u);
+            }
+            Err(e) => {
+                let e = crate::commands::proposals::at("changes", i, e);
+                while let Some((cmd, data)) = undo.pop() {
+                    if let Err(u) = undo_one(ctx, cmd, data).await {
+                        tracing::error!(error = %u, "a batch draft was partly applied and could not be undone");
+                        results.truncate(undo.len() + 1);
+                        return Err(BatchFailure {
+                            err: CoreError::Internal(format!(
+                                "Part of the plan was applied and couldn't be undone ({e}; undo: {u}). Check the calendar."
+                            )),
+                            partial: Some(results),
+                        });
+                    }
+                }
+                return Err(e.into());
+            }
+        }
+    }
+    Ok(json!({ "results": results }))
 }
 
 #[derive(Deserialize)]
@@ -86,10 +212,13 @@ async fn accept(ctx: Ctx, v: Value) -> CoreResult<Value> {
     }
     let op = d.payload["op"].as_str().unwrap_or("create").to_string();
     let data = r.data.clone().unwrap_or_else(|| d.payload["data"].clone());
-    let applied = async {
+    let applied: Result<Value, BatchFailure> = async {
         let target = d.target_type.as_deref().unwrap_or("");
+        if op == "batch" {
+            return apply_batch(&ctx, target, data).await;
+        }
         match command_for(target, &op)? {
-            Some(cmd) => crate::registry().call(ctx.clone(), cmd, data).await,
+            Some(cmd) => Ok(crate::registry().call(ctx.clone(), cmd, data).await?),
             None => Ok(Value::Null),
         }
     }
@@ -111,10 +240,23 @@ async fn accept(ctx: Ctx, v: Value) -> CoreResult<Value> {
             .await?;
             ok(json!({ "draft": drafts::get(&pool, &actor, &d.id).await?, "result": result }))
         }
-        Err(e) => {
+        Err(BatchFailure { err, partial: None }) => {
             // Applying failed (bad data, or the target changed): the draft goes back to the inbox.
             drafts::release(&pool, &actor, &d.id).await?;
-            Err(e)
+            Err(err)
+        }
+        Err(BatchFailure { err, partial: Some(applied) }) => {
+            // Part of a batch stayed applied: the draft keeps its claim (it can't be applied twice)
+            // and the audit log says what is in the calendar.
+            hearth_core::audit::record(
+                &pool,
+                Some(&actor),
+                "draft.accept.partial",
+                &d.id,
+                json!({ "applied": applied }),
+            )
+            .await?;
+            Err(err)
         }
     }
 }
@@ -241,6 +383,134 @@ mod tests {
         let d = k.guardian("draft.get", json!({ "id": id })).await.unwrap();
         assert_eq!(d["status"], "pending");
         assert_eq!(d["payload"]["data"]["body"], "AI");
+    }
+
+    async fn eli_category(k: &Kit) -> String {
+        hearth_core::categories::by_key(
+            &k.app.pool,
+            &k.guardian.household_id,
+            &hearth_core::categories::student_key(&k.eli),
+        )
+        .await
+        .unwrap()
+        .id
+    }
+
+    fn create(title: &str, cat: &str, start: &str, eli: &str) -> Value {
+        json!({ "op": "create", "data": { "title": title, "categoryId": cat, "startAt": start, "durationMin": 45,
+                                          "rrule": "FREQ=WEEKLY;BYDAY=MO,WE;COUNT=4", "studentIds": [eli] } })
+    }
+
+    /// S321: a batch is applyable only for a target with batch ops, and each of those ops has an
+    /// undo.
+    #[test]
+    fn batch_ops_and_applyable() {
+        assert!(applyable("schedule", "batch").is_ok());
+        assert!(applyable("lessons", "batch").is_err());
+        assert!(applyable("documents", "batch").is_err());
+        assert!(applyable("schedule", "create").is_ok());
+        assert!(applyable("schedule", "delete").is_err());
+        for op in batch_ops("schedule") {
+            assert!(command_for("schedule", op).unwrap().is_some(), "{op} applies through a command");
+            assert!(undo_for("schedule", op, &json!({ "id": "b1" })).is_some(), "{op} can be undone");
+        }
+    }
+
+    /// S321: accepting a batch applies every change in order through the normal command.
+    #[tokio::test]
+    async fn a_batch_draft_applies_every_change_in_order() {
+        let k = Kit::new().await;
+        let cat = eli_category(&k).await;
+        let changes = json!([
+            create("Math, part 1", &cat, "2026-11-16T15:00:00Z", &k.eli),
+            create("Math, part 2", &cat, "2026-12-07T15:00:00Z", &k.eli),
+        ]);
+        let id = plugin_draft(&k, "schedule", json!({ "op": "batch", "data": { "changes": changes } })).await;
+        let before = blocks(&k).await;
+        let out = k.guardian("draft.accept", json!({ "id": id })).await.unwrap();
+        assert_eq!(out["draft"]["status"], "accepted");
+        let results = out["result"]["results"].as_array().unwrap();
+        assert_eq!(results.len(), 2);
+        assert_eq!(
+            (results[0]["title"].as_str(), results[1]["title"].as_str()),
+            (Some("Math, part 1"), Some("Math, part 2"))
+        );
+        assert_eq!(results[0]["rrule"], "FREQ=WEEKLY;BYDAY=MO,WE;COUNT=4");
+        assert_eq!(blocks(&k).await, before + 2);
+    }
+
+    /// S321: one failing change undoes the ones already applied; the draft stays pending and names
+    /// the change that failed.
+    #[tokio::test]
+    async fn a_failing_change_undoes_the_batch() {
+        let k = Kit::new().await;
+        let cat = eli_category(&k).await;
+        let changes = json!([
+            create("Math, part 1", &cat, "2026-11-16T15:00:00Z", &k.eli),
+            create("Math, part 2", "no-such-category", "2026-12-07T15:00:00Z", &k.eli),
+        ]);
+        let id = plugin_draft(&k, "schedule", json!({ "op": "batch", "data": { "changes": changes } })).await;
+        let before = blocks(&k).await;
+        let e = k.guardian("draft.accept", json!({ "id": id })).await.unwrap_err();
+        assert!(matches!(&e, CoreError::Invalid { field, .. } if field == "changes[1].categoryId"), "{e:?}");
+        assert_eq!(blocks(&k).await, before, "the first block was deleted again");
+        assert_eq!(k.guardian("draft.get", json!({ "id": id })).await.unwrap()["status"], "pending");
+    }
+
+    /// S321: ops a batch may not hold, and moves of more than one occurrence, are refused before
+    /// anything is written.
+    #[tokio::test]
+    async fn batch_refuses_unknown_ops_and_scopes() {
+        let k = Kit::new().await;
+        let cat = eli_category(&k).await;
+        let before = blocks(&k).await;
+        for (changes, field) in [
+            (
+                json!([create("Math", &cat, "2026-11-16T15:00:00Z", &k.eli), { "op": "update", "data": { "id": "x" } }]),
+                "changes[1].op",
+            ),
+            (
+                json!([{ "op": "create", "data": { "title": "Math", "categoryId": cat, "startAt": "2026-11-16T15:00:00Z",
+                                                   "durationMin": 45, "studentIds": [k.eli], "scope": "all" } }]),
+                "changes[0].scope",
+            ),
+            (json!([]), "changes"),
+        ] {
+            let id = plugin_draft(&k, "schedule", json!({ "op": "batch", "data": { "changes": changes } })).await;
+            let e = k.guardian("draft.accept", json!({ "id": id })).await.unwrap_err();
+            assert!(matches!(&e, CoreError::Invalid { field: f, .. } if f == field), "{e:?}");
+            assert_eq!(blocks(&k).await, before, "nothing is written");
+            assert_eq!(k.guardian("draft.get", json!({ "id": id })).await.unwrap()["status"], "pending");
+        }
+    }
+
+    /// S321 (planning C2): when an undo fails, part of the plan stays applied, so the draft keeps
+    /// its claim (never applied twice) and the audit log records what was applied.
+    #[tokio::test]
+    async fn a_failed_undo_keeps_the_draft_claimed() {
+        let k = Kit::new().await;
+        let cat = eli_category(&k).await;
+        let changes = json!([
+            create("Math, part 1", &cat, "2026-11-16T15:00:00Z", &k.eli),
+            create("Math, part 2", "no-such-category", "2026-12-07T15:00:00Z", &k.eli),
+        ]);
+        let id = plugin_draft(&k, "schedule", json!({ "op": "batch", "data": { "changes": changes } })).await;
+        let before = blocks(&k).await;
+        BREAK_UNDO.lock().unwrap().push(k.guardian.household_id.clone());
+        let e = k.guardian("draft.accept", json!({ "id": id })).await.unwrap_err();
+        BREAK_UNDO.lock().unwrap().retain(|h| *h != k.guardian.household_id);
+        assert!(matches!(&e, CoreError::Internal(m) if m.contains("couldn't be undone")), "{e:?}");
+        assert_eq!(blocks(&k).await, before + 1, "the first block stayed");
+        assert_ne!(k.guardian("draft.get", json!({ "id": id })).await.unwrap()["status"], "pending");
+        assert!(matches!(k.guardian("draft.accept", json!({ "id": id })).await, Err(CoreError::Conflict(_))));
+        assert_eq!(blocks(&k).await, before + 1, "never applied twice");
+        let audit: String =
+            sqlx::query_scalar("SELECT detail_json FROM audit_log WHERE action='draft.accept.partial' AND target=?")
+                .bind(&id)
+                .fetch_one(&k.app.pool)
+                .await
+                .unwrap();
+        assert!(audit.contains("Math, part 1"), "{audit}");
     }
 
     #[test]

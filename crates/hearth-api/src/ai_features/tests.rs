@@ -220,7 +220,17 @@ async fn audience_checked_before_context() {
     assert!(matches!(a.k.as_student(&a.k.eli, "ai.features", json!({})).await, Err(CoreError::Forbidden(_))));
     let co = a.k.as_actor(&a.k.coteacher, "ai.features", json!({})).await.unwrap();
     let keys: Vec<&str> = co["features"].as_array().unwrap().iter().map(|f| f["key"].as_str().unwrap()).collect();
-    assert_eq!(keys, ["test_dummy"]);
+    // Only the adult-audience features (the syllabus from S321, and the dummy), every one on, that
+    // the kit's model can serve (it has no image support, so the vision dummy stays hidden).
+    let adult: Vec<&str> = all()
+        .iter()
+        .filter(|f| {
+            f.spec().audience == Audience::Adult && f.spec().needs.iter().all(|c| ADULT.spec().needs.contains(c))
+        })
+        .map(|f| f.key())
+        .collect();
+    assert!(adult.contains(&"test_dummy"));
+    assert_eq!(keys, adult);
     assert_eq!(co["inbox"], json!(false));
     // A co-teacher's run goes to the guardian's inbox; they learn only that it is there.
     let out = a.run(&a.k.coteacher, "test_dummy", input(&a)).await.unwrap();

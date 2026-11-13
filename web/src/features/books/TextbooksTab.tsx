@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router';
+import { useAiFeatures } from '../../api/ai';
 import { useCommand, useMutationCommand } from '../../api/hooks';
 import type { Student } from '../../api/types';
 import { Button, Card, Chip, Pill, studentColors, type Tone } from '../../components';
 import { t } from '../../i18n';
 import { shortDate } from '../../lib/time';
 import type { Course } from '../gradebook/types';
+import { SyllabusDialog } from './SyllabusDialog';
 import type { Projection, StructureNode, Textbook } from './types';
 
 const UNIT_LABEL: Record<string, string> = {
@@ -50,6 +52,8 @@ function spineTitle(title: string): string {
 function TextbookCard({ tb, student, shelf }: { tb: Textbook; student?: Student; shelf: Textbook[] }) {
   const sc = studentColors(student?.color ?? 'blue');
   const [pace, setPace] = useState(tb.paceUnitsPerWeek);
+  const ai = useAiFeatures();
+  const [syllabus, setSyllabus] = useState(false);
   const tree = useCommand<StructureNode[]>('structure.get', { textbookId: tb.id });
   const proj = useCommand<Projection>(
     'textbook.projection',
@@ -120,10 +124,17 @@ function TextbookCard({ tb, student, shelf }: { tb: Textbook; student?: Student;
             </span>
           )}
         </div>
+        {ai.isOn('syllabus') && chapters.length > 0 && (
+          <Button className="tb-ai" onClick={() => setSyllabus(true)}>
+            {t('books.syllabusAI')}
+            <span className="visually-hidden">{`: ${tb.book.title}`}</span>
+          </Button>
+        )}
         <Link className="btn btn-primary" to={`/books/textbooks/${tb.id}/builder`}>
           {t('books.build')}
         </Link>
       </div>
+      {syllabus && <SyllabusDialog textbookId={tb.id} pace={pace} unit={unit} onClose={() => setSyllabus(false)} />}
       {chapters.length > 0 ? (
         <div className="tb-progress">
           <div className="stat-row">

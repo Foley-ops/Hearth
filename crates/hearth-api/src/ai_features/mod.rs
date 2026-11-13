@@ -55,8 +55,10 @@ pub mod evidence;
 pub mod flag_explainer;
 pub mod mastery_review;
 pub mod overnight;
+pub mod plan;
 pub mod run;
 pub mod struggle_playbook;
+pub mod syllabus;
 pub mod weekly_digest;
 
 #[cfg(test)]
@@ -226,6 +228,7 @@ pub static CATALOG: &[&'static dyn AiFeature] = &[
     &flag_explainer::FlagExplainer,       // S318
     &struggle_playbook::StrugglePlaybook, // S319
     &mastery_review::MasteryReview,       // S320
+    &syllabus::Syllabus,                  // S321
 ];
 
 #[cfg(test)]

@@ -41,6 +41,7 @@ pub const BUILTIN: &[(&str, &str)] = &[
     ("flag_explainer.md", include_str!("../../../../packs/ai/prompts/flag_explainer.md")),
     ("struggle_playbook.md", include_str!("../../../../packs/ai/prompts/struggle_playbook.md")),
     ("mastery_review.md", include_str!("../../../../packs/ai/prompts/mastery_review.md")),
+    ("syllabus.md", include_str!("../../../../packs/ai/prompts/syllabus.md")),
 ];
 /// Their schemas: (path under `packs/ai/prompts`, text).
 pub const SCHEMAS: &[(&str, &str)] = &[
@@ -73,6 +74,8 @@ pub const SCHEMAS: &[(&str, &str)] = &[
         "schemas/mastery_review.output.json",
         include_str!("../../../../packs/ai/prompts/schemas/mastery_review.output.json"),
     ),
+    ("schemas/syllabus.input.json", include_str!("../../../../packs/ai/prompts/schemas/syllabus.input.json")),
+    ("schemas/syllabus.output.json", include_str!("../../../../packs/ai/prompts/schemas/syllabus.output.json")),
 ];
 
 #[derive(Debug, Clone)]

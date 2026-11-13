@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "syllabus input: a textbook's structure still to do (chapters as refs), the term's weeks and Hearth's pace plan; never the book's text, the answer key, the student or any id",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["course", "book", "term", "plan", "weeks", "chapters"],
+  "properties": {
+    "course": { "type": "string", "minLength": 1, "maxLength": 200 },
+    "book": { "type": "string", "minLength": 1, "maxLength": 200 },
+    "term": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "weeks", "breaks"],
+      "properties": {
+        "name": { "type": "string", "maxLength": 60 },
+        "weeks": { "type": "integer", "minimum": 1, "maximum": 53 },
+        "breaks": { "type": "integer", "minimum": 0, "maximum": 20 }
+      }
+    },
+    "plan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["unitKind", "pace", "weeksNeeded", "spareWeeks", "leftOver", "blocks"],
+      "properties": {
+        "unitKind": { "type": "string", "enum": ["section", "lesson_step", "page_range", "chapter"] },
+        "pace": { "type": "integer", "minimum": 1, "maximum": 14 },
+        "weeksNeeded": { "type": "integer", "minimum": 0, "maximum": 53 },
+        "spareWeeks": { "type": "integer", "minimum": 0, "maximum": 53 },
+        "leftOver": { "type": "integer", "minimum": 0, "maximum": 100000 },
+        "blocks": { "type": "string", "minLength": 1, "maxLength": 60 }
+      }
+    },
+    "weeks": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 53,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["ref", "dates", "schoolDays", "break"],
+        "properties": {
+          "ref": { "type": "string", "pattern": "^w[0-9]+$" },
+          "dates": { "type": "string", "maxLength": 40 },
+          "schoolDays": { "type": "integer", "minimum": 0, "maximum": 7 },
+          "break": { "type": "boolean" }
+        }
+      }
+    },
+    "chapters": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 60,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["ref", "units"],
+        "properties": {
+          "ref": { "type": "string", "pattern": "^n[0-9]+$" },
+          "number": { "type": "string", "maxLength": 20 },
+          "title": { "type": "string", "maxLength": 120 },
+          "units": { "type": "integer", "minimum": 1, "maximum": 100000 },
+          "pages": { "type": "string", "maxLength": 20 }
+        }
+      }
+    }
+  }
+}

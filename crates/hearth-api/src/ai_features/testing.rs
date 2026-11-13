@@ -41,6 +41,8 @@ const COUNTABLE: &[&str] = &[
     "answer_key",
     "reading_entry",
     "textbook",
+    "structure_node",
+    "term",
 ];
 
 pub(crate) fn fixtures(key: &str) -> PathBuf {

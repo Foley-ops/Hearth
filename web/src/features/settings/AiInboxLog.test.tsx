@@ -363,3 +363,72 @@ test('log: mcp rows show the tool and the app', async () => {
     expect(calls.filter((c) => c.command === 'ai.log').at(-1)?.payload).toEqual({ feature: 'app:c1' }),
   );
 });
+
+test('inbox: a plan of schedule changes is one card with its summary and a line per change', async () => {
+  signedInGuardian({
+    'draft.list': [
+      draft({
+        id: 'b1',
+        targetType: 'schedule',
+        payload: {
+          op: 'batch',
+          data: {
+            changes: [
+              { op: 'create', data: { title: 'Math 5' } },
+              { op: 'create', data: { title: 'Math 5' } },
+            ],
+          },
+          meta: {
+            summary: 'Weekly Math 5 blocks, Mon–Thu 9:00, 45 min, through Jan 8',
+            changes: [
+              {
+                op: 'create',
+                after: { title: 'Math 5', start: '2026-11-16T15:00:00Z', repeats: 'Mon–Thu at 9:00, Nov 16 – Dec 6' },
+              },
+              {
+                op: 'create',
+                after: { title: 'Math 5', start: '2026-12-14T15:00:00Z', repeats: 'Mon–Thu at 9:00, Dec 12 – Jan 8' },
+              },
+            ],
+          },
+        },
+      }),
+    ],
+  });
+  const { container } = renderAt(<DraftsInbox names={names} />);
+  const list = await screen.findByRole('list', { name: 'Drafts inbox' });
+  const [card] = within(list).getAllByRole('article');
+  expect(within(card).getByText('Weekly Math 5 blocks, Mon–Thu 9:00, 45 min, through Jan 8')).toBeInTheDocument();
+  expect(within(card).getByText('Schedule changes: 2')).toBeInTheDocument();
+  expect(within(card).getByText('Add: Math 5, Mon–Thu at 9:00, Nov 16 – Dec 6')).toBeInTheDocument();
+  expect(within(card).getByText('Add: Math 5, Mon–Thu at 9:00, Dec 12 – Jan 8')).toBeInTheDocument();
+  expect(within(card).queryByText(/changes, /)).toBeNull();
+  expect(await axeViolations(container)).toEqual([]);
+});
+
+test('inbox: a batch left alone in its group shows its summary once', async () => {
+  signedInGuardian({
+    'draft.list': [
+      draft({
+        id: 'b1',
+        targetType: 'schedule',
+        payload: {
+          op: 'batch',
+          data: { changes: [{ op: 'create', data: { title: 'Math 5' } }] },
+          meta: {
+            groupId: 'g1',
+            part: 2,
+            of: 2,
+            summary: 'Weekly Math 5 blocks',
+            changes: [{ op: 'create', after: { title: 'Math 5', repeats: 'Mon–Thu at 9:00, Nov 16 – Dec 6' } }],
+          },
+        },
+      }),
+    ],
+  });
+  renderAt(<DraftsInbox names={names} />);
+  const list = await screen.findByRole('list', { name: 'Drafts inbox' });
+  const [card] = within(list).getAllByRole('article');
+  expect(within(card).getAllByText('Weekly Math 5 blocks')).toHaveLength(1);
+  expect(within(card).getByText('Schedule changes: 1')).toBeInTheDocument();
+});

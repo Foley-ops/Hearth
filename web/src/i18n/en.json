@@ -344,7 +344,19 @@
     "noTextbookHint": "Add its textbook to get chapter tracking and assignment templates for it.",
     "addTextbook": "Add textbook",
     "shelf": "Textbook shelf",
-    "structureNote": "Hearth keeps each book’s structure (chapters, sections, page ranges, problem numbers) and your answer key. It never stores the book’s text."
+    "structureNote": "Hearth keeps each book’s structure (chapters, sections, page ranges, problem numbers) and your answer key. It never stores the book’s text.",
+    "syllabusAI": "Draft a syllabus (AI)",
+    "syllabusTitle": "Draft a syllabus",
+    "syllabusHint": "Hearth works out the term's weeks, breaks and what fits each week at this pace. The AI adds an overview and a focus for each chapter, and sees only the book's structure and your calendar. The syllabus waits in the drafts inbox until you accept it.",
+    "syllabusTerm": "Term",
+    "syllabusNoTerm": "Add a term first.",
+    "syllabusTermsLink": "Terms and breaks",
+    "syllabusCurrentTerm": "Planned for the current term (or the next one if none is going on).",
+    "syllabusBlocks": "Also draft weekly blocks",
+    "syllabusTime": "Start time",
+    "syllabusMinutes": "Minutes",
+    "syllabusMinutesRange": "5 to 240 minutes",
+    "syllabusGo": "Draft the syllabus (AI)"
   },
   "addBook": {
     "title": "Add a book",
@@ -1582,7 +1594,9 @@
       "placeholder_name": "Check names",
       "number_not_in_evidence": "Check numbers"
     },
-    "charts": "Charts"
+    "charts": "Charts",
+    "changes": "Schedule changes: {n}",
+    "add": "Add: {what}"
   },
   "aiLog": {
     "title": "AI log",

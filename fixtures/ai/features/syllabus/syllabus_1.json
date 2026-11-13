@@ -1,0 +1,11 @@
+{
+  "json": {
+    "overview": "This term works through ratios, rates and percents, with a short review after the first chapter so the basics are solid before rates.",
+    "reviewAfter": ["n1"],
+    "chapterFocus": [
+      { "chapter": "n1", "text": "Build ratio tables and compare quantities." },
+      { "chapter": "n2", "text": "Find unit rates and solve speed problems." },
+      { "chapter": "n3", "text": "Find a percent of a quantity and work out discounts." }
+    ]
+  }
+}

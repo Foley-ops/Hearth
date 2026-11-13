@@ -39,6 +39,10 @@
 .tb-head .btn {
   margin-left: auto;
 }
+/* "Draft a syllabus (AI)" sits right before "Build assignments" (only when the AI feature is on). */
+.tb-head .tb-ai + .btn {
+  margin-left: 0;
+}
 .spine {
   flex: none;
   width: 64px;

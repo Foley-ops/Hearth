@@ -61,6 +61,32 @@ function scheduleDiff(d: DraftView): { before: string; after: string } | null {
   return { before: line(was), after: line(now) };
 }
 
+/** One change of a `batch` draft as the inbox lists it (`meta.changes`, written by the proposer). */
+interface BatchChange {
+  op?: string;
+  before?: { title?: unknown; start?: unknown };
+  after?: { title?: unknown; start?: unknown; repeats?: unknown };
+}
+
+/** For a plan of several schedule changes applied together (a `batch` draft, S321): one line per
+ * change, or null for any other draft. */
+function batchLines(d: DraftView): string[] | null {
+  if (d.payload?.op !== 'batch') return null;
+  const changes = d.payload?.meta?.changes;
+  const at = (v: unknown) => {
+    const s = text(v);
+    return s ? time(s) : '';
+  };
+  return (Array.isArray(changes) ? (changes as BatchChange[]) : []).map((c) => {
+    const a = c.after ?? {};
+    if (c.op === 'move') {
+      return `${text(c.before?.title) ?? text(a.title) ?? ''}: ${at(c.before?.start)} → ${at(a.start)}`;
+    }
+    const what = [text(a.title), text(a.repeats) ?? at(a.start)].filter(Boolean).join(', ');
+    return t('drafts.add', { what });
+  });
+}
+
 /** What the inbox reads from a draft's `meta` (AI features and connected apps write it). */
 interface Meta {
   groupId?: string;
@@ -163,7 +189,9 @@ export function DraftsInbox({ names }: { names?: Names }) {
             const diff = scheduleDiff(d);
             const m = metaOf(d);
             const startsGroup = !!m.groupId && (i === 0 || metaOf(drafts[i - 1]).groupId !== m.groupId);
-            const line = summary(d);
+            const batch = batchLines(d);
+            // A batch's own summary is its line, unless it heads its group and shows there already.
+            const line = batch ? (startsGroup ? '' : (m.summary ?? '')) : summary(d);
             const pv = preview(d);
             const warnings = [
               ...new Set(
@@ -190,6 +218,16 @@ export function DraftsInbox({ names }: { names?: Names }) {
                     </p>
                   ) : (
                     line && <p>{line}</p>
+                  )}
+                  {batch && batch.length > 0 && (
+                    <details className="draft-text">
+                      <summary>{t('drafts.changes', { n: batch.length })}</summary>
+                      <ul>
+                        {batch.map((x, n) => (
+                          <li key={n}>{x}</li>
+                        ))}
+                      </ul>
+                    </details>
                   )}
                   {pv && (
                     <details className="draft-text">
