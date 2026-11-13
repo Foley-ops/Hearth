@@ -43,6 +43,30 @@ async fn cancel(ctx: Ctx, v: Value) -> CoreResult<Value> {
     ok(json!({ "ok": true }))
 }
 
+// ---- AI features (Phase 24): adults only; each feature's audience is checked inside
+
+/// `{}` → `{features: [{key, label}], inbox}`: the AI features this person may run right now. Every
+/// AI entry point in the UI is hidden unless its feature is listed here.
+async fn features_on(ctx: Ctx, _v: Value) -> CoreResult<Value> {
+    crate::ai_features::run::available(&ctx).await
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FeatureRunReq {
+    feature: String,
+    #[serde(default)]
+    input: Value,
+}
+
+/// `{feature, input}` → `{runId}`: run an AI feature in the background (follow it with
+/// `ai.run.poll`). Its answer becomes pending drafts in the guardian's inbox; nothing changes until
+/// a guardian accepts one.
+async fn run_feature(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let r: FeatureRunReq = parse(v)?;
+    ok(json!({ "runId": crate::ai_features::run::start(ctx, &r.feature, r.input).await? }))
+}
+
 // ---- Settings → AI (guardians only)
 
 fn key_of(v: Option<String>) -> CoreResult<Option<ApiKey>> {
@@ -211,6 +235,10 @@ async fn log(ctx: Ctx, v: Value) -> CoreResult<Value> {
 pub fn register(r: &mut Registry) {
     r.add("ai.run.poll", MinRole::Member, poll);
     r.add("ai.run.cancel", MinRole::Member, cancel);
+    // Not MCP: a connected AI app proposes through its own draft tools and never spends the
+    // household's models through Hearth.
+    r.add("ai.features", MinRole::Adult, features_on);
+    r.add("ai.run", MinRole::Adult, run_feature);
     r.add("ai.settings", MinRole::Guardian, settings_get);
     r.add("ai.log", MinRole::Guardian, log);
     r.add("ai.provider.add", MinRole::Guardian, provider_add);

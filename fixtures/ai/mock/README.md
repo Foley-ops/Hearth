@@ -8,3 +8,5 @@ request's prompt key. The file name is the prompt key with `@` written as `_`
 or `{ "http": { "status": 503, "body": "" } }`.
 
 Tests never call a real model; these replies are written by hand.
+
+AI features keep their replies in per-feature folders instead: `fixtures/ai/features/<feature_key>/` (see the README there).

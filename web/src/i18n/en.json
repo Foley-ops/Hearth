@@ -1568,7 +1568,15 @@
     "fromApp": "From {app}",
     "removedApp": "A removed app",
     "before": "Before: {what}",
-    "after": "After: {what}"
+    "after": "After: {what}",
+    "showText": "Show text",
+    "part": "Part {part} of {of}",
+    "plainText": "Plain text answer",
+    "warning": {
+      "possible_real_name": "Check names",
+      "placeholder_name": "Check names",
+      "number_not_in_evidence": "Check numbers"
+    }
   },
   "aiLog": {
     "title": "AI log",
@@ -1621,5 +1629,12 @@
     "outcome_error": "Failed",
     "mcpCall": "AI app: {what}",
     "mcpAuth": "AI app: connection check"
+  },
+  "ai": {
+    "working": "Writing a draft…",
+    "stop": "Stop",
+    "ready": "Draft ready: {summary}. Nothing changes until you accept it.",
+    "openInbox": "Open the drafts inbox",
+    "sentToGuardian": "Sent to the guardian's drafts inbox."
   }
 }

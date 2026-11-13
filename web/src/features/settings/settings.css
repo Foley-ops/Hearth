@@ -171,3 +171,18 @@
   white-space: pre;
   max-width: 100%;
 }
+
+/* Drafts inbox: a group's summary, and a draft's text to read before accepting. */
+.draft-group {
+  font-weight: 600;
+  margin: 0 0 var(--space-1);
+}
+.draft-text summary {
+  cursor: pointer;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+}
+.draft-text p {
+  white-space: pre-wrap;
+}

@@ -8,4 +8,5 @@ Templates are compiled into Hearth (`hearth_core::ai::prompts::BUILTIN`); a test
 here is missing from that list. Raise `version` whenever a prompt changes: the version is kept with
 every AI draft and is part of the cache key, so old answers are never reused for a new prompt.
 
-The features' prompts arrive with the features (Phase 24).
+The features' prompts arrive with the features (Phase 24). Each feature's mock reply for tests lives in
+`fixtures/ai/features/<feature_key>/<feature_key>_<version>.json`; bump both together.

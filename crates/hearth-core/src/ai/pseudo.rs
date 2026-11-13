@@ -218,6 +218,19 @@ const LABEL_SETS: [(&str, &str, &str, &str); 3] = [
     ("Pupil", "Caregiver", "Mentor", "Family"),
 ];
 
+/// A placeholder label left in a model's answer ("Student B" when only Student A was sent): the
+/// first one found. Restoring puts back only the labels a request used, so any label still in an
+/// answer names nobody the guardian knows; AI features warn ("Check names") and student-facing
+/// text refuses it.
+pub fn leftover_label(text: &str) -> Option<String> {
+    static RE: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
+    let re = RE.get_or_init(|| {
+        let words: Vec<&str> = LABEL_SETS.iter().flat_map(|s| [s.0, s.1, s.2, s.3]).collect();
+        Regex::new(&format!(r"\b(?:{}) [A-Z]{{1,2}}\b", words.join("|"))).expect("labels")
+    });
+    re.find(text).map(|m| m.as_str().to_string())
+}
+
 /// NFC, with typographic apostrophes and dashes folded to ASCII.
 pub(in crate::ai) fn normalize(s: &str) -> String {
     s.nfc()
@@ -781,6 +794,16 @@ mod tests {
     use crate::ai::types::*;
     use crate::ai::{DataClass, Locality};
     use crate::db::open_in_memory;
+
+    #[test]
+    fn leftover_labels_are_found() {
+        assert_eq!(leftover_label("Well done, Student B!").as_deref(), Some("Student B"));
+        assert_eq!(leftover_label("Ask Caregiver AB first").as_deref(), Some("Caregiver AB"));
+        assert_eq!(leftover_label("Household H").as_deref(), Some("Household H"));
+        assert_eq!(leftover_label("Eli did well; the student read 3 pages"), None);
+        assert_eq!(leftover_label("Student ABC is not a label"), None);
+        assert_eq!(leftover_label("Students A"), None);
+    }
 
     fn d(s: &str) -> NaiveDate {
         NaiveDate::parse_from_str(s, "%Y-%m-%d").unwrap()

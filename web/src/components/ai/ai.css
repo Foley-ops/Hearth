@@ -1,0 +1,13 @@
+/* "… (AI)" actions (AiAction): the button, Stop, and what happened. */
+.ai-action {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.ai-action p {
+  margin: 0;
+}
+.ai-action .ai-error {
+  color: var(--status-danger-fg);
+  font-weight: 600;
+}

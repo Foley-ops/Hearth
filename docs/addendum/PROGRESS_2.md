@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, answer IDEA.md questions 1–10 and IDEA_ADDENDUM.md questions 11–15.
 
-**Current step:** S315
+**Current step:** S316
 
 ## Starting point (S233)
 
@@ -284,7 +284,7 @@ New deferrals this plan will need (logged when their steps run): the maintainers
 - [x] S312 · Connected AI apps UI — 0a18605
 - [x] S313 · AI log for MCP calls — 0ce45f0
 - [x] S314 · Conformance — 2de5153
-- [ ] S315 · Phase gate 23
+- [x] S315 · Phase gate 23 — 288fd6f
 
 ### Phase 24 — Guardian AI features
 
@@ -542,3 +542,5 @@ A review workflow checked Phase 23 (the MCP server, S303–S314). There was one 
 - S310: `[mcp] allowed_origins` only lets through clients that send an `Origin` without enforcing CORS (for example some desktop apps built on web tech). A browser page on an allowed origin still cannot call `/mcp`: its CORS preflight (`OPTIONS`, no `Authorization`) gets 401 from the bearer guard, and no response carries `Access-Control-Allow-Origin`. If browser-based AI apps are ever meant to connect, `/mcp` needs a CORS layer for the allowed origins that answers preflights before the guard.
 - S311: Sign-in connections (`transport = 'oauth'`, no token) are returned by `mcp.connection.list` and can be revoked like any other. S312's connected-apps screen should label them as signed-in apps (no token or setup snippet to show). Their scope never widens after creation (ADR-110): a guardian who wants an app to have more access revokes it and the app signs in again.
 - S312: If the guardian closes the create-connection dialog while the create call is still running, the connection is still created but its token is never shown. It lists as "never used" and can be revoked, so nothing leaks; disabling close while creating (or revoking on close) would tidy it.
+- S316: The drafts inbox still edits a draft as JSON (`Fields (JSON)`). For document and message drafts (syllabi, letters, digests from Phase 24) a plain text box for `body` would be friendlier; the framework now keeps the edited text (FC2), so only the dialog would change.
+- S316: `FlagCards` keeps its old `aiEnabled`/`onExplain` props (unused by `ProgressPage`); S318 replaces them with `<AiAction feature="flag_explainer">`. `ai/settings.rs`'s test that no template is available breaks at the first shipped template and must change in S317 (framework correction F).

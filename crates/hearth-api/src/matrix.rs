@@ -276,6 +276,10 @@ pub const ROWS: &[Row] = &[
     ("ai.feature.set", r#"{"key":"rubric","enabled":false}"#, [A, D, D, D]),
     ("ai.student.set", r#"{"studentId":"$ELI","key":"hint_tutor","enabled":false}"#, [A, D, D, D]),
     ("ai.privateTerms.set", r#"{"terms":[]}"#, [A, D, D, D]),
+    // AI features (S316): adults; each feature's own audience is checked inside (an adult feature
+    // here, so the co-teacher row stays allowed once it ships).
+    ("ai.features", "{}", [A, A, D, D]),
+    ("ai.run", r#"{"feature":"syllabus","input":{"textbookId":"$ELI_TEXTBOOK"}}"#, [A, A, D, D]),
     ("draft.list", "{}", [A, D, D, D]),
     ("draft.get", r#"{"id":"missing"}"#, [A, D, D, D]),
     ("draft.accept", r#"{"id":"missing"}"#, [A, D, D, D]),

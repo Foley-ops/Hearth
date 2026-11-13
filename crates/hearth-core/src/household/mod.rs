@@ -69,6 +69,11 @@ pub async fn get(pool: &Pool, id: &str) -> CoreResult<Household> {
         .ok_or_else(|| CoreError::not_found("household"))
 }
 
+/// Every household (background jobs that run once per household).
+pub async fn all(pool: &Pool) -> CoreResult<Vec<Household>> {
+    Ok(sqlx::query_as("SELECT * FROM household ORDER BY created_at, id").fetch_all(pool).await?)
+}
+
 /// The single household on a desktop/self-hosted install, if set up.
 pub async fn first(pool: &Pool) -> CoreResult<Option<Household>> {
     Ok(sqlx::query_as("SELECT * FROM household ORDER BY created_at LIMIT 1").fetch_optional(pool).await?)
@@ -133,6 +138,10 @@ mod tests {
         .unwrap();
         assert_eq!(u.name, "Foley Home");
         assert_eq!(u.day_end, "15:30");
+        let other = create(&pool, "Other Home", "US-TX", "UTC").await.unwrap();
+        let ids: Vec<String> = all(&pool).await.unwrap().into_iter().map(|h| h.id).collect();
+        assert_eq!(ids.len(), 2);
+        assert!(ids.contains(&h.id) && ids.contains(&other.id));
         assert!(matches!(get(&pool, "missing").await, Err(CoreError::NotFound(_))));
     }
 

@@ -321,6 +321,10 @@ pub async fn list(pool: &Pool, actor: &crate::auth::Actor, f: &LogFilter) -> Cor
     let apps: Vec<(String, String)> =
         sqlx::query_as("SELECT id, app_name FROM mcp_connection WHERE household_id=?").bind(h).fetch_all(pool).await?;
     let who = |a: &str| -> String {
+        // A scheduled AI feature (the weekly digest) runs as Hearth itself, not as a person.
+        if a.starts_with("user:system:") {
+            return "Hearth (scheduled)".into();
+        }
         if let Some(u) = a.strip_prefix("user:") {
             return users
                 .iter()

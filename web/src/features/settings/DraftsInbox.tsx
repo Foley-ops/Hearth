@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import type { ApiError } from '../../api/call';
 import { useCommand, useMutationCommand } from '../../api/hooks';
 import { Button, Card, Dialog, EmptyState, Pill, TextAreaField, useToast } from '../../components';
-import { t } from '../../i18n';
+import { has, t } from '../../i18n';
 
 export interface DraftView {
   id: string;
@@ -60,12 +60,59 @@ function scheduleDiff(d: DraftView): { before: string; after: string } | null {
   return { before: line(was), after: line(now) };
 }
 
-/** One line about what a draft would do: its title, subject or caption, or its fields. */
+/** What the inbox reads from a draft's `meta` (AI features and connected apps write it). */
+interface Meta {
+  groupId?: string;
+  part?: number;
+  of?: number;
+  summary?: string;
+  warnings?: string[];
+  unstructured?: boolean;
+}
+
+const metaOf = (d: DraftView): Meta => (d.payload?.meta ?? {}) as Meta;
+
+/** A draft's text to read before accepting: its body, sections or prompt (documents, messages,
+ * feedback, reading checks), or null when it has none. */
+function preview(d: DraftView) {
+  const data = d.payload?.data ?? {};
+  const body = text(data.body);
+  const prompt = text(data.prompt);
+  const sections = Array.isArray(data.sections)
+    ? (data.sections as { heading?: unknown; body?: unknown }[]).map((x) => ({
+        heading: text(x?.heading),
+        body: text(x?.body),
+      }))
+    : undefined;
+  return body || prompt || sections ? { body, prompt, sections } : null;
+}
+
+/** One line about what a draft would do: its title, subject or caption, or its fields. A body
+ * shows under "Show text" instead. */
 function summary(d: DraftView): string {
   const data = d.payload?.data ?? {};
-  const pick = ['title', 'subject', 'caption', 'name', 'body'].map((k) => data[k]).find((v) => typeof v === 'string');
+  const keys = preview(d) ? ['title', 'subject', 'caption', 'name'] : ['title', 'subject', 'caption', 'name', 'body'];
+  const pick = keys.map((k) => data[k]).find((v) => typeof v === 'string');
   if (typeof pick === 'string') return pick;
-  return Object.keys(data).slice(0, 4).join(', ');
+  return preview(d) ? '' : Object.keys(data).slice(0, 4).join(', ');
+}
+
+/** Drafts of one group (one AI answer) together, in part order; otherwise newest first. */
+function grouped(drafts: DraftView[]): DraftView[] {
+  const out: DraftView[] = [];
+  const placed = new Set<string>();
+  for (const d of drafts) {
+    if (placed.has(d.id)) continue;
+    const g = metaOf(d).groupId;
+    const members = g
+      ? drafts.filter((x) => metaOf(x).groupId === g).sort((a, b) => (metaOf(a).part ?? 0) - (metaOf(b).part ?? 0))
+      : [d];
+    for (const m of members) {
+      placed.add(m.id);
+      out.push(m);
+    }
+  }
+  return out;
 }
 
 /** The drafts inbox (AI_INTEGRATION §7, AISettings.dc.html): everything AI or a plugin proposes waits
@@ -77,7 +124,7 @@ export function DraftsInbox({ names }: { names?: Names }) {
   const toast = useToast();
   const [editing, setEditing] = useState<DraftView | null>(null);
   const fail = (e: unknown) => toast.show((e as ApiError).message, { tone: 'error' });
-  const drafts = list.data ?? [];
+  const drafts = grouped(list.data ?? []);
   const what = (d: DraftView) =>
     d.mcpAppId
       ? t('drafts.fromApp', { app: d.mcpAppName ?? t('drafts.removedApp') })
@@ -90,6 +137,9 @@ export function DraftsInbox({ names }: { names?: Names }) {
       p ? `${p.local ? t('drafts.local') : t('drafts.cloud')} · ${p.label}` : null,
       d.model,
       d.promptVersion ? t('drafts.prompt', { v: d.promptVersion.split('@')[1] ?? d.promptVersion }) : null,
+      metaOf(d).groupId && metaOf(d).part
+        ? t('drafts.part', { part: metaOf(d).part ?? 0, of: metaOf(d).of ?? 0 })
+        : null,
       time(d.createdAt),
     ]
       .filter(Boolean)
@@ -102,22 +152,51 @@ export function DraftsInbox({ names }: { names?: Names }) {
       {list.isPending && <p className="muted">{t('common.loading')}</p>}
       {drafts.length > 0 && (
         <ul className="plain-list stack" aria-label={t('drafts.title')}>
-          {drafts.map((d) => {
+          {drafts.map((d, i) => {
             const title = what(d);
             const diff = scheduleDiff(d);
+            const m = metaOf(d);
+            const startsGroup = !!m.groupId && (i === 0 || metaOf(drafts[i - 1]).groupId !== m.groupId);
+            const line = summary(d);
+            const pv = preview(d);
+            const warnings = [
+              ...new Set(
+                (m.warnings ?? []).filter((w) => has(`drafts.warning.${w}`)).map((w) => t(`drafts.warning.${w}`)),
+              ),
+            ];
             return (
               <li key={d.id} className="draft-card">
                 <article aria-labelledby={`draft-${d.id}`}>
+                  {startsGroup && m.summary && <p className="draft-group">{m.summary}</p>}
                   <div className="row wrap">
                     <h3 id={`draft-${d.id}`}>{title}</h3>
                     <Pill tone="primary">{d.source === 'plugin' ? t('drafts.pluginDraft') : t('drafts.aiDraft')}</Pill>
+                    {warnings.map((w) => (
+                      <Pill key={w} tone="warn">
+                        {w}
+                      </Pill>
+                    ))}
+                    {m.unstructured && <Pill tone="neutral">{t('drafts.plainText')}</Pill>}
                   </div>
                   {diff ? (
                     <p>
                       {t('drafts.before', { what: diff.before })} → {t('drafts.after', { what: diff.after })}
                     </p>
                   ) : (
-                    <p>{summary(d)}</p>
+                    line && <p>{line}</p>
+                  )}
+                  {pv && (
+                    <details className="draft-text">
+                      <summary>{t('drafts.showText')}</summary>
+                      {pv.prompt && <p>{pv.prompt}</p>}
+                      {pv.body && <p>{pv.body}</p>}
+                      {pv.sections?.map((x, n) => (
+                        <div key={n}>
+                          {x.heading && <h4>{x.heading}</h4>}
+                          {x.body && <p>{x.body}</p>}
+                        </div>
+                      ))}
+                    </details>
                   )}
                   <p className="small muted">{meta(d)}</p>
                   <div className="row wrap">

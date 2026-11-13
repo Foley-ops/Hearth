@@ -16,7 +16,7 @@ use std::collections::BTreeMap;
 
 use chrono::{Duration, NaiveDate, NaiveTime, Utc};
 use hearth_core::ai::DataClass::{self, D0, D1, D2};
-use hearth_core::drafts::{self, NewDraft, Source};
+use hearth_core::drafts;
 use hearth_core::grading::math::Average;
 use hearth_core::mcp::connections::{self, NewConnection};
 use hearth_core::mcp::{Caller, Scope};
@@ -29,6 +29,7 @@ use hearth_core::{CoreError, CoreResult, assignments, books, courses, household,
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
+use crate::commands::proposals::{self, INBOX, Origin, Proposal, at, compact, required_text};
 use crate::registry::{Ctx, Mcp, McpKind, MinRole, Registry, ok, parse};
 
 fn date(field: &str, s: &str) -> CoreResult<NaiveDate> {
@@ -885,75 +886,17 @@ async fn compliance_resource(ctx: Ctx, v: Value) -> CoreResult<Value> {
 // shows can be applied as shown. The `data` a draft applies is built here from validated input,
 // never copied from the app, and names the same record as the draft's `target_id` (Critique A2).
 
-/// Where the guardian finds an app's drafts.
-const INBOX: &str = "Settings → AI → Drafts inbox";
-
-/// One draft a tool writes: its target, the op and data `draft.accept` applies, and `meta`, which
-/// only the inbox reads (a preview, the state before a change, a group id).
-struct Proposal {
-    target_type: &'static str,
-    target_id: Option<String>,
-    op: &'static str,
-    data: Value,
-    meta: Value,
-}
-
 /// The connected app making this call. Draft tools are for connected apps only (the registry gate
 /// already says so; this is the handler not trusting its caller).
 fn connected(ctx: &Ctx) -> CoreResult<&Caller> {
     ctx.mcp.as_ref().ok_or_else(|| CoreError::forbidden("Only connected AI apps use this"))
 }
 
-/// Drop the `null` fields of an object, so a draft's data holds only what was proposed.
-fn compact(v: Value) -> Value {
-    match v {
-        Value::Object(m) => Value::Object(m.into_iter().filter(|(_, v)| !v.is_null()).collect()),
-        other => other,
-    }
-}
-
-/// Text that must not be blank, trimmed.
-fn required_text(field: &str, s: &str) -> CoreResult<String> {
-    let t = s.trim();
-    if t.is_empty() {
-        return Err(CoreError::invalid(field, "This can't be blank"));
-    }
-    Ok(t.to_string())
-}
-
-/// Name an invalid field by its place in a list (`changes[2].categoryId`).
-fn at(list: &str, i: usize, e: CoreError) -> CoreError {
-    match e {
-        CoreError::Invalid { field, message } => CoreError::invalid(format!("{list}[{i}].{field}"), message),
-        other => other,
-    }
-}
-
 /// Store the proposals as pending drafts from the calling app; nothing else is written. Every
 /// draft is checked before any is stored, so a call stores all of its drafts or none.
-async fn propose(ctx: &Ctx, tool: &str, list: Vec<Proposal>) -> CoreResult<Value> {
-    let app = connected(ctx)?.connection_id.clone();
-    let hid = ctx.actor()?.household_id.clone();
-    let payloads: Vec<Value> =
-        list.iter().map(|p| serde_json::json!({ "op": p.op, "data": p.data, "meta": p.meta })).collect();
-    // The only check `drafts::create` makes.
-    if payloads.iter().any(|p| p.to_string().len() > drafts::MAX_PAYLOAD) {
-        return Err(CoreError::invalid("draft", "The draft is too large"));
-    }
-    let mut ids = Vec::with_capacity(list.len());
-    for (p, payload) in list.into_iter().zip(payloads) {
-        let d = NewDraft {
-            source: Source::Ai,
-            feature_key: format!("mcp:{tool}"),
-            plugin_id: None,
-            target_type: p.target_type.into(),
-            target_id: p.target_id,
-            payload,
-            provenance: None,
-            mcp_app_id: Some(app.clone()),
-        };
-        ids.push(drafts::create(ctx.pool(), &hid, d).await?);
-    }
+async fn propose(ctx: &Ctx, tool: &'static str, list: Vec<Proposal>) -> CoreResult<Value> {
+    let app_id = connected(ctx)?.connection_id.clone();
+    let ids = proposals::store(ctx, Origin::App { tool, app_id }, list).await?;
     ok(serde_json::json!({ "draftIds": ids, "status": "pending", "where": INBOX }))
 }
 

@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter } from 'react-router';
 import { afterEach, expect, test } from 'vitest';
 import { ToastProvider } from '../../components';
 import { axeViolations } from '../../test/axe';
@@ -179,6 +180,19 @@ test('features: off by default, not-yet-available ones cannot be turned on, clou
   expect(await axeViolations(container)).toEqual([]);
 });
 
+test('?tab=inbox opens the drafts inbox (the link under an AI action)', async () => {
+  signedInGuardian({ 'ai.settings': overview(), 'draft.list': [] });
+  renderAt(<AISettings />, '/settings/ai?tab=inbox');
+  expect(await screen.findByRole('tab', { name: 'Drafts inbox' })).toHaveAttribute('aria-selected', 'true');
+  expect(await screen.findByText('Inbox clear.')).toBeInTheDocument();
+});
+
+test('an unknown ?tab= opens the first tab', async () => {
+  signedInGuardian({ 'ai.settings': overview() });
+  renderAt(<AISettings />, '/settings/ai?tab=nonsense');
+  expect(await screen.findByRole('tab', { name: 'Providers' })).toHaveAttribute('aria-selected', 'true');
+});
+
 test('students and connected apps', async () => {
   signedInGuardian({ 'ai.settings': overview(), 'mcp.connection.list': [] });
   renderAt(<AISettings />);
@@ -254,7 +268,10 @@ function renderWithClient() {
   const view = render(
     <QueryClientProvider client={qc}>
       <ToastProvider>
-        <AISettings />
+        {/* Settings → AI always sits under the app's router (it reads ?tab=). */}
+        <MemoryRouter>
+          <AISettings />
+        </MemoryRouter>
       </ToastProvider>
     </QueryClientProvider>,
   );

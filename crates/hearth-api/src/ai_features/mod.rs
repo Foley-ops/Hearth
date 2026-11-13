@@ -1,0 +1,246 @@
+//! Hearth's guardian AI features (AI_INTEGRATION §5, Phase 24): one framework, one file per
+//! feature. A feature says what it may send (its `FeatureSpec`), reads the few records its prompt
+//! needs ([`AiFeature::context`]), and turns the model's checked answer into drafts
+//! ([`AiFeature::drafts`]). Nothing here writes a record: every answer waits in the guardian's
+//! drafts inbox until a guardian accepts it through the normal command (ADR-114).
+//!
+//! The one way to run a feature is `ai.run {feature, input}` (`run::start`); `ai.features` tells the
+//! UI which ones this person may run right now. Scheduled features (the weekly digest) run from the
+//! hourly background loop (`overnight::tick`).
+//!
+//! **Rules for a context builder** (checked by `context_builders_never_read_forbidden_sources`):
+//! 1. Read only through hearth-core functions scoped to the actor or its household; no SQL and no
+//!    registry round trip.
+//! 2. Pick fields from an allow-list: a first name (the gateway masks it), grade label, age,
+//!    titles and structure. Never a birthdate, never an id (use [`Refs`]).
+//! 3. Never read sensitive notes, comments, the guardian's answer key, or any book text.
+//! 4. Numbers that count (metrics, flags, minutes, grades) come from code and go in as evidence, in
+//!    the form prose will cite them (a percent as `33`, not `0.333`).
+//! 5. Student work goes into the template only through `{{field|data}}`.
+//! 6. Raise `class` when the content needs it; it never goes below the feature's.
+//! 7. Read as `ctx.actor()`: a co-teacher gets the core's own refusals. Only `overnight::tick`
+//!    acts as a (system) guardian.
+//!
+//! **Ref letters** (one per record kind, used everywhere; feature-local kinds use two letters):
+//!
+//! | Letter | Record | Letter | Record |
+//! |---|---|---|---|
+//! | `s` | student | `g` | block category |
+//! | `c` | course | `p` | portfolio item |
+//! | `u` | unit | `e` | transcript entry |
+//! | `n` | structure node | `q` | compliance requirement |
+//! | `a` | assignment | `j` | jurisdiction pack |
+//! | `b` | schedule block | `m` | library resource |
+//! | `f` | flag | `y` | research study |
+//! | `t` | term | `o` | schedule occurrence |
+//! | `l` | lesson | `d` | school day |
+//! | `x` | textbook | `w` | week |
+//! | `k` | book | | |
+//! | `r` | reading entry | | |
+
+use std::collections::BTreeMap;
+
+use async_trait::async_trait;
+use hearth_core::ai::features::{Audience, FeatureSpec};
+use hearth_core::ai::{Cap, DataClass, Tier};
+use hearth_core::auth::Actor;
+use hearth_core::{CoreError, CoreResult};
+use serde_json::Value;
+
+use crate::Ctx;
+use crate::commands::proposals::Proposal;
+
+pub mod evidence;
+pub mod overnight;
+pub mod run;
+
+#[cfg(test)]
+mod dummy;
+#[cfg(test)]
+pub(crate) mod testing;
+#[cfg(test)]
+mod tests;
+
+/// One guardian AI feature (AI_INTEGRATION §5): what it may send, how it reads the household's
+/// records, and how its checked answer becomes drafts. Nothing here writes a record: the drafts
+/// wait in the inbox until a guardian accepts them (`draft.accept`, through the normal command).
+#[async_trait]
+pub trait AiFeature: Send + Sync + 'static {
+    /// Its row in `hearth_core::ai::features::FEATURES` (the one source of key, class, tier,
+    /// needs, audience, cacheable).
+    fn spec(&self) -> &'static FeatureSpec;
+
+    fn key(&self) -> &'static str {
+        self.spec().key
+    }
+    fn class(&self) -> DataClass {
+        self.spec().class
+    }
+    fn tier(&self) -> Tier {
+        self.spec().tier
+    }
+    fn caps(&self) -> &'static [Cap] {
+        self.spec().needs
+    }
+    /// Its prompt template, `packs/ai/prompts/<template>.md`: the feature's key.
+    fn template(&self) -> &'static str {
+        self.spec().key
+    }
+
+    /// The minimal records the prompt needs, read as `ctx.actor()` (a guardian, or a co-teacher
+    /// for adult features; the framework has already checked the audience). `input` is the UI's
+    /// request (ids and options), parsed by the feature into its own
+    /// `#[serde(rename_all = "camelCase", deny_unknown_fields)]` request type.
+    async fn context(&self, ctx: &Ctx, input: Value) -> CoreResult<Context>;
+
+    /// The model's checked answer (names restored) → one or more drafts. Every id comes from
+    /// `context.refs`; numbers and dates that matter come from `context.keep` or code, never the
+    /// answer.
+    async fn drafts(&self, ctx: &Ctx, context: &Context, output: &Value) -> CoreResult<Vec<Proposal>>;
+
+    /// Numbers in this feature's prose must come from what it was given (progress features,
+    /// report comments). When true, a number in the answer that isn't in the prompt (or in
+    /// `keep.evidence`) adds the warning `number_not_in_evidence` to the drafts (shown in the
+    /// inbox; it never blocks).
+    fn numbers_from_evidence(&self) -> bool {
+        false
+    }
+
+    /// Runs on its own (the S317 digest), and the requests for one run. `period` is the
+    /// household-local date the run is due, so a run never depends on the wall clock.
+    fn schedule(&self) -> Option<Schedule> {
+        None
+    }
+    async fn scheduled_inputs(&self, _ctx: &Ctx, _period: chrono::NaiveDate) -> CoreResult<Vec<Value>> {
+        Ok(vec![])
+    }
+}
+
+/// What a context builder hands the framework. Build it with [`Context::new`].
+#[derive(Debug, Clone)]
+pub struct Context {
+    /// The template's input (the gateway checks it against the input schema before rendering).
+    pub prompt: Value,
+    /// The class of what `prompt` carries. The gateway raises it to the feature's class and never
+    /// lowers it. Never D3: the framework refuses it.
+    pub class: DataClass,
+    /// The students whose data is in `prompt`: for policy (a student's own work); not stored.
+    pub subjects: Vec<String>,
+    /// Short references the model sees ("s1", "u2") → the real ids.
+    pub refs: Refs,
+    /// Code-computed values a mapper copies into drafts (dates, metrics, flag ids). Never sent.
+    /// `keep.evidence` (an array) adds numbers the answer may cite; `keep.documentExtra` (an
+    /// object) adds fields to the plain-text fallback document.
+    pub keep: Value,
+}
+
+impl Context {
+    pub fn new(prompt: Value, class: DataClass, subjects: Vec<String>, refs: Refs) -> Context {
+        Context { prompt, class, subjects, refs, keep: Value::Null }
+    }
+
+    pub fn with_keep(mut self, keep: Value) -> Context {
+        self.keep = keep;
+        self
+    }
+}
+
+/// When a feature runs on its own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Schedule {
+    /// Once a week, at the first hourly tick at or after `weekday` `from_hour`:00, household time.
+    Weekly { weekday: chrono::Weekday, from_hour: u32 },
+}
+
+/// The model never sees or produces ids: each record it is given gets a short ref ("u1"), and a
+/// ref it writes back is turned into an id only if Hearth gave it, for that kind of record.
+#[derive(Debug, Default, Clone)]
+pub struct Refs {
+    by_ref: BTreeMap<String, (&'static str, String)>,
+    by_id: BTreeMap<(&'static str, String), String>,
+    next: BTreeMap<&'static str, usize>,
+}
+
+impl Refs {
+    /// `kind` is a ref letter from the table in this module's docs. The same id always gets the
+    /// same ref; each kind counts from 1.
+    pub fn add(&mut self, kind: &'static str, id: &str) -> String {
+        if let Some(r) = self.by_id.get(&(kind, id.to_string())) {
+            return r.clone();
+        }
+        let n = self.next.entry(kind).or_insert(0);
+        *n += 1;
+        let r = format!("{kind}{n}");
+        self.by_ref.insert(r.clone(), (kind, id.to_string()));
+        self.by_id.insert((kind, id.to_string()), r.clone());
+        r
+    }
+
+    /// The id behind a ref the model wrote, if it is one of this kind that Hearth gave it.
+    pub fn id(&self, kind: &'static str, r: &str, field: &str) -> CoreResult<&str> {
+        match self.by_ref.get(r.trim()) {
+            Some((k, id)) if *k == kind => Ok(id),
+            _ => Err(CoreError::invalid(field, "That isn't one of the records Hearth gave the AI")),
+        }
+    }
+}
+
+/// The record ref letters (the table above), for `ref_kinds_are_distinct` and S340's id masking.
+pub const REF_KINDS: &[(&str, &str)] = &[
+    ("s", "student"),
+    ("c", "course"),
+    ("u", "unit"),
+    ("n", "structure node"),
+    ("a", "assignment"),
+    ("b", "schedule block"),
+    ("f", "flag"),
+    ("t", "term"),
+    ("l", "lesson"),
+    ("x", "textbook"),
+    ("k", "book"),
+    ("r", "reading entry"),
+    ("g", "block category"),
+    ("p", "portfolio item"),
+    ("e", "transcript entry"),
+    ("q", "compliance requirement"),
+    ("j", "jurisdiction pack"),
+    ("m", "library resource"),
+    ("y", "research study"),
+    ("o", "schedule occurrence"),
+    ("d", "school day"),
+    ("w", "week"),
+];
+
+/// The only features whose template may fall back to plain text (`fallback: text`): they write
+/// only documents or messages, so a plain answer is still a usable draft. Adding one needs an ADR.
+pub const TEXT_FALLBACK: &[&str] = &["weekly_digest", "flag_explainer", "leveled_text", "handwriting", "message_draft"];
+
+/// Every feature Hearth ships, one line per Phase 24 step.
+pub static CATALOG: &[&'static dyn AiFeature] = &[];
+
+#[cfg(test)]
+pub(crate) static TEST_CATALOG: &[&'static dyn AiFeature] =
+    &[&dummy::ADULT, &dummy::GUARDIAN, &dummy::SCHEDULED, &dummy::EVIDENCE, &dummy::VISION];
+
+/// Every feature (and, in this crate's tests, the test features).
+pub fn all() -> Vec<&'static dyn AiFeature> {
+    #[allow(unused_mut)]
+    let mut v: Vec<&'static dyn AiFeature> = CATALOG.to_vec();
+    #[cfg(test)]
+    v.extend(TEST_CATALOG.iter().copied());
+    v
+}
+
+pub fn lookup(key: &str) -> Option<&'static dyn AiFeature> {
+    all().into_iter().find(|f| f.key() == key)
+}
+
+/// Whether `actor` may run a feature for this audience. Checked before anything is read.
+pub fn audience_allows(actor: &Actor, spec: &FeatureSpec) -> CoreResult<()> {
+    match spec.audience {
+        Audience::Guardian => actor.require_guardian(),
+        Audience::Adult => actor.require_adult(),
+        // Student helpers (Phase 25) and plugins have their own guarded paths.
+        Audience::Student | Audience::Plugin => Err(CoreError::forbidden("This AI feature isn't run from here")),
+    }
+}

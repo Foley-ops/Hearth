@@ -1,0 +1,258 @@
+//! The AI feature test kit: the fixture household (`Kit`) with a local mock model, the feature
+//! switched on, the shipped templates plus the test ones, and the mock answering from
+//! `fixtures/ai/features/<key>/`. Every feature step's tests start from `AiKit::new("<key>")`.
+
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Duration;
+
+use hearth_core::ai::mock::{MockFactory, MockProvider};
+use hearth_core::ai::policy::{FeatureSetting, save_setting};
+use hearth_core::ai::providers::{self, NewProvider, ProviderKind};
+use hearth_core::ai::types::{Caps, ChatRequest};
+use hearth_core::ai::{Cap, DataClass, Locality};
+use hearth_core::auth::Actor;
+use hearth_core::{CoreError, CoreResult};
+use serde_json::{Value, json};
+
+use super::{dummy, lookup};
+use crate::App;
+use crate::testkit::Kit;
+
+/// The model every kit sets up.
+pub(crate) const MODEL: &str = "mock-small";
+
+/// Tables `AiKit::count` may count (what accepting a draft could touch, and the AI's own tables).
+const COUNTABLE: &[&str] = &[
+    "ai_draft",
+    "ai_call_log",
+    "ai_cache",
+    "lesson",
+    "unit",
+    "course",
+    "schedule_block",
+    "assignment",
+    "assignment_item",
+    "comment",
+    "portfolio_item",
+    "grade",
+    "answer_key",
+    "reading_entry",
+    "textbook",
+];
+
+pub(crate) fn fixtures(key: &str) -> PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/ai/features").join(key)
+}
+
+/// Switch a feature on for `actor`'s household. Test keys are written directly, because
+/// `save_setting` only takes real feature keys.
+pub(crate) async fn turn_on(app: &Arc<App>, actor: &Actor, key: &str, allow_cloud: Option<DataClass>) {
+    if key.starts_with("test_") {
+        sqlx::query(
+            "INSERT INTO ai_feature_setting (feature_key, household_id, enabled, allow_cloud_class) VALUES (?,?,1,?)
+             ON CONFLICT (feature_key, household_id) DO UPDATE SET enabled=1, allow_cloud_class=excluded.allow_cloud_class",
+        )
+        .bind(key)
+        .bind(&actor.household_id)
+        .bind(allow_cloud.map(DataClass::as_str))
+        .execute(&app.pool)
+        .await
+        .unwrap();
+    } else {
+        let s = FeatureSetting { enabled: true, allow_cloud, ..Default::default() };
+        save_setting(&app.pool, actor, key, &s).await.unwrap();
+    }
+}
+
+pub(crate) async fn turn_off(app: &Arc<App>, actor: &Actor, key: &str) {
+    sqlx::query("UPDATE ai_feature_setting SET enabled=0 WHERE feature_key=? AND household_id=?")
+        .bind(key)
+        .bind(&actor.household_id)
+        .execute(&app.pool)
+        .await
+        .unwrap();
+}
+
+/// A provider at `url` with one probed model that has what `key` needs, and `key` switched on.
+/// Returns the provider id. (S344 moves this into the evals' mock installer.)
+async fn install_mock(app: &Arc<App>, actor: &Actor, key: &str, url: &str, allow: Option<DataClass>) -> String {
+    let p = providers::add(
+        &app.pool,
+        app.secrets.as_ref(),
+        actor,
+        NewProvider { kind: ProviderKind::OpenaiCompat, label: "Mock".into(), base_url: url.into(), api_key: None },
+        false,
+    )
+    .await
+    .unwrap();
+    let needs = lookup(key).map(|f| f.spec().needs).unwrap_or(&[]);
+    let caps = Caps {
+        probe_version: 1,
+        tools: needs.contains(&Cap::Tools),
+        images: needs.contains(&Cap::Images),
+        json_schema: needs.contains(&Cap::JsonSchema),
+        ..Default::default()
+    };
+    sqlx::query(
+        "INSERT INTO ai_model (id, provider_id, name, tier, caps_json, probed_at) VALUES (?, ?, ?, 'small', ?, '2026-11-13T00:00:00Z')",
+    )
+    .bind(hearth_core::ids::new_id())
+    .bind(&p.id)
+    .bind(MODEL)
+    .bind(serde_json::to_string(&caps).unwrap())
+    .execute(&app.pool)
+    .await
+    .unwrap();
+    turn_on(app, actor, key, allow).await;
+    p.id
+}
+
+/// An API error as a run reports it, back as a `CoreError`.
+fn error_from(e: &Value) -> CoreError {
+    let message = e["message"].as_str().unwrap_or("").to_string();
+    match e["code"].as_str().unwrap_or("") {
+        "not_found" => CoreError::NotFound(message),
+        "forbidden" => CoreError::Forbidden(message),
+        "invalid" => CoreError::invalid(e["details"]["field"].as_str().unwrap_or(""), message),
+        "conflict" => CoreError::Conflict(message),
+        "unavailable" => CoreError::Unavailable(message),
+        _ => CoreError::Internal(message),
+    }
+}
+
+pub(crate) struct AiKit {
+    pub k: Kit,
+    pub mock: Arc<MockProvider>,
+    key: String,
+    providers: Vec<String>,
+    locality: Locality,
+}
+
+impl AiKit {
+    /// A local provider and probed model; `key` switched on; the gateway's prompts are the shipped
+    /// templates plus the test ones; the mock reads `fixtures/ai/features/<key>/`.
+    pub async fn new(key: &str) -> Self {
+        Self::at(key, "http://localhost:11434/v1", None).await
+    }
+
+    /// The same with the model at `url` (an https URL is a cloud model) and a cloud allowance.
+    pub async fn at(key: &str, url: &str, allow: Option<DataClass>) -> Self {
+        let k = Kit::new().await;
+        let provider = install_mock(&k.app, &k.guardian, key, url, allow).await;
+        k.app.ai.set_prompts(dummy::library());
+        let locality = if url.starts_with("https://") { Locality::Cloud } else { Locality::Local };
+        let mock = Arc::new(MockProvider::new("mock", locality));
+        let mut a = AiKit { k, mock, key: key.into(), providers: vec![provider], locality };
+        a.mock_with(|m| m);
+        a
+    }
+
+    /// Replace the mock (it still reads this feature's fixtures): `a.mock_with(|m| m.on(..))`.
+    pub fn mock_with(&mut self, f: impl FnOnce(MockProvider) -> MockProvider) {
+        let m = Arc::new(f(MockProvider::new("mock", self.locality).with_fixtures(&fixtures(&self.key))));
+        let factory = self.providers.iter().fold(MockFactory::default(), |acc, p| acc.with(p, m.clone()));
+        self.k.app.ai.set_factory(Arc::new(factory));
+        self.mock = m;
+    }
+
+    /// Run a feature as `who` (`ai.run`, then `ai.run.poll` until done): the run's result, or its
+    /// error.
+    pub async fn run(&self, who: &Actor, feature: &str, input: Value) -> CoreResult<Value> {
+        let started = self.k.as_actor(who, "ai.run", json!({ "feature": feature, "input": input })).await?;
+        let id = started["runId"].as_str().expect("run id").to_string();
+        self.follow(who, &id).await
+    }
+
+    /// Poll a run until it is done.
+    pub async fn follow(&self, who: &Actor, run_id: &str) -> CoreResult<Value> {
+        let mut after = 0;
+        for _ in 0..200 {
+            let s =
+                self.k.as_actor(who, "ai.run.poll", json!({ "runId": run_id, "after": after, "waitMs": 2000 })).await?;
+            after = s["seq"].as_u64().unwrap_or(after);
+            if s["done"] == json!(true) {
+                return match &s["error"] {
+                    Value::Null => Ok(s["result"].clone()),
+                    e => Err(error_from(e)),
+                };
+            }
+        }
+        panic!("the run never finished");
+    }
+
+    /// The pending drafts of `feature`, as the inbox lists them.
+    pub async fn pending(&self, feature: &str) -> Vec<Value> {
+        let all = self.k.guardian("draft.list", json!({ "status": "pending" })).await.unwrap();
+        let mut v: Vec<Value> =
+            all.as_array().unwrap().iter().filter(|d| d["featureKey"] == feature).cloned().collect();
+        v.sort_by_key(|d| d["payload"]["meta"]["part"].as_u64().unwrap_or(0));
+        v
+    }
+
+    /// Everything sent to the model, for "never contains" checks.
+    pub fn sent(&self) -> String {
+        self.mock.seen_text()
+    }
+
+    pub fn requests(&self) -> Vec<ChatRequest> {
+        self.mock.requests()
+    }
+
+    /// Rewrite every model's capabilities (`caps_json`), e.g. `{"probeVersion":1,"images":false}`.
+    pub async fn caps(&self, caps_json: &str) {
+        sqlx::query("UPDATE ai_model SET caps_json=?").bind(caps_json).execute(&self.k.app.pool).await.unwrap();
+    }
+
+    /// Rows in one of a fixed list of tables.
+    pub async fn count(&self, table: &'static str) -> i64 {
+        assert!(COUNTABLE.contains(&table), "{table} is not in AiKit's countable tables");
+        sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT COUNT(*) FROM {table}")))
+            .fetch_one(&self.k.app.pool)
+            .await
+            .unwrap()
+    }
+
+    /// `ai_call_log` outcomes, oldest first.
+    pub async fn outcomes(&self) -> Vec<String> {
+        sqlx::query_scalar("SELECT outcome FROM ai_call_log ORDER BY rowid").fetch_all(&self.k.app.pool).await.unwrap()
+    }
+
+    /// Household B (`isolation::other_household`) with the same mock model and `key` switched on.
+    /// Returns B's guardian.
+    pub async fn other_household(&mut self, key: &str) -> Actor {
+        let b = crate::isolation::other_household(&self.k).await;
+        let p = install_mock(&self.k.app, &b.guardian, key, "http://localhost:11435/v1", None).await;
+        self.providers.push(p);
+        self.mock_with(|m| m);
+        b.guardian
+    }
+}
+
+/// Give a textbook an answer key (`(problem, answer)` pairs), to prove it is never sent.
+pub(crate) async fn seed_answer_key(k: &Kit, textbook_id: &str, entries: &[(&str, &str)]) {
+    let entries: Vec<hearth_core::answers::keys::KeyEntry> = entries
+        .iter()
+        .map(|(p, a)| hearth_core::answers::keys::KeyEntry {
+            problem_label: p.to_string(),
+            answer: a.to_string(),
+            require_lowest_terms: false,
+        })
+        .collect();
+    hearth_core::answers::keys::set(&k.app.pool, &k.guardian, textbook_id, &entries).await.unwrap();
+}
+
+/// Wait until a model call is in flight (its log row says `started`).
+pub(crate) async fn wait_started(k: &Kit) {
+    for _ in 0..200 {
+        let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM ai_call_log WHERE outcome='started'")
+            .fetch_one(&k.app.pool)
+            .await
+            .unwrap();
+        if n > 0 {
+            return;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    panic!("no call started");
+}

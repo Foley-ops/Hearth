@@ -35,6 +35,17 @@ pub async fn put(pool: &Pool, household_id: &str, feature_key: &str, hash: &str,
     put_capped(pool, household_id, feature_key, hash, c, MAX_PER_HOUSEHOLD).await
 }
 
+/// Forget a kept answer, so asking again makes a real model call (an AI feature does this when
+/// the answer could not become drafts, or only came back as plain text).
+pub async fn forget(pool: &Pool, household_id: &str, hash: &str) -> CoreResult<()> {
+    sqlx::query("DELETE FROM ai_cache WHERE household_id=? AND input_hash=?")
+        .bind(household_id)
+        .bind(hash)
+        .execute(pool)
+        .await?;
+    Ok(())
+}
+
 pub(in crate::ai) async fn put_capped(
     pool: &Pool,
     household_id: &str,
@@ -102,5 +113,19 @@ mod tests {
         assert_eq!(n, 3);
         assert!(get(&pool, h, "k4").await.unwrap().is_some(), "the newest are kept");
         assert!(get(&pool, h, "abc").await.unwrap().is_none(), "the oldest went first");
+    }
+
+    #[tokio::test]
+    async fn forget_removes_only_that_households_answer() {
+        let pool = open_in_memory().await.unwrap();
+        let w = week(&pool).await;
+        let h = &w.actor.household_id;
+        put(&pool, h, "rubric", "abc", &cached(1)).await.unwrap();
+        put(&pool, h, "rubric", "def", &cached(2)).await.unwrap();
+        forget(&pool, "another-household", "abc").await.unwrap();
+        assert!(get(&pool, h, "abc").await.unwrap().is_some(), "another household's forget changes nothing");
+        forget(&pool, h, "abc").await.unwrap();
+        assert!(get(&pool, h, "abc").await.unwrap().is_none());
+        assert!(get(&pool, h, "def").await.unwrap().is_some());
     }
 }

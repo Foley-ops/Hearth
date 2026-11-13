@@ -1,0 +1,10 @@
+{
+  "json": {
+    "title": "Fractions review for Student A",
+    "body": "Two short lessons for Student A.",
+    "lessons": [
+      { "unit": "u1", "title": "Equivalent fractions" },
+      { "unit": "u1", "title": "Comparing fractions" }
+    ]
+  }
+}

@@ -21,6 +21,7 @@ pub mod plugin_ui;
 pub mod portfolio;
 pub mod privacy;
 pub mod progress;
+pub mod proposals;
 pub mod schedule;
 pub mod terms;
 pub mod today;

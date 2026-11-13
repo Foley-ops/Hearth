@@ -34,6 +34,12 @@ pub fn command_for(target_type: &str, op: &str) -> CoreResult<Option<&'static st
     Ok(c)
 }
 
+/// Whether `draft.accept` can apply a draft of `target_type` with `op` (whatever it maps to).
+/// Proposers check this before storing, so the inbox never holds a draft accept would refuse.
+pub fn applyable(target_type: &str, op: &str) -> CoreResult<()> {
+    command_for(target_type, op).map(|_| ())
+}
+
 #[derive(Deserialize)]
 struct ListReq {
     status: Option<String>,
@@ -66,6 +72,18 @@ async fn accept(ctx: Ctx, v: Value) -> CoreResult<Value> {
     let actor = ctx.actor()?.clone();
     let pool = ctx.pool().clone();
     let d = drafts::claim(&pool, &actor, &r.id, r.data.is_some()).await?;
+    // An edit too large to keep is refused before anything is applied (`keep_edit` below would
+    // otherwise fail after the record changed).
+    if let Some(edited) = &r.data {
+        let mut kept = d.payload.clone();
+        if let Some(m) = kept.as_object_mut() {
+            m.insert("data".into(), edited.clone());
+        }
+        if kept.to_string().len() > drafts::MAX_PAYLOAD {
+            drafts::release(&pool, &actor, &d.id).await?;
+            return Err(CoreError::invalid("data", "The draft is too large"));
+        }
+    }
     let op = d.payload["op"].as_str().unwrap_or("create").to_string();
     let data = r.data.clone().unwrap_or_else(|| d.payload["data"].clone());
     let applied = async {
@@ -78,6 +96,11 @@ async fn accept(ctx: Ctx, v: Value) -> CoreResult<Value> {
     .await;
     match applied {
         Ok(result) => {
+            // The guardian's edit is what stays (an edited document keeps their text). Only after
+            // a successful apply: a failed one leaves the AI's version in the inbox.
+            if let Some(edited) = &r.data {
+                drafts::keep_edit(&pool, &actor, &d.id, edited).await?;
+            }
             hearth_core::audit::record(
                 &pool,
                 Some(&actor),
@@ -177,6 +200,55 @@ mod tests {
         assert!(command_for("feedback", "update").is_err());
         assert!(command_for("feedback", "grade").is_err());
         assert!(command_for("schedule", "delete").is_err());
+    }
+
+    /// S316 (FC2): accepting an edited document keeps the guardian's text, not the AI's.
+    #[tokio::test]
+    async fn edited_document_keeps_the_guardians_text() {
+        let k = Kit::new().await;
+        let data = json!({ "kind": "syllabus", "title": "Math 5", "body": "The AI's version" });
+        let id = plugin_draft(&k, "documents", json!({ "op": "create", "data": data, "meta": { "part": 1 } })).await;
+        let edited = json!({ "kind": "syllabus", "title": "Math 5", "body": "The guardian's version" });
+        let out = k.guardian("draft.accept", json!({ "id": id, "data": edited })).await.unwrap();
+        assert_eq!(out["draft"]["status"], "edited");
+        assert_eq!(out["draft"]["payload"]["data"], edited);
+        assert_eq!(out["draft"]["payload"]["meta"], json!({ "part": 1 }), "only data changes");
+        assert_eq!(out["draft"]["payload"]["op"], "create");
+        let kept = k.guardian("draft.get", json!({ "id": id })).await.unwrap();
+        assert_eq!(kept["payload"]["data"]["body"], "The guardian's version");
+    }
+
+    /// S316 (FC2): an edited accept that fails leaves the AI's version pending.
+    #[tokio::test]
+    async fn failed_edited_accept_keeps_the_ai_version() {
+        let k = Kit::new().await;
+        let id = plugin_draft(&k, "schedule", json!({ "op": "create", "data": { "title": "Nature walk" } })).await;
+        let r = k.guardian("draft.accept", json!({ "id": id, "data": { "title": "Edited, still no time" } })).await;
+        assert!(r.is_err());
+        let d = k.guardian("draft.get", json!({ "id": id })).await.unwrap();
+        assert_eq!(d["status"], "pending");
+        assert_eq!(d["payload"]["data"], json!({ "title": "Nature walk" }));
+    }
+
+    /// An edit too large to keep is refused before anything is applied; the draft stays pending.
+    #[tokio::test]
+    async fn oversized_edit_is_refused_before_applying() {
+        let k = Kit::new().await;
+        let id = plugin_draft(&k, "documents", json!({ "op": "create", "data": { "title": "T", "body": "AI" } })).await;
+        let huge = json!({ "title": "T", "body": "x".repeat(drafts::MAX_PAYLOAD) });
+        let r = k.guardian("draft.accept", json!({ "id": id, "data": huge })).await;
+        assert!(matches!(r, Err(CoreError::Invalid { .. })), "{r:?}");
+        let d = k.guardian("draft.get", json!({ "id": id })).await.unwrap();
+        assert_eq!(d["status"], "pending");
+        assert_eq!(d["payload"]["data"]["body"], "AI");
+    }
+
+    #[test]
+    fn applyable_matches_command_for() {
+        assert!(applyable("documents", "create").is_ok());
+        assert!(applyable("lessons", "create").is_ok());
+        assert!(applyable("feedback", "grade").is_err());
+        assert!(applyable("grades", "create").is_err());
     }
 
     #[tokio::test]

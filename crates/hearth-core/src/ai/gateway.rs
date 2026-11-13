@@ -221,6 +221,12 @@ impl Gateway {
         self.prompts.read().expect("prompts").clone()
     }
 
+    /// The version tag (`feature@N`) of the template this gateway would use for `feature`, or
+    /// `None` when no template ships for it. AI features use it to know whether they can run.
+    pub fn prompt_tag(&self, feature: &str) -> Option<String> {
+        self.prompts().get(feature).map(|t| t.version_tag())
+    }
+
     /// How providers are opened (tests use mocks).
     pub fn factory(&self) -> Arc<dyn ProviderFactory> {
         self.factory.read().expect("factory").clone()

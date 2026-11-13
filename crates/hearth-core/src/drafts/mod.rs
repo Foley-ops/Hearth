@@ -43,33 +43,97 @@ pub struct NewDraft {
 
 /// Store a pending draft; returns its id.
 pub async fn create(pool: &Pool, household_id: &str, d: NewDraft) -> CoreResult<String> {
-    let payload = d.payload.to_string();
-    if payload.len() > MAX_PAYLOAD {
+    let ids = create_all(pool, household_id, vec![d]).await?;
+    ids.into_iter().next().ok_or_else(|| CoreError::Internal("no draft stored".into()))
+}
+
+/// Store several pending drafts in one transaction: every size is checked first, then all are
+/// stored or none (a set of drafts from one AI answer is never stored in part). Returns their ids,
+/// in order.
+pub async fn create_all(pool: &Pool, household_id: &str, list: Vec<NewDraft>) -> CoreResult<Vec<String>> {
+    let payloads: Vec<String> = list.iter().map(|d| d.payload.to_string()).collect();
+    if payloads.iter().any(|p| p.len() > MAX_PAYLOAD) {
         return Err(CoreError::invalid("draft", "The draft is too large"));
     }
-    let id = ids::new_id();
-    sqlx::query(
-        "INSERT INTO ai_draft (id, household_id, feature_key, target_type, target_id, payload_json, status, created_at, source, plugin_id,
-           provider_id, model, prompt_version, input_hash, mcp_app_id)
-         VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?)",
+    let now = time::now_iso();
+    let mut tx = pool.begin().await?;
+    let mut out = Vec::with_capacity(list.len());
+    for (d, payload) in list.into_iter().zip(payloads) {
+        let id = ids::new_id();
+        sqlx::query(
+            "INSERT INTO ai_draft (id, household_id, feature_key, target_type, target_id, payload_json, status, created_at, source, plugin_id,
+               provider_id, model, prompt_version, input_hash, mcp_app_id)
+             VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?, ?)",
+        )
+        .bind(&id)
+        .bind(household_id)
+        .bind(&d.feature_key)
+        .bind(&d.target_type)
+        .bind(&d.target_id)
+        .bind(&payload)
+        .bind(&now)
+        .bind(d.source.as_str())
+        .bind(&d.plugin_id)
+        .bind(d.provenance.as_ref().map(|p| &p.provider_id))
+        .bind(d.provenance.as_ref().map(|p| &p.model))
+        .bind(d.provenance.as_ref().and_then(|p| p.prompt_version.as_ref()))
+        .bind(d.provenance.as_ref().map(|p| &p.input_hash))
+        .bind(&d.mcp_app_id)
+        .execute(&mut *tx)
+        .await?;
+        out.push(id);
+    }
+    tx.commit().await?;
+    Ok(out)
+}
+
+/// A pending draft stored from one AI answer: (id, target type, target id, payload).
+pub type StoredDraft = (String, Option<String>, Option<String>, Value);
+
+/// The pending drafts a feature stored from the answer with this input hash, oldest first. AI
+/// features use it so a repeated request answered from the cache returns the drafts already
+/// waiting instead of storing copies. By household, not actor: co-teachers run adult features.
+pub async fn pending_by_hash(
+    pool: &Pool,
+    household_id: &str,
+    feature_key: &str,
+    input_hash: &str,
+) -> CoreResult<Vec<StoredDraft>> {
+    let rows: Vec<(String, Option<String>, Option<String>, String)> = sqlx::query_as(
+        "SELECT id, target_type, target_id, payload_json FROM ai_draft
+         WHERE household_id=? AND feature_key=? AND input_hash=? AND status='pending' ORDER BY created_at, rowid",
     )
-    .bind(&id)
     .bind(household_id)
-    .bind(&d.feature_key)
-    .bind(&d.target_type)
-    .bind(&d.target_id)
-    .bind(&payload)
-    .bind(time::now_iso())
-    .bind(d.source.as_str())
-    .bind(&d.plugin_id)
-    .bind(d.provenance.as_ref().map(|p| &p.provider_id))
-    .bind(d.provenance.as_ref().map(|p| &p.model))
-    .bind(d.provenance.as_ref().and_then(|p| p.prompt_version.as_ref()))
-    .bind(d.provenance.as_ref().map(|p| &p.input_hash))
-    .bind(&d.mcp_app_id)
-    .execute(pool)
+    .bind(feature_key)
+    .bind(input_hash)
+    .fetch_all(pool)
     .await?;
-    Ok(id)
+    Ok(rows.into_iter().map(|(id, t, tid, p)| (id, t, tid, serde_json::from_str(&p).unwrap_or(Value::Null))).collect())
+}
+
+/// Keep the guardian's edit of a draft they accepted edited: `payload.data` becomes `data`, so an
+/// edited document's text is what stays (and is exported). Only for a draft already marked
+/// `edited`; the rest of the payload is unchanged.
+pub async fn keep_edit(pool: &Pool, actor: &crate::auth::Actor, id: &str, data: &Value) -> CoreResult<()> {
+    let d = get(pool, actor, id).await?;
+    let mut payload = d.payload;
+    match payload.as_object_mut() {
+        Some(m) => {
+            m.insert("data".into(), data.clone());
+        }
+        None => payload = serde_json::json!({ "data": data }),
+    }
+    let text = payload.to_string();
+    if text.len() > MAX_PAYLOAD {
+        return Err(CoreError::invalid("draft", "The draft is too large"));
+    }
+    sqlx::query("UPDATE ai_draft SET payload_json=? WHERE household_id=? AND id=? AND status='edited'")
+        .bind(&text)
+        .bind(&actor.household_id)
+        .bind(id)
+        .execute(pool)
+        .await?;
+    Ok(())
 }
 
 /// A draft as the inbox shows it.

@@ -9,6 +9,7 @@ use hearth_core::blobs::BlobStore;
 use hearth_core::config::Config;
 use hearth_core::db::Pool;
 
+pub mod ai_features;
 pub mod commands;
 #[cfg(test)]
 pub mod isolation;
@@ -146,6 +147,9 @@ impl App {
                 if let Err(e) = hearth_core::analytics::lifecycle::nightly(&app.pool, chrono::Utc::now()).await {
                     tracing::warn!("progress flags failed: {e}");
                 }
+                // Scheduled AI features (the weekly digest), after the flags they read; in the
+                // background so a slow model never holds up this loop.
+                crate::ai_features::overnight::spawn(&app);
                 tokio::time::sleep(std::time::Duration::from_secs(3600)).await;
             }
         });

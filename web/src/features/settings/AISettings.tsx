@@ -1,6 +1,7 @@
 import { AiLog } from './AiLog';
 import { DraftsInbox } from './DraftsInbox';
 import { useState, type FormEvent } from 'react';
+import { useSearchParams } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { call, isTauri, type ApiError } from '../../api/call';
 import { useCommand, useMutationCommand } from '../../api/hooks';
@@ -88,7 +89,8 @@ export interface AiOverview {
 }
 
 const INVALIDATE = ['ai.', 'draft.'];
-type Tab = 'providers' | 'features' | 'students' | 'apps' | 'inbox' | 'log';
+const TABS = ['providers', 'features', 'students', 'apps', 'inbox', 'log'] as const;
+type Tab = (typeof TABS)[number];
 
 /** Names the inbox shows for features, plugins and providers. */
 function names(o: AiOverview) {
@@ -116,7 +118,10 @@ const dollars = (cents: number) => `$${(cents / 100).toFixed(2)}`;
 /** Settings → AI (AI_INTEGRATION §7, AISettings.dc.html): off until you turn it on. */
 export function AISettings() {
   const data = useCommand<AiOverview>('ai.settings', {});
-  const [tab, setTab] = useState<Tab>('providers');
+  // `?tab=inbox` (the link under an AI action) opens that tab.
+  const [params] = useSearchParams();
+  const asked = params.get('tab');
+  const [tab, setTab] = useState<Tab>(TABS.find((x) => x === asked) ?? 'providers');
   const o = data.data;
   const on = [...(o?.features ?? []).map((f) => f.setting), ...(o?.plugins ?? []).map((p) => p.setting)].filter(
     (s) => s.enabled,

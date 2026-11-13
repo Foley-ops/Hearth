@@ -133,6 +133,72 @@ test('inbox: each draft shows what made it, and Accept, Edit and Discard act on 
   );
 });
 
+test('inbox: one AI answer’s drafts stay together, with its summary once and each part', async () => {
+  const meta = (part: number) => ({ groupId: 'g1', part, of: 2, summary: 'Fractions plan' });
+  signedInGuardian({
+    'draft.list': [
+      draft({
+        id: 'a2',
+        targetType: 'lessons',
+        payload: { op: 'create', data: { title: 'Comparing' }, meta: meta(2) },
+      }),
+      draft({ id: 'x', featureKey: 'other', payload: { op: 'create', data: { title: 'Elsewhere' } } }),
+      draft({
+        id: 'a1',
+        targetType: 'documents',
+        payload: { op: 'create', data: { kind: 'syllabus', title: 'Fractions plan', body: 'Week 1' }, meta: meta(1) },
+      }),
+    ],
+  });
+  const { container } = renderAt(<DraftsInbox names={names} />);
+  const list = await screen.findByRole('list', { name: 'Drafts inbox' });
+  const cards = within(list).getAllByRole('article');
+  expect(cards.map((c) => within(c).getByRole('heading').id)).toEqual(['draft-a1', 'draft-a2', 'draft-x']);
+  expect(within(list).getAllByText('Fractions plan', { selector: '.draft-group' })).toHaveLength(1);
+  expect(within(cards[0]).getByText(/Part 1 of 2/)).toBeInTheDocument();
+  expect(within(cards[1]).getByText(/Part 2 of 2/)).toBeInTheDocument();
+  expect(within(cards[2]).queryByText(/Part \d of/)).toBeNull();
+  expect(await axeViolations(container)).toEqual([]);
+});
+
+test('inbox: any draft with text shows it, and warning codes become pills', async () => {
+  signedInGuardian({
+    'draft.list': [
+      draft({
+        id: 'f1',
+        targetType: 'feedback',
+        payload: {
+          op: 'create',
+          data: { submissionId: 's1', body: 'Nice work on 4.3.\nCheck problem 5.' },
+          meta: { warnings: ['possible_real_name', 'number_not_in_evidence', 'some_future_code'] },
+        },
+      }),
+      draft({
+        id: 'd1',
+        targetType: 'documents',
+        payload: {
+          op: 'create',
+          data: { kind: 'weekly_digest', title: 'Week of Nov 9', body: 'A plain answer' },
+          meta: { unstructured: true, warnings: ['placeholder_name'] },
+        },
+      }),
+    ],
+  });
+  const { container } = renderAt(<DraftsInbox names={names} />);
+  const list = await screen.findByRole('list', { name: 'Drafts inbox' });
+  const [feedback, doc] = within(list).getAllByRole('article');
+  expect(within(feedback).getByText('Show text')).toBeInTheDocument();
+  expect(within(feedback).getByText(/Nice work on 4\.3\./)).toBeInTheDocument();
+  expect(within(feedback).getByText('Check names')).toBeInTheDocument();
+  expect(within(feedback).getByText('Check numbers')).toBeInTheDocument();
+  expect(within(feedback).queryByText(/some_future_code/)).toBeNull();
+  expect(within(doc).getByText('Week of Nov 9')).toBeInTheDocument();
+  expect(within(doc).getByText('A plain answer')).toBeInTheDocument();
+  expect(within(doc).getByText('Plain text answer')).toBeInTheDocument();
+  expect(within(doc).getByText('Check names')).toBeInTheDocument();
+  expect(await axeViolations(container)).toEqual([]);
+});
+
 test('inbox: empty when nothing waits', async () => {
   signedInGuardian({ 'draft.list': [] });
   renderAt(<DraftsInbox names={names} />);
