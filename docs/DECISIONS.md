@@ -182,3 +182,8 @@ Reason: PROJECT §8.13: plugins are content packs; keeping the original file mak
 Date: 2026-11-12
 Decision: S211 is shrunk per the build rules: a `postgres` cargo feature, Postgres migrations translated mechanically from the SQLite ones (`INTEGER`→`BIGINT`, `REAL`→`DOUBLE PRECISION`, `IFNULL`→`COALESCE`) and kept identical to a fresh translation by a test, and a CI job applying them to Postgres 17. The services stay SQLite-only (logged in DEFERRED.md).
 Reason: A dual-dialect repository layer touches hundreds of queries; doing it halfway would be worse than an honest, tested partial.
+
+## ADR-035: Assessment packs validated with JSON Schema (`jsonschema` 0.61, no default features)
+Date: 2026-11-12
+Decision: An assessment pack is `assessment.yaml` plus an optional skills map file and per-section item globs (`items/s1/*.yaml`), as in PROJECT §8.6. The loader inlines those files and validates the result against `crates/hearth-core/schemas/assessment-pack.schema.json` (draft 2020-12) with the `jsonschema` crate, built without default features so it never fetches remote `$ref`s. Rules a schema cannot express are checked in code: references, unique ids, multiple-choice answer ranges, `pass_if` counts matching the section's items, and routes that only move forward (so delivery always ends).
+Reason: Educators author these packs; a published schema lets them validate in their own editors, and path-named errors ("/sections/0/route/pass_if: …") are easy to act on.

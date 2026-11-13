@@ -1,0 +1,11 @@
+- { id: s2-q1, type: numeric, prompt: "3 + 4 = ?", answer: 7, skills: [add-within-20], standards: [example.add.1] }
+- { id: s2-q2, type: numeric, prompt: "9 + 6 = ?", answer: 15, skills: [add-within-20] }
+- id: s2-q3
+  type: short_text
+  prompt: "How did you work out 9 + 6?"
+  points: 2
+  skills: [add-within-20, explain-thinking]
+  rubric:
+    - { points: 2, description: "Explains a strategy (make ten, count on)" }
+    - { points: 1, description: "Gives an answer with a partial reason" }
+    - { points: 0, description: "No reason given" }

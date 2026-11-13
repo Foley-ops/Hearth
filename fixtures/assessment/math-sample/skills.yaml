@@ -1,0 +1,4 @@
+skills:
+  - { id: count-to-20, name: Count to 20 }
+  - { id: add-within-20, name: Add within 20, prerequisites: [count-to-20] }
+  - { id: explain-thinking, name: Explain your thinking, prerequisites: [add-within-20] }

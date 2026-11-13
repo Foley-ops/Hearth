@@ -1,0 +1,7 @@
+- { id: s3-q1, type: upload, prompt: "Draw 12 as tens and ones and upload a photo.", skills: [explain-thinking] }
+- id: s3-q2
+  type: read_aloud
+  prompt: Read this word problem out loud to your parent.
+  passage: "Sam has a red kite. The wind is strong today. Sam runs up the hill and the kite flies high."
+  target_wcpm: 40
+  skills: [explain-thinking]

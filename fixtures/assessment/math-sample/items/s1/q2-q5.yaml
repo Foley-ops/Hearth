@@ -1,0 +1,4 @@
+- { id: s1-q2, type: numeric, prompt: "What number comes after 12?", answer: 13, skills: [count-to-20] }
+- { id: s1-q3, type: numeric, prompt: "What number comes before 10?", answer: 9, skills: [count-to-20] }
+- { id: s1-q4, type: multiple_choice, prompt: "Which is more?", choices: ["15", "11"], answer: 0, skills: [count-to-20] }
+- { id: s1-q5, type: numeric, prompt: "Count by twos: 2, 4, 6, ?", answer: 8, skills: [count-to-20] }

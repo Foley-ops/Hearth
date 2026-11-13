@@ -2,3 +2,4 @@
 //! delivered in the student portal (phase B).
 
 pub mod external;
+pub mod pack;

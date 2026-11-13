@@ -1,0 +1,32 @@
+# Test fixture: a tiny fictional placement pack. Not real assessment content.
+id: org.hearth.fixture.math-sample
+version: 1.0.0
+title: Sample Math Check (fixture)
+authors: [{ name: "Hearth test suite" }]
+subject: math
+grade_band: [K, "2"]
+status: demo
+notice: Fixture for tests only.
+skills_map: skills.yaml
+sections:
+  - id: s1
+    title: Counting
+    skill: count-to-20
+    items: items/s1/*.yaml
+    route: { pass_if: ">=4/5", on_pass: s2, on_fail: stop }
+  - id: s2
+    title: Adding
+    skill: add-within-20
+    items: items/s2/*.yaml
+    route: { pass_if: ">=2/3", on_pass: s3, on_fail: stop }
+  - id: s3
+    title: Explaining
+    skill: explain-thinking
+    items: items/s3/*.yaml
+    route: { pass_if: ">=50%", on_pass: stop, on_fail: stop }
+scoring:
+  report: skills_profile
+  placement_rule: highest_section_passed
+  placements: { s1: "Counting is solid", s2: "Ready for adding within 20", s3: "Ready for word problems" }
+  none_passed: "Start with counting"
+license: CC0-1.0

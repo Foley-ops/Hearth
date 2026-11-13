@@ -1,0 +1,6 @@
+id: s1-q1
+type: multiple_choice
+prompt: Which number comes after 7?
+choices: ["6", "8", "9"]
+answer: 1
+skills: [count-to-20]
