@@ -17,8 +17,8 @@ use crate::db::Pool;
 use crate::time::now_iso;
 use crate::{CoreError, CoreResult, audit, courses, lessons, library, templates};
 
-pub const PROVIDES: [&str; 7] =
-    ["courses", "templates", "resources", "studies", "calendar-overlay", "compliance", "structure"];
+pub const PROVIDES: [&str; 8] =
+    ["courses", "templates", "resources", "studies", "calendar-overlay", "compliance", "structure", "assessment"];
 const MAX_PACK_BYTES: usize = 25 * 1024 * 1024;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -78,6 +78,7 @@ fn open(bytes: &[u8]) -> CoreResult<Pack> {
     }
     let mut zip =
         zip::ZipArchive::new(Cursor::new(bytes)).map_err(|_| bad("Not a Hearth pack (.hpack is a zip file)"))?;
+    let names: Vec<String> = zip.file_names().filter_map(|n| n.ok().map(|n| n.to_string())).collect();
     let mut read = |name: &str| -> CoreResult<String> {
         let mut f = zip.by_name(name).map_err(|_| bad(format!("{name} is missing from the pack")))?;
         let mut s = String::new();
@@ -109,6 +110,18 @@ fn open(bytes: &[u8]) -> CoreResult<Pack> {
         }
         if name.contains("..") || name.starts_with('/') {
             return Err(bad(format!("Bad file name {name}")));
+        }
+        if let Some(prefix) = name.strip_suffix('/') {
+            // A folder (an assessment pack): its files as JSON {relative path: text}.
+            let mut dir = std::collections::BTreeMap::new();
+            for n in names.iter().filter(|n| n.starts_with(&format!("{prefix}/")) && !n.ends_with('/')) {
+                dir.insert(n[prefix.len() + 1..].to_string(), read(n)?);
+            }
+            if dir.is_empty() {
+                return Err(bad(format!("{name} is missing from the pack")));
+            }
+            files.insert(what.clone(), serde_json::to_string(&dir).map_err(CoreError::internal)?);
+            continue;
         }
         files.insert(what.clone(), read(name)?);
     }
@@ -153,6 +166,13 @@ async fn apply(pool: &Pool, actor: &Actor, p: &Pack, first_install: bool) -> Cor
                 let mut r = library::research::parse(text)?;
                 r.id = format!("{id}#research");
                 library::research::load(pool, &r).await?;
+            }
+            "assessment" => {
+                let dir: std::collections::BTreeMap<String, String> =
+                    serde_json::from_str(text).map_err(|e| bad(format!("assessment: {e}")))?;
+                let a =
+                    crate::assessment::pack::load(&dir).map_err(|e| bad(format!("assessment: {}", e.join("; "))))?;
+                crate::assessment::engine::install(pool, actor, &a, Some(id)).await?;
             }
             "compliance" => {
                 let mut c = crate::compliance::packs::parse(text)?;
@@ -342,6 +362,7 @@ pub async fn uninstall(pool: &Pool, actor: &Actor, id: &str) -> CoreResult<()> {
                 .await?;
         }
     }
+    crate::assessment::engine::remove_from_source(pool, &actor.household_id, id).await?;
     sqlx::query("DELETE FROM pack WHERE id=?").bind(id).execute(pool).await?;
     audit::record(pool, Some(actor), "plugin.uninstall", id, json!({})).await
 }
@@ -491,6 +512,60 @@ mod example_pack {
 
     fn dir() -> std::path::PathBuf {
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/packs")
+    }
+
+    /// S216: the demo assessment pack installs and runs end to end (`UPDATE_PACK_FIXTURES=1` rebuilds it).
+    #[tokio::test]
+    async fn demo_assessment_pack() {
+        use crate::assessment::{engine, report};
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs/assessments");
+        let src = root.join("demo-math");
+        let hpack = root.join("demo-math.hpack");
+        if std::env::var("UPDATE_PACK_FIXTURES").is_ok() {
+            let mut entries =
+                vec![("manifest.json".to_string(), std::fs::read_to_string(src.join("manifest.json")).unwrap())];
+            let mut dir = std::collections::BTreeMap::new();
+            crate::assessment::pack::load_dir(&src.join("assessment")).unwrap();
+            for p in ["assessment.yaml", "skills.yaml", "items/warmup.yaml", "items/stretch.yaml"] {
+                dir.insert(format!("assessment/{p}"), std::fs::read_to_string(src.join("assessment").join(p)).unwrap());
+            }
+            entries.extend(dir);
+            let refs: Vec<(&str, &str)> = entries.iter().map(|(a, b)| (a.as_str(), b.as_str())).collect();
+            std::fs::write(&hpack, build(&refs)).unwrap();
+        }
+        let bytes = std::fs::read(&hpack).expect("packs/assessments/demo-math.hpack");
+        let pool = open_in_memory().await.unwrap();
+        let w = week(&pool).await;
+        let blobs = BlobStore::new(&std::env::temp_dir().join(format!("hearth-demo-{}", crate::ids::new_id())));
+        let v = install(&pool, &blobs, &w.actor, &bytes).await.unwrap();
+        assert_eq!(v.provides, ["assessment"]);
+        let list = engine::list(&pool, &w.actor).await.unwrap();
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].status, crate::assessment::pack::PackStatus::Demo);
+        assert!(list[0].notice.as_deref().unwrap().starts_with("Demo only, not for placement"));
+        // Run it: Eli passes the warm-up, answers the stretch, the parent scores, the report places.
+        let at = engine::assign(&pool, &w.actor, &list[0].id, &w.eli).await.unwrap();
+        assert!(at.demo);
+        let eli = Actor { role: crate::auth::Role::Student, student_id: Some(w.eli.clone()), ..w.actor.clone() };
+        for (item, r) in [
+            ("w1", json!({"choice": 1})),
+            ("w2", json!({"value": 6})),
+            ("w3", json!({"value": 4})),
+            ("x1", json!({"value": 5})),
+            ("x2", json!({"text": "Doubles: 4 and 4 is 8"})),
+        ] {
+            engine::respond(&pool, &eli, &at.id, item, r).await.unwrap();
+        }
+        let sc = engine::ScoreInput { attempt_id: at.id.clone(), item_id: "x2".into(), points: Some(1.0), wcpm: None };
+        assert_eq!(engine::score(&pool, &w.actor, sc).await.unwrap().status, "complete");
+        let r = report::report(&pool, &w.actor, &at.id).await.unwrap();
+        assert_eq!(r.placement.as_deref(), Some("Demo result: finished the stretch"));
+        // Disabling hides it from the picker; uninstalling keeps the taken attempt.
+        set_enabled(&pool, &blobs, &w.actor, &v.id, false).await.unwrap();
+        assert!(engine::list(&pool, &w.actor).await.unwrap().is_empty());
+        uninstall(&pool, &w.actor, &v.id).await.unwrap();
+        assert_eq!(engine::attempts(&pool, &w.actor, Some(&w.eli)).await.unwrap().len(), 1);
+        assert!(report::report(&pool, &w.actor, &at.id).await.is_ok());
     }
 
     /// S206: the example pack installs and its course appears (`UPDATE_PACK_FIXTURES=1` rebuilds it).

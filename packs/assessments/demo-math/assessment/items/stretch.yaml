@@ -1,0 +1,8 @@
+- { id: x1, type: numeric, prompt: "2 + 3 = ?", answer: 5, skills: [demo-adding] }
+- id: x2
+  type: short_text
+  prompt: "Tell how you would add 4 and 4."
+  skills: [demo-adding]
+  rubric:
+    - { points: 1, description: "Gives any way to add (count on, doubles, fingers)" }
+    - { points: 0, description: "No way given" }

@@ -912,7 +912,8 @@
     "kind_studies": "Research",
     "kind_calendar_overlay": "Calendar dates",
     "kind_compliance": "Compliance (hidden draft)",
-    "kind_structure": "Textbook structures"
+    "kind_structure": "Textbook structures",
+    "kind_assessment": "Assessment"
   },
   "assessments": {
     "title": "Assessments",

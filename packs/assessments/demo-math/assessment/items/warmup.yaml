@@ -1,0 +1,3 @@
+- { id: w1, type: multiple_choice, prompt: "How many legs does a cat have?", choices: ["2", "4", "6"], answer: 1, skills: [demo-counting] }
+- { id: w2, type: numeric, prompt: "What number comes after 5?", answer: 6, skills: [demo-counting] }
+- { id: w3, type: numeric, prompt: "How many sides does a triangle have?", answer: 3, skills: [demo-counting] }

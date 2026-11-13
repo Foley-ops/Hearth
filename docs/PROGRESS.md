@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, fill in the drift checklist from `IDEA.md` §7.
 
-**Current step:** S215
+**Current step:** S216
 
 ## Steps
 
@@ -271,7 +271,7 @@ Update after every step: tick the box, add the commit hash. At each phase gate, 
 - [x] S212 · External results — 76f8daf
 - [x] S213 · Assessment pack format — 2d23836
 - [x] S214 · Fixed-form and branching delivery — 619b863
-- [ ] S215 · Scoring and placement report
+- [x] S215 · Scoring and placement report — 7b21b2e
 - [ ] S216 · Demo assessment pack
 - [ ] S217 · Transcript PDF
 - [ ] S218 · Shareable structure packs
@@ -576,3 +576,4 @@ Notes: v0.2 gate. CHECK_E2E=1 scripts/check.sh passes (Rust tests incl. calendar
 - There is no UI for creating a one-off manual assignment (the API `assignment.create` exists; the builder covers textbook work). The Gradebook mockup shows none, so none was added; e2e creates them through the API.
 - Books mockup shows publisher links ("Publisher’s free videos…", placement-test link) and a per-book placement line; Hearth has no per-book link data yet, so the links row shows "Edit structure" and "Up next on the shelf". Publisher links could come from a structure/resource pack later.
 - S128: the builder's "Pace and schedule" has a "Start on" date (defaults to today) so pacing can begin on a chosen day; not in the mockup but needed to pace around breaks.
+- S216: The demo assessment pack is written by the project, not an educator, and says so in its title, notice and author line; every screen that shows it carries "Demo only, not for placement". Uninstalling a content pack keeps assessments a student has already taken (detached from the pack) so their records survive. Real placement content stays an educator task (DEFERRED: educator content).

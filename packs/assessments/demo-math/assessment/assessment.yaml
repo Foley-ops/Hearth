@@ -1,0 +1,26 @@
+id: org.hearth.demo.math-check
+version: 0.3.0
+title: Demo Math Check
+authors: [{ name: "Hearth project (demo, not an educator)" }]
+subject: math
+grade_band: [K, "2"]
+status: demo
+notice: "Demo only, not for placement. This pack shows how a check works; it was not written by an educator and its results say nothing about level."
+skills_map: skills.yaml
+sections:
+  - id: warmup
+    title: Warm-up
+    skill: demo-counting
+    items: items/warmup.yaml
+    route: { pass_if: ">=2/3", on_pass: stretch, on_fail: stop }
+  - id: stretch
+    title: Stretch
+    skill: demo-adding
+    items: items/stretch.yaml
+    route: { pass_if: ">=50%", on_pass: stop, on_fail: stop }
+scoring:
+  report: skills_profile
+  placement_rule: highest_section_passed
+  placements: { warmup: "Demo result: finished the warm-up", stretch: "Demo result: finished the stretch" }
+  none_passed: "Demo result: try the warm-up again another day"
+license: CC0-1.0

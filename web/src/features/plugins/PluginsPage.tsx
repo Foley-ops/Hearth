@@ -19,8 +19,21 @@ export interface PackView {
 export function PluginsPage() {
   const toast = useToast();
   const packs = useCommand<PackView[]>('pack.list', {});
-  const setEnabled = useMutationCommand('pack.setEnabled', ['pack.', 'library.', 'schedule.', 'template.']);
-  const uninstall = useMutationCommand('pack.uninstall', ['pack.', 'library.', 'schedule.', 'course.', 'template.']);
+  const setEnabled = useMutationCommand('pack.setEnabled', [
+    'pack.',
+    'library.',
+    'schedule.',
+    'template.',
+    'assessment.',
+  ]);
+  const uninstall = useMutationCommand('pack.uninstall', [
+    'pack.',
+    'library.',
+    'schedule.',
+    'course.',
+    'template.',
+    'assessment.',
+  ]);
   const [busy, setBusy] = useState(false);
   const install = async (file: File) => {
     setBusy(true);

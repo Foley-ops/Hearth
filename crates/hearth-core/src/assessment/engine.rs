@@ -124,34 +124,42 @@ pub async fn install(
     Ok(installed(id, pack))
 }
 
-/// Remove assessments a content pack installed (on pack uninstall), with their attempts.
+/// On content-pack uninstall: drop its assessments nobody has taken; keep (and detach) ones with
+/// attempts, because those are a student's records.
 pub async fn remove_from_source(pool: &Pool, household_id: &str, source_pack_id: &str) -> CoreResult<()> {
-    let ids: Vec<String> = sqlx::query_scalar("SELECT id FROM assessment WHERE household_id=? AND source_pack_id=?")
+    sqlx::query(
+        "DELETE FROM assessment_item WHERE assessment_id IN (SELECT id FROM assessment WHERE household_id=? AND source_pack_id=?
+           AND id NOT IN (SELECT assessment_id FROM assessment_attempt))",
+    )
+    .bind(household_id)
+    .bind(source_pack_id)
+    .execute(pool)
+    .await?;
+    sqlx::query(
+        "DELETE FROM assessment WHERE household_id=? AND source_pack_id=? AND id NOT IN (SELECT assessment_id FROM assessment_attempt)",
+    )
+    .bind(household_id)
+    .bind(source_pack_id)
+    .execute(pool)
+    .await?;
+    sqlx::query("UPDATE assessment SET source_pack_id=NULL WHERE household_id=? AND source_pack_id=?")
         .bind(household_id)
         .bind(source_pack_id)
-        .fetch_all(pool)
-        .await?;
-    for id in ids {
-        sqlx::query(
-            "DELETE FROM assessment_response WHERE attempt_id IN (SELECT id FROM assessment_attempt WHERE assessment_id=?)",
-        )
-        .bind(&id)
         .execute(pool)
         .await?;
-        sqlx::query("DELETE FROM assessment_attempt WHERE assessment_id=?").bind(&id).execute(pool).await?;
-        sqlx::query("DELETE FROM assessment_item WHERE assessment_id=?").bind(&id).execute(pool).await?;
-        sqlx::query("DELETE FROM assessment WHERE id=?").bind(&id).execute(pool).await?;
-    }
     Ok(())
 }
 
+/// Installed assessments to give (a disabled content pack hides its own).
 pub async fn list(pool: &Pool, actor: &Actor) -> CoreResult<Vec<Installed>> {
     actor.require_adult()?;
-    let rows: Vec<AssessmentRow> =
-        sqlx::query_as("SELECT id, pack_json FROM assessment WHERE household_id=? ORDER BY title")
-            .bind(&actor.household_id)
-            .fetch_all(pool)
-            .await?;
+    let rows: Vec<AssessmentRow> = sqlx::query_as(
+        "SELECT id, pack_json FROM assessment WHERE household_id=?
+             AND (source_pack_id IS NULL OR source_pack_id IN (SELECT id FROM pack WHERE enabled=1)) ORDER BY title",
+    )
+    .bind(&actor.household_id)
+    .fetch_all(pool)
+    .await?;
     rows.into_iter().map(|r| Ok(installed(r.id, &parse_pack(&r.pack_json)?))).collect()
 }
 

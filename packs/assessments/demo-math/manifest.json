@@ -1,0 +1,10 @@
+{
+  "id": "org.hearth.demo.math-check",
+  "version": "0.3.0",
+  "kind": "content-pack",
+  "title": "Demo Math Check (demo only, not for placement)",
+  "provides": ["assessment"],
+  "min_hearth": "0.2.0",
+  "license": "CC0-1.0",
+  "files": { "assessment": "assessment/" }
+}

@@ -1,0 +1,3 @@
+skills:
+  - { id: demo-counting, name: "Counting (demo)" }
+  - { id: demo-adding, name: "Adding (demo)", prerequisites: [demo-counting] }
