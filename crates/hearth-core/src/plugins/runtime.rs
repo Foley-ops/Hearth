@@ -18,6 +18,8 @@ pub struct RunOptions {
     pub now: Option<chrono::DateTime<chrono::Utc>>,
     /// Let `hearth_http` reach http://127.0.0.1 (tests only).
     pub allow_local_http: bool,
+    /// The model gateway for `hearth_ai_complete`.
+    pub ai: Option<std::sync::Arc<crate::ai::gateway::Gateway>>,
 }
 
 /// The result of a call and the host calls it made.
@@ -25,6 +27,8 @@ pub struct RunOptions {
 pub struct Outcome {
     pub output: Value,
     pub calls: Vec<HostCall>,
+    /// Where the run's last AI answer came from, for the drafts it returns.
+    pub ai: Option<crate::ai::gateway::Provenance>,
 }
 
 /// What a run needs from the install record.
@@ -102,7 +106,9 @@ pub async fn run_module(
     let mut ctx = HostCtx::new(pool.clone(), actor.clone(), plugin_id, granted);
     ctx.now = opts.now;
     ctx.allow_local_http = opts.allow_local_http;
+    ctx.ai = opts.ai.clone();
     let calls = ctx.calls.clone();
+    let last_ai = ctx.last_ai.clone();
     let wasm = wasm.to_vec();
     let export_name = export.to_string();
     let result = tokio::task::spawn_blocking(move || host::call(&wasm, ctx, &export_name, &input, limits))
@@ -111,7 +117,7 @@ pub async fn run_module(
     let calls = calls.lock().unwrap().clone();
     super::audit_log::record(pool, &actor.household_id, plugin_id, &calls).await?;
     match result {
-        Ok(output) => Ok(Outcome { output, calls }),
+        Ok(output) => Ok(Outcome { output, calls, ai: last_ai.lock().unwrap().clone() }),
         Err(e) => {
             // Over a limit, denied, or failed: the call is aborted and logged (§6, §10).
             audit::record(
@@ -681,5 +687,194 @@ pub(crate) mod tests {
         // Replacing "a" with a small value fits, and frees its old size.
         call_with(&pool, &b, a, "kv_set", json!({ "key": "a", "value": 1 }), false).await.unwrap();
         call_with(&pool, &b, a, "kv_set", json!({ "key": "d", "value": "small" }), false).await.unwrap();
+    }
+
+    // ---- S299: hearth_ai_complete
+
+    mod ai {
+        use std::sync::Arc;
+
+        use super::*;
+        use crate::ai::Locality;
+        use crate::ai::gateway::Gateway;
+        use crate::ai::mock::{MockFactory, MockProvider, MockReply};
+        use crate::ai::policy::{FeatureSetting, save_setting};
+        use crate::ai::providers::{self, NewProvider, ProviderKind};
+        use crate::ai::secrets::MemorySecrets;
+        use crate::auth::Actor;
+
+        struct Ai {
+            pool: Pool,
+            b: BlobStore,
+            actor: Actor,
+            gw: Arc<Gateway>,
+            mock: Arc<MockProvider>,
+        }
+
+        /// The probe installed with `caps`, one model (local unless `cloud`), and the plugin's AI
+        /// switch on when it may have one.
+        async fn setup(caps: &[&str], replies: Vec<MockReply>, cloud: bool, allow: Option<crate::ai::DataClass>) -> Ai {
+            let pool = open_in_memory().await.unwrap();
+            let w = week(&pool).await;
+            let b = blobs();
+            install_probe(&pool, &b, &w.actor, caps, json!({})).await;
+            let url = if cloud { "https://api.example.com/v1" } else { "http://localhost:11434/v1" };
+            let p = providers::add(
+                &pool,
+                &MemorySecrets::default(),
+                &w.actor,
+                NewProvider {
+                    kind: ProviderKind::OpenaiCompat,
+                    label: "M".into(),
+                    base_url: url.into(),
+                    api_key: None,
+                },
+                false,
+            )
+            .await
+            .unwrap();
+            sqlx::query("INSERT INTO ai_model (id, provider_id, name, tier, caps_json, probed_at) VALUES ('m', ?, 'mock', 'small', '{\"jsonSchema\":true}', 'now')")
+                .bind(&p.id)
+                .execute(&pool)
+                .await
+                .unwrap();
+            if caps.contains(&"ai:complete") {
+                let s = FeatureSetting { enabled: true, allow_cloud: allow, ..Default::default() };
+                save_setting(&pool, &w.actor, &format!("plugin:{PROBE}"), &s).await.unwrap();
+            }
+            let locality = if cloud { Locality::Cloud } else { Locality::Local };
+            let mock = Arc::new(MockProvider::new("m", locality).on("plugin@0", replies));
+            let gw = Arc::new(Gateway::new(pool.clone(), Arc::new(MemorySecrets::default()), false));
+            gw.set_factory(Arc::new(MockFactory::one(&p.id, mock.clone())));
+            Ai { pool, b, actor: w.actor, gw, mock }
+        }
+
+        async fn ask(a: &Ai, input: Value) -> CoreResult<Value> {
+            let opts = RunOptions { ai: Some(a.gw.clone()), ..Default::default() };
+            let input = json!({ "action": "probe", "params": { "call": "ai", "input": input } });
+            run(&a.pool, &a.b, &a.actor, PROBE, "run_action", input, &opts).await.map(|o| o.output["result"].clone())
+        }
+
+        fn msg(text: &str, class: &str) -> Value {
+            json!({ "messages": [{ "role": "user", "content": text }], "data_class": class })
+        }
+
+        async fn log(pool: &Pool) -> Vec<(String, String, String)> {
+            sqlx::query_as("SELECT actor, COALESCE(feature_key, ''), outcome FROM ai_call_log ORDER BY rowid")
+                .fetch_all(pool)
+                .await
+                .unwrap()
+        }
+
+        #[tokio::test(flavor = "multi_thread")]
+        async fn ai_complete_needs_capability() {
+            let a = setup(&["read:students"], vec![MockReply::Text("x".into())], false, None).await;
+            let e = ask(&a, msg("hi", "D0")).await.unwrap_err();
+            assert!(e.to_string().contains("capability denied: ai:complete"), "{e}");
+            assert!(log(&a.pool).await.is_empty());
+            assert_eq!(a.mock.requests().len(), 0);
+            let denied: i64 = sqlx::query_scalar(
+                "SELECT COUNT(*) FROM plugin_call_log WHERE function='hearth_ai_complete' AND allowed=0",
+            )
+            .fetch_one(&a.pool)
+            .await
+            .unwrap();
+            assert_eq!(denied, 1, "the refused host call is in the plugin's call log");
+        }
+
+        #[tokio::test(flavor = "multi_thread")]
+        async fn feature_off_refused_and_logged() {
+            let a = setup(&["ai:complete"], vec![MockReply::Text("x".into())], false, None).await;
+            save_setting(&a.pool, &a.actor, &format!("plugin:{PROBE}"), &FeatureSetting::default()).await.unwrap();
+            assert!(ask(&a, msg("hi", "D0")).await.is_err());
+            assert_eq!(
+                log(&a.pool).await,
+                [(format!("plugin:{PROBE}"), format!("plugin:{PROBE}"), "denied_feature_off".into())]
+            );
+        }
+
+        #[tokio::test(flavor = "multi_thread")]
+        async fn routes_to_local_mock_pseudonymized() {
+            let a = setup(&["ai:complete"], vec![MockReply::Text("Student A wrote well".into())], false, None).await;
+            let r = ask(&a, msg("Eli wrote a poem", "D1")).await.unwrap();
+            assert_eq!(r, json!({ "output": "Student A wrote well" }), "no read:students, so no names back");
+            let sent = a.mock.seen_text();
+            assert!(sent.contains("Student A") && !sent.contains("Eli"), "{sent}");
+            assert_eq!(log(&a.pool).await, [(format!("plugin:{PROBE}"), format!("plugin:{PROBE}"), "ok".into())]);
+        }
+
+        #[tokio::test(flavor = "multi_thread")]
+        async fn names_restored_only_with_read_students() {
+            let a = setup(
+                &["ai:complete", "read:students"],
+                vec![MockReply::Text("Student A wrote well".into())],
+                false,
+                None,
+            )
+            .await;
+            assert_eq!(ask(&a, msg("Eli wrote a poem", "D1")).await.unwrap(), json!({ "output": "Eli wrote well" }));
+        }
+
+        #[tokio::test(flavor = "multi_thread")]
+        async fn declared_d0_with_read_grades_is_d2() {
+            let a = setup(
+                &["ai:complete", "read:grades"],
+                vec![MockReply::Text("x".into())],
+                true,
+                Some(crate::ai::DataClass::D1),
+            )
+            .await;
+            let e = ask(&a, msg("hello", "D0")).await.unwrap_err();
+            assert!(e.to_string().contains("cloud"), "{e}");
+            assert_eq!(a.mock.requests().len(), 0);
+        }
+
+        #[tokio::test(flavor = "multi_thread")]
+        async fn d3_declared_refused() {
+            let a = setup(&["ai:complete"], vec![MockReply::Text("x".into())], false, None).await;
+            assert!(ask(&a, msg("notes", "D3")).await.is_err());
+            assert_eq!(a.mock.requests().len(), 0);
+        }
+
+        #[tokio::test(flavor = "multi_thread")]
+        async fn schema_validated_and_repaired() {
+            let replies =
+                vec![MockReply::InvalidJson("{\"sum\": \"five\"}".into()), MockReply::Json(json!({ "sum": 5 }))];
+            let a = setup(&["ai:complete"], replies, false, None).await;
+            let schema =
+                json!({ "type": "object", "properties": { "sum": { "type": "integer" } }, "required": ["sum"] });
+            let mut input = msg("2 + 3?", "D0");
+            input["schema"] = schema;
+            assert_eq!(ask(&a, input).await.unwrap(), json!({ "output": { "sum": 5 } }));
+            assert_eq!(a.mock.requests().len(), 2);
+        }
+
+        #[tokio::test(flavor = "multi_thread")]
+        async fn hang_stops_at_plugin_deadline() {
+            let a = setup(&["ai:complete"], vec![MockReply::Hang], false, None).await;
+            let started = std::time::Instant::now();
+            assert!(ask(&a, msg("hi", "D0")).await.is_err());
+            assert!(started.elapsed() < std::time::Duration::from_secs(8), "{:?}", started.elapsed());
+        }
+
+        #[tokio::test(flavor = "multi_thread")]
+        async fn later_draft_carries_provenance() {
+            let a =
+                setup(&["ai:complete", "draft:lessons"], vec![MockReply::Text("A lesson idea".into())], false, None)
+                    .await;
+            let opts = RunOptions { ai: Some(a.gw.clone()), ..Default::default() };
+            let draft = json!({ "entity": "lessons", "op": "create", "data": { "title": "From AI" } });
+            let params =
+                json!({ "call": "ai", "input": msg("Suggest a lesson", "D0"), "output": { "drafts": [draft] } });
+            let r = crate::plugins::actions::run(&a.pool, &a.b, &a.actor, PROBE, "probe", params, &opts).await.unwrap();
+            assert_eq!(r.drafts.len(), 1);
+            let (provider, model, hash): (Option<String>, Option<String>, Option<String>) =
+                sqlx::query_as("SELECT provider_id, model, input_hash FROM ai_draft WHERE id=?")
+                    .bind(&r.drafts[0])
+                    .fetch_one(&a.pool)
+                    .await
+                    .unwrap();
+            assert!(provider.is_some() && model.as_deref() == Some("mock") && hash.is_some_and(|h| h.len() == 64));
+        }
     }
 }

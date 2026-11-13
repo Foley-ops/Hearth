@@ -121,6 +121,11 @@ pub struct HostCtx {
     pub deadline: Arc<std::sync::OnceLock<std::time::Instant>>,
     /// Drafts proposed in this run.
     pub drafts: Arc<std::sync::atomic::AtomicUsize>,
+    /// The model gateway, for `hearth_ai_complete` (none during install hooks and in tests that
+    /// do not need it).
+    pub ai: Option<Arc<crate::ai::gateway::Gateway>>,
+    /// Where this run's last AI answer came from; drafts proposed after it carry it.
+    pub last_ai: Arc<Mutex<Option<crate::ai::gateway::Provenance>>>,
 }
 
 impl HostCtx {
@@ -139,6 +144,8 @@ impl HostCtx {
             failed: Arc::default(),
             deadline: Arc::default(),
             drafts: Arc::default(),
+            ai: None,
+            last_ai: Arc::default(),
         }
     }
 

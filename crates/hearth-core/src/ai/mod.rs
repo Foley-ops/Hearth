@@ -28,6 +28,7 @@ pub mod keychain;
 pub mod ledger;
 pub mod mock;
 pub mod openai;
+pub mod plugin;
 pub mod policy;
 pub mod probe;
 pub mod prompts;

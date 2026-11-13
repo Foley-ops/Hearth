@@ -102,6 +102,7 @@ mod tests {
             deadline: None,
             allow_probe: false,
             stream: true,
+            restore: true,
         }
     }
 

@@ -170,13 +170,13 @@ pub async fn deliver(
                         opts,
                     )
                     .await
-                    .and_then(|o| check_output(&o.output).map(|_| (o.output, granted)))
+                    .and_then(|o| check_output(&o.output).map(|_| (o.output, granted, o.ai)))
                 }
                 Err(e) => Err(e),
             };
             match result {
-                Ok((output, granted)) => {
-                    drafts_from(pool, &household, &plugin, &granted, &output).await;
+                Ok((output, granted, ai)) => {
+                    drafts_from(pool, &household, &plugin, &granted, &output, ai.as_ref()).await;
                     sqlx::query(
                         "UPDATE plugin_delivery SET status='delivered', attempts=attempts+1, last_error=NULL, delivered_at=?
                          WHERE household_id=? AND plugin_id=? AND event_id=?",
@@ -219,13 +219,20 @@ fn check_output(out: &Value) -> CoreResult<()> {
 
 /// Drafts a delivery returned, each checked like `hearth_draft`. A refused draft is logged and
 /// dropped; the delivery still counts as delivered.
-async fn drafts_from(pool: &Pool, household: &str, plugin: &str, granted: &[String], output: &Value) {
+async fn drafts_from(
+    pool: &Pool,
+    household: &str,
+    plugin: &str,
+    granted: &[String],
+    output: &Value,
+    ai: Option<&crate::ai::gateway::Provenance>,
+) {
     // At most MAX_DRAFTS_PER_RUN per delivery; refusals are audited once per delivery, not per draft.
     let proposed = output["drafts"].as_array().cloned().unwrap_or_default();
     let mut refused = proposed.len().saturating_sub(super::host::MAX_DRAFTS_PER_RUN);
     let mut first_error = None;
     for d in proposed.into_iter().take(super::host::MAX_DRAFTS_PER_RUN) {
-        if let Err(e) = super::host_fns::propose(pool, household, plugin, granted, &d).await {
+        if let Err(e) = super::host_fns::propose(pool, household, plugin, granted, &d, ai).await {
             refused += 1;
             first_error.get_or_insert(match e {
                 super::host::HostError::Denied(m) | super::host::HostError::Failed(m) => m,

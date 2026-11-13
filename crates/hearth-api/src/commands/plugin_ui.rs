@@ -2,7 +2,7 @@
 //! Adults only: there are no student-facing slots.
 
 use hearth_core::CoreResult;
-use hearth_core::plugins::{runtime::RunOptions, slots};
+use hearth_core::plugins::slots;
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -40,7 +40,7 @@ async fn render(ctx: Ctx, v: Value) -> CoreResult<Value> {
         &r.slot,
         &r.view,
         r.params,
-        &RunOptions::default(),
+        &ctx.app.plugin_run_options(),
     )
     .await?;
     ok(doc)
@@ -66,7 +66,7 @@ async fn run_action(ctx: Ctx, v: Value) -> CoreResult<Value> {
         &r.plugin_id,
         &r.action,
         r.params,
-        &RunOptions::default(),
+        &ctx.app.plugin_run_options(),
     )
     .await?;
     ok(out)

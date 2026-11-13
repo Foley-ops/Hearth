@@ -83,6 +83,8 @@ pub struct AiCall {
     pub allow_probe: bool,
     /// Show the answer as it arrives (prose features only).
     pub stream: bool,
+    /// Put real names back in the answer. Off for a plugin that may not read students' names.
+    pub restore: bool,
 }
 
 /// Where an answer came from (kept with drafts, AI_INTEGRATION §2 "Provenance").
@@ -307,6 +309,7 @@ impl Gateway {
             feature_label: label.clone(),
             feature_budget_cents: setting.monthly_budget_cents,
             tz,
+            restore: call.restore,
         };
         let stream_to = sink.filter(|_| spec.stream && call.stream && matches!(output, OutputSpec::Text));
 
@@ -325,7 +328,9 @@ impl Gateway {
                 Sent::Done(id, result, hash) => (id, result, hash),
                 Sent::Cached(hit) => {
                     let mut out = hit.masked_output.clone();
-                    pseudo.unmask_value(&mut out);
+                    if call.restore {
+                        pseudo.unmask_value(&mut out);
+                    }
                     return Ok(AiResult {
                         output: out,
                         tool_calls: vec![],
@@ -464,6 +469,7 @@ struct Attempt<'a> {
     feature_label: String,
     feature_budget_cents: Option<i64>,
     tz: chrono_tz::Tz,
+    restore: bool,
 }
 
 /// How an attempt went.
@@ -525,10 +531,12 @@ impl Attempt<'_> {
             .tool_calls
             .into_iter()
             .map(|mut c| {
-                if let Some(a) = c.arguments.as_mut() {
-                    self.pseudo.unmask_value(a);
+                if self.restore {
+                    if let Some(a) = c.arguments.as_mut() {
+                        self.pseudo.unmask_value(a);
+                    }
+                    c.arguments_raw = self.pseudo.unmask_text(&c.arguments_raw);
                 }
-                c.arguments_raw = self.pseudo.unmask_text(&c.arguments_raw);
                 c
             })
             .collect();
@@ -561,7 +569,9 @@ impl Gateway {
         repaired: bool,
     ) -> CoreResult<AiResult> {
         let mut out = masked.clone();
-        c.pseudo.unmask_value(&mut out);
+        if c.restore {
+            c.pseudo.unmask_value(&mut out);
+        }
         let result = c.result(route, r, out, hash, repaired);
         if c.cacheable && result.tool_calls.is_empty() {
             let kept = cache::Cached { masked_output: masked, provenance: result.provenance.clone() };
@@ -771,6 +781,7 @@ pub(crate) mod tests {
             deadline: None,
             allow_probe: true,
             stream: false,
+            restore: true,
         }
     }
 

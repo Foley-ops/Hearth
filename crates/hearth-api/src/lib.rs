@@ -67,6 +67,11 @@ impl App {
         })
     }
 
+    /// How plugins run here: with the model gateway for `hearth_ai_complete`.
+    pub fn plugin_run_options(&self) -> hearth_core::plugins::runtime::RunOptions {
+        hearth_core::plugins::runtime::RunOptions { ai: Some(self.ai.clone()), ..Default::default() }
+    }
+
     /// An app over a fresh in-memory database and a temp data dir (tests).
     pub async fn in_memory() -> Arc<Self> {
         Self::in_memory_with(|_| {}).await
@@ -103,7 +108,7 @@ impl App {
         let app = self.clone();
         tokio::spawn(async move {
             loop {
-                let opts = hearth_core::plugins::runtime::RunOptions::default();
+                let opts = app.plugin_run_options();
                 let blobs = |h: &str| app.blobs_for(h);
                 if let Err(e) = hearth_core::plugins::events::tick(&app.pool, chrono::Utc::now()).await {
                     tracing::warn!("plugin clock events failed: {e}");

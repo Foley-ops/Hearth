@@ -966,6 +966,12 @@ pub async fn uninstall(pool: &Pool, actor: &Actor, id: &str, confirm: bool) -> C
         .execute(pool)
         .await?;
     crate::assessment::engine::remove_from_source(pool, &actor.household_id, id).await?;
+    // Its AI switch goes too (a reinstall starts with AI off again).
+    sqlx::query("DELETE FROM ai_feature_setting WHERE household_id=? AND feature_key=?")
+        .bind(&actor.household_id)
+        .bind(format!("plugin:{id}"))
+        .execute(pool)
+        .await?;
     sqlx::query("DELETE FROM plugin_kv WHERE household_id=? AND plugin_id=?")
         .bind(&actor.household_id)
         .bind(id)

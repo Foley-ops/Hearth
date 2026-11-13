@@ -193,6 +193,32 @@ Each takes and returns a JSON string.
 A call without its permission fails the whole export with "capability denied", and the denial is
 logged.
 
+**Asking a model.** `hearth_ai_complete` takes either `{ "prompt_template": "<feature>", "input": {…} }`
+(a Hearth prompt template marked `plugins: true`) or `{ "messages": [{ "role": "user" | "assistant",
+"content": "…" }] }` (text only, at most 64 KB). It also takes an optional JSON `schema` (the answer
+is checked and repaired once) and a required `data_class`:
+
+- `D0`: no household data;
+- `D1`: planning data;
+- `D2`: student work.
+
+`D3` is refused. The class is raised to what your grants let you read: any `read:` of student work
+(or its events) makes every request D2, and any other `read:` makes it D1. The answer comes back as
+`{ "output" }`.
+
+The guardian controls each plugin's AI separately in Settings → AI, and it is off until they turn it
+on. The request then goes through Hearth's model gateway like any of Hearth's own features:
+
+- the data-class policy decides which models may be used (local first; a cloud model only where
+  allowed);
+- names are replaced before anything is sent;
+- every call is in the AI log.
+
+Real names come back in the answer only if you hold `read:students`; otherwise they stay as
+"Student A". A model call counts against your time limit (2 s by default, at most 10 s), so keep
+prompts short, and do not expect a slow local model to answer within it. A draft you propose after
+an answer records where the answer came from.
+
 **Reading data.** Each `read:` entity is a fixed, household-scoped view with camelCase fields.
 `fields` picks some of them (default: all). `filter` maps a field to a value (equal), to `null` (is
 empty), or to `{ "gte", "lte", "in" }`. `limit` defaults to 100, at most 1000.

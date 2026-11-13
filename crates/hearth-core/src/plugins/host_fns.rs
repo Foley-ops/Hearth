@@ -5,10 +5,6 @@ use serde_json::{Value, json};
 
 use super::host::{HostCtx, HostError};
 
-fn later(name: &str) -> Result<Value, HostError> {
-    Err(HostError::Failed(format!("{name} is not available in this Hearth yet")))
-}
-
 /// `{ entity, filter, fields, limit }` → `{ rows }`, with `read:<entity>`.
 pub fn query(ctx: &HostCtx, input: Value) -> Result<Value, HostError> {
     let entity = input["entity"].as_str().unwrap_or("");
@@ -26,7 +22,15 @@ pub const DRAFTABLE: [&str; 5] = ["schedule", "assignments", "lessons", "portfol
 /// `{ entity, op: create|update, data }` → `{ draft_id }`, with `draft:<entity>`. The change lands in
 /// the guardian's drafts inbox; nothing is written until a guardian accepts it.
 pub fn draft(ctx: &HostCtx, input: Value) -> Result<Value, HostError> {
-    let id = ctx.rt.block_on(propose(&ctx.pool, &ctx.actor.household_id, &ctx.plugin_id, &ctx.granted, &input))?;
+    let ai = ctx.last_ai.lock().unwrap().clone();
+    let id = ctx.rt.block_on(propose(
+        &ctx.pool,
+        &ctx.actor.household_id,
+        &ctx.plugin_id,
+        &ctx.granted,
+        &input,
+        ai.as_ref(),
+    ))?;
     Ok(json!({ "draft_id": id }))
 }
 
@@ -38,6 +42,7 @@ pub async fn propose(
     plugin_id: &str,
     granted: &[String],
     input: &Value,
+    provenance: Option<&crate::ai::gateway::Provenance>,
 ) -> Result<String, HostError> {
     let entity = input["entity"].as_str().unwrap_or("");
     let cap = format!("draft:{entity}");
@@ -66,7 +71,7 @@ pub async fn propose(
         target_type: entity.to_string(),
         target_id,
         payload: json!({ "op": op, "data": data }),
-        provenance: None,
+        provenance: provenance.cloned(),
     };
     Ok(crate::drafts::create(pool, household_id, d).await?)
 }
@@ -251,8 +256,42 @@ pub fn http_client() -> reqwest::Client {
         .unwrap_or_default()
 }
 
-pub fn ai_complete(_ctx: &HostCtx, _input: Value) -> Result<Value, HostError> {
-    later("hearth_ai_complete")
+/// `{ prompt_template, input? } | { messages }, schema?, data_class` → `{ output }`, with
+/// `ai:complete` (PLUGIN_API §6). The request goes through the model gateway like any feature's:
+/// the guardian's switch for this plugin (`plugin:<id>`, off by default), the data-class policy,
+/// pseudonymization, the call log and the plugin's own time limit. Real names come back only to a
+/// plugin that may read students. The answer is the plugin's to use: anything it proposes is still
+/// a draft for the guardian.
+pub fn ai_complete(ctx: &HostCtx, input: Value) -> Result<Value, HostError> {
+    use crate::ai::features::FeatureRef;
+    use crate::ai::gateway::{AiCall, OutputSpec};
+    use crate::ai::policy::Requester;
+    use crate::ai::validate::Fallback;
+    ctx.require("ai:complete")?;
+    let Some(gw) = &ctx.ai else { return Err(HostError::Failed("AI is not set up in this Hearth".into())) };
+    let p = crate::ai::plugin::parse_input(&input)?;
+    let class = p.declared.max(crate::ai::plugin::floor_class(&ctx.granted));
+    let call = AiCall {
+        requester: Requester::Plugin { actor: ctx.actor.clone(), plugin_id: ctx.plugin_id.clone() },
+        feature: FeatureRef::Plugin { plugin_id: ctx.plugin_id.clone() },
+        class,
+        subjects: vec![],
+        prompt: p.prompt,
+        output: match p.schema {
+            Some(schema) => OutputSpec::Json { schema, fallback: Fallback::Fail },
+            None => OutputSpec::Text,
+        },
+        tools: vec![],
+        max_tokens: 2048,
+        // The plugin's own time limit bounds the model call; plugins never probe a model first.
+        deadline: ctx.remaining().map(|r| std::time::Instant::now() + r),
+        allow_probe: false,
+        stream: false,
+        restore: ctx.has("read:students"),
+    };
+    let r = ctx.rt.block_on(gw.call(call, None))?;
+    *ctx.last_ai.lock().unwrap() = Some(r.provenance.clone());
+    Ok(json!({ "output": r.output }))
 }
 
 /// `{ level, message }` → `{ ok }`. Kept with the call log; no capability needed.

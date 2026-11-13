@@ -719,3 +719,21 @@ Decision:
   - A cloud model under a budget with no price set is refused, asking for its price.
 - **Prices and costs:** prices are what the guardian enters (cents per million tokens, on `ai_model`); Hearth ships no price list that would go stale. When the call ends, its real cost (tokens × price, exact, in `cost_microcents`; `cost_cents` rounded up for display) replaces the estimate. A failed call costs 0.
 Reason: S298. AI_INTEGRATION §4.4: caching ("repeat requests cost nothing") and cloud cost control (monthly budget per provider, a usage meter). The Check is `budget_exceeded_is_unavailable_with_clear_message`.
+
+## ADR-098: Plugins ask models through the same gateway, on their own switch
+Date: 2026-11-13
+Decision: `hearth_ai_complete` is a gateway call (`ai::plugin` parses the input).
+- **Input:** a prompt template marked `plugins: true`, or text messages (at most 64 KB; user and assistant roles only), an optional schema, and a required data class D0–D2 (D3 is refused).
+- **Data class:** the class is raised to what the plugin's grants let it read (`floor_class`): student work, or events about it, makes D2; any other read or event makes D1. A plugin cannot claim its data is less sensitive than what it can see.
+- **Checks, in order:**
+  1. the plugin holds `ai:complete` (otherwise denied and in the plugin's call log, with nothing in the AI log);
+  2. a gateway is available (install hooks run without one);
+  3. the plugin's own switch is on (`plugin:<id>`, off by default; a plugin can never run on another plugin's switch);
+  4. the audience and data-class policy, local first;
+  5. pseudonymization and the call log, with the actor and feature `plugin:<id>`.
+- **Limits:** the model call ends at the plugin's own deadline, and plugins never probe a model first.
+- **Names:** real names come back only to a plugin holding `read:students`; others get "Student A".
+- **Provenance:** the run keeps its last answer's provenance, so drafts proposed afterwards, by `hearth_draft` or in an action's or event's output, carry provider, model, prompt version and input hash in the inbox.
+- **Where it runs:** `App::plugin_run_options()` gives every app-side run (slots, actions, event delivery) the gateway.
+- **Uninstall:** uninstalling a plugin deletes its AI switch.
+Reason: S299. PLUGIN_API §6: "routed by the model gateway and subject to the guardian's AI settings"; non-negotiables 11–13 apply to plugins exactly as to Hearth's own features.

@@ -118,7 +118,9 @@ pub async fn run(
         return Err(CoreError::invalid("params", "params is an object"));
     }
     let input = json!({ "action": action, "params": params });
-    let out = runtime::run(pool, blobs, actor, plugin_id, "run_action", input, opts).await?.output;
+    let outcome = runtime::run(pool, blobs, actor, plugin_id, "run_action", input, opts).await?;
+    let ai = outcome.ai.clone();
+    let out = outcome.output;
     let ok = out["ok"].as_bool().ok_or_else(|| bad("run_action did not say whether it worked (ok)"))?;
     let message = match &out["message"] {
         Value::Null => None,
@@ -135,7 +137,7 @@ pub async fn run(
     let proposed = out["drafts"].as_array().cloned().unwrap_or_default();
     refused += proposed.len().saturating_sub(super::host::MAX_DRAFTS_PER_RUN);
     for d in proposed.into_iter().take(super::host::MAX_DRAFTS_PER_RUN) {
-        match super::host_fns::propose(pool, &actor.household_id, plugin_id, &loaded.granted, &d).await {
+        match super::host_fns::propose(pool, &actor.household_id, plugin_id, &loaded.granted, &d, ai.as_ref()).await {
             Ok(id) => drafts.push(id),
             Err(_) => refused += 1,
         }
