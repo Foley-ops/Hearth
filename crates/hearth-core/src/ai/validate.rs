@@ -2,6 +2,7 @@
 //! producing valid JSON for complex schemas, so every structured answer is checked against its JSON
 //! Schema; a bad one gets one repair attempt with the errors, then the feature's fallback.
 
+pub use jsonschema::Validator;
 use serde_json::Value;
 
 use super::types::Message;

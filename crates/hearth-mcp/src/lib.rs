@@ -11,3 +11,6 @@ mod rmcp_adapter;
 
 pub use registry_surface::RegistrySurface;
 pub use rmcp_adapter::RmcpServer;
+
+#[cfg(test)]
+mod tests;

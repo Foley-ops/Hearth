@@ -3,6 +3,8 @@
 
 use serde::{Deserialize, Serialize};
 
+pub mod log;
+
 /// What a connected AI app may do (AI_INTEGRATION §3.3). Ordered: `Read < Draft < Admin`, and a
 /// higher scope includes everything a lower one allows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]

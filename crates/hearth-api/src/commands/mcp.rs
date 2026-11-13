@@ -1,18 +1,739 @@
 //! The commands connected AI apps call over MCP (AI_INTEGRATION §3.4). Each is a guardian-only
 //! wrapper with an MCP annotation and an allow-listed output, so existing UI commands are never
 //! exposed as they are. Only connected apps reach these (see the gate in `Registry::call`).
-//! Handlers arrive with the MCP steps (S305 read tools and resources, S307 draft tools).
+//! Handlers arrive with the MCP steps (S305 read tools, S306 resources, S307 draft tools).
+//!
+//! Every read handler returns a JSON object built from an allow-list (ADR-104): never birthdates
+//! (ages only), free-text or sensitive notes, external calendar events, answer keys, book text or
+//! grade feedback. Input was already checked against the tool's schema by the MCP layer; the
+//! handlers parse it again, strictly, because a command must never trust its caller.
 
+use std::collections::BTreeMap;
+
+use chrono::{Duration, NaiveDate, NaiveTime, Utc};
 use hearth_core::ai::DataClass::{self, D0, D1, D2};
+use hearth_core::grading::math::Average;
 use hearth_core::mcp::Scope;
-use hearth_core::{CoreError, CoreResult};
+use hearth_core::time::{local_to_utc, parse_date, today};
+use hearth_core::{CoreError, CoreResult, assignments, books, courses, household, students};
+use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::registry::{Ctx, Mcp, McpKind, MinRole, Registry};
+use crate::registry::{Ctx, Mcp, McpKind, MinRole, Registry, ok, parse};
 
 /// Not built yet: the handler arrives in a later MCP step.
 async fn pending(_ctx: Ctx, _v: Value) -> CoreResult<Value> {
     Err(CoreError::Unavailable("Not built yet".into()))
+}
+
+fn date(field: &str, s: &str) -> CoreResult<NaiveDate> {
+    parse_date(s).map_err(|_| CoreError::invalid(field, "Use a date like 2026-11-09"))
+}
+
+async fn household_today(ctx: &Ctx) -> CoreResult<NaiveDate> {
+    Ok(today(household::get(ctx.pool(), &ctx.actor()?.household_id).await?.tz()))
+}
+
+// ---- hearth_list_students ----
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CourseRef {
+    id: String,
+    title: String,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct StudentOut {
+    id: String,
+    name: String,
+    /// Whole years today, in the household's time zone. Never the birthdate.
+    age: i32,
+    grade_label: Option<String>,
+    courses: Vec<CourseRef>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct NoArgs {}
+
+async fn list_students(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let _: NoArgs = parse(v)?;
+    let hid = ctx.actor()?.household_id.clone();
+    let tz = household::get(ctx.pool(), &hid).await?.tz();
+    let mut out = Vec::new();
+    for s in students::list(ctx.pool(), &hid, false).await? {
+        let courses = courses::list(ctx.pool(), &hid, Some(&s.id))
+            .await?
+            .into_iter()
+            .map(|c| CourseRef { id: c.row.id, title: c.row.title })
+            .collect();
+        out.push(StudentOut {
+            age: s.age_today(tz),
+            id: s.id,
+            name: s.display_name,
+            grade_label: s.grade_label,
+            courses,
+        });
+    }
+    ok(serde_json::json!({ "students": out }))
+}
+
+// ---- hearth_get_schedule ----
+
+/// The longest range one call may ask for, in days.
+const MAX_SCHEDULE_DAYS: i64 = 62;
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ScheduleReq {
+    from: String,
+    to: String,
+    student_id: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct OccurrenceOut {
+    block_id: String,
+    occurrence_start: String,
+    start: String,
+    end: String,
+    duration_min: i64,
+    title: String,
+    category_id: Option<String>,
+    student_ids: Vec<String>,
+    together: bool,
+    status: String,
+    pinned: bool,
+    recurring: bool,
+    lesson_id: Option<String>,
+    assignment_id: Option<String>,
+}
+
+async fn get_schedule(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let r: ScheduleReq = parse(v)?;
+    let actor = ctx.actor()?.clone();
+    let (from, to) = (date("from", &r.from)?, date("to", &r.to)?);
+    if to < from {
+        return Err(CoreError::invalid("to", "The last day is before the first day"));
+    }
+    if (to - from).num_days() + 1 > MAX_SCHEDULE_DAYS {
+        return Err(CoreError::invalid("to", format!("Ask for at most {MAX_SCHEDULE_DAYS} days at a time")));
+    }
+    if let Some(sid) = &r.student_id {
+        students::get_in(ctx.pool(), &actor, sid).await?;
+    }
+    let hh = household::get(ctx.pool(), &actor.household_id).await?;
+    let tz = hh.tz();
+    let a = local_to_utc(from.and_time(NaiveTime::MIN), tz);
+    let b = local_to_utc((to + Duration::days(1)).and_time(NaiveTime::MIN), tz);
+    let occ = hearth_core::scheduler::conflicts::all_occurrences(ctx.pool(), &actor.household_id, a, b).await?;
+    let occurrences: Vec<OccurrenceOut> = occ
+        .into_iter()
+        // External calendar events are the family's own life, not school: never shared.
+        .filter(|o| o.source != "external")
+        .filter(|o| r.student_id.as_ref().is_none_or(|sid| o.together || o.student_ids.contains(sid)))
+        .map(|o| OccurrenceOut {
+            block_id: o.block_id,
+            occurrence_start: o.occurrence_start,
+            start: o.start,
+            end: o.end,
+            duration_min: o.duration_min,
+            title: o.title,
+            category_id: o.category_id,
+            student_ids: o.student_ids,
+            together: o.together,
+            status: o.status,
+            pinned: o.pinned,
+            recurring: o.recurring,
+            lesson_id: o.lesson_id,
+            assignment_id: o.assignment_id,
+        })
+        .collect();
+    ok(serde_json::json!({ "timezone": hh.timezone, "occurrences": occurrences }))
+}
+
+// ---- hearth_get_textbook_structure ----
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct TextbookReq {
+    textbook_id: String,
+}
+
+async fn get_textbook_structure(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let r: TextbookReq = parse(v)?;
+    books::pack::outline(ctx.pool(), ctx.actor()?, &r.textbook_id).await
+}
+
+// ---- hearth_list_assignments ----
+
+/// The most assignments one call returns; `truncated` says when there were more.
+const MAX_ASSIGNMENTS: usize = 200;
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct AssignmentsReq {
+    student_id: Option<String>,
+    course_id: Option<String>,
+    due_from: Option<String>,
+    due_to: Option<String>,
+    status: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct AssignmentOut {
+    id: String,
+    title: String,
+    student_id: String,
+    course_id: String,
+    course_title: String,
+    due_date: Option<String>,
+    status: String,
+    category: Option<String>,
+    points_possible: Option<f64>,
+    item_count: usize,
+    structure_node_id: Option<String>,
+}
+
+async fn list_assignments(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let r: AssignmentsReq = parse(v)?;
+    let actor = ctx.actor()?.clone();
+    for (field, d) in [("dueFrom", &r.due_from), ("dueTo", &r.due_to)] {
+        if let Some(d) = d {
+            date(field, d)?;
+        }
+    }
+    if let Some(s) = &r.status
+        && !assignments::STATUSES.contains(&s.as_str())
+    {
+        return Err(CoreError::invalid("status", format!("Use one of {}", assignments::STATUSES.join(", "))));
+    }
+    let filter = assignments::ListFilter {
+        student_id: r.student_id,
+        course_id: r.course_id,
+        due_from: r.due_from,
+        due_to: r.due_to,
+    };
+    let mut list: Vec<AssignmentOut> = assignments::list(ctx.pool(), &actor.household_id, &filter)
+        .await?
+        .into_iter()
+        .filter(|a| r.status.as_ref().is_none_or(|s| &a.row.status == s))
+        .map(|a| AssignmentOut {
+            item_count: a.items.len(),
+            id: a.row.id,
+            title: a.row.title,
+            student_id: a.row.student_id,
+            course_id: a.row.course_id,
+            course_title: a.course_title,
+            due_date: a.row.due_date,
+            status: a.row.status,
+            category: a.row.category,
+            points_possible: a.row.points_possible,
+            structure_node_id: a.row.structure_node_id,
+        })
+        .collect();
+    let truncated = list.len() > MAX_ASSIGNMENTS;
+    list.truncate(MAX_ASSIGNMENTS);
+    ok(serde_json::json!({ "assignments": list, "truncated": truncated }))
+}
+
+// ---- hearth_get_gradebook ----
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct GradebookReq {
+    student_id: String,
+    course_id: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct GradeItemOut {
+    assignment_id: String,
+    title: String,
+    category: Option<String>,
+    due_date: Option<String>,
+    chip: String,
+    score: Option<f64>,
+    max_score: Option<f64>,
+    mastery_level: Option<i64>,
+    complete: Option<bool>,
+    graded_at: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CourseGradesOut {
+    course_id: String,
+    title: String,
+    grading_scheme: String,
+    weights: BTreeMap<String, f64>,
+    average: Average,
+    items: Vec<GradeItemOut>,
+}
+
+async fn get_gradebook(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let r: GradebookReq = parse(v)?;
+    let actor = ctx.actor()?.clone();
+    students::get_in(ctx.pool(), &actor, &r.student_id).await?;
+    let course_ids: Vec<String> = match r.course_id {
+        Some(c) => vec![c],
+        None => courses::list(ctx.pool(), &actor.household_id, Some(&r.student_id))
+            .await?
+            .into_iter()
+            .map(|c| c.row.id)
+            .collect(),
+    };
+    let mut out = Vec::new();
+    for cid in course_ids {
+        let gb = hearth_core::grading::store::gradebook(ctx.pool(), &actor.household_id, &cid, &r.student_id).await?;
+        // Feedback is the guardian's words to the student, and who graded is not the app's business.
+        let items = gb
+            .rows
+            .into_iter()
+            .map(|row| {
+                let g = row.grade;
+                GradeItemOut {
+                    assignment_id: row.assignment.row.id,
+                    title: row.assignment.row.title,
+                    category: row.assignment.row.category,
+                    due_date: row.assignment.row.due_date,
+                    chip: row.chip,
+                    score: g.as_ref().and_then(|g| g.score),
+                    max_score: g.as_ref().and_then(|g| g.max_score),
+                    mastery_level: g.as_ref().and_then(|g| g.mastery_level),
+                    complete: g.as_ref().and_then(|g| g.complete),
+                    graded_at: g.and_then(|g| g.graded_at),
+                }
+            })
+            .collect();
+        out.push(CourseGradesOut {
+            course_id: gb.course.row.id,
+            title: gb.course.row.title,
+            grading_scheme: gb.course.row.grading_scheme,
+            weights: gb.course.weights,
+            average: gb.average,
+            items,
+        });
+    }
+    ok(serde_json::json!({ "courses": out }))
+}
+
+// ---- hearth_get_reading_log ----
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ReadingReq {
+    student_id: String,
+    from: Option<String>,
+    to: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct SessionOut {
+    on_date: String,
+    minutes: Option<i64>,
+    pages: Option<i64>,
+    chapters: Option<i64>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ReadingOut {
+    id: String,
+    book_id: String,
+    title: String,
+    authors: Option<String>,
+    status: String,
+    started_on: String,
+    finished_on: Option<String>,
+    rating: Option<i64>,
+    read_together: bool,
+    minutes: i64,
+    pages_read: i64,
+    chapters_read: i64,
+    days_to_finish: Option<i64>,
+    sessions: Vec<SessionOut>,
+}
+
+/// The days a reading log covers: those asked for. Without `from`, the current term's first day, or
+/// 120 days before `to` when no term is running (as on the Reading page); without `to`, today.
+async fn reading_range(
+    ctx: &Ctx,
+    from: Option<NaiveDate>,
+    to: Option<NaiveDate>,
+) -> CoreResult<(NaiveDate, NaiveDate)> {
+    let now = household_today(ctx).await?;
+    let t = to.unwrap_or(now);
+    let f = match from {
+        Some(f) => f,
+        None => {
+            let terms = hearth_core::terms::list(ctx.pool(), &ctx.actor()?.household_id).await?;
+            terms
+                .iter()
+                .find_map(|x| {
+                    let (s, e) = (parse_date(&x.term.start_date).ok()?, parse_date(&x.term.end_date).ok()?);
+                    (s <= now && e >= now && s <= t).then_some(s)
+                })
+                .unwrap_or(t - Duration::days(120))
+        }
+    };
+    if t < f {
+        return Err(CoreError::invalid("to", "The last day is before the first day"));
+    }
+    Ok((f, t))
+}
+
+async fn get_reading_log(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let r: ReadingReq = parse(v)?;
+    let actor = ctx.actor()?.clone();
+    let from = r.from.as_deref().map(|d| date("from", d)).transpose()?;
+    let to = r.to.as_deref().map(|d| date("to", d)).transpose()?;
+    let log = books::reading::list(ctx.pool(), &actor, &r.student_id).await?;
+    let (f, t) = reading_range(&ctx, from, to).await?;
+    let stats = books::reading::stats(ctx.pool(), &actor, &r.student_id, f, t).await?;
+    let (fs, ts) = (hearth_core::time::format_date(f), hearth_core::time::format_date(t));
+    // A book is in the range when it was being read on any day of it. Notes and comprehension
+    // checks stay in Hearth.
+    let entries: Vec<ReadingOut> = log
+        .into_iter()
+        .filter(|e| e.entry.started_on <= ts && e.entry.finished_on.as_ref().is_none_or(|d| *d >= fs))
+        .map(|e| ReadingOut {
+            sessions: e
+                .sessions
+                .into_iter()
+                .filter(|s| s.on_date >= fs && s.on_date <= ts)
+                .map(|s| SessionOut { on_date: s.on_date, minutes: s.minutes, pages: s.pages, chapters: s.chapters })
+                .collect(),
+            id: e.entry.id,
+            book_id: e.entry.book_id,
+            title: e.book.title,
+            authors: e.book.authors,
+            status: e.entry.status,
+            started_on: e.entry.started_on,
+            finished_on: e.entry.finished_on,
+            rating: e.entry.rating,
+            read_together: e.entry.read_together,
+            minutes: e.minutes,
+            pages_read: e.pages_read,
+            chapters_read: e.chapters_read,
+            days_to_finish: e.days_to_finish,
+        })
+        .collect();
+    ok(serde_json::json!({ "from": fs, "to": ts, "entries": entries, "stats": stats }))
+}
+
+// ---- hearth_get_progress ----
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct ProgressReq {
+    student_id: String,
+    range: Option<String>,
+}
+
+async fn get_progress(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let r: ProgressReq = parse(v)?;
+    let range = hearth_core::analytics::Range::parse(r.range.as_deref().unwrap_or("term"))
+        .ok_or_else(|| CoreError::invalid("range", "weeks4, term or year"))?;
+    // Refreshes the student's flags first, as opening the Progress page does (ADR-104).
+    let summary =
+        hearth_core::analytics::summary::summary(ctx.pool(), ctx.actor()?, &r.student_id, range, Utc::now()).await?;
+    ok(serde_json::json!({ "summary": summary }))
+}
+
+// ---- hearth_get_compliance ----
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct TaskOut {
+    id: String,
+    student_id: Option<String>,
+    due_on: Option<String>,
+    status: String,
+    completed_at: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct RequirementOut {
+    key: String,
+    title: String,
+    body: String,
+    level: String,
+    kind: String,
+    sources: Vec<String>,
+    last_verified: Option<String>,
+    state: String,
+    tasks: Vec<TaskOut>,
+    subjects: Vec<String>,
+    window_feed: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct WindowSourceOut {
+    url: String,
+    name: String,
+    kind: String,
+    checked_at: String,
+}
+
+/// A program window, with dates only as the signed program feed gives them.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct WindowOut {
+    id: String,
+    program: String,
+    cycle: String,
+    status: String,
+    headline: String,
+    sub: String,
+    countdown: Option<String>,
+    official: bool,
+    opens_at: Option<String>,
+    closes_at: Option<String>,
+    timezone: String,
+    sources: Vec<WindowSourceOut>,
+    feed_version: String,
+    last_checked_at: String,
+}
+
+async fn get_compliance(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let _: NoArgs = parse(v)?;
+    let hid = ctx.actor()?.household_id.clone();
+    // Creates any task that is now due to exist, as opening the Compliance page does (ADR-104).
+    let s = hearth_core::compliance::evaluate::evaluate(ctx.pool(), &hid).await?;
+    let requirements: Vec<RequirementOut> = s
+        .requirements
+        .into_iter()
+        .map(|e| RequirementOut {
+            key: e.key,
+            title: e.title,
+            body: e.body,
+            level: e.level,
+            kind: e.kind,
+            sources: e.sources,
+            last_verified: e.last_verified,
+            state: e.state,
+            // Evidence can name the guardian's files; it stays in Hearth.
+            tasks: e
+                .tasks
+                .into_iter()
+                .map(|t| TaskOut {
+                    id: t.id,
+                    student_id: t.student_id,
+                    due_on: t.due_on,
+                    status: t.status,
+                    completed_at: t.completed_at,
+                })
+                .collect(),
+            subjects: e.subjects,
+            window_feed: e.window_feed,
+        })
+        .collect();
+    let windows: Vec<WindowOut> = hearth_core::programs::window::list(ctx.pool(), &s.jurisdiction.id, Utc::now())
+        .await?
+        .into_iter()
+        .map(|w| WindowOut {
+            id: w.id,
+            program: w.program,
+            cycle: w.cycle,
+            status: w.status,
+            headline: w.headline,
+            sub: w.sub,
+            countdown: w.countdown,
+            official: w.official,
+            opens_at: w.opens_at,
+            closes_at: w.closes_at,
+            timezone: w.timezone,
+            sources: w
+                .sources
+                .into_iter()
+                .map(|s| WindowSourceOut { url: s.url, name: s.name, kind: s.kind, checked_at: s.checked_at })
+                .collect(),
+            feed_version: w.feed_version,
+            last_checked_at: w.last_checked_at,
+        })
+        .collect();
+    let j = s.jurisdiction;
+    ok(serde_json::json!({
+        "jurisdiction": {
+            "id": j.id, "name": j.name, "verified": j.verified, "lastVerified": j.last_verified,
+            "summary": j.summary, "sources": j.sources,
+        },
+        "compliant": s.compliant,
+        "requirements": requirements,
+        "windows": windows,
+    }))
+}
+
+// ---- hearth_search_library ----
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct LibraryReq {
+    query: Option<String>,
+    kind: Option<String>,
+    subject: Option<String>,
+    grade: Option<String>,
+    max_results: Option<usize>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct ResourceOut {
+    id: String,
+    name: String,
+    url: String,
+    description: String,
+    cost: String,
+    grades: Option<String>,
+    subjects: Vec<String>,
+    approaches: Vec<String>,
+    license: Option<String>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct StudyOut {
+    id: String,
+    title: String,
+    authors: String,
+    venue: Option<String>,
+    year: Option<i64>,
+    evidence_label: String,
+    design: Option<String>,
+    categories: Vec<String>,
+    summary: String,
+    url: Option<String>,
+    doi: Option<String>,
+}
+
+fn json_list(s: &str) -> Vec<String> {
+    serde_json::from_str(s).unwrap_or_default()
+}
+
+/// Case-insensitive: `needle` (already lower-case) in any of `hay`.
+fn any_contains<'a>(needle: &str, hay: impl IntoIterator<Item = &'a str>) -> bool {
+    hay.into_iter().any(|h| h.to_lowercase().contains(needle))
+}
+
+/// A grade level as a number: "K" or "kindergarten" is 0, "5", "5th" or "grade 5" is 5 (up to 12).
+fn grade_number(s: &str) -> Option<u8> {
+    let s = s.trim().to_lowercase();
+    let s = s.strip_prefix("grades").or_else(|| s.strip_prefix("grade")).unwrap_or(&s).trim();
+    if s == "k" || s == "kindergarten" {
+        return Some(0);
+    }
+    let digits = s.trim_end_matches(|c: char| c.is_ascii_alphabetic());
+    digits.parse::<u8>().ok().filter(|g| *g <= 12)
+}
+
+/// Whether a resource's grade label ("K–12", "3-8", "5", "All ages", "Elementary") covers grade `g`.
+fn grade_covers(label: &str, g: u8) -> bool {
+    let l = label.trim().to_lowercase();
+    match l.as_str() {
+        "all ages" | "multi-grade" => return true,
+        "elementary" => return g <= 5,
+        "middle school" => return (6..=8).contains(&g),
+        "high school" => return (9..=12).contains(&g),
+        _ => {}
+    }
+    if let Some((a, b)) = l.split_once(['–', '-'])
+        && let (Some(a), Some(b)) = (grade_number(a), grade_number(b))
+    {
+        return a <= g && g <= b;
+    }
+    grade_number(&l) == Some(g)
+}
+
+/// A resource matches a grade filter when one of its grade labels covers that grade; a filter that
+/// is not a grade level ("preschool") is matched as text.
+fn grade_matches<'a>(filter: &str, labels: impl IntoIterator<Item = &'a str>) -> bool {
+    match grade_number(filter) {
+        Some(g) => labels.into_iter().any(|l| grade_covers(l, g)),
+        None => any_contains(filter, labels),
+    }
+}
+
+async fn search_library(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let r: LibraryReq = parse(v)?;
+    let kind = r.kind.as_deref().unwrap_or("all");
+    if !["resources", "studies", "all"].contains(&kind) {
+        return Err(CoreError::invalid("kind", "resources, studies or all"));
+    }
+    let max = r.max_results.unwrap_or(20).clamp(1, 50);
+    let lower = |s: &Option<String>| s.as_deref().map(str::trim).filter(|s| !s.is_empty()).map(str::to_lowercase);
+    let (query, subject, grade) = (lower(&r.query), lower(&r.subject), lower(&r.grade));
+    // Shared catalogs only: nothing here is household data.
+    let mut resources = Vec::new();
+    if kind != "studies" {
+        for x in hearth_core::library::resources(ctx.pool()).await? {
+            let (subjects, approaches, formats) =
+                (json_list(&x.subjects_json), json_list(&x.approaches_json), json_list(&x.formats_json));
+            let text = [x.name.as_str(), x.description.as_str()]
+                .into_iter()
+                .chain(subjects.iter().map(String::as_str))
+                .chain(approaches.iter().map(String::as_str));
+            if query.as_deref().is_some_and(|q| !any_contains(q, text))
+                || subject.as_deref().is_some_and(|s| !any_contains(s, subjects.iter().map(String::as_str)))
+                || grade.as_deref().is_some_and(|g| {
+                    !grade_matches(g, x.grades.as_deref().into_iter().chain(formats.iter().map(String::as_str)))
+                })
+            {
+                continue;
+            }
+            resources.push(ResourceOut {
+                id: x.id,
+                name: x.name,
+                url: x.url,
+                description: x.description,
+                cost: x.cost,
+                grades: x.grades,
+                subjects,
+                approaches,
+                license: x.license,
+            });
+        }
+        resources.sort_by(|a, b| (&a.name, &a.id).cmp(&(&b.name, &b.id)));
+        resources.truncate(max);
+    }
+    let mut studies = Vec::new();
+    // Research entries have no grade level, so a grade filter leaves them out.
+    if kind != "resources" && grade.is_none() {
+        let (_, list) = hearth_core::library::research::studies(ctx.pool()).await?;
+        for s in list {
+            let categories = json_list(&s.categories_json);
+            let text = [s.title.as_str(), s.summary.as_str()].into_iter().chain(categories.iter().map(String::as_str));
+            if query.as_deref().is_some_and(|q| !any_contains(q, text))
+                || subject.as_deref().is_some_and(|x| !any_contains(x, categories.iter().map(String::as_str)))
+            {
+                continue;
+            }
+            studies.push(StudyOut {
+                id: s.id,
+                title: s.title,
+                authors: s.authors,
+                venue: s.venue,
+                year: s.year,
+                evidence_label: s.evidence_label,
+                design: s.design,
+                categories,
+                summary: s.summary,
+                url: s.url,
+                doi: s.doi,
+            });
+        }
+        studies.sort_by(|a, b| b.year.cmp(&a.year).then_with(|| (&a.title, &a.id).cmp(&(&b.title, &b.id))));
+        studies.truncate(max);
+    }
+    ok(serde_json::json!({ "resources": resources, "studies": studies }))
 }
 
 struct Entry {
@@ -252,7 +973,19 @@ pub fn register(r: &mut Registry) {
             description: e.description,
             input_schema: e.input_schema,
         };
-        r.add_mcp(e.command, MinRole::Guardian, mcp, pending);
+        let g = MinRole::Guardian;
+        match e.command {
+            "mcp.tool.listStudents" => r.add_mcp(e.command, g, mcp, list_students),
+            "mcp.tool.getSchedule" => r.add_mcp(e.command, g, mcp, get_schedule),
+            "mcp.tool.getTextbookStructure" => r.add_mcp(e.command, g, mcp, get_textbook_structure),
+            "mcp.tool.listAssignments" => r.add_mcp(e.command, g, mcp, list_assignments),
+            "mcp.tool.getGradebook" => r.add_mcp(e.command, g, mcp, get_gradebook),
+            "mcp.tool.getReadingLog" => r.add_mcp(e.command, g, mcp, get_reading_log),
+            "mcp.tool.getProgress" => r.add_mcp(e.command, g, mcp, get_progress),
+            "mcp.tool.getCompliance" => r.add_mcp(e.command, g, mcp, get_compliance),
+            "mcp.tool.searchLibrary" => r.add_mcp(e.command, g, mcp, search_library),
+            _ => r.add_mcp(e.command, g, mcp, pending),
+        }
     }
 }
 
@@ -438,9 +1171,9 @@ mod tests {
         assert!(forbidden(&as_app(&k, &k.guardian, Scope::Read, "mcp.tool.draftMessage").await));
         assert!(forbidden(&as_app(&k, &k.guardian, Scope::Read, "mcp.tool.applyDraft").await));
         assert!(forbidden(&as_app(&k, &k.guardian, Scope::Draft, "mcp.tool.applyDraft").await));
-        // Within scope, the guardian's app gets through the gate (the handler is not built yet).
+        // Within scope, the guardian's app gets through the gate.
         let r = as_app(&k, &k.guardian, Scope::Read, "mcp.tool.listStudents").await;
-        assert!(matches!(r, Err(CoreError::Unavailable(_))), "{r:?}");
+        assert!(r.as_ref().is_ok_and(|v| v["students"].is_array()), "{r:?}");
         let r = as_app(&k, &k.guardian, Scope::Draft, "mcp.tool.draftMessage").await;
         assert!(matches!(r, Err(CoreError::Unavailable(_))), "{r:?}");
         // The role still applies: an app acting as a student or a co-teacher is refused.
@@ -457,5 +1190,22 @@ mod tests {
             ctx.mcp = Some(caller(&eli, Scope::Admin));
             assert!(forbidden(&k.registry.call(ctx, command, json!({})).await), "{command} for a student's connection");
         }
+    }
+    #[test]
+    fn a_grade_filter_matches_grade_ranges() {
+        assert_eq!(grade_number("K"), Some(0));
+        assert_eq!(grade_number("Grade 5"), Some(5));
+        assert_eq!(grade_number("5th"), Some(5));
+        assert_eq!(grade_number("13"), None);
+        assert!(grade_matches("5", ["K–12"]));
+        assert!(grade_matches("grade 5", ["Online", "3-8"]));
+        assert!(!grade_matches("9", ["3-8", "Online"]));
+        assert!(grade_matches("k", ["Elementary"]));
+        assert!(!grade_matches("7", ["Elementary"]));
+        assert!(grade_matches("12", ["All ages"]));
+        assert!(grade_matches("4", ["Multi-grade"]));
+        assert!(!grade_matches("4", ["Diagnostic", "Online"]));
+        // Not a grade level: matched as text.
+        assert!(grade_matches("preschool", ["Preschool–K"]));
     }
 }

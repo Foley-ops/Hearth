@@ -111,8 +111,9 @@ pub trait McpSurface: Clone + Send + Sync + 'static {
     ) -> impl Future<Output = Result<String, ProtocolError>> + Send;
 
     /// Write an AI log row for a listing request that has no household handler of its own
-    /// (`tools/list`, `resources/templates/list`, `prompts/list`). Every MCP call is logged (D17).
-    fn log_list(&self, caller: &Caller, what: &'static str) -> impl Future<Output = ()> + Send;
+    /// (`tools/list`, `resources/templates/list`, `prompts/list`). Every MCP call is logged (D17):
+    /// when the row can't be written the request fails rather than go unlogged.
+    fn log_list(&self, caller: &Caller, what: &'static str) -> impl Future<Output = Result<(), ProtocolError>> + Send;
 
     /// Authenticate a connection token for `transport` (stdio re-checks it on every request).
     fn authenticate(

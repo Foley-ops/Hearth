@@ -37,3 +37,4 @@ hex = "0.4.3"
 hearth-api = { version = "0.6.0", path = "../hearth-api", features = ["testkit"] }
 rmcp = { version = "=3.10.0", default-features = false, features = ["server", "client", "transport-io", "transport-child-process", "transport-streamable-http-server", "transport-streamable-http-client-reqwest"] }
 reqwest = { version = "0.13.5", default-features = false, features = ["json", "rustls"] }
+sqlx = { version = "0.9.0", default-features = false, features = ["sqlite", "runtime-tokio"] }

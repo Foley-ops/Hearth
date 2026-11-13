@@ -136,6 +136,38 @@ fn export_tree(t: &Tree) -> Value {
     Value::Object(m)
 }
 
+fn outline_tree(t: &Tree) -> Value {
+    json!({
+        "id": t.node.id,
+        "kind": t.node.kind,
+        "number": t.node.number,
+        "title": t.node.title,
+        "numbering": t.node.numbering,
+        "problemCount": t.node.problem_count,
+        "pageFrom": t.node.page_from,
+        "pageTo": t.node.page_to,
+        "children": t.children.iter().map(outline_tree).collect::<Vec<_>>(),
+    })
+}
+
+/// A textbook's structure for a connected AI app (`hearth_get_textbook_structure`): chapters,
+/// sections, page ranges and problem numbers with their ids, so the app can refer to them. An
+/// allow-list: no progress status, never the answer key, and never book text (checked again before
+/// it leaves).
+pub async fn outline(pool: &Pool, actor: &Actor, textbook_id: &str) -> CoreResult<Value> {
+    let tb = textbooks::get(pool, actor, textbook_id).await?;
+    let t = tree(pool, actor, textbook_id).await?;
+    let out = json!({
+        "textbook": { "id": tb.row.id, "studentId": tb.row.student_id, "courseId": tb.row.course_id },
+        "book": { "title": tb.book.title, "publisher": tb.book.publisher, "isbn": tb.book.isbn },
+        "nodes": t.iter().map(outline_tree).collect::<Vec<_>>(),
+    });
+    if let Some(p) = find_forbidden(&out, "$") {
+        return Err(CoreError::internal(format!("forbidden key {p} in a textbook outline")));
+    }
+    Ok(out)
+}
+
 /// The textbook's structure as a pack (no answer keys, no progress). A household can mark it
 /// "unreviewed" (the default) or "self_checked" (checked against their own copy).
 pub async fn export(pool: &Pool, actor: &Actor, textbook_id: &str, review_status: Option<&str>) -> CoreResult<Value> {
@@ -304,5 +336,31 @@ mod tests {
         import(&pool, &w.actor, &b, &exported).await.unwrap();
         let again = export(&pool, &w.actor, &b, None).await.unwrap();
         assert_eq!(exported["nodes"], again["nodes"]);
+    }
+
+    #[tokio::test]
+    async fn outline_is_structure_only() {
+        let pool = open_in_memory().await.unwrap();
+        let w = week(&pool).await;
+        let a = sample_textbook(&pool, &w).await;
+        import(&pool, &w.actor, &a, &sample()).await.unwrap();
+        sqlx::query(
+            "INSERT INTO answer_key (id,household_id,textbook_id,problem_label,answer) VALUES ('k1',?,?,'1.1.1','secret-answer-forty-two')",
+        )
+        .bind(&w.actor.household_id)
+        .bind(&a)
+        .execute(&pool)
+        .await
+        .unwrap();
+        let o = outline(&pool, &w.actor, &a).await.unwrap();
+        assert_eq!(o["textbook"]["id"], json!(a));
+        assert_eq!(o["nodes"][0]["children"][0]["children"][0]["problemCount"], json!(8));
+        assert!(o["nodes"][0]["id"].is_string());
+        let text = o.to_string();
+        assert!(!text.contains("secret-answer"), "never the answer key");
+        for key in ["\"status\"", "\"textbookId\"", "\"parentId\"", "\"position\""] {
+            assert!(!text.contains(key), "{key} is not part of an outline");
+        }
+        assert!(find_forbidden(&o, "$").is_none());
     }
 }

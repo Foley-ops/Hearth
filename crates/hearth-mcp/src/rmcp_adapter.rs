@@ -31,7 +31,6 @@ pub(crate) enum Auth {
     Token(Arc<str>),
     /// Unit tests: a fixed caller.
     #[cfg(test)]
-    #[allow(dead_code, reason = "used by the tool, resource and prompt tests from S305")]
     Fixed(Caller),
 }
 
@@ -55,7 +54,6 @@ impl<S: McpSurface> RmcpServer<S> {
     }
 
     #[cfg(test)]
-    #[allow(dead_code, reason = "used by the tool, resource and prompt tests from S305")]
     pub(crate) fn fixed(surface: S, caller: Caller) -> Self {
         Self { surface, auth: Auth::Fixed(caller) }
     }
@@ -130,7 +128,7 @@ impl<S: McpSurface> ServerHandler for RmcpServer<S> {
         ctx: RequestContext<RoleServer>,
     ) -> Result<ListToolsResult, ErrorData> {
         let caller = self.caller(&ctx).await?;
-        self.surface.log_list(&caller, "tools/list").await;
+        self.surface.log_list(&caller, "tools/list").await.map_err(to_error)?;
         Ok(ListToolsResult::with_all_items(self.surface.tools(caller.scope).iter().map(to_tool).collect()))
     }
 
@@ -166,7 +164,7 @@ impl<S: McpSurface> ServerHandler for RmcpServer<S> {
         ctx: RequestContext<RoleServer>,
     ) -> Result<ListResourceTemplatesResult, ErrorData> {
         let caller = self.caller(&ctx).await?;
-        self.surface.log_list(&caller, "resources/templates/list").await;
+        self.surface.log_list(&caller, "resources/templates/list").await.map_err(to_error)?;
         Ok(ListResourceTemplatesResult::with_all_items(
             self.surface
                 .templates()
@@ -199,7 +197,7 @@ impl<S: McpSurface> ServerHandler for RmcpServer<S> {
         ctx: RequestContext<RoleServer>,
     ) -> Result<ListPromptsResult, ErrorData> {
         let caller = self.caller(&ctx).await?;
-        self.surface.log_list(&caller, "prompts/list").await;
+        self.surface.log_list(&caller, "prompts/list").await.map_err(to_error)?;
         Ok(ListPromptsResult::with_all_items(self.surface.prompts().iter().map(to_prompt).collect()))
     }
 

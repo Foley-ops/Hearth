@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, answer IDEA.md questions 1–10 and IDEA_ADDENDUM.md questions 11–15.
 
-**Current step:** S304
+**Current step:** S305
 
 ## Starting point (S233)
 
@@ -273,7 +273,7 @@ New deferrals this plan will need (logged when their steps run): the maintainers
 ### Phase 23 — MCP server
 
 - [x] S303 · Command annotations — 8c32665
-- [ ] S304 · MCP crate
+- [x] S304 · MCP crate — f46848b
 - [ ] S305 · Tools from the registry
 - [ ] S306 · Resources and prompts
 - [ ] S307 · Draft tools
