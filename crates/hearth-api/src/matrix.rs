@@ -338,6 +338,10 @@ pub const ROWS: &[Row] = &[
     ("mcp.resource.textbookStructure", "{}", [D, D, D, D]),
     ("mcp.resource.progress", "{}", [D, D, D, D]),
     ("mcp.resource.compliance", "{}", [D, D, D, D]),
+    // Connected AI apps (S308): guardians only.
+    ("mcp.connection.list", "{}", [A, D, D, D]),
+    ("mcp.connection.create", r#"{"appName":"x","scope":"read","transport":"http"}"#, [A, D, D, D]),
+    ("mcp.connection.revoke", r#"{"id":"missing"}"#, [A, D, D, D]),
 ];
 
 pub fn fill(k: &Kit, s: &str) -> Value {

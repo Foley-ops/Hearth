@@ -255,6 +255,12 @@ pub async fn apply(pool: &Pool, blobs: &BlobStore, bytes: &[u8]) -> CoreResult<B
                 .rows_affected();
             inserted.insert(t.clone(), n);
         }
+        // Connected AI apps come across for the AI log (their names), but their tokens never come
+        // alive on another machine: every imported connection is revoked (ADR-107).
+        sqlx::query("UPDATE mcp_connection SET revoked_at=? WHERE revoked_at IS NULL")
+            .bind(crate::time::now_iso())
+            .execute(&mut *conn)
+            .await?;
         let problems: Vec<(String, i64, String, i64)> =
             sqlx::query_as("PRAGMA foreign_key_check").fetch_all(&mut *conn).await.unwrap_or_default();
         if !problems.is_empty() {
@@ -365,6 +371,47 @@ mod tests {
         // Students cannot export.
         let eli = Actor { role: crate::auth::Role::Student, student_id: Some(w.eli.clone()), ..w.actor.clone() };
         assert!(export_zip(&pool, &blobs, &eli).await.is_err());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// S308: an imported connection keeps its name but its token is revoked.
+    #[tokio::test]
+    async fn imported_connections_are_revoked() {
+        use crate::mcp::Transport;
+        use crate::mcp::connections::{self, AuthFailure, NewConnection};
+        let pool = open_in_memory().await.unwrap();
+        let (_, user) = crate::auth::users::setup_guardian(
+            &pool,
+            crate::auth::users::SetupGuardian {
+                guardian_name: "Sam".into(),
+                login: "sam".into(),
+                password: "correct horse battery".into(),
+                household_name: "Home".into(),
+                jurisdiction_id: "US-TX".into(),
+                timezone: "America/Chicago".into(),
+            },
+        )
+        .await
+        .unwrap();
+        let actor = user.actor().unwrap();
+        let n = NewConnection {
+            app_name: "Desk app".into(),
+            scope: crate::mcp::Scope::Read,
+            transport: Transport::Http,
+            acknowledge_admin: false,
+        };
+        let c = connections::create_at(&pool, &actor, n, false, crate::time::now_utc()).await.unwrap();
+        let dir = std::env::temp_dir().join(format!("hearth-export-{}", crate::ids::new_id()));
+        let zip = export_zip(&pool, &BlobStore::new(&dir.join("a")), &actor).await.unwrap();
+        let fresh = open_in_memory().await.unwrap();
+        apply(&fresh, &BlobStore::new(&dir.join("b")), &zip).await.unwrap();
+        let name: String = sqlx::query_scalar("SELECT app_name FROM mcp_connection").fetch_one(&fresh).await.unwrap();
+        assert_eq!(name, "Desk app");
+        let r = connections::authenticate_at(&fresh, &c.token, Transport::Http, crate::time::now_utc()).await;
+        assert!(matches!(r, Err(AuthFailure::Revoked { .. })), "{r:?}");
+        assert!(connections::list(&fresh, &actor).await.unwrap().is_empty());
+        // The original install is untouched.
+        assert!(connections::authenticate_at(&pool, &c.token, Transport::Http, crate::time::now_utc()).await.is_ok());
         let _ = std::fs::remove_dir_all(dir);
     }
 }

@@ -1,6 +1,7 @@
 //! In-process MCP tests: a real rmcp client talks to [`RmcpServer`] over an in-memory pipe, against
 //! the fixture household (`hearth_api::testkit::Kit`). No network, no AI model.
 
+mod connections;
 mod draft_tools;
 mod read_tools;
 mod resources_prompts;

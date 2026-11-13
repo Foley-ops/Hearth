@@ -3,6 +3,7 @@
 //! row it holds metadata only, never arguments or results (ADR-100).
 
 use super::Caller;
+use super::connections::AuthFailure;
 use crate::CoreResult;
 use crate::ai::DataClass;
 use crate::ai::ledger::{self, CallRecord};
@@ -21,6 +22,42 @@ pub async fn log_call(pool: &Pool, caller: &Caller, what: &str, class: DataClass
             feature_key: Some(&feature_key),
             mcp_app_id: Some(&caller.connection_id),
             data_class: class,
+            provider_id: None,
+            model: None,
+        },
+        outcome,
+    )
+    .await
+}
+
+/// Write one row for a token that named a connection but was refused: revoked, expired, its
+/// creator no longer a guardian there, or used over the wrong transport. The row names the
+/// connection (actor `app:<id>`), feature key `mcp:auth`, class D0. A token that names no
+/// connection, or a database failure, has no household to log under: a warning goes to the server
+/// log instead (never the token).
+pub async fn log_denial(pool: &Pool, f: &AuthFailure) -> CoreResult<()> {
+    let (household_id, id, outcome) = match f {
+        AuthFailure::Revoked { household_id, id } => (household_id, id, "denied_revoked"),
+        AuthFailure::Expired { household_id, id } => (household_id, id, "denied_expired"),
+        AuthFailure::NotGuardian { household_id, id } => (household_id, id, "denied_owner"),
+        AuthFailure::WrongTransport { household_id, id } => (household_id, id, "denied_transport"),
+        AuthFailure::Unknown => {
+            tracing::warn!("MCP: refused an unknown connection token");
+            return Ok(());
+        }
+        AuthFailure::Internal(e) => {
+            tracing::warn!("MCP: could not check a connection token: {e}");
+            return Ok(());
+        }
+    };
+    ledger::record(
+        pool,
+        &CallRecord {
+            household_id,
+            actor: format!("app:{id}"),
+            feature_key: Some("mcp:auth"),
+            mcp_app_id: Some(id),
+            data_class: DataClass::D0,
             provider_id: None,
             model: None,
         },

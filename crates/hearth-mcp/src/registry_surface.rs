@@ -2,8 +2,8 @@
 //!
 //! Tools are generated from the annotated commands (S305, ADR-104), and so are resources: a
 //! resource URI maps to its command and payload (S306, ADR-105). Prompts are static. Draft tools
-//! only write pending drafts (S307, ADR-106). Connection tokens arrive in S308; until then every
-//! token is refused.
+//! only write pending drafts (S307, ADR-106). Connection tokens are checked on every request
+//! (S308, ADR-107).
 
 use std::sync::Arc;
 
@@ -11,7 +11,8 @@ use hearth_api::{App, Ctx, McpKind, Registry};
 use hearth_core::ai::DataClass;
 use hearth_core::ai::policy::Denial;
 use hearth_core::ai::validate::{self, Validator};
-use hearth_core::mcp::log::log_call;
+use hearth_core::mcp::connections;
+use hearth_core::mcp::{log_call, log_denial};
 use hearth_core::{CoreError, CoreResult};
 use serde_json::Value;
 
@@ -343,7 +344,26 @@ impl McpSurface for RegistrySurface {
         self.log(caller, what, DataClass::D0, "ok").await
     }
 
-    async fn authenticate(&self, _token: &str, _transport: Transport) -> Result<Caller, ProtocolError> {
-        Err(ProtocolError::Unauthenticated)
+    async fn authenticate(&self, token: &str, transport: Transport) -> Result<Caller, ProtocolError> {
+        // A hosted Hearth issues no static tokens: apps sign in (OAuth, S311; Critique A5). A static
+        // token is checked as if it had arrived for sign-in, so a known connection is refused as
+        // the wrong transport (and logged `denied_transport`, Critique A1) before anything else is
+        // read or touched; an OAuth row has no token hash, so that check can never succeed.
+        let hosted = self.app.config.server.hosted && transport != Transport::Oauth;
+        let checked_as = if hosted { Transport::Oauth } else { transport };
+        let result =
+            connections::authenticate_at(&self.app.pool, token, checked_as, hearth_core::time::now_utc()).await;
+        match result {
+            Ok(caller) if !hosted => Ok(caller),
+            Ok(_) => Err(ProtocolError::Unauthenticated),
+            Err(f) => {
+                // A refused known connection is in the AI log; if that write fails the request is
+                // still refused.
+                if let Err(e) = log_denial(&self.app.pool, &f).await {
+                    tracing::warn!("MCP: could not log a refused connection: {e}");
+                }
+                Err(ProtocolError::Unauthenticated)
+            }
+        }
     }
 }

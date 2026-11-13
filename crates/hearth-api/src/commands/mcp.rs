@@ -2,6 +2,8 @@
 //! wrapper with an MCP annotation and an allow-listed output, so existing UI commands are never
 //! exposed as they are. Only connected apps reach these (see the gate in `Registry::call`).
 //! Read tools (S305), resources (S306) and draft tools (S307, which only write pending drafts).
+//! The guardian manages connections with plain UI commands (`mcp.connection.*`, S308), which no
+//! connected app can reach.
 //! Resources are the same kind of command as tools (ADR-105): the MCP layer maps a resource URI to
 //! its command and payload.
 //!
@@ -16,6 +18,7 @@ use chrono::{Duration, NaiveDate, NaiveTime, Utc};
 use hearth_core::ai::DataClass::{self, D0, D1, D2};
 use hearth_core::drafts::{self, NewDraft, Source};
 use hearth_core::grading::math::Average;
+use hearth_core::mcp::connections::{self, NewConnection};
 use hearth_core::mcp::{Caller, Scope};
 use hearth_core::scheduler::blocks::{self, Block, NewBlock};
 use hearth_core::scheduler::conflicts::all_occurrences;
@@ -1790,7 +1793,39 @@ const ENTRIES: &[Entry] = &[
     ),
 ];
 
+// --- Connections (S308): ordinary UI commands for the guardian, never reachable by an app ------
+
+async fn conn_list(ctx: Ctx, _v: Value) -> CoreResult<Value> {
+    ok(connections::list(ctx.pool(), ctx.actor()?).await?)
+}
+
+/// `{appName, scope, transport, acknowledgeAdmin?}` → `{connection, token, householdId}`. The token
+/// is in this response only; Hearth keeps its hash.
+async fn conn_create(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let n: NewConnection = parse(v)?;
+    let actor = ctx.actor()?;
+    let created = connections::create_at(ctx.pool(), actor, n, ctx.app.config.server.hosted, Utc::now()).await?;
+    Ok(serde_json::json!({
+        "connection": created.connection,
+        "token": created.token,
+        "householdId": actor.household_id,
+    }))
+}
+
+#[derive(Deserialize)]
+struct ConnId {
+    id: String,
+}
+
+async fn conn_revoke(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let r: ConnId = parse(v)?;
+    ok(connections::revoke_at(ctx.pool(), ctx.actor()?, &r.id, Utc::now()).await?)
+}
+
 pub fn register(r: &mut Registry) {
+    r.add("mcp.connection.list", MinRole::Guardian, conn_list);
+    r.add("mcp.connection.create", MinRole::Guardian, conn_create);
+    r.add("mcp.connection.revoke", MinRole::Guardian, conn_revoke);
     for e in ENTRIES {
         let mcp = Mcp {
             expose: true,
@@ -2034,6 +2069,59 @@ mod tests {
             assert!(forbidden(&k.registry.call(ctx, command, json!({})).await), "{command} for a student's connection");
         }
     }
+    #[tokio::test]
+    async fn students_and_coteachers_cannot_create_connections() {
+        let k = Kit::new().await;
+        let req = json!({ "appName": "Desk app", "scope": "read", "transport": "http" });
+        // Neither a student nor a co-teacher can create, list or revoke a connection.
+        assert!(forbidden(&k.as_student(&k.eli, "mcp.connection.create", req.clone()).await));
+        assert!(forbidden(&k.as_actor(&k.coteacher, "mcp.connection.create", req.clone()).await));
+        let eli = k.student_actor(&k.eli);
+        for actor in [&eli, &k.coteacher] {
+            assert!(forbidden(&k.as_actor(actor, "mcp.connection.list", json!({})).await));
+            assert!(forbidden(&k.as_actor(actor, "mcp.connection.revoke", json!({ "id": "x" })).await));
+        }
+        // Nor through core directly.
+        let n = NewConnection {
+            app_name: "Desk app".into(),
+            scope: Scope::Read,
+            transport: Transport::Stdio,
+            acknowledge_admin: false,
+        };
+        assert!(matches!(
+            connections::create_at(&k.app.pool, &eli, n, false, Utc::now()).await,
+            Err(CoreError::Forbidden(_))
+        ));
+        // A connected app can't manage connections either, whatever its scope.
+        for command in ["mcp.connection.create", "mcp.connection.list", "mcp.connection.revoke"] {
+            let mut ctx = Ctx::new(k.app.clone(), Some(k.guardian.clone()), None);
+            ctx.mcp = Some(caller(&k.guardian, Scope::Admin));
+            assert!(forbidden(&k.registry.call(ctx, command, req.clone()).await), "{command} from an app");
+        }
+        let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM mcp_connection").fetch_one(&k.app.pool).await.unwrap();
+        assert_eq!(n, 0);
+
+        // The guardian: the token comes back once, then never again.
+        let created = k.guardian("mcp.connection.create", req.clone()).await.unwrap();
+        let token = created["token"].as_str().unwrap().to_string();
+        assert!(token.starts_with("hm1_"));
+        assert_eq!(created["householdId"], json!(k.guardian.household_id));
+        let id = created["connection"]["id"].as_str().unwrap().to_string();
+        assert_eq!(created["connection"]["appName"], "Desk app");
+        let listed = k.guardian("mcp.connection.list", json!({})).await.unwrap();
+        assert_eq!(listed.as_array().unwrap().len(), 1);
+        assert!(!listed.to_string().contains(&token[4..]), "the list never carries the token");
+        let revoked = k.guardian("mcp.connection.revoke", json!({ "id": id })).await.unwrap();
+        assert!(revoked["revokedAt"].is_string());
+        assert_eq!(k.guardian("mcp.connection.list", json!({})).await.unwrap(), json!([]));
+        let bad = json!({ "appName": "x", "scope": "owner", "transport": "http" });
+        assert!(matches!(k.guardian("mcp.connection.create", bad).await, Err(CoreError::Invalid { .. })));
+
+        // A hosted Hearth issues no static tokens.
+        let hosted = Kit::with_config(|c| c.server.hosted = true).await;
+        assert!(matches!(hosted.guardian("mcp.connection.create", req).await, Err(CoreError::Invalid { .. })));
+    }
+
     #[test]
     fn a_grade_filter_matches_grade_ranges() {
         assert_eq!(grade_number("K"), Some(0));

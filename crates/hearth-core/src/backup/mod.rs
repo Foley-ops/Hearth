@@ -12,8 +12,9 @@ use crate::blobs::BlobStore;
 use crate::db::Pool;
 use crate::{CoreError, CoreResult};
 
-/// Tables restore leaves alone: migration bookkeeping and who is signed in right now.
-const KEEP: [&str; 2] = ["_sqlx_migrations", "session"];
+/// Tables restore leaves alone: migration bookkeeping, who is signed in right now, and connected
+/// AI apps (a restore must never bring back a token revoked after the backup; ADR-107).
+const KEEP: [&str; 3] = ["_sqlx_migrations", "session", "mcp_connection"];
 /// Tables the preview counts.
 const COUNTED: [&str; 8] =
     ["student", "schedule_block", "assignment", "submission", "grade", "reading_entry", "attachment", "portfolio_item"];
@@ -201,6 +202,15 @@ pub async fn restore(pool: &Pool, blobs: &BlobStore, dir: &Path, id: &str, at: D
             .execute(&mut *conn)
             .await?;
         }
+        // Kept connections whose creator (or household) is not in the backup can never run again
+        // (ADR-107) and would leave rows pointing at missing records, which a later export could
+        // not import. Remove them.
+        sqlx::query(
+            "DELETE FROM main.mcp_connection WHERE created_by NOT IN (SELECT id FROM main.app_user)
+               OR household_id NOT IN (SELECT id FROM main.household)",
+        )
+        .execute(&mut *conn)
+        .await?;
         sqlx::query("COMMIT").execute(&mut *conn).await?;
         Ok(())
     }
@@ -283,6 +293,74 @@ mod tests {
         assert_eq!(before, after);
         assert_eq!(blobs.get(&BlobStore::hash_of(png)).unwrap(), png);
         assert_eq!(list(&dir).unwrap().len(), 2);
+        let _ = std::fs::remove_dir_all(root);
+    }
+
+    /// S308 (Critique A4): restoring a backup taken before a connection was revoked does not bring
+    /// its token back.
+    #[tokio::test]
+    async fn restore_never_brings_back_a_revoked_connection() {
+        use crate::mcp::Transport;
+        use crate::mcp::connections::{self, AuthFailure, NewConnection};
+        let root = std::env::temp_dir().join(format!("hearth-backup-{}", crate::ids::new_id()));
+        let pool = crate::db::open(&root.join("db")).await.unwrap();
+        let (_, user) = crate::auth::users::setup_guardian(
+            &pool,
+            crate::auth::users::SetupGuardian {
+                guardian_name: "Sam".into(),
+                login: "sam".into(),
+                password: "correct horse battery".into(),
+                household_name: "Home".into(),
+                jurisdiction_id: "US-TX".into(),
+                timezone: "America/Chicago".into(),
+            },
+        )
+        .await
+        .unwrap();
+        let actor = user.actor().unwrap();
+        std::fs::create_dir_all(root.join("data")).unwrap();
+        let blobs = BlobStore::new(&root.join("data"));
+        let dir = root.join("backups");
+        let t0: DateTime<Utc> = "2026-11-12T06:00:00Z".parse().unwrap();
+        let n = |name: &str| NewConnection {
+            app_name: name.into(),
+            scope: crate::mcp::Scope::Read,
+            transport: Transport::Http,
+            acknowledge_admin: false,
+        };
+        let c = connections::create_at(&pool, &actor, n("Desk app"), false, t0).await.unwrap();
+        let b = now(&pool, &blobs, &dir, "manual", t0).await.unwrap();
+        connections::revoke_at(&pool, &actor, &c.connection.id, t0 + chrono::Duration::hours(1)).await.unwrap();
+        let later = connections::create_at(&pool, &actor, n("Later app"), false, t0 + chrono::Duration::hours(2))
+            .await
+            .unwrap();
+        // A second guardian added after the backup makes a connection; the backup has no such user.
+        sqlx::query(
+            "INSERT INTO app_user (id,household_id,role,display_name,created_at,updated_at)
+             VALUES ('u-kim',?,'guardian','Kim',?,?)",
+        )
+        .bind(&actor.household_id)
+        .bind("2026-11-12T08:00:00Z")
+        .bind("2026-11-12T08:00:00Z")
+        .execute(&pool)
+        .await
+        .unwrap();
+        let kim = crate::auth::Actor { user_id: "u-kim".into(), ..actor.clone() };
+        let orphan =
+            connections::create_at(&pool, &kim, n("Kim's app"), false, t0 + chrono::Duration::hours(2)).await.unwrap();
+        restore(&pool, &blobs, &dir, &b.id, t0 + chrono::Duration::hours(3)).await.unwrap();
+        let at = t0 + chrono::Duration::hours(4);
+        let r = connections::authenticate_at(&pool, &c.token, Transport::Http, at).await;
+        assert!(matches!(r, Err(AuthFailure::Revoked { .. })), "{r:?}");
+        // The live table is kept as it is, so a connection made after the backup still works.
+        assert!(connections::authenticate_at(&pool, &later.token, Transport::Http, at).await.is_ok());
+        // A connection whose creator the backup doesn't have is gone, and no row points nowhere.
+        let r = connections::authenticate_at(&pool, &orphan.token, Transport::Http, at).await;
+        assert_eq!(r, Err(AuthFailure::Unknown));
+        let dangling: Vec<(String, i64, String, i64)> =
+            sqlx::query_as("PRAGMA foreign_key_check").fetch_all(&pool).await.unwrap();
+        assert!(dangling.is_empty(), "{dangling:?}");
+        pool.close().await;
         let _ = std::fs::remove_dir_all(root);
     }
 

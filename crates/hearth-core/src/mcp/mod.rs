@@ -3,7 +3,10 @@
 
 use serde::{Deserialize, Serialize};
 
+pub mod connections;
 pub mod log;
+
+pub use self::log::{log_call, log_denial};
 
 /// What a connected AI app may do (AI_INTEGRATION §3.3). Ordered: `Read < Draft < Admin`, and a
 /// higher scope includes everything a lower one allows.

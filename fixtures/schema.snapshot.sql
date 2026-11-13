@@ -14,6 +14,7 @@ CREATE INDEX course_source_pack ON course(source_pack_id);
 CREATE INDEX external_result_student ON external_result(student_id, taken_on);
 CREATE UNIQUE INDEX household_signin_code ON household(signin_code);
 CREATE INDEX item_attempt_by_student ON item_attempt(student_id, at);
+CREATE INDEX mcp_connection_by_household ON mcp_connection(household_id, created_at);
 CREATE UNIQUE INDEX mcp_connection_token ON mcp_connection(token_hash);
 CREATE INDEX note_student ON note(student_id, on_date);
 CREATE INDEX plugin_call_log_plugin ON plugin_call_log(household_id, plugin_id, at);
@@ -165,8 +166,17 @@ CREATE TABLE lesson (id TEXT PRIMARY KEY, unit_id TEXT NOT NULL REFERENCES unit(
   status TEXT NOT NULL DEFAULT 'planned' CHECK (status IN ('planned','in_progress','done','skipped')),
   created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
 CREATE TABLE mcp_connection (id TEXT PRIMARY KEY, household_id TEXT NOT NULL REFERENCES household(id),
-  app_name TEXT NOT NULL, scope TEXT NOT NULL, token_hash TEXT NOT NULL, created_at TEXT NOT NULL,
-  expires_at TEXT NOT NULL, last_used_at TEXT, revoked INTEGER NOT NULL DEFAULT 0);
+  created_by TEXT NOT NULL REFERENCES app_user(id),
+  app_name TEXT NOT NULL,
+  scope TEXT NOT NULL CHECK (scope IN ('read','draft','admin')),
+  transport TEXT NOT NULL CHECK (transport IN ('stdio','http','oauth')),
+  token_hash TEXT,
+  oauth_client_id TEXT,
+  admin_acknowledged_at TEXT,
+  created_at TEXT NOT NULL, expires_at TEXT NOT NULL, last_used_at TEXT,
+  revoked_at TEXT, revoked_by TEXT,
+  CHECK ((transport = 'oauth') = (token_hash IS NULL)),
+  CHECK (scope <> 'admin' OR admin_acknowledged_at IS NOT NULL));
 CREATE TABLE metric_snapshot (student_id TEXT NOT NULL REFERENCES student(id), metric_key TEXT NOT NULL,
   range_key TEXT NOT NULL, computed_at TEXT NOT NULL, json TEXT NOT NULL,
   PRIMARY KEY (student_id, metric_key, range_key));

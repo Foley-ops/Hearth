@@ -326,3 +326,36 @@ async fn m0038_mcp_drafts() {
         .unwrap();
     assert_eq!(n, 1, "ai_draft.mcp_app_id");
 }
+
+/// S308: connected AI apps. The scope and transport are checked, admin needs the acknowledgment,
+/// and only OAuth rows (hosted sign-in) have no token hash.
+#[tokio::test]
+async fn m0039_mcp_connection() {
+    let pool = assert_tables(&["mcp_connection"]).await;
+    household(&pool).await;
+    sqlx::query("INSERT INTO app_user (id,household_id,role,display_name,created_at,updated_at) VALUES ('u','h','guardian','X',?,?)")
+        .bind(NOW).bind(NOW).execute(&pool).await.unwrap();
+    let insert = |id: &'static str,
+                  scope: &'static str,
+                  transport: &'static str,
+                  hash: Option<&'static str>,
+                  ack: Option<&'static str>| {
+        sqlx::query("INSERT INTO mcp_connection (id,household_id,created_by,app_name,scope,transport,token_hash,admin_acknowledged_at,created_at,expires_at) VALUES (?,'h','u','App',?,?,?,?,?,?)")
+            .bind(id).bind(scope).bind(transport).bind(hash).bind(ack).bind(NOW).bind(NOW)
+    };
+    assert!(insert("a", "owner", "http", Some("h1"), None).execute(&pool).await.is_err(), "unknown scope");
+    assert!(
+        insert("b", "admin", "http", Some("h2"), None).execute(&pool).await.is_err(),
+        "admin needs the acknowledgment"
+    );
+    assert!(insert("c", "read", "stdio", None, None).execute(&pool).await.is_err(), "a stdio row needs a token hash");
+    assert!(insert("d", "read", "oauth", Some("h3"), None).execute(&pool).await.is_err(), "an oauth row has no token");
+    assert!(insert("e", "read", "ws", Some("h4"), None).execute(&pool).await.is_err(), "unknown transport");
+    insert("f", "admin", "http", Some("h5"), Some(NOW)).execute(&pool).await.unwrap();
+    insert("g", "draft", "oauth", None, None).execute(&pool).await.unwrap();
+    insert("i", "read", "oauth", None, None).execute(&pool).await.unwrap();
+    assert!(insert("j", "read", "stdio", Some("h5"), None).execute(&pool).await.is_err(), "token hashes are unique");
+    let cols: Vec<String> =
+        sqlx::query_scalar("SELECT name FROM pragma_table_info('mcp_connection')").fetch_all(&pool).await.unwrap();
+    assert!(!cols.iter().any(|c| c == "revoked"), "revoked_at replaces the flag");
+}
