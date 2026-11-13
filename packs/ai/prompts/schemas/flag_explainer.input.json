@@ -1,0 +1,113 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "flag_explainer input: one stored progress flag as code wrote it, flattened (never ids, notes or birthdates)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["student", "flag", "otherFlags"],
+  "properties": {
+    "student": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "grade"],
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "grade": {
+          "type": "string",
+          "maxLength": 40
+        }
+      }
+    },
+    "flag": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "title",
+        "detail",
+        "rule",
+        "chart",
+        "facts",
+        "thresholds",
+        "from",
+        "to"
+      ],
+      "properties": {
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "detail": {
+          "type": "string",
+          "maxLength": 400
+        },
+        "rule": {
+          "type": "string",
+          "maxLength": 300
+        },
+        "chart": {
+          "type": "string",
+          "maxLength": 3
+        },
+        "facts": {
+          "type": "array",
+          "maxItems": 12,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "value"],
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40
+              },
+              "value": {
+                "type": "string",
+                "maxLength": 200
+              }
+            }
+          }
+        },
+        "thresholds": {
+          "type": "array",
+          "maxItems": 12,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "value"],
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40
+              },
+              "value": {
+                "type": "string",
+                "maxLength": 200
+              }
+            }
+          }
+        },
+        "from": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "to": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        }
+      }
+    },
+    "otherFlags": {
+      "type": "array",
+      "maxItems": 3,
+      "items": {
+        "type": "string",
+        "maxLength": 200
+      }
+    }
+  }
+}

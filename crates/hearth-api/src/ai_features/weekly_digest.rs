@@ -18,7 +18,7 @@ use hearth_core::{CoreError, CoreResult, students, time};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
-use super::common::{self, short_range};
+use super::common::{self, cut, short_range};
 use super::{AiFeature, Context, Refs, Schedule};
 use crate::Ctx;
 use crate::commands::proposals::{Proposal, at, required_text};
@@ -58,11 +58,6 @@ fn week_of(req: Option<&str>, today: NaiveDate) -> CoreResult<NaiveDate> {
         return Err(CoreError::invalid("weekOf", "Pick one of the last four weeks"));
     }
     Ok(d)
-}
-
-/// At most `n` characters (schema limits; a code-written title is never cut in practice).
-fn cut(s: &str, n: usize) -> String {
-    s.chars().take(n).collect()
 }
 
 /// One decimal, as the Progress page shows hours and paces.

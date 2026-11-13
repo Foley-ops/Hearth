@@ -52,6 +52,7 @@ use crate::commands::proposals::Proposal;
 
 pub mod common;
 pub mod evidence;
+pub mod flag_explainer;
 pub mod overnight;
 pub mod run;
 pub mod weekly_digest;
@@ -219,7 +220,8 @@ pub const TEXT_FALLBACK: &[&str] = &["weekly_digest", "flag_explainer", "leveled
 
 /// Every feature Hearth ships, one line per Phase 24 step.
 pub static CATALOG: &[&'static dyn AiFeature] = &[
-    &weekly_digest::WeeklyDigest, // S317
+    &weekly_digest::WeeklyDigest,   // S317
+    &flag_explainer::FlagExplainer, // S318
 ];
 
 #[cfg(test)]

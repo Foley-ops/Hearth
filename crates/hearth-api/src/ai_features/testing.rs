@@ -370,3 +370,56 @@ impl AiKit {
         out
     }
 }
+
+/// A `section_slowdown` (B1) flag on `textbook` as the rule writes one, ending `today`: section
+/// "1.2" took 42 minutes against a usual 18.
+pub(crate) fn slowdown_flag(textbook: &str, today: chrono::NaiveDate) -> hearth_core::analytics::flags::Flag {
+    hearth_core::analytics::flags::Flag {
+        rule: "section_slowdown".into(),
+        metric: "B1".into(),
+        subject: textbook.into(),
+        title: "Section 1.2 took about 2.3 times as long as usual".into(),
+        detail: "About 42 active minutes. Eli's typical section in Sample Math 5 takes 18 minutes.".into(),
+        rule_text: "section time > 2 × median, or the latest 3 above the 75th percentile; 5+ sections".into(),
+        severity: 2,
+        numbers: json!({ "section": "1.2", "minutes": 42.0, "median": 18.0 }),
+        thresholds: json!({ "factor": 2.0, "percentile": 75.0, "minSections": 5 }),
+        from: today,
+        to: today,
+    }
+}
+
+/// Store a flag for `student` with `status` (`active`, `snoozed`, `dismissed`, `resolved`), as the
+/// nightly check would. Tests store flags directly so each one controls the flag exactly; only
+/// paths that never refresh flags may rely on it. Returns the flag id.
+pub(crate) async fn seed_flag(
+    k: &Kit,
+    student: &str,
+    flag: &hearth_core::analytics::flags::Flag,
+    status: &str,
+) -> String {
+    let id = hearth_core::ids::new_id();
+    let at = chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string();
+    sqlx::query(
+        "INSERT INTO progress_flag (id, household_id, student_id, rule, fingerprint, flag_json, status, raised_at, updated_at)
+         VALUES (?,?,?,?,?,?,?,?,?)",
+    )
+    .bind(&id)
+    .bind(&k.guardian.household_id)
+    .bind(student)
+    .bind(&flag.rule)
+    .bind(format!("{}:{}", flag.rule, flag.subject))
+    .bind(serde_json::to_string(flag).unwrap())
+    .bind(status)
+    .bind(&at)
+    .bind(&at)
+    .execute(&k.app.pool)
+    .await
+    .unwrap();
+    id
+}
+
+/// A flag's stored status.
+pub(crate) async fn flag_status(k: &Kit, id: &str) -> String {
+    sqlx::query_scalar("SELECT status FROM progress_flag WHERE id=?").bind(id).fetch_one(&k.app.pool).await.unwrap()
+}

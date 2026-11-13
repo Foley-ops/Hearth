@@ -1,0 +1,12 @@
+{
+  "json": {
+    "meaning": "The last section took 42 minutes, more than twice Student A's usual 18 minutes for this book. Hearth raises this flag when one section takes more than twice the usual time.",
+    "otherReasons": [
+      "The section may simply be longer or harder than the ones before it.",
+      "Active time is an estimate; a page left open can add minutes."
+    ],
+    "toCheck": [
+      "Look at how many problems the section has compared with the others."
+    ]
+  }
+}

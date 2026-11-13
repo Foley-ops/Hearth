@@ -3,10 +3,11 @@
 //! household-scoped hearth-core functions.
 
 use chrono::{DateTime, Datelike, Duration, NaiveDate, Utc, Weekday};
+use hearth_core::analytics::lifecycle::{self, StoredFlag};
 use hearth_core::students::Student;
 use hearth_core::templates::pacing;
 use hearth_core::terms::{self, SchoolCalendar};
-use hearth_core::{CoreResult, household, time};
+use hearth_core::{CoreError, CoreResult, household, time};
 use serde_json::{Value, json};
 
 use crate::Ctx;
@@ -41,6 +42,23 @@ pub fn student_brief(s: &Student) -> Value {
 pub async fn local_today(ctx: &Ctx, now: DateTime<Utc>) -> CoreResult<NaiveDate> {
     let h = household::get(ctx.pool(), &ctx.actor()?.household_id).await?;
     Ok(time::local_date(now, h.tz()))
+}
+
+/// At most `n` characters (schema limits; a code-written title is never cut in practice).
+pub fn cut(s: &str, n: usize) -> String {
+    s.chars().take(n).collect()
+}
+
+/// A flag of this household that is still open (active, or snoozed for now). Guardians only and
+/// household-scoped (`lifecycle::get`: another household's flag is NotFound); a dismissed or
+/// resolved flag is Invalid, so nothing is explained about a finding that is gone.
+pub async fn live_flag(ctx: &Ctx, id: &str) -> CoreResult<StoredFlag> {
+    let f = lifecycle::get(ctx.pool(), ctx.actor()?, id).await?;
+    if f.status == "active" || f.status == "snoozed" {
+        Ok(f)
+    } else {
+        Err(CoreError::invalid("flagId", "This flag is no longer active"))
+    }
 }
 
 const MON_FRI: [Weekday; 5] = [Weekday::Mon, Weekday::Tue, Weekday::Wed, Weekday::Thu, Weekday::Fri];

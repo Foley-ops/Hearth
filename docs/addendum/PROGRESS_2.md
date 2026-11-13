@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, answer IDEA.md questions 1–10 and IDEA_ADDENDUM.md questions 11–15.
 
-**Current step:** S317
+**Current step:** S318
 
 ## Starting point (S233)
 
@@ -289,7 +289,7 @@ New deferrals this plan will need (logged when their steps run): the maintainers
 ### Phase 24 — Guardian AI features
 
 - [x] S316 · Feature framework — 0976030
-- [ ] S317 · Weekly progress digest
+- [x] S317 · Weekly progress digest — 6c9800e
 - [ ] S318 · Flag explainer
 - [ ] S319 · Struggle playbook
 - [ ] S320 · Mastery gap review
@@ -548,3 +548,7 @@ A review workflow checked Phase 23 (the MCP server, S303–S314). There was one 
 - S317: A household with more than 8 active students gets a digest of the first 8 (the input schema's limit). Splitting into two drafts would cover the rest.
 - S317: Flags are listed as the Progress page shows them today (at most 3 per child), not the flags that were open during an earlier `weekOf`.
 - S317: The Today digest card shows the newest pending digest only; once it is accepted or discarded the card offers to write a new one, even for the same week (a second run stores a second draft; D2 is never cached).
+- S318: The pseudonymizer skips a label set when the text to send already looks like one, case-insensitively (`(?i)\b(Student|Parent|Teacher|Household)\s+[a-z]{1,2}\b`), so plain template wording such as "the parent in plain words" or "a student is…" switches every name to "Learner A". Fixture answers written with "Student A" then come back unrestored (with "Check names"). The flag explainer's template was reworded; a shared test that no shipped template body matches any label set's pattern would catch this for the later steps, or the check could look only for a capital label letter.
+- S318: `lifecycle::list` (used for the explainer's "other open flags") also re-activates flags whose snooze has run out, as the Progress page does on every view. That is the flag lifecycle's own housekeeping, not an AI change, but it means an explainer run can be the moment an expired snooze is cleared.
+- S318: When "Explain (AI)" finishes, its "Draft ready… Open the drafts inbox" line sits inside the flag card's button row (AiAction renders it under its own button), so on a wide card the line sits between "Explain (AI)" and "Snooze". Cosmetic; an AiAction `status` slot outside the row would tidy it.
+- S318: Every flag card's "Explain (AI)" button has the same accessible name, while "Snooze" and "Dismiss" add the flag's title in visually hidden text. `<AiAction>` has no way to add a hidden suffix to its label; an optional `srLabel` (or `aria-describedby`) prop would let screen-reader users tell the cards' explain buttons apart.

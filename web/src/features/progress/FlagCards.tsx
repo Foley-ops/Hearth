@@ -1,6 +1,7 @@
 import { useMutationCommand } from '../../api/hooks';
 import type { Student } from '../../api/types';
 import { Button, Chip, useToast } from '../../components';
+import { AiAction } from '../../components/ai/AiAction';
 import { t } from '../../i18n';
 import { shortDate, type FlagList, type StoredFlag } from './types';
 
@@ -42,15 +43,7 @@ function showChart(f: StoredFlag) {
   el?.focus?.();
 }
 
-function FlagCard({
-  f,
-  aiEnabled,
-  onExplain,
-}: {
-  f: StoredFlag;
-  aiEnabled: boolean;
-  onExplain?: (f: StoredFlag) => void;
-}) {
+function FlagCard({ f }: { f: StoredFlag }) {
   const toast = useToast();
   const dismiss = useMutationCommand('progress.dismissFlag', INVALIDATE);
   const snooze = useMutationCommand('progress.snoozeFlag', INVALIDATE);
@@ -72,11 +65,7 @@ function FlagCard({
         <Button size="small" onClick={() => showChart(f)}>
           {t('progress.showChart')}
         </Button>
-        {aiEnabled && onExplain && (
-          <Button size="small" onClick={() => onExplain(f)}>
-            {t('progress.explain')}
-          </Button>
-        )}
+        <AiAction feature="flag_explainer" input={{ flagId: f.id }} label={t('progress.explain')} />
         {f.rule === 'long_book' && (
           <Button
             size="small"
@@ -100,19 +89,10 @@ function FlagCard({
 
 /**
  * "Worth a look" (PROGRESS_ANALYTICS §4–§5): at most three flag cards, the rest in a list.
- * "Explain (AI)" appears only when AI is turned on.
+ * "Explain (AI)" appears only while the flag explainer is on for this guardian; its answer is a
+ * draft in the drafts inbox, and the flag itself never changes.
  */
-export function FlagCards({
-  flags,
-  student,
-  aiEnabled = false,
-  onExplain,
-}: {
-  flags: FlagList;
-  student: Student;
-  aiEnabled?: boolean;
-  onExplain?: (f: StoredFlag) => void;
-}) {
+export function FlagCards({ flags, student }: { flags: FlagList; student: Student }) {
   if (flags.shown.length === 0) {
     return (
       <div className="all-clear" role="status">
@@ -124,7 +104,7 @@ export function FlagCards({
     <>
       <div className="flag-grid">
         {flags.shown.map((f) => (
-          <FlagCard key={f.id} f={f} aiEnabled={aiEnabled} onExplain={onExplain} />
+          <FlagCard key={f.id} f={f} />
         ))}
       </div>
       {flags.waiting.length > 0 && (
@@ -132,7 +112,7 @@ export function FlagCards({
           <summary>{t('progress.moreFlags', { n: flags.waiting.length })}</summary>
           <div className="flag-grid">
             {flags.waiting.map((f) => (
-              <FlagCard key={f.id} f={f} aiEnabled={aiEnabled} onExplain={onExplain} />
+              <FlagCard key={f.id} f={f} />
             ))}
           </div>
         </details>

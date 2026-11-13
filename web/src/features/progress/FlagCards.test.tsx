@@ -1,5 +1,6 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { expect, test, vi } from 'vitest';
+import { AiAction } from '../../components/ai/AiAction';
 import { axeViolations } from '../../test/axe';
 import { fixtures, renderAt, signedInGuardian } from '../../test/render';
 import { chartId, FlagCards } from './FlagCards';
@@ -14,7 +15,7 @@ test('a flag card states the finding, its numbers and rule; dismiss and snooze',
   expect(within(card).getByText('Textbooks')).toBeInTheDocument();
   expect(within(card).getByText(/takes 41 minutes/)).toBeInTheDocument();
   expect(within(card).getByText(/^Rule: section time > 2 × median/)).toBeInTheDocument();
-  expect(within(card).queryByRole('button', { name: 'Explain (AI)' })).toBeNull(); // AI is off
+  expect(within(card).queryByRole('button', { name: 'Explain (AI)' })).toBeNull(); // no AI set up
   expect(await axeViolations(container)).toEqual([]);
   fireEvent.click(within(card).getByRole('button', { name: /^Snooze 2 weeks/ }));
   await waitFor(() => expect(calls.find((c) => c.command === 'progress.snoozeFlag')?.payload).toEqual({ id: 'f1' }));
@@ -35,12 +36,53 @@ test('"Show chart" scrolls to the chart the flag belongs to', () => {
   target.remove();
 });
 
-test('"Explain (AI)" shows only when AI is on', () => {
-  signedInGuardian({});
-  const onExplain = vi.fn();
-  renderAt(<FlagCards flags={{ shown: [flag()], waiting: [] }} student={eli} aiEnabled onExplain={onExplain} />);
-  fireEvent.click(screen.getByRole('button', { name: 'Explain (AI)' }));
-  expect(onExplain).toHaveBeenCalledWith(expect.objectContaining({ id: 'f1' }));
+test('"Explain (AI)" shows only while the flag explainer is on', async () => {
+  const calls = signedInGuardian({
+    'ai.features': { features: [{ key: 'weekly_digest', label: 'Weekly digest' }], inbox: true },
+  });
+  const { unmount } = renderAt(
+    <>
+      <FlagCards flags={{ shown: [flag()], waiting: [] }} student={eli} />
+      <AiAction feature="weekly_digest" input={{}} label="Digest (AI)" />
+    </>,
+  );
+  // The features list has loaded (another feature's button shows), so the absence is real.
+  await screen.findByRole('button', { name: 'Digest (AI)' });
+  expect(screen.queryByRole('button', { name: 'Explain (AI)' })).toBeNull();
+  expect(calls.some((c) => c.command === 'ai.run')).toBe(false);
+  unmount();
+});
+
+test('"Explain (AI)" asks for a draft about that flag', async () => {
+  const calls = signedInGuardian({
+    'ai.features': { features: [{ key: 'flag_explainer', label: 'Flag explainer' }], inbox: true },
+    'ai.run': { runId: 'r1' },
+    'ai.run.poll': {
+      seq: 1,
+      done: true,
+      result: {
+        draftIds: ['d1'],
+        summary: 'About: Section 4.2 took about 2.3 times as long as usual',
+        status: 'pending',
+      },
+      error: null,
+    },
+  });
+  const { container } = renderAt(<FlagCards flags={{ shown: [flag()], waiting: [] }} student={eli} />);
+  const card = screen.getByRole('article', { name: 'Section 4.2 took about 2.3 times as long as usual' });
+  fireEvent.click(await within(card).findByRole('button', { name: 'Explain (AI)' }));
+  await waitFor(() =>
+    expect(calls.find((c) => c.command === 'ai.run')?.payload).toEqual({
+      feature: 'flag_explainer',
+      input: { flagId: 'f1' },
+    }),
+  );
+  expect(await within(card).findByRole('link', { name: 'Open the drafts inbox' })).toHaveAttribute(
+    'href',
+    '/settings/ai?tab=inbox',
+  );
+  expect(calls.some((c) => c.command.startsWith('progress.'))).toBe(false); // the flag is untouched
+  expect(await axeViolations(container)).toEqual([]);
 });
 
 test('a long-book flag can be answered with "harder or longer book"', async () => {
