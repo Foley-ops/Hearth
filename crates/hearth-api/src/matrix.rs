@@ -252,6 +252,11 @@ pub const ROWS: &[Row] = &[
     ("codeplugin.setEnabled", r#"{"id":"missing","enabled":false}"#, [A, D, D, D]),
     ("codeplugin.uninstall", r#"{"id":"missing"}"#, [A, D, D, D]),
     ("codeplugin.runReport", r#"{"pluginId":"missing","reportId":"r"}"#, [A, A, D, D]),
+    // drafts inbox (guardians only)
+    ("draft.list", "{}", [A, D, D, D]),
+    ("draft.get", r#"{"id":"missing"}"#, [A, D, D, D]),
+    ("draft.accept", r#"{"id":"missing"}"#, [A, D, D, D]),
+    ("draft.discard", r#"{"id":"missing"}"#, [A, D, D, D]),
     ("pack.list", "{}", [A, D, D, D]),
     ("pack.install", r#"{"dataBase64":"bm90IGEgemlw"}"#, [A, D, D, D]),
     ("pack.setEnabled", r#"{"id":"missing","enabled":false}"#, [A, D, D, D]),

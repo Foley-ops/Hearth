@@ -11,6 +11,7 @@ pub mod codeplugin;
 pub mod community;
 pub mod compliance;
 pub mod courses;
+pub mod drafts;
 pub mod export;
 pub mod library;
 pub mod pack;
@@ -41,6 +42,7 @@ pub fn register_all(r: &mut Registry) {
     compliance::register(r);
     schedule::register(r);
     courses::register(r);
+    drafts::register(r);
     export::register(r);
     library::register(r);
     books::register(r);
