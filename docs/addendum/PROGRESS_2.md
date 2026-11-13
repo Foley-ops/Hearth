@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, answer IDEA.md questions 1–10 and IDEA_ADDENDUM.md questions 11–15.
 
-**Current step:** S277
+**Current step:** S278
 
 ## Starting point (S233)
 
@@ -240,7 +240,7 @@ New deferrals this plan will need (logged when their steps run): the maintainers
 - [x] S274 · Flag cards — b6918e7
 - [x] S275 · Reading charts — 9491751
 - [x] S276 · Textbook charts — 79518fe
-- [ ] S277 · Grade charts
+- [x] S277 · Grade charts — 59ad4b5
 - [ ] S278 · Habits chart
 - [ ] S279 · Exports
 - [ ] S280 · Student progress view

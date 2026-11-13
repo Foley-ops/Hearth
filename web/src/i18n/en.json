@@ -1337,6 +1337,17 @@
     "c3Title": "Right on the first try, with and without hints",
     "c3Explain": "The share of problems right on the first try when the hint tutor was used, and when it wasn't. A big gap can mean hints are doing more of the work than they should.",
     "withHints": "With hints",
-    "withoutHints": "Without hints"
+    "withoutHints": "Without hints",
+    "noSchedule": "No schedule in this range yet.",
+    "subject": "Subject",
+    "allSubjects": "All subjects",
+    "d1Title": "{done} of {planned} planned school hours done",
+    "d1Label": "Planned and done school hours per week for {name}",
+    "d1Note": "School hours per week: planned (light) vs done (solid); the line counts blocks left undone",
+    "d1Explain": "For each week, the light bar is the hours planned on the schedule and the solid bar is the hours marked done. The line counts blocks whose time passed without being marked done; a line that keeps rising means work is piling up.",
+    "planned": "Planned",
+    "done": "Done",
+    "carryOvers": "Left undone",
+    "hours": "hours"
   }
 }
