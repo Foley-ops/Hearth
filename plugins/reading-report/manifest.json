@@ -1,0 +1,19 @@
+{
+  "api": "1",
+  "id": "org.hearth.example.reading-report",
+  "name": "Reading minutes report",
+  "version": "1.0.0",
+  "kind": "code",
+  "min_hearth": "0.5.0",
+  "authors": [{ "name": "Hearth maintainers" }],
+  "license": "CC0-1.0",
+  "description": "Adds a weekly reading-minutes report per student to Progress, with a CSV export. It reads names and reading logs and changes nothing.",
+  "code": {
+    "module": "plugin.wasm",
+    "exports": ["hearth_init", "run_report", "run_action"],
+    "limits": { "memory_mb": 32, "timeout_ms": 2000, "max_output_kb": 512 }
+  },
+  "capabilities": ["read:students", "read:reading", "ui:report"],
+  "ui": [{ "slot": "progress.report", "view": "ui/report.json", "title": "Reading minutes by week" }],
+  "actions": [{ "id": "export_csv", "label": "Export reading minutes (CSV)", "confirm": null }]
+}

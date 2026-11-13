@@ -497,7 +497,7 @@ mod tests {
         if kind == "code" {
             m["code"] = json!({ "module": "plugin.wasm", "exports": ["hearth_init"] });
             let wasm =
-                std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../fixtures/plugins/probe.wasm")).unwrap();
+                std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../fixtures/plugins/probe-v1.wasm")).unwrap();
             files.push(("plugin.wasm".into(), wasm));
         }
         files.push(("manifest.json".into(), m.to_string().into_bytes()));
@@ -766,5 +766,101 @@ mod example_pack {
                 .await
                 .unwrap();
         assert_eq!(dates, ["Example observance (placeholder date)", "Example celebration (placeholder date)"]);
+    }
+
+    /// S255: `org.hearth.example.reading-report` installs and its report renders from the fixture
+    /// household (`UPDATE_PACK_FIXTURES=1` rebuilds and re-signs `packs/plugins/reading-report.hpack`
+    /// from `plugins/reading-report` and `fixtures/plugins/reading-report.wasm`).
+    #[tokio::test(flavor = "multi_thread")]
+    async fn example_reading_report() {
+        use crate::books::{self, BookInput, reading};
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let hpack = root.join("packs/plugins/reading-report.hpack");
+        if std::env::var("UPDATE_PACK_FIXTURES").is_ok() {
+            let src = root.join("plugins/reading-report");
+            let m = std::fs::read(src.join("manifest.json")).unwrap();
+            let ui = std::fs::read(src.join("ui/report.json")).unwrap();
+            let wasm = std::fs::read(root.join("fixtures/plugins/reading-report.wasm")).unwrap();
+            let bytes = package::build(&[("manifest.json", &m), ("ui/report.json", &ui), ("plugin.wasm", &wasm)]);
+            std::fs::write(&hpack, maintainers_sign(&bytes)).unwrap();
+        }
+        let bytes = std::fs::read(&hpack).expect("packs/plugins/reading-report.hpack");
+        let pool = open_in_memory().await.unwrap();
+        let w = week(&pool).await;
+        let blobs = BlobStore::new(&std::env::temp_dir().join(format!("hearth-rr-{}", crate::ids::new_id())));
+        let preview = crate::plugins::preview(&pool, &w.actor, &bytes, &[]).await.unwrap();
+        assert_eq!(preview.signature["status"], "verified");
+        let opts = InstallOptions { approved: preview.requested.clone(), ..Default::default() };
+        let v = install(&pool, &blobs, &w.actor, &bytes, &opts).await.unwrap();
+        assert_eq!((v.id.as_str(), v.kind.as_str()), ("org.hearth.example.reading-report", "code"));
+
+        let book = |title: &str| BookInput { title: title.into(), kind: "reading".into(), ..Default::default() };
+        let charlotte = books::create(&pool, &w.actor, book("Charlotte's Web")).await.unwrap();
+        let hatchet = books::create(&pool, &w.actor, book("Hatchet")).await.unwrap();
+        let start = |student: &str, book: &str| reading::StartInput {
+            student_id: student.into(),
+            book_id: book.into(),
+            started_on: "2026-08-20".into(),
+            read_together: false,
+        };
+        let eli = reading::start(&pool, &w.actor, start(&w.eli, &charlotte.id)).await.unwrap();
+        let june = reading::start(&pool, &w.actor, start(&w.june, &hatchet.id)).await.unwrap();
+        for (entry, on, minutes) in [
+            (&eli.id, "2026-11-10", 30),
+            (&eli.id, "2026-11-11", 25),
+            (&june.id, "2026-11-03", 20),
+            (&eli.id, "2026-09-01", 99),
+        ] {
+            let s = reading::SessionInput {
+                entry_id: entry.clone(),
+                on_date: on.into(),
+                minutes: Some(minutes),
+                pages: None,
+                chapters: None,
+            };
+            reading::log_session(&pool, &w.actor, s).await.unwrap();
+        }
+        let now = chrono::DateTime::parse_from_rfc3339("2026-11-12T15:00:00Z").unwrap().to_utc();
+        let opts = runtime::RunOptions { now: Some(now), ..Default::default() };
+        let doc =
+            slots::render(&pool, &blobs, &w.actor, &v.id, "progress.report", "ui/report.json", Value::Null, &opts)
+                .await
+                .unwrap();
+        assert_eq!(doc["title"], "Reading minutes by week");
+        assert_eq!(doc["blocks"][0]["value"], "55 min", "this week: Eli's 30 + 25");
+        let chart = &doc["blocks"][1];
+        assert_eq!(chart["x"], json!(["Oct 5", "Oct 12", "Oct 19", "Oct 26", "Nov 2", "Nov 9"]));
+        assert_eq!(chart["series"][0], json!({ "name": "Eli", "values": [0, 0, 0, 0, 0, 55] }));
+        assert_eq!(chart["series"][1], json!({ "name": "June", "values": [0, 0, 0, 0, 20, 0] }));
+        let table = &doc["blocks"][2];
+        assert_eq!(table["columns"], json!(["Week of", "Eli", "June"]));
+        assert_eq!(table["rows"][0], json!(["Nov 9", 55, 0]));
+        // One student's tab shows only that student.
+        let one = slots::render(
+            &pool,
+            &blobs,
+            &w.actor,
+            &v.id,
+            "progress.report",
+            "ui/report.json",
+            json!({ "student_id": w.june }),
+            &opts,
+        )
+        .await
+        .unwrap();
+        assert_eq!(one["blocks"][2]["columns"], json!(["Week of", "June"]));
+        // The CSV export has the same numbers.
+        let r = actions::run(&pool, &blobs, &w.actor, &v.id, "export_csv", json!({}), &opts).await.unwrap();
+        let file = r.download.unwrap();
+        use base64::Engine;
+        let csv =
+            String::from_utf8(base64::engine::general_purpose::STANDARD.decode(file.data_base64).unwrap()).unwrap();
+        assert_eq!(csv.lines().next(), Some("week_of,Eli,June"));
+        assert_eq!(csv.lines().last(), Some("2026-11-09,55,0"));
+        // It reads only what it asked for, and proposes nothing.
+        let calls = audit_log::list(&pool, &w.actor, Some(&v.id), 100).await.unwrap();
+        assert!(calls.iter().all(|c| c.allowed));
+        let drafts: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM ai_draft").fetch_one(&pool).await.unwrap();
+        assert_eq!(drafts, 0);
     }
 }

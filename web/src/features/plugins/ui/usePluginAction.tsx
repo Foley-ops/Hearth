@@ -72,7 +72,7 @@ export function usePluginAction(): {
         >
           {asked.action.label}
         </Button>
-        <Button onClick={() => setAsked(null)}>{t('codeplugins.cancel')}</Button>
+        <Button onClick={() => setAsked(null)}>{t('common.cancel')}</Button>
       </div>
     </Dialog>
   );

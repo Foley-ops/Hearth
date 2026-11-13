@@ -10,7 +10,6 @@ workspace = true
 [dependencies]
 base64 = "0.23.1"
 chrono = "0.4.45"
-hearth-codeplugins = { version = "0.5.0", path = "../hearth-codeplugins" }
 hearth-community-client = { version = "0.5.0", path = "../hearth-community-client" }
 hearth-core = { version = "0.5.0", path = "../hearth-core" }
 serde = { version = "1.0.229", features = ["derive"] }

@@ -4,5 +4,4 @@ fixtures/schema.snapshot.sql text eol=lf
 fixtures/feeds/* -text
 *.hpack binary
 *.wasm binary
-*.hplugin binary
 *.sqlite binary

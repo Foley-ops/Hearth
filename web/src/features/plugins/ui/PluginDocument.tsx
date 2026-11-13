@@ -306,7 +306,7 @@ function PluginLink({ b }: { b: Extract<Block, { type: 'link' }> }) {
             >
               {t('pluginUi.leaveGo', { host })}
             </Button>
-            <Button onClick={() => setAsking(false)}>{t('codeplugins.cancel')}</Button>
+            <Button onClick={() => setAsking(false)}>{t('common.cancel')}</Button>
           </div>
         </Dialog>
       )}

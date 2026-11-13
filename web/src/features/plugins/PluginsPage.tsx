@@ -4,7 +4,6 @@ import { useCommand, useMutationCommand } from '../../api/hooks';
 import { Button, Card, Dialog, EmptyState, useToast } from '../../components';
 import { t } from '../../i18n';
 import { fileToBase64 } from '../../lib/download';
-import { CodePlugins } from './CodePlugins';
 import { InstallDialog, type Preview } from './InstallDialog';
 import { usePluginAction, type PluginAction } from './ui/usePluginAction';
 import './plugins.css';
@@ -97,7 +96,7 @@ function UninstallDialog({
         >
           {t('plugins.uninstallConfirm')}
         </Button>
-        <Button onClick={onClose}>{t('codeplugins.cancel')}</Button>
+        <Button onClick={onClose}>{t('common.cancel')}</Button>
       </div>
     </Dialog>
   );
@@ -170,7 +169,6 @@ export function PluginsPage() {
         </label>
       </header>
       <p className="muted small">{t('plugins.body')}</p>
-      <CodePlugins />
       {packs.data && packs.data.length === 0 && <EmptyState>{t('plugins.none')}</EmptyState>}
       {(packs.data ?? []).map((p) => (
         <Card

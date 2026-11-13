@@ -1,0 +1,22 @@
+[package]
+name = "hearth-plugin-reading-report"
+version = "1.0.0"
+edition = "2024"
+publish = false
+
+# org.hearth.example.reading-report (Plugin API v1 §12): weekly reading minutes per student as a
+# Progress report. Built on its own for wasm32-unknown-unknown; see ../README.md.
+[workspace]
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+extism-pdk = "1"
+serde_json = "1"
+chrono = { version = "0.4", default-features = false, features = ["alloc"] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true

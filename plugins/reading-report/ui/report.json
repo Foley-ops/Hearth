@@ -1,0 +1,5 @@
+{
+  "ui": "1",
+  "title": "Reading minutes by week",
+  "blocks": [{ "type": "text", "text": "Minutes come from logged reading sessions. The live report is drawn by run_report." }]
+}

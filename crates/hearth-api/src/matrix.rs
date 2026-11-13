@@ -246,12 +246,6 @@ pub const ROWS: &[Row] = &[
     ("privacy.consents", "{}", [A, D, D, D]),
     ("privacy.deleteHousehold", r#"{"confirm":"not the name"}"#, [A, D, D, D]),
     // content packs
-    ("codeplugin.inspect", r#"{"dataBase64":"bm90IGEgemlw"}"#, [A, D, D, D]),
-    ("codeplugin.install", r#"{"dataBase64":"bm90IGEgemlw","approved":[]}"#, [A, D, D, D]),
-    ("codeplugin.list", "{}", [A, A, D, D]),
-    ("codeplugin.setEnabled", r#"{"id":"missing","enabled":false}"#, [A, D, D, D]),
-    ("codeplugin.uninstall", r#"{"id":"missing"}"#, [A, D, D, D]),
-    ("codeplugin.runReport", r#"{"pluginId":"missing","reportId":"r"}"#, [A, A, D, D]),
     // drafts inbox (guardians only)
     ("draft.list", "{}", [A, D, D, D]),
     ("draft.get", r#"{"id":"missing"}"#, [A, D, D, D]),

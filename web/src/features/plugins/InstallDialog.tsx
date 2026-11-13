@@ -130,7 +130,7 @@ export function InstallDialog({
           >
             {p.installedVersion ? t('install.update') : t('install.install')}
           </Button>
-          <Button onClick={onClose}>{t('codeplugins.cancel')}</Button>
+          <Button onClick={onClose}>{t('common.cancel')}</Button>
         </div>
       </div>
     </Dialog>

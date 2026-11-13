@@ -232,12 +232,18 @@ pub fn log(_ctx: &HostCtx, input: Value) -> Result<Value, HostError> {
     Ok(json!({ "ok": true }))
 }
 
-/// `{}` → `{ utc, household_tz }`. No capability needed.
+/// `{}` → `{ utc, household_tz, local_date }`. No capability needed. `local_date` (the household's
+/// own date, YYYY-MM-DD) is an addition to §6: modules carry no time-zone database.
 pub fn now(ctx: &HostCtx, _input: Value) -> Result<Value, HostError> {
-    let tz = ctx
-        .rt
-        .block_on(crate::household::get(&ctx.pool, &ctx.actor.household_id))
-        .map(|h| h.timezone)
-        .unwrap_or_else(|_| "UTC".into());
-    Ok(json!({ "utc": ctx.now().format("%Y-%m-%dT%H:%M:%SZ").to_string(), "household_tz": tz }))
+    let hh = ctx.rt.block_on(crate::household::get(&ctx.pool, &ctx.actor.household_id)).ok();
+    let now = ctx.now();
+    let (tz, local) = match &hh {
+        Some(h) => (h.timezone.clone(), crate::time::local_date(now, h.tz())),
+        None => ("UTC".to_string(), now.date_naive()),
+    };
+    Ok(json!({
+        "utc": now.format("%Y-%m-%dT%H:%M:%SZ").to_string(),
+        "household_tz": tz,
+        "local_date": local.format("%Y-%m-%d").to_string(),
+    }))
 }
