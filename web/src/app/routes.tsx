@@ -18,6 +18,7 @@ import { AssignmentDetail } from '../features/student/AssignmentDetail';
 import { CompliancePage } from '../features/compliance/CompliancePage';
 import { LibraryPage } from '../features/library/LibraryPage';
 import { PluginsPage } from '../features/plugins/PluginsPage';
+import { PluginPage } from '../features/plugins/ui/PluginSlot';
 import { PortfolioPage } from '../features/portfolio/PortfolioPage';
 import { ReviewPage } from '../features/review/ReviewPage';
 import { TodayPage } from '../features/today/TodayPage';
@@ -56,6 +57,7 @@ export const routes: RouteObject[] = [
       { path: '/community/conduct', element: <ConductPage /> },
       { path: '/community/*', element: <CommunityPage /> },
       { path: '/plugins', element: <PluginsPage /> },
+      { path: '/plugins/view/:pluginId/:view', element: <PluginPage /> },
     ],
   },
   {

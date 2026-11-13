@@ -17,6 +17,7 @@ pub mod package;
 pub mod query;
 pub mod runtime;
 pub mod signing;
+pub mod slots;
 
 pub use install::{
     InstallOptions, Keep, Pending, PluginView, UninstallSummary, approve_update, install, list, set_enabled, uninstall,

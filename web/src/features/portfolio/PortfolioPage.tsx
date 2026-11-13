@@ -1,3 +1,4 @@
+import { PluginSlot } from '../plugins/ui/PluginSlot';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { attachmentUrl, call, type ApiError } from '../../api/call';
@@ -186,6 +187,7 @@ export function PortfolioPage() {
           </li>
         ))}
       </ul>
+      {studentId && <PluginSlot slot="student_tab" params={{ student_id: studentId }} />}
     </main>
   );
 }

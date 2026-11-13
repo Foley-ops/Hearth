@@ -1,3 +1,4 @@
+import { PluginSlot } from '../plugins/ui/PluginSlot';
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import { useCommand } from '../../api/hooks';
@@ -188,6 +189,7 @@ export function TodayPage() {
           ))}
         </section>
         <div className="stack">
+          <PluginSlot slot="today_card" />
           {s.compliance && (
             <section className="card" aria-labelledby="comp-h">
               <div className="card-head">

@@ -1,6 +1,7 @@
 import { Navigate, NavLink, Outlet } from 'react-router';
 import { backupTime, type BackupList } from '../features/settings/BackupSettings';
 import { OpenStudentWindow } from '../features/student/Kiosk';
+import { pluginPagePath, usePluginPages } from '../features/plugins/ui/PluginSlot';
 import { isTauri } from '../api/call';
 import { useCommand } from '../api/hooks';
 import type { Student } from '../api/types';
@@ -55,6 +56,7 @@ export function Sidebar({ householdName }: { householdName: string }) {
     },
   );
   const nav = NAV.filter((n) => n.to !== '/community' || community.data?.configured);
+  const pluginPages = usePluginPages();
   return (
     <nav aria-label="Main" className="sidebar">
       <div className="brand">
@@ -65,6 +67,15 @@ export function Sidebar({ householdName }: { householdName: string }) {
         {nav.map((n) => (
           <NavLink key={n.to} to={n.to} className={({ isActive }) => (isActive ? 'active' : '')}>
             {t(n.key)}
+          </NavLink>
+        ))}
+        {pluginPages.map((p) => (
+          <NavLink
+            key={pluginPagePath(p)}
+            to={pluginPagePath(p)}
+            className={({ isActive }) => (isActive ? 'active' : '')}
+          >
+            {p.title}
           </NavLink>
         ))}
       </div>

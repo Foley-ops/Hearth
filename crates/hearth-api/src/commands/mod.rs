@@ -16,6 +16,7 @@ pub mod export;
 pub mod library;
 pub mod pack;
 pub mod people;
+pub mod plugin_ui;
 pub mod portfolio;
 pub mod privacy;
 pub mod schedule;
@@ -31,6 +32,7 @@ pub fn register_all(r: &mut Registry) {
     assessment::register(r);
     people::register(r);
     pack::register(r);
+    plugin_ui::register(r);
     portfolio::register(r);
     privacy::register(r);
     terms::register(r);

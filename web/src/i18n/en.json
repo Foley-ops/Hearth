@@ -1147,6 +1147,10 @@
     "leaveTitle": "Leave Hearth?",
     "leaveBody": "This opens {host} in your browser, outside Hearth.",
     "leaveGo": "Open {host}",
-    "rejected": "This plugin view can't be shown: {why}."
+    "rejected": "This plugin view can't be shown: {why}.",
+    "from": "From {name}",
+    "page": "Plugin page",
+    "missing": "This plugin page is not available. The plugin may be off, paused or uninstalled.",
+    "failed": "{name} could not show this view: {why}"
   }
 }
