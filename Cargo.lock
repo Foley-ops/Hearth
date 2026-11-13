@@ -2987,6 +2987,7 @@ dependencies = [
  "axum",
  "hearth-api",
  "hearth-core",
+ "hearth-mcp",
  "reqwest",
  "serde",
  "serde_json",

@@ -1,6 +1,7 @@
 //! Shared set-up for the transport integration tests: the fixture household
 //! (`hearth_api::testkit::Kit`), a real connection token, and the desktop's local endpoint in a
-//! temp directory. No network beyond loopback, no AI model.
+//! temp directory, or `POST /mcp` served on a loopback port. No network beyond loopback, no AI
+//! model.
 
 #![allow(dead_code)]
 
@@ -28,7 +29,12 @@ impl Drop for Local {
 impl Local {
     /// The Kit household and a local endpoint (not yet started) writing into a fresh temp dir.
     pub async fn new() -> Self {
-        let kit = Kit::new().await;
+        Self::with_config(|_| {}).await
+    }
+
+    /// The same, with a tweaked configuration (the `[mcp]` lists, a hosted Hearth).
+    pub async fn with_config(edit: impl FnOnce(&mut hearth_core::config::Config)) -> Self {
+        let kit = Kit::with_config(edit).await;
         let dir = std::env::temp_dir().join(format!("hearth-mcp-{}", hearth_core::ids::new_id()));
         let endpoint = LocalEndpoint::new(kit.app.clone(), Arc::new(kit.registry.clone()), &dir);
         Self { kit, endpoint, dir }
@@ -46,6 +52,16 @@ impl Local {
     pub async fn connect(&self, transport: Transport, scope: Scope) -> Created {
         let n = NewConnection { app_name: "Desk app".into(), scope, transport, acknowledge_admin: false };
         connections::create_at(&self.kit.app.pool, &self.kit.guardian, n, false, now_utc()).await.unwrap()
+    }
+
+    /// Serve `hearth_mcp::http::router` for this household on `127.0.0.1:<free port>`; returns
+    /// `http://127.0.0.1:<port>`.
+    pub async fn serve_http(&self) -> String {
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let router = hearth_mcp::http::router(self.kit.app.clone(), Arc::new(self.kit.registry.clone()));
+        tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });
+        format!("http://{addr}")
     }
 
     pub fn household(&self) -> &str {

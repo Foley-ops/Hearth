@@ -26,3 +26,8 @@ endpoint = ""             # e.g. an Ollama URL; empty = feature hidden
 [backup]
 dir = ""                  # empty = <data_dir>/backups
 keep_daily = 14
+
+[mcp]                     # AI apps connecting to POST /mcp with a connection token
+allowed_origins = ""      # comma-separated browser origins, e.g. "https://app.example.com"; empty = any Origin header is refused
+allowed_hosts = ""        # comma-separated Host values; empty = any host (a token is still required)
+public_url = ""           # public base URL of a hosted Hearth (hosted sign-in)

@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, answer IDEA.md questions 1–10 and IDEA_ADDENDUM.md questions 11–15.
 
-**Current step:** S309
+**Current step:** S310
 
 ## Starting point (S233)
 
@@ -278,7 +278,7 @@ New deferrals this plan will need (logged when their steps run): the maintainers
 - [x] S306 · Resources and prompts — 4671f71
 - [x] S307 · Draft tools — 2950f63
 - [x] S308 · Connections and tokens — a7ae577
-- [ ] S309 · stdio transport
+- [x] S309 · stdio transport — 5bb38ed
 - [ ] S310 · Streamable HTTP transport
 - [ ] S311 · Hosted-mode authorization
 - [ ] S312 · Connected AI apps UI
@@ -509,3 +509,5 @@ Phase 22 (AI gateway, S286–S301) was checked by a review workflow: one checker
 - S308: `export.json` carries each connection's `token_hash`. It is a SHA-256 of a 256-bit token and every imported connection is revoked, so it is harmless, but the column could be left out of exports. The S307 note on `mcpAppName` is now covered by `mcp::connections::tests::a_draft_names_the_app_that_proposed_it`.
 - S309: `server.mcpInfo` returns `exists` (whether `hearth-mcp` is next to Hearth's executable; it isn't until S362 bundles it). S312's connected-apps screen should show an `mcpNotInstalled` hint instead of the launch snippet when `exists` is false, and the `stdioNotice` line under the stdio snippet (Critique A7, C6).
 - S309: The local MCP endpoint is synced after `mcp.connection.create`/`revoke` only when they come through the desktop window. A stdio connection created from a browser on the household server (LAN) starts the endpoint at the next hourly check or restart; the household server could call the same sync. Also, after a crash the stale endpoint file names a port another local process could later take, and the handshake sends the token before the desktop proves who it is; a per-run nonce in the (per-user) endpoint file that the desktop sends first would close that.
+- S310: The desktop's household-server mode serves plain HTTP on the LAN, so an AI app's `POST /mcp` bearer token (like the guardian's session cookie) crosses the home network unencrypted. HTTPS for the household server, or a note on the connected-apps screen, would close it.
+- S310: `[mcp] allowed_origins` only lets through clients that send an `Origin` without enforcing CORS (for example some desktop apps built on web tech). A browser page on an allowed origin still cannot call `/mcp`: its CORS preflight (`OPTIONS`, no `Authorization`) gets 401 from the bearer guard, and no response carries `Access-Control-Allow-Origin`. If browser-based AI apps are ever meant to connect, `/mcp` needs a CORS layer for the allowed origins that answers preflights before the guard.

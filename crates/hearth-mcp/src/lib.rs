@@ -6,7 +6,10 @@
 //! - [`RmcpServer`] adapts any surface to the `rmcp` SDK; it is the only SDK user (ADR-103).
 //! - [`local`] is the desktop's local endpoint that the `hearth-mcp` stdio binary connects to
 //!   (S309, ADR-108).
+//! - [`http`] is `POST /mcp`, the Streamable HTTP endpoint behind an Origin and bearer guard
+//!   (S310, ADR-109).
 
+pub mod http;
 pub mod local;
 pub mod prompts;
 pub mod surface;

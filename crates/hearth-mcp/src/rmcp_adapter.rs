@@ -12,6 +12,8 @@ use rmcp::model::{
     ResourceTemplate, Role, ServerCapabilities, ServerConfig, Tool, ToolAnnotations,
 };
 use rmcp::service::RequestContext;
+use rmcp::transport::streamable_http_server::session::never::NeverSessionManager;
+use rmcp::transport::streamable_http_server::{StreamableHttpServerConfig, StreamableHttpService};
 use rmcp::{RoleServer, ServerHandler, ServiceExt};
 use tokio::io::{AsyncRead, AsyncWrite};
 use tokio_util::sync::CancellationToken;
@@ -68,6 +70,28 @@ impl<S: McpSurface> RmcpServer<S> {
             _ = ct.cancelled() => return Ok(()),
         };
         running.waiting().await.map(|_| ()).map_err(|e| e.to_string())
+    }
+
+    /// The Streamable HTTP endpoint for `POST /mcp` (S310, ADR-109): stateless (no sessions, no
+    /// GET stream), JSON responses, no keep-alive pings. `origins` are the guard's normalized
+    /// allowed Origins, set here too as defence in depth (an empty list refuses every Origin);
+    /// `hosts` limits the `Host` header when non-empty. The caller is found in the request
+    /// extensions, where the bearer guard put it ([`Auth::FromRequest`]); a server is made per
+    /// request from a cheap clone of `surface`.
+    pub(crate) fn http_service(surface: S, origins: Vec<String>, hosts: Vec<String>) -> axum::routing::MethodRouter {
+        let cfg = StreamableHttpServerConfig::default()
+            .with_legacy_session_mode(false)
+            .with_json_response(true)
+            .with_sse_keep_alive(None)
+            .with_allowed_origins(origins)
+            .enforce_origin_validation();
+        let cfg = if hosts.is_empty() { cfg.disable_allowed_hosts() } else { cfg.with_allowed_hosts(hosts) };
+        let svc = StreamableHttpService::new(
+            move || Ok(Self::http(surface.clone())),
+            Arc::new(NeverSessionManager::default()),
+            cfg,
+        );
+        axum::routing::any_service(svc)
     }
 
     #[cfg(test)]

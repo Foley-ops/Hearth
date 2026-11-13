@@ -249,9 +249,11 @@ async fn community_page(State(state): State<ServerState>, headers: HeaderMap) ->
     }
 }
 
-/// The full router: `/api/*`, then static files with an SPA fallback to `index.html`.
+/// The full router: `/api/*`, `POST /mcp` for AI apps (behind its own Origin and bearer guard,
+/// ADR-109), then static files with an SPA fallback to `index.html`.
 pub fn router(state: ServerState) -> Router {
     let web_dir = state.web_dir.clone();
+    let mcp = hearth_mcp::http::router(state.app.clone(), state.registry.clone());
     let limit = state.max_upload_bytes + 64 * 1024;
     let mut r = Router::new()
         .route("/api/upload", post(upload).layer(DefaultBodyLimit::max(limit)))
@@ -275,7 +277,8 @@ pub fn router(state: ServerState) -> Router {
         let serve = tower_http::services::ServeDir::new(&dir).fallback(tower_http::services::ServeFile::new(index));
         r = r.fallback_service(serve);
     }
-    r.with_state(state)
+    // Explicit routes win over the SPA fallback, so `/mcp` never serves `index.html`.
+    r.with_state(state).merge(mcp)
 }
 
 /// A running server; dropping it does not stop it, call [`Handle::stop`].

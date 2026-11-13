@@ -77,6 +77,34 @@ async fn spa_fallback_serves_index() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
+/// `POST /mcp` is mounted next to the API: the SPA fallback never answers it, and it is behind
+/// the bearer guard even for a signed-in browser (its session cookie is not an MCP credential).
+#[tokio::test]
+async fn mcp_is_mounted_before_the_spa_fallback() {
+    let dir = std::env::temp_dir().join(format!("hearth-web-{}", hearth_core::ids::new_id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::fs::write(dir.join("index.html"), "<!doctype html><title>Hearth</title><div id=root></div>").unwrap();
+    let (base, c) = spawn_with(Some(dir.clone())).await;
+    let csrf = signed_in(&base, &c).await;
+    let r = c
+        .post(format!("{base}/mcp"))
+        .header("Accept", "application/json, text/event-stream")
+        .header("X-CSRF-Token", &csrf)
+        .json(&json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/list" }))
+        .send()
+        .await
+        .unwrap();
+    assert_eq!(r.status(), 401, "no bearer token, even with a session cookie");
+    assert!(r.headers()["www-authenticate"].to_str().unwrap().starts_with("Bearer"));
+    let r = c.get(format!("{base}/mcp")).send().await.unwrap();
+    let html = r.headers().get("content-type").is_some_and(|t| t.to_str().unwrap().starts_with("text/html"));
+    assert!(!html, "GET /mcp is not the web app");
+    assert_eq!(r.status(), 401);
+    let r = c.post(format!("{base}/mcp")).header("Origin", "https://evil.example").send().await.unwrap();
+    assert_eq!(r.status(), 403);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
 async fn signed_in(base: &str, c: &reqwest::Client) -> String {
     let (_, v) = post(c, base, "auth.setupGuardian", setup_body(), None).await;
     v["csrfToken"].as_str().unwrap().to_string()

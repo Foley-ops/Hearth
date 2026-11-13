@@ -19,6 +19,7 @@ pub struct Config {
     pub backup: Backup,
     pub community: Community,
     pub plugins: Plugins,
+    pub mcp: Mcp,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
@@ -27,6 +28,29 @@ pub struct Plugins {
     /// Publisher keys this Hearth trusts besides the Hearth maintainers' key (`[[plugins.trusted_keys]]`
     /// with `name` and base64 `key`).
     pub trusted_keys: Vec<crate::plugins::signing::TrustedKey>,
+}
+
+/// Hearth's MCP endpoint `POST /mcp` (AI_INTEGRATION §3.2, ADR-109). Lists are comma-separated so
+/// `HEARTH_MCP_ALLOWED_ORIGINS` and `HEARTH_MCP_ALLOWED_HOSTS` can override them.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Mcp {
+    /// Comma-separated browser Origins allowed to call `/mcp`, each with a scheme
+    /// (`https://app.example.com`, `http://localhost:*` for any port). Empty: a request that
+    /// carries any `Origin` header gets 403; AI apps send none.
+    pub allowed_origins: String,
+    /// Comma-separated `Host` values (`hearth.example.com`, `192.168.1.20:8737`). Empty: any
+    /// host (a connection token is required anyway).
+    pub allowed_hosts: String,
+    /// Public base URL of a hosted Hearth (`https://hearth.example.com`), for hosted sign-in (S311).
+    pub public_url: String,
+}
+
+impl Mcp {
+    /// The non-empty, trimmed entries of a comma-separated list.
+    pub fn list(text: &str) -> Vec<String> {
+        text.split(',').map(str::trim).filter(|e| !e.is_empty()).map(String::from).collect()
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -181,6 +205,7 @@ mod tests {
             "HEARTH_SERVER_PORT" => Some("9100".to_string()),
             "HEARTH_CALENDAR_GOOGLE_CLIENT_ID" => Some("abc".to_string()),
             "HEARTH_COMMUNITY_HOMESERVER" => Some("https://matrix.example.org".to_string()),
+            "HEARTH_MCP_ALLOWED_ORIGINS" => Some("https://a.example, http://localhost:*".to_string()),
             _ => None,
         };
         let c = Config::from_toml_with_env(text, &env).unwrap();
@@ -190,6 +215,8 @@ mod tests {
         assert_eq!(c.calendar.google.client_id, "abc");
         assert_eq!(c.community.homeserver, "https://matrix.example.org");
         assert_eq!(c.backup.keep_daily, 14);
+        assert_eq!(Mcp::list(&c.mcp.allowed_origins), ["https://a.example", "http://localhost:*"]);
+        assert!(Mcp::list(&c.mcp.allowed_hosts).is_empty());
         let bad = Config::from_toml_with_env("", &|k| (k == "HEARTH_SERVER_PORT").then(|| "lots".to_string()));
         assert!(bad.is_err());
     }
