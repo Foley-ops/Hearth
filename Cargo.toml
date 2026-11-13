@@ -1,5 +1,7 @@
 [workspace]
 resolver = "3"
+# Plugins build for wasm32 on their own (see plugins/README.md).
+exclude = ["plugins"]
 members = [
   "crates/hearth-core",
   "crates/hearth-api",
@@ -9,6 +11,7 @@ members = [
   "crates/hearth-feedwatch",
   "crates/hearth-community-client",
   "crates/hearth-discovery",
+  "crates/hearth-codeplugins",
 ]
 
 [workspace.package]

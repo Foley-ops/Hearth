@@ -45,6 +45,8 @@ zip = { version = "9.5.1", default-features = false, features = ["deflate"] }
 
 [features]
 default = []
+# Test fixtures for other crates' tests.
+testkit = []
 # Encryption at rest with SQLCipher (deferred: see docs/DEFERRED.md). Enabling it stops the build with
 # an explanation instead of shipping a database that only looks encrypted.
 sqlcipher = []

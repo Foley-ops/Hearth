@@ -38,7 +38,8 @@ pub mod terms;
 pub mod time;
 pub mod today;
 
-#[cfg(test)]
+#[cfg(any(test, feature = "testkit"))]
+#[allow(dead_code)]
 pub(crate) mod testutil;
 
 pub use error::{CoreError, CoreResult};

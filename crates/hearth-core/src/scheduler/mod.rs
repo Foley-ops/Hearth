@@ -9,5 +9,6 @@ pub mod shift;
 pub mod totals;
 pub mod tray;
 
-#[cfg(test)]
-pub(crate) mod testkit;
+/// The fixture week, for this crate's tests and (feature `testkit`) other crates' tests.
+#[cfg(any(test, feature = "testkit"))]
+pub mod testkit;

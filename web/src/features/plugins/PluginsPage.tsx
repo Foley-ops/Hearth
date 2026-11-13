@@ -4,6 +4,8 @@ import { useCommand, useMutationCommand } from '../../api/hooks';
 import { Button, Card, EmptyState, useToast } from '../../components';
 import { t } from '../../i18n';
 import { fileToBase64 } from '../../lib/download';
+import { CodePlugins } from './CodePlugins';
+import './plugins.css';
 
 export interface PackView {
   id: string;
@@ -70,6 +72,7 @@ export function PluginsPage() {
         </label>
       </header>
       <p className="muted small">{t('plugins.body')}</p>
+      <CodePlugins />
       {packs.data && packs.data.length === 0 && <EmptyState>{t('plugins.none')}</EmptyState>}
       {(packs.data ?? []).map((p) => (
         <Card

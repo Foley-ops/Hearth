@@ -1,0 +1,18 @@
+[package]
+name = "hearth-plugin-probe"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# Test plugin: each report exercises one host function, so tests can check capability checks.
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+extism-pdk = "1"
+serde_json = "1"
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true

@@ -241,6 +241,12 @@ pub const ROWS: &[Row] = &[
     ("community.removeMember", r#"{"roomId":"!coop:hearth.test","userId":"@bo:hearth.test"}"#, [A, D, D, D]),
     ("community.takeDown", r#"{"roomId":"!coop:hearth.test","eventId":"$e1"}"#, [A, D, D, D]),
     // content packs
+    ("codeplugin.inspect", r#"{"dataBase64":"bm90IGEgemlw"}"#, [A, D, D, D]),
+    ("codeplugin.install", r#"{"dataBase64":"bm90IGEgemlw","approved":[]}"#, [A, D, D, D]),
+    ("codeplugin.list", "{}", [A, A, D, D]),
+    ("codeplugin.setEnabled", r#"{"id":"missing","enabled":false}"#, [A, D, D, D]),
+    ("codeplugin.uninstall", r#"{"id":"missing"}"#, [A, D, D, D]),
+    ("codeplugin.runReport", r#"{"pluginId":"missing","reportId":"r"}"#, [A, A, D, D]),
     ("pack.list", "{}", [A, D, D, D]),
     ("pack.install", r#"{"dataBase64":"bm90IGEgemlw"}"#, [A, D, D, D]),
     ("pack.setEnabled", r#"{"id":"missing","enabled":false}"#, [A, D, D, D]),

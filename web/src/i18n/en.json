@@ -1066,5 +1066,21 @@
     "report_title": "Report, do not retaliate.",
     "report_body": "Use Report on a message that breaks these rules, and Block to stop seeing someone.",
     "enforcement": "Group moderators can take down messages and remove members who break these rules. Community server administrators review reports. New accounts can send fewer messages and start fewer groups during their first week."
+  },
+  "codeplugins": {
+    "title": "Code plugins",
+    "body": "Code plugins add features such as reports. They run sealed off from your computer and can only do what you allow when you install them.",
+    "install": "Install code plugin",
+    "none": "No code plugins installed.",
+    "approveTitle": "Install {title}?",
+    "approveBody": "Untick anything you do not want to allow. The plugin is refused whatever you leave unticked.",
+    "noCapabilities": "This plugin asks for no permissions.",
+    "asksTo": "This plugin asks to:",
+    "installWith": "Install with {n} permissions",
+    "cancel": "Cancel",
+    "installed": "{title} installed",
+    "allowed": "Allowed:",
+    "nothing": "nothing",
+    "run": "Run {title}"
   }
 }

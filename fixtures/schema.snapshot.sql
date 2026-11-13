@@ -61,6 +61,9 @@ CREATE TABLE book (id TEXT PRIMARY KEY, household_id TEXT NOT NULL REFERENCES ho
 CREATE TABLE calendar_link (id TEXT PRIMARY KEY, household_id TEXT NOT NULL REFERENCES household(id),
   provider TEXT NOT NULL CHECK (provider IN ('ics_out','google','microsoft','caldav')),
   config_json TEXT NOT NULL, secret_token TEXT, sync_token TEXT, last_synced_at TEXT);
+CREATE TABLE code_plugin (id TEXT PRIMARY KEY, household_id TEXT NOT NULL REFERENCES household(id),
+  version TEXT NOT NULL, title TEXT NOT NULL, manifest_json TEXT NOT NULL, wasm_blob TEXT NOT NULL,
+  granted_json TEXT NOT NULL DEFAULT '[]', enabled INTEGER NOT NULL DEFAULT 1, installed_at TEXT NOT NULL);
 CREATE TABLE comment (id TEXT PRIMARY KEY, target_type TEXT NOT NULL, target_id TEXT NOT NULL,
   anchor_json TEXT, author_id TEXT NOT NULL REFERENCES app_user(id), body TEXT NOT NULL, created_at TEXT NOT NULL);
 CREATE TABLE compliance_task (id TEXT PRIMARY KEY, household_id TEXT NOT NULL REFERENCES household(id),
