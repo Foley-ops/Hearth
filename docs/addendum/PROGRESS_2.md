@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, answer IDEA.md questions 1–10 and IDEA_ADDENDUM.md questions 11–15.
 
-**Current step:** S313
+**Current step:** S314
 
 ## Starting point (S233)
 
@@ -282,7 +282,7 @@ New deferrals this plan will need (logged when their steps run): the maintainers
 - [x] S310 · Streamable HTTP transport — f804b24
 - [x] S311 · Hosted-mode authorization — c775eef
 - [x] S312 · Connected AI apps UI — 0a18605
-- [ ] S313 · AI log for MCP calls
+- [x] S313 · AI log for MCP calls — 0ce45f0
 - [ ] S314 · Conformance
 - [ ] S315 · Phase gate 23
 
