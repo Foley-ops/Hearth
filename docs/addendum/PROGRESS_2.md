@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, answer IDEA.md questions 1–10 and IDEA_ADDENDUM.md questions 11–15.
 
-**Current step:** S255
+**Current step:** S256
 
 ## Starting point (S233)
 
@@ -215,7 +215,7 @@ New deferrals this plan will need (logged when their steps run): the maintainers
 - [x] S252 · Audit log and kill switch — dc8190b
 - [x] S253 · Developer CLI — fe49c63
 - [x] S254 · Example: faith pack to v1 — 7051e7f
-- [ ] S255 · Example: reading report
+- [x] S255 · Example: reading report — 70811d7
 - [ ] S256 · Example: spaced review
 - [ ] S257 · Plugin docs for developers
 - [ ] S258 · Phase gate 20

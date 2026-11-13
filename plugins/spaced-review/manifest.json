@@ -1,0 +1,18 @@
+{
+  "api": "1",
+  "id": "org.hearth.example.spaced-review",
+  "name": "Spaced review",
+  "version": "1.0.0",
+  "kind": "code",
+  "min_hearth": "0.5.0",
+  "authors": [{ "name": "Hearth maintainers" }],
+  "license": "CC0-1.0",
+  "description": "When a textbook section is marked done, suggests two short review assignments, 3 and 10 days later. Each one waits in your drafts until you accept it.",
+  "code": {
+    "module": "plugin.wasm",
+    "exports": ["hearth_init", "on_event"],
+    "limits": { "memory_mb": 16, "timeout_ms": 1000, "max_output_kb": 64 }
+  },
+  "capabilities": ["read:textbooks", "draft:assignments"],
+  "events": ["textbook.section_done"]
+}

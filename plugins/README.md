@@ -14,13 +14,14 @@ write directly: every change they propose is a draft the guardian accepts.
 | Folder | What it is |
 |---|---|
 | `reading-report/` | `org.hearth.example.reading-report`: weekly reading minutes per student as a Progress report, with a CSV export. Built into `packs/plugins/reading-report.hpack`. |
+| `spaced-review/` | `org.hearth.example.spaced-review`: when a textbook section is marked done, drafts two short review assignments 3 and 10 days later. Built into `packs/plugins/spaced-review.hpack`. |
 | `probe-v1/` | Test plugin for the host: every export and host function, driven by its input, plus misbehaviour (endless loop, oversized output, memory hog). Built into `fixtures/plugins/probe-v1.wasm`. |
 
 The content example `org.hearth.example.faith` lives in `fixtures/packs/example-faith/`.
 
 ## Building
 
-The plugins are outside the Cargo workspace (each has an empty `[workspace]` table) and build for
+The plugins are outside the Cargo workspace (the root excludes `plugins/`) and build for
 `wasm32-unknown-unknown` with the repository's pinned toolchain:
 
 ```

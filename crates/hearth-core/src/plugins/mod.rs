@@ -863,4 +863,95 @@ mod example_pack {
         let drafts: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM ai_draft").fetch_one(&pool).await.unwrap();
         assert_eq!(drafts, 0);
     }
+
+    /// S256: `org.hearth.example.spaced-review`: finishing a section creates two pending review
+    /// drafts, 3 and 10 days out (`UPDATE_PACK_FIXTURES=1` rebuilds `packs/plugins/spaced-review.hpack`).
+    #[tokio::test(flavor = "multi_thread")]
+    async fn example_spaced_review() {
+        use crate::books::{BookInput, structure, textbooks};
+        let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+        let hpack = root.join("packs/plugins/spaced-review.hpack");
+        if std::env::var("UPDATE_PACK_FIXTURES").is_ok() {
+            let m = std::fs::read(root.join("plugins/spaced-review/manifest.json")).unwrap();
+            let wasm = std::fs::read(root.join("fixtures/plugins/spaced-review.wasm")).unwrap();
+            let bytes = package::build(&[("manifest.json", &m), ("plugin.wasm", &wasm)]);
+            std::fs::write(&hpack, maintainers_sign(&bytes)).unwrap();
+        }
+        let bytes = std::fs::read(&hpack).expect("packs/plugins/spaced-review.hpack");
+        let pool = open_in_memory().await.unwrap();
+        let w = week(&pool).await;
+        let blobs = BlobStore::new(&std::env::temp_dir().join(format!("hearth-sr-{}", crate::ids::new_id())));
+        let preview = crate::plugins::preview(&pool, &w.actor, &bytes, &[]).await.unwrap();
+        assert_eq!(preview.signature["status"], "verified");
+        assert!(preview.requested.contains(&"events:textbook.section_done".to_string()));
+        let opts = InstallOptions { approved: preview.requested.clone(), ..Default::default() };
+        let v = install(&pool, &blobs, &w.actor, &bytes, &opts).await.unwrap();
+
+        let course = courses::create(
+            &pool,
+            &w.actor,
+            courses::CourseInput {
+                title: "Math 5".into(),
+                grading_scheme: "points".into(),
+                student_ids: vec![w.eli.clone()],
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        let tb = textbooks::add(
+            &pool,
+            &w.actor,
+            textbooks::TextbookInput {
+                book: Some(BookInput { title: "Prealgebra".into(), kind: "textbook".into(), ..Default::default() }),
+                student_id: w.eli.clone(),
+                course_id: Some(course.row.id.clone()),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        let section = structure::upsert(
+            &pool,
+            &w.actor,
+            structure::NodeInput {
+                textbook_id: tb.row.id.clone(),
+                kind: "section".into(),
+                number: Some("4.2".into()),
+                title: Some("Fractions".into()),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        structure::set_status(&pool, &w.actor, &section.id, "done").await.unwrap();
+        let drafts = || async { crate::drafts::list(&pool, &w.actor, Some("pending")).await.unwrap() };
+        assert!(drafts().await.is_empty(), "delivery is asynchronous");
+        let now = chrono::DateTime::parse_from_rfc3339("2026-11-12T15:00:00Z").unwrap().to_utc();
+        let run = runtime::RunOptions { now: Some(now), ..Default::default() };
+        let b = blobs.clone();
+        let report = events::deliver(&pool, &move |_: &str| b.clone(), &run).await.unwrap();
+        assert_eq!((report.delivered, report.failed), (1, 0));
+        let mut pending = drafts().await;
+        pending.sort_by(|a, b| a.payload["data"]["dueDate"].as_str().cmp(&b.payload["data"]["dueDate"].as_str()));
+        assert_eq!(pending.len(), 2);
+        assert!(pending.iter().all(|d| d.source == "plugin" && d.target_type.as_deref() == Some("assignments")));
+        let due: Vec<&str> = pending.iter().map(|d| d.payload["data"]["dueDate"].as_str().unwrap()).collect();
+        assert_eq!(due, ["2026-11-15", "2026-11-22"]);
+        assert_eq!(pending[0].payload["data"]["title"], "Quick review 1 of 2: Prealgebra");
+        assert_eq!(pending[0].payload["data"]["structureNodeId"], section.id.as_str());
+        // Each draft is a valid assignment the guardian can accept as is.
+        let before: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM assignment").fetch_one(&pool).await.unwrap();
+        for d in &pending {
+            let a: crate::assignments::AssignmentInput = serde_json::from_value(d.payload["data"].clone()).unwrap();
+            crate::assignments::create(&pool, &w.actor, a).await.unwrap();
+        }
+        let after: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM assignment").fetch_one(&pool).await.unwrap();
+        assert_eq!(after, before + 2);
+        // Marking it done again sends nothing new.
+        structure::set_status(&pool, &w.actor, &section.id, "done").await.unwrap();
+        let b = blobs.clone();
+        assert_eq!(events::deliver(&pool, &move |_: &str| b.clone(), &run).await.unwrap().delivered, 0);
+        let _ = v;
+    }
 }

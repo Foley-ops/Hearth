@@ -1,0 +1,21 @@
+[package]
+name = "hearth-plugin-spaced-review"
+version = "1.0.0"
+edition = "2024"
+publish = false
+
+# org.hearth.example.spaced-review (Plugin API v1 §12): when a textbook section is done, propose a
+# short review assignment 3 and 10 days later. Built on its own for wasm32-unknown-unknown.
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+extism-pdk = "1"
+serde_json = "1"
+chrono = { version = "0.4", default-features = false, features = ["alloc"] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true
