@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, answer IDEA.md questions 1–10 and IDEA_ADDENDUM.md questions 11–15.
 
-**Current step:** S256
+**Current step:** S257
 
 ## Starting point (S233)
 
@@ -216,7 +216,7 @@ New deferrals this plan will need (logged when their steps run): the maintainers
 - [x] S253 · Developer CLI — fe49c63
 - [x] S254 · Example: faith pack to v1 — 7051e7f
 - [x] S255 · Example: reading report — 70811d7
-- [ ] S256 · Example: spaced review
+- [x] S256 · Example: spaced review — 9b6cf9c
 - [ ] S257 · Plugin docs for developers
 - [ ] S258 · Phase gate 20
 
@@ -392,3 +392,4 @@ Q15: code plugins reach Hearth only through capability-checked host functions. T
 - S247: `hearth_http` checks the URL's host name against `net:<host>` but does not check where it resolves; a listed public name that resolves to a private address would be reached. Consider refusing private and loopback addresses outside tests (v1.1 hardening).
 - S253: `books::pack` round-trip test was flaky (it looked for "42" in an export whose random ids can contain "42"); the planted answer is now distinctive.
 - S255: Pre-v1 `.hplugin` code plugins a household installed (table `code_plugin`) stay in the database and exports but no longer run (ADR-062). The v0.6.0 release notes should say so.
+- S257: §6 says `hearth_init` runs at install, enable and config change, but install and `set_enabled` do not call it yet, and there is no config UI for `config_schema`. To fix at the S258 gate.
