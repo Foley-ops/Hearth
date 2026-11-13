@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, answer IDEA.md questions 1–10 and IDEA_ADDENDUM.md questions 11–15.
 
-**Current step:** S314
+**Current step:** S315
 
 ## Starting point (S233)
 
@@ -283,7 +283,7 @@ New deferrals this plan will need (logged when their steps run): the maintainers
 - [x] S311 · Hosted-mode authorization — c775eef
 - [x] S312 · Connected AI apps UI — 0a18605
 - [x] S313 · AI log for MCP calls — 0ce45f0
-- [ ] S314 · Conformance
+- [x] S314 · Conformance — 2de5153
 - [ ] S315 · Phase gate 23
 
 ### Phase 24 — Guardian AI features
@@ -485,6 +485,35 @@ Phase 22 (AI gateway, S286–S301) was checked by a review workflow: one checker
 - 14: Phase 22 adds no chart, trend or flag. Model output only reaches drafts.
 - 15: ai_complete requires the ai:complete grant and the guardian's plugin:<id> switch. The class is floored by the plugin's grants. Uninstalling removes the switch.
 - 1–10: Offline and local-first are kept (providers are reached only when configured). ai.* and draft.* are guardian-only, so students are blocked. No book text is stored. Program dates are untouched. The Settings → AI screens follow AISettings.dc.html. New tables are in the export scope; secrets are excluded.
+```
+
+```
+Gate: S315  Date: 2026-11-13
+1 offline ok: yes
+2 data local unless guardian enabled sync: yes
+3 students blocked from siblings/guardian data: yes
+4 every student feature works in browser + tablet, no phone: yes
+5 schedule changes by drag and drop, undoable: yes
+6 program dates from feed/pack with source + last checked: yes
+7 no textbook text or problems stored or shipped: yes
+8 screens match mockups: yes
+9 every feature traces to R1–R27 / non-negotiables: yes
+10 everything exportable: yes
+11 works with all AI off: yes
+12 every AI/plugin output goes through guardian approval: yes
+13 student data to cloud only where enabled, visible in AI log: yes
+14 charts/trends/flags computed in code, reproducible, with evidence: yes
+15 plug-ins only through the documented API and approved capabilities: yes
+Notes:
+A review workflow checked Phase 23 (the MCP server, S303–S314). There was one checker per question group (11, 12, 13, 14–15 and 1–10), and an adversarial verifier for each defect a checker claimed.
+- 11: With no connection created (the default), the desktop binds no listener and /mcp answers 401/403 without affecting other routes. Migrations 0038/0039 need no rows. Backup, restore and export work with an empty mcp_connection table. No UI command was converted to MCP.
+- 12: All six draft tools end in drafts::create (pending, source ai, mcp_app_id set). Their data is built on the server with deny_unknown_fields, and source, rrule and rhythm keys are never taken from the app. hearth_apply_draft is admin scope and only reports the status of a draft the guardian already accepted, for its own connection; it never applies anything. Only the guardian's draft.accept applies, and apps cannot call it.
+- 13: Only guardians create connections, and each one acts as its guardian, re-checked on every request. Tokens are hm1_ plus a SHA-256 hash and expire after 90 days. Revocation holds on stdio, HTTP and OAuth. Origin is checked before authentication (403). Scope is enforced twice. Every call and every refusal of a known connection writes an AI-log row (app, mcp:<what>, class), never with arguments or textbook text. A hosted Hearth refuses D2 reads and hm1_ tokens.
+  - The checker first answered "no" on two points. Both were refuted: (a) the student summary resource is D1 by ADR-105, since it carries titles and counts, not reading logs or grades. (b) A student's OAuth sign-in names no connection.
+  - Hardening anyway: a student's or co-teacher's refused sign-in is now logged for the guardians as `user:<id>` / `mcp:auth` / `denied_not_guardian` (ADR-112).
+- 14: The MCP read tools pass through code-computed summaries (analytics::summary, the gradebook, reading stats). No tool or draft can write a chart value, trend, flag or grade; feedback goes to comment.add only.
+- 15: Tools are exactly registry.exposed(), and every call goes through Registry::call. The gate refuses annotated commands without a matching MCP caller, and UI commands from apps. Wrapper commands are guardian-only. Plugins cannot reach MCP. Hosted mode refuses static tokens.
+- 1–10: The local endpoint is loopback-only and runs only while a stdio connection exists. Nothing is sent until a guardian connects an app. Students are refused everywhere. Nothing needs a phone. Compliance passes feed windows through, and apps cannot add program blocks. The textbook outline is an allow-list with no text or answer key. The Apps tab matches AISettings.dc.html. Tools match AI_INTEGRATION §3. mcp_connection is exported, and imported connections are revoked.
 ```
 
 ## Noticed (not in the current step)

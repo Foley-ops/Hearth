@@ -1613,6 +1613,7 @@
     "outcome_denied_revoked": "Refused: connection revoked",
     "outcome_denied_expired": "Refused: connection expired",
     "outcome_denied_owner": "Refused: its creator is no longer a guardian",
+    "outcome_denied_not_guardian": "Refused: only a guardian can connect an app",
     "outcome_denied_transport": "Refused: wrong kind of connection",
     "outcome_invalid_input": "Failed: input didn't match",
     "outcome_tool_error": "Hearth couldn't do that",

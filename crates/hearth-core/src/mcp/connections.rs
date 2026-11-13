@@ -299,8 +299,10 @@ pub struct OAuthGrant {
 /// Why a signed-in app with a valid token is refused.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum OAuthRefusal {
-    /// The login is not a guardian: a student, a co-teacher, or no Hearth user at all.
-    NotGuardian,
+    /// The login is not a guardian: a student, a co-teacher, or no Hearth user at all. `user` is
+    /// `(household id, user id)` when the login is a Hearth user, so the refusal can be logged for
+    /// that household's guardians to see.
+    NotGuardian { user: Option<(String, String)> },
     /// The guardian revoked this app, and the token was issued no later than that (or doesn't say
     /// when it was issued). `id` is the revoked connection, so the refusal can be logged.
     Revoked { household_id: String, id: String },
@@ -317,7 +319,7 @@ pub async fn authorize_oauth_at(pool: &Pool, g: &OAuthGrant, now: UtcTime) -> Re
     let internal = |e: CoreError| OAuthRefusal::Internal(e.to_string());
     let login = g.login.trim().to_lowercase();
     if login.is_empty() {
-        return Err(OAuthRefusal::NotGuardian);
+        return Err(OAuthRefusal::NotGuardian { user: None });
     }
     let user: Option<users::User> = sqlx::query_as("SELECT * FROM app_user WHERE login=? AND role='guardian'")
         .bind(&login)
@@ -325,7 +327,13 @@ pub async fn authorize_oauth_at(pool: &Pool, g: &OAuthGrant, now: UtcTime) -> Re
         .await
         .map_err(|e| internal(e.into()))?;
     let Some(actor) = user.and_then(|u| u.actor().ok()).filter(|a| a.role == Role::Guardian) else {
-        return Err(OAuthRefusal::NotGuardian);
+        // A student's or co-teacher's sign-in: name them so the guardians see the attempt.
+        let other: Option<(String, String)> = sqlx::query_as("SELECT household_id, id FROM app_user WHERE login=?")
+            .bind(&login)
+            .fetch_optional(pool)
+            .await
+            .map_err(|e| internal(e.into()))?;
+        return Err(OAuthRefusal::NotGuardian { user: other });
     };
 
     // The latest revocation of this app by this guardian blocks every token issued up to then.
@@ -894,9 +902,16 @@ mod tests {
             .execute(&pool)
             .await
             .unwrap();
-        for login in ["eli", "co", "nobody", "", "  "] {
+        let h = &g.household_id;
+        for (login, user) in [
+            ("eli", Some((h.clone(), student.id.clone()))),
+            ("co", Some((h.clone(), "co".to_string()))),
+            ("nobody", None),
+            ("", None),
+            ("  ", None),
+        ] {
             let r = authorize_oauth_at(&pool, &grant(login, Scope::Read, Some(t0())), t0()).await;
-            assert_eq!(r.unwrap_err(), OAuthRefusal::NotGuardian, "{login:?}");
+            assert_eq!(r.unwrap_err(), OAuthRefusal::NotGuardian { user }, "{login:?}");
         }
         assert!(oauth_rows(&pool).await.is_empty(), "no row for a refused login");
     }

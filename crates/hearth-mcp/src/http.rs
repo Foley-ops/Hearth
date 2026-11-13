@@ -27,6 +27,7 @@ use hearth_api::{App, Registry};
 use hearth_core::CoreError;
 use hearth_core::config::Mcp;
 use hearth_core::mcp::connections::{AuthFailure, TOKEN_PREFIX};
+use hearth_core::mcp::log::log_login_refusal;
 use hearth_core::mcp::log_denial;
 use http::{HeaderMap, HeaderValue, StatusCode, header};
 use serde_json::json;
@@ -134,7 +135,13 @@ async fn guard(State(g): State<Guard>, mut req: Request, next: Next) -> Response
                     }
                     return unauthorized(g.challenge(Some("invalid_token")), "A guardian revoked this app's access");
                 }
-                Err(OAuthFailure::NotGuardian) => {
+                Err(OAuthFailure::NotGuardian { user }) => {
+                    // A student or co-teacher tried to connect an app: the guardians see it (gate 23).
+                    if let Some((household_id, user_id)) = user
+                        && let Err(e) = log_login_refusal(&g.app.pool, &household_id, &user_id).await
+                    {
+                        tracing::warn!("MCP: could not log a refused sign-in: {e}");
+                    }
                     let e = CoreError::forbidden("This sign-in isn't a Hearth guardian");
                     return (StatusCode::FORBIDDEN, axum::Json(e.to_json())).into_response();
                 }

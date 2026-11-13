@@ -294,6 +294,24 @@ async fn students_and_coteachers_cannot_use_oauth() {
         assert_eq!(body["error"]["code"], "forbidden", "{token}: {body}");
     }
     assert!(h.oauth_rows().await.is_empty(), "no connection for anyone but a guardian");
+    // The student's and co-teacher's attempts are in the guardians' AI log; the stranger has no
+    // household to log under.
+    let mut rows: Vec<(String, Option<String>, Option<String>, String)> =
+        sqlx::query_as("SELECT actor, feature_key, mcp_app_id, outcome FROM ai_call_log WHERE household_id=?")
+            .bind(&h.l.kit.guardian.household_id)
+            .fetch_all(&h.l.kit.app.pool)
+            .await
+            .unwrap();
+    rows.sort();
+    let refused =
+        |who: &str| (format!("user:{who}"), Some("mcp:auth".to_string()), None, "denied_not_guardian".to_string());
+    let co: (String,) =
+        sqlx::query_as("SELECT id FROM app_user WHERE login='co'").fetch_one(&h.l.kit.app.pool).await.unwrap();
+    let mut want = vec![refused(eli_user), refused(&co.0)];
+    want.sort();
+    assert_eq!(rows, want);
+    let total: (i64,) = sqlx::query_as("SELECT COUNT(*) FROM ai_call_log").fetch_one(&h.l.kit.app.pool).await.unwrap();
+    assert_eq!(total.0, 2, "nothing logged for the stranger");
 }
 
 /// Revoking the app's connection stops its token at once (cached introspection or not), and the

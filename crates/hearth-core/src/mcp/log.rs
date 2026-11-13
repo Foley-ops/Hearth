@@ -30,6 +30,26 @@ pub async fn log_call(pool: &Pool, caller: &Caller, what: &str, class: DataClass
     .await
 }
 
+/// Write one row for an AI app sign-in refused because the Hearth login is a student's or a
+/// co-teacher's, not a guardian's (gate 23). No connection exists for it, so the row names the
+/// person (actor `user:<id>`), feature key `mcp:auth`, class D0, outcome `denied_not_guardian`.
+pub async fn log_login_refusal(pool: &Pool, household_id: &str, user_id: &str) -> CoreResult<()> {
+    ledger::record(
+        pool,
+        &CallRecord {
+            household_id,
+            actor: format!("user:{user_id}"),
+            feature_key: Some("mcp:auth"),
+            mcp_app_id: None,
+            data_class: DataClass::D0,
+            provider_id: None,
+            model: None,
+        },
+        "denied_not_guardian",
+    )
+    .await
+}
+
 /// Write one row for a token that named a connection but was refused: revoked, expired, its
 /// creator no longer a guardian there, or used over the wrong transport. The row names the
 /// connection (actor `app:<id>`), feature key `mcp:auth`, class D0. A token that names no
@@ -72,6 +92,29 @@ mod tests {
     use crate::db::open_in_memory;
     use crate::mcp::{Scope, Transport};
     use crate::scheduler::testkit::week;
+
+    #[tokio::test]
+    async fn a_students_sign_in_attempt_is_logged_for_the_guardians() {
+        let pool = open_in_memory().await.unwrap();
+        let w = week(&pool).await;
+        log_login_refusal(&pool, &w.actor.household_id, "stu1").await.unwrap();
+        let row: (String, String, Option<String>, Option<String>, String, String) =
+            sqlx::query_as("SELECT household_id, actor, feature_key, mcp_app_id, data_class, outcome FROM ai_call_log")
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(
+            row,
+            (
+                w.actor.household_id.clone(),
+                "user:stu1".into(),
+                Some("mcp:auth".into()),
+                None,
+                "D0".into(),
+                "denied_not_guardian".into()
+            )
+        );
+    }
 
     #[tokio::test]
     async fn a_call_is_logged_with_the_app_tool_class_and_outcome() {

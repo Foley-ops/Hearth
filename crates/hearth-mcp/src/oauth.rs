@@ -40,8 +40,9 @@ pub enum OAuthFailure {
     /// The token is not active, not for this Hearth, expired, carries no Hearth scope, or the
     /// authorization server could not be asked: 401 `invalid_token`.
     Invalid,
-    /// The token is valid but its login is not a guardian: 403.
-    NotGuardian,
+    /// The token is valid but its login is not a guardian: 403. `user` is `(household id, user
+    /// id)` when the login is a Hearth student or co-teacher; that refusal is logged.
+    NotGuardian { user: Option<(String, String)> },
     /// A guardian revoked this app since the token was issued: 401 `invalid_token`, and logged.
     Revoked { household_id: String, id: String },
     /// Hearth's own database failed.
@@ -177,7 +178,7 @@ impl OAuth {
         let answer = self.introspect_cached(token, now).await?;
         let grant = self.grant(&answer, now).ok_or(OAuthFailure::Invalid)?;
         connections::authorize_oauth_at(pool, &grant, now).await.map_err(|r| match r {
-            OAuthRefusal::NotGuardian => OAuthFailure::NotGuardian,
+            OAuthRefusal::NotGuardian { user } => OAuthFailure::NotGuardian { user },
             OAuthRefusal::Revoked { household_id, id } => OAuthFailure::Revoked { household_id, id },
             OAuthRefusal::Internal(e) => OAuthFailure::Internal(e),
         })
