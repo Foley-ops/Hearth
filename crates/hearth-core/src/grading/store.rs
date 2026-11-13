@@ -90,6 +90,7 @@ pub async fn set(pool: &Pool, actor: &Actor, g: GradeInput) -> CoreResult<Option
         .execute(pool)
         .await?;
     audit::record(pool, Some(actor), "grade.set", &a.row.id, json!({ "score": g.score })).await?;
+    assignments::events::record(pool, &a.row.id, &a.row.student_id, assignments::events::Kind::Graded).await?;
     let ev = json!({ "assignment_id": a.row.id, "student_id": a.row.student_id, "score": g.score, "max": max });
     crate::plugins::events::emit(pool, &actor.household_id, "assignment.graded", ev).await;
     get(pool, &a.row.id).await

@@ -35,7 +35,8 @@ pub fn rule(table: &str, has_household_id: bool) -> Result<Option<String>, Strin
         "household" => "id=?1".to_string(),
         "assessment_item" => "assessment_id IN (SELECT id FROM assessment WHERE household_id=?1)".into(),
         "assessment_response" => "attempt_id IN (SELECT id FROM assessment_attempt WHERE household_id=?1)".into(),
-        "assignment" | "grade" | "submission" | "enrollment" | "textbook" | "reading_entry" | "portfolio_item" => {
+        "assignment" | "grade" | "submission" | "enrollment" | "textbook" | "reading_entry" | "portfolio_item"
+        | "assignment_event" => {
             format!("student_id IN {STUDENTS}")
         }
         "assignment_item" => format!("assignment_id IN (SELECT id FROM assignment WHERE student_id IN {STUDENTS})"),

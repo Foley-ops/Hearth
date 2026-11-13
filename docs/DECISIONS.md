@@ -341,3 +341,8 @@ Decision: An independent review of the plugin boundary (gate question 15) led to
 - **Downloads:** a returned file always ends in the extension of its allowed type.
 - **Assessment packs:** a pack never overwrites an assessment another pack or the guardian installed. Uninstall records `detached_from` on the taken assessments it keeps, so reinstalling that pack takes them back.
 Reason: Each rule closes a confirmed way around "plug-ins reach Hearth only through the documented API and the capabilities the guardian approved", and keeps the time limit, kill switch, call log and drafts-only promises true.
+
+## ADR-065: Assignment lifecycle events are recorded where the app already acts
+Date: 2026-11-12
+Decision: `assignment_event (id, assignment_id, student_id, kind, at)` records `opened` when the student (never a guardian looking) opens the work, at most once per assignment per day. It records `started` once, at the student's first save with any input. `submitted`, `returned` and `graded` are recorded every time, from `submissions::submit`, `submissions::return_for_revision` and `grading::store::set`, so resubmissions and regrades show. The events are rows like any other: in the household export (scoped through the student), deleted with the assignment, never sent anywhere.
+Reason: PROGRESS_ANALYTICS §2. B1 ("days from first opened to last submitted") needs the first open and the last submission. Daily de-duplication keeps a child reopening a page from flooding the table.

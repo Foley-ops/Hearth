@@ -101,6 +101,9 @@ pub async fn get_or_create_draft(pool: &Pool, actor: &Actor, assignment_id: &str
             id
         }
     };
+    if actor.is_student() {
+        assignments::events::record(pool, assignment_id, &a.row.student_id, assignments::events::Kind::Opened).await?;
+    }
     get(pool, actor, &id).await
 }
 
@@ -140,6 +143,14 @@ pub fn sanitize_html(html: &str) -> String {
 pub async fn save_draft(pool: &Pool, actor: &Actor, d: DraftInput) -> CoreResult<Detail> {
     let cur = get(pool, actor, &d.id).await?;
     editable(&cur.submission)?;
+    // The first input the student makes is when they started (PROGRESS_ANALYTICS §2).
+    let input = d.text_body.as_deref().is_some_and(|t| !t.trim().is_empty())
+        || d.steps_done.as_ref().is_some_and(|s| !s.is_empty())
+        || d.answers.iter().any(|a| a.value.as_deref().is_some_and(|v| !v.trim().is_empty()));
+    if actor.is_student() && input {
+        let (a, s) = (&cur.assignment.row.id, &cur.assignment.row.student_id);
+        assignments::events::record(pool, a, s, assignments::events::Kind::Started).await?;
+    }
     let text = d.text_body.map(|t| sanitize_html(&t)).or(cur.submission.text_body.clone());
     let steps = d.steps_done.map(|s| json!(s).to_string()).unwrap_or(cur.submission.steps_done_json.clone());
     sqlx::query("UPDATE submission SET text_body=?, steps_done_json=?, updated_at=? WHERE id=?")
@@ -240,6 +251,8 @@ pub async fn submit(pool: &Pool, actor: &Actor, id: &str) -> CoreResult<Detail> 
         .await?;
     assignments::set_status(pool, &d.assignment.row.id, "submitted").await?;
     audit::record(pool, Some(actor), "submission.submit", id, json!({})).await?;
+    let (a, s) = (&d.assignment.row.id, &d.assignment.row.student_id);
+    assignments::events::record(pool, a, s, assignments::events::Kind::Submitted).await?;
     let ev =
         json!({ "assignment_id": d.assignment.row.id, "student_id": d.assignment.row.student_id, "submitted_at": now });
     crate::plugins::events::emit(pool, &actor.household_id, "assignment.submitted", ev).await;
@@ -325,6 +338,8 @@ pub async fn return_for_revision(pool: &Pool, actor: &Actor, id: &str, feedback:
             .ok();
     }
     audit::record(pool, Some(actor), "submission.return", id, json!({})).await?;
+    let (a, s) = (&d.assignment.row.id, &d.assignment.row.student_id);
+    assignments::events::record(pool, a, s, assignments::events::Kind::Returned).await?;
     get(pool, actor, id).await
 }
 

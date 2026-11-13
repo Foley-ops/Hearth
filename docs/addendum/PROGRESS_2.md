@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, answer IDEA.md questions 1–10 and IDEA_ADDENDUM.md questions 11–15.
 
-**Current step:** S258
+**Current step:** S259
 
 ## Starting point (S233)
 
@@ -218,7 +218,7 @@ New deferrals this plan will need (logged when their steps run): the maintainers
 - [x] S255 · Example: reading report — 70811d7
 - [x] S256 · Example: spaced review — 9b6cf9c
 - [x] S257 · Plugin docs for developers — bd8bebf
-- [ ] S258 · Phase gate 20
+- [x] S258 · Phase gate 20 — 328d39e
 
 ### Phase 21 — Progress analytics
 

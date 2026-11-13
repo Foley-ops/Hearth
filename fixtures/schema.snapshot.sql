@@ -1,5 +1,7 @@
 CREATE INDEX ai_draft_inbox ON ai_draft(household_id, status, created_at);
 CREATE INDEX assessment_attempt_student ON assessment_attempt(student_id, started_at);
+CREATE INDEX assignment_event_by_assignment ON assignment_event(assignment_id, kind, at);
+CREATE INDEX assignment_event_by_student ON assignment_event(student_id, at);
 CREATE INDEX audit_log_household ON audit_log(household_id);
 CREATE UNIQUE INDEX block_lane_uq ON block_lane(block_id, IFNULL(student_id, ''));
 CREATE INDEX consent_household ON consent(household_id, granted_at);
@@ -53,6 +55,9 @@ CREATE TABLE assignment (id TEXT PRIMARY KEY, course_id TEXT NOT NULL REFERENCES
   category TEXT, points_possible REAL, due_date TEXT,
   status TEXT NOT NULL DEFAULT 'todo' CHECK (status IN ('todo','in_progress','submitted','graded','returned')),
   created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE TABLE assignment_event (id TEXT PRIMARY KEY, assignment_id TEXT NOT NULL REFERENCES assignment(id) ON DELETE CASCADE,
+  student_id TEXT NOT NULL REFERENCES student(id),
+  kind TEXT NOT NULL CHECK (kind IN ('opened','started','submitted','graded','returned')), at TEXT NOT NULL);
 CREATE TABLE assignment_item (id TEXT PRIMARY KEY, assignment_id TEXT NOT NULL REFERENCES assignment(id) ON DELETE CASCADE,
   position INTEGER NOT NULL, label TEXT NOT NULL, answer_mode TEXT NOT NULL, points REAL);
 CREATE TABLE assignment_template (id TEXT PRIMARY KEY, key TEXT NOT NULL UNIQUE, name TEXT NOT NULL,
