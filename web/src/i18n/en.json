@@ -744,7 +744,13 @@
     "inPortfolio": "In portfolio",
     "starred": "Saved to the portfolio.",
     "starWork": "Star this work to the portfolio",
-    "starPhoto": "Star {name} to the portfolio"
+    "starPhoto": "Star {name} to the portfolio",
+    "addCharts": "Add progress charts",
+    "chart_A1": "Days to finish each book",
+    "chart_A2": "Reading pace",
+    "chart_B2": "Textbooks: plan vs actual",
+    "chart_C1": "Grades over time",
+    "chart_D1": "School hours: planned and done"
   },
   "export": {
     "exportTitle": "Export",
@@ -1241,7 +1247,9 @@
     "planned": "Planned",
     "done": "Done",
     "projected": "Likely finish {likely} (between {early} and {late}).",
-    "projectedOpen": "Likely finish {likely} (no earlier than {early})."
+    "projectedOpen": "Likely finish {likely} (no earlier than {early}).",
+    "downloadCsv": "Download CSV",
+    "item": "Item"
   },
   "progress": {
     "title": "Progress",

@@ -17,6 +17,9 @@ pub struct Options {
     pub term_id: Option<String>,
     #[serde(default)]
     pub include_grades: bool,
+    /// Progress charts to include (PROGRESS_ANALYTICS §3): `A1`, `A2`, `B2`, `C1`, `D1`.
+    #[serde(default)]
+    pub progress: Vec<String>,
 }
 
 /// Visible text of stored rich text (already sanitized on save).
@@ -215,7 +218,152 @@ pub async fn build(
         }
         doc.table(&["Course", "Average"], &rows, &[250.0, 150.0]);
     }
+    if !opts.progress.is_empty() {
+        progress_section(&mut doc, pool, actor, student_id, &opts.progress, (from, to), hh.tz()).await?;
+    }
     Ok(doc.finish())
+}
+
+/// Charts the guardian chose from Progress, each drawn as bars with its numbers in a table. Every
+/// number comes from `analytics`, the same code the Progress page uses.
+async fn progress_section(
+    doc: &mut Doc,
+    pool: &Pool,
+    actor: &Actor,
+    student_id: &str,
+    charts: &[String],
+    (from, to): (NaiveDate, NaiveDate),
+    tz: chrono_tz::Tz,
+) -> CoreResult<()> {
+    use crate::analytics::{grades as g, habits as h, reading as r, textbooks as tb};
+    let short = |d: NaiveDate| d.format("%b %-d").to_string();
+    doc.heading("Progress", 18.0);
+    doc.muted("Computed by Hearth from your own records. Minutes are approximate.", 9.0);
+    for key in charts {
+        match key.as_str() {
+            "A1" => {
+                let (books, _) = r::load(pool, student_id).await?;
+                let a1 = r::days_to_finish(&books, Some(from));
+                let shown: Vec<&r::FinishedBook> = a1.books.iter().filter(|b| b.finished_on <= to).collect();
+                doc.text("Days to finish each book", 12.0, Font::Bold);
+                if shown.is_empty() {
+                    doc.muted("No books finished in this period.", 10.0);
+                    continue;
+                }
+                let labels: Vec<String> = shown.iter().map(|b| b.title.clone()).collect();
+                let values: Vec<f64> = shown.iter().map(|b| b.days as f64).collect();
+                doc.bars(&labels, &values, 90.0);
+                let rows: Vec<Vec<String>> = shown
+                    .iter()
+                    .map(|b| {
+                        vec![
+                            b.title.clone(),
+                            b.finished_on.format("%b %-d, %Y").to_string(),
+                            b.days.to_string(),
+                            format!("{:.1}", b.rolling_median),
+                        ]
+                    })
+                    .collect();
+                doc.table(&["Book", "Finished", "Days", "Running median"], &rows, &[220.0, 110.0, 70.0, 104.0]);
+            }
+            "A2" => {
+                let (_, sessions) = r::load(pool, student_id).await?;
+                let p = r::pace(&sessions, to, r::PACE_WEEKS);
+                doc.text(&format!("Reading pace ({} per week)", p.unit), 12.0, Font::Bold);
+                let labels: Vec<String> = p.weeks.iter().map(|w| short(w.week_start)).collect();
+                let values: Vec<f64> = p.weeks.iter().map(|w| w.value).collect();
+                doc.bars(&labels, &values, 80.0);
+                let rows: Vec<Vec<String>> = p
+                    .weeks
+                    .iter()
+                    .map(|w| vec![format!("Week of {}", short(w.week_start)), format!("{}", w.value)])
+                    .collect();
+                doc.table(&["Week", &p.unit], &rows, &[200.0, 100.0]);
+            }
+            "B2" => {
+                let ids: Vec<String> = sqlx::query_scalar(
+                    "SELECT id FROM textbook WHERE student_id=? AND status IN ('in_use','finished') ORDER BY created_at",
+                )
+                .bind(student_id)
+                .fetch_all(pool)
+                .await?;
+                for id in ids {
+                    let b = tb::load(pool, &id, tz).await?;
+                    let bu = tb::burn_up(&b, to);
+                    doc.text(&format!("{}: plan vs actual", b.title), 12.0, Font::Bold);
+                    let labels: Vec<String> = bu.weeks.iter().map(|w| short(*w)).collect();
+                    let values: Vec<f64> = bu.done.iter().map(|d| *d as f64).collect();
+                    doc.bars(&labels, &values, 80.0);
+                    let rows: Vec<Vec<String>> = bu
+                        .weeks
+                        .iter()
+                        .enumerate()
+                        .map(|(i, w)| {
+                            vec![format!("Week of {}", short(*w)), bu.planned[i].to_string(), bu.done[i].to_string()]
+                        })
+                        .collect();
+                    doc.table(&["Week", "Planned", "Done"], &rows, &[200.0, 100.0, 100.0]);
+                    if let Some(p) = &bu.projection {
+                        doc.muted(&format!("Likely finish {} at the recent pace.", p.likely.format("%b %-d, %Y")), 9.5);
+                    }
+                }
+            }
+            "C1" => {
+                let (items, _) = g::load(pool, student_id, tz).await?;
+                let in_range: Vec<g::GradedItem> = items.into_iter().filter(|i| i.on >= from && i.on <= to).collect();
+                let mut ids: Vec<String> = in_range.iter().map(|i| i.course_id.clone()).collect();
+                ids.sort();
+                ids.dedup();
+                for id in ids {
+                    let c = g::course_grades(&id, &in_range);
+                    let title: Option<String> = sqlx::query_scalar("SELECT title FROM course WHERE id=?")
+                        .bind(&id)
+                        .fetch_optional(pool)
+                        .await?;
+                    doc.text(&format!("{}: grades over time", title.unwrap_or_else(|| id.clone())), 12.0, Font::Bold);
+                    let labels: Vec<String> = c.items.iter().map(|i| short(i.on)).collect();
+                    let values: Vec<f64> = c.items.iter().map(|i| i.percent.round()).collect();
+                    doc.bars(&labels, &values, 80.0);
+                    let rows: Vec<Vec<String>> = c
+                        .items
+                        .iter()
+                        .map(|i| {
+                            vec![
+                                i.on.format("%b %-d").to_string(),
+                                i.title.clone(),
+                                format!("{:?}", i.kind).to_lowercase(),
+                                format!("{:.0}%{}", i.percent, if i.mapped { " (level)" } else { "" }),
+                            ]
+                        })
+                        .collect();
+                    doc.table(&["Date", "Work", "Kind", "Score"], &rows, &[70.0, 250.0, 80.0, 104.0]);
+                }
+            }
+            "D1" => {
+                let occs = h::load(pool, &actor.household_id, student_id, from, to, tz, chrono::Utc::now()).await?;
+                let subjects = h::adherence(&occs, from, to);
+                doc.text("School hours per week: planned and done", 12.0, Font::Bold);
+                if subjects.is_empty() {
+                    doc.muted("No schedule in this period.", 10.0);
+                    continue;
+                }
+                let n = subjects[0].weeks.len();
+                let planned: Vec<f64> =
+                    (0..n).map(|i| subjects.iter().map(|s| s.weeks[i].planned_hours).sum()).collect();
+                let done: Vec<f64> = (0..n).map(|i| subjects.iter().map(|s| s.weeks[i].done_hours).sum()).collect();
+                let labels: Vec<String> = subjects[0].weeks.iter().map(|w| short(w.week_start)).collect();
+                doc.bars(&labels, &done, 80.0);
+                let rows: Vec<Vec<String>> = (0..n)
+                    .map(|i| {
+                        vec![format!("Week of {}", labels[i]), format!("{:.1}", planned[i]), format!("{:.1}", done[i])]
+                    })
+                    .collect();
+                doc.table(&["Week", "Planned hours", "Done hours"], &rows, &[200.0, 120.0, 120.0]);
+            }
+            _ => {}
+        }
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -302,7 +450,8 @@ mod tests {
         )
         .await
         .unwrap();
-        let opts = Options { term_id: None, include_grades: true };
+        let progress = vec!["A1".to_string(), "A2".into(), "D1".into()];
+        let opts = Options { term_id: None, include_grades: true, progress };
         let bytes = build(&pool, &blobs, &w.actor, &w.eli, &opts, today).await.unwrap();
         assert!(bytes.starts_with(b"%PDF"));
         let text = String::from_utf8_lossy(&bytes);
@@ -318,6 +467,9 @@ mod tests {
             "Attendance and hours",
             "Grades",
             "/Im0",
+            "Progress",
+            "Days to finish each book",
+            "School hours per week: planned and done",
         ] {
             assert!(text.contains(s) || text.contains(&hex(s)), "missing {s}");
         }

@@ -461,3 +461,8 @@ Reason: PROGRESS_ANALYTICS §7, S272. A small, well-maintained library that leav
 Date: 2026-11-12
 Decision: `/progress` (nav item between Gradebook and Books) shows one student at a time. The student and the range (4 weeks, term, year) live in the URL (`?student=&range=`), so a link or a reload keeps them. The page makes one `progress.summary` call per student and range. The header shows the term and its week count, the student pills, the range control and "Charts are computed on this computer from your own records." The sections follow Progress.dc.html: Worth a look, Reading, Textbooks, Grades, Habits, and then plugin reports. Each chart sits in a card with a "What am I looking at?" toggle (`ChartCard`). The sections are filled in by later steps through `ProgressParts`.
 Reason: PROGRESS_ANALYTICS §5 and the mockup.
+
+## ADR-080: Chart exports come from the same numbers the chart shows
+Date: 2026-11-12
+Decision: Every chart in the kit has a "Download CSV" button. It writes the same table the chart renders under "Show the numbers", so the file and the picture can never disagree. The portfolio PDF builder has "Add progress charts": days to finish each book (A1), reading pace (A2), each textbook's plan vs actual (B2), grades over time per course (C1), and planned vs done school hours (D1). `portfolio.buildPdf` takes `progress: [keys]`. The PDF draws each chart as simple gray bars with its numbers in a table, for the portfolio's period, from the same `analytics` code. Mastery levels shown as percent are marked "(level)".
+Reason: PROGRESS_ANALYTICS §3 ("CSV export, and inclusion in the portfolio PDF on request") and drift question 10 (everything exportable).

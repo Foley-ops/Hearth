@@ -1,5 +1,5 @@
-import { render, screen, within } from '@testing-library/react';
-import { expect, test } from 'vitest';
+import { fireEvent, render, screen, within } from '@testing-library/react';
+import { expect, test, vi } from 'vitest';
 import { axeViolations } from '../../test/axe';
 import { BarChart, BurnUp, DotTimeline, Heatmap, LineChart } from './charts';
 
@@ -123,4 +123,27 @@ test('BurnUp: planned and done with the projected finish', async () => {
       .map((c) => c.textContent),
   ).toEqual(['6', '4']);
   expect(screen.getByText(/Likely finish Dec 3 \(between Nov 24 and Dec 10\)/)).toBeInTheDocument();
+});
+
+test('every chart downloads its numbers as CSV', async () => {
+  const { toCsv } = await import('./charts');
+  expect(
+    toCsv(
+      ['', 'Days'],
+      [
+        ['Peter Pan', 8],
+        ['Heidi, Part 1', null],
+        ['Say "hi"', 3],
+      ],
+    ),
+  ).toBe(',Days\nPeter Pan,8\n"Heidi, Part 1",\n"Say ""hi""",3\n');
+  const create = vi.fn(() => 'blob:x');
+  vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: create, revokeObjectURL: vi.fn() }));
+  const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+  render(<LineChart title="Chapters per week" x={['Oct 5']} series={[{ name: 'Eli', values: [3], tone: 'blue' }]} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Download CSV: Chapters per week' }));
+  expect(click).toHaveBeenCalled();
+  const blob = (create.mock.calls[0] as unknown as [Blob])[0];
+  expect(await blob.text()).toBe('Item,Eli\nOct 5,3\n');
+  vi.restoreAllMocks();
 });

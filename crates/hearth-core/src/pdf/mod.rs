@@ -239,6 +239,56 @@ impl Doc {
         self.space(size * 0.2);
     }
 
+    /// A small bar chart: one bar per value (gray), the value above it and the label under it. The
+    /// numbers always follow in a table, so the bars are only a picture of them.
+    pub fn bars(&mut self, labels: &[String], values: &[f64], height: f32) {
+        if values.is_empty() {
+            return;
+        }
+        let label_h = 14.0;
+        self.ensure(height + label_h + 16.0);
+        let max = values.iter().cloned().fold(0.0_f64, f64::max).max(1.0);
+        let width = PAGE_W - 2.0 * MARGIN;
+        let slot = width / values.len() as f32;
+        let bar_w = (slot * 0.6).min(40.0);
+        let base = self.y - height;
+        let show_labels = values.len() <= 16;
+        for (i, v) in values.iter().enumerate() {
+            let h = (*v / max) as f32 * (height - 12.0);
+            let x = MARGIN + slot * i as f32 + (slot - bar_w) / 2.0;
+            {
+                let c = &mut self.page().content;
+                c.set_fill_rgb(0.45, 0.5, 0.6).rect(x, base, bar_w, h.max(0.5)).fill_nonzero();
+                c.set_fill_rgb(0.0, 0.0, 0.0);
+            }
+            let value = if v.fract() == 0.0 { format!("{v}") } else { format!("{v:.1}") };
+            self.line_at_y(x, base + h + 2.0, &value, 7.5);
+            if show_labels {
+                let mut l = labels.get(i).cloned().unwrap_or_default();
+                while text_width(&l, 7.0, Font::Regular) > slot - 2.0 && l.chars().count() > 1 {
+                    l.pop();
+                }
+                self.line_at_y(MARGIN + slot * i as f32 + 1.0, base - 10.0, &l, 7.0);
+            }
+        }
+        {
+            let c = &mut self.page().content;
+            c.set_stroke_rgb(0.7, 0.7, 0.7)
+                .set_line_width(0.5)
+                .move_to(MARGIN, base)
+                .line_to(PAGE_W - MARGIN, base)
+                .stroke();
+        }
+        self.y = base - label_h - 6.0;
+    }
+
+    fn line_at_y(&mut self, x: f32, y: f32, text: &str, size: f32) {
+        let saved = self.y;
+        self.y = y + size;
+        self.line_at(x, text, size, Font::Regular, 0.2);
+        self.y = saved;
+    }
+
     /// A horizontal rule.
     pub fn rule(&mut self) {
         let y = self.y - 4.0;

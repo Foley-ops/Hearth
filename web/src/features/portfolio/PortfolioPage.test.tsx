@@ -73,3 +73,26 @@ test('star a submission from review', async () => {
   );
   expect(await screen.findByRole('button', { name: 'In portfolio' })).toHaveAttribute('aria-pressed', 'true');
 });
+
+test('progress charts can be added to the portfolio PDF', async () => {
+  const calls = signedInGuardian({
+    'term.list': [],
+    'portfolio.list': [],
+    'portfolio.nudges': [],
+    'portfolio.buildPdf': { fileName: 'eli.pdf', mime: 'application/pdf', dataBase64: 'JVBERg==' },
+  });
+  const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => undefined);
+  vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:x'), revokeObjectURL: vi.fn() }));
+  renderRoutes([{ path: '/portfolio/:studentId', element: <PortfolioPage /> }], '/portfolio/eli');
+  fireEvent.click(await screen.findByText('Add progress charts'));
+  fireEvent.click(screen.getByLabelText('Days to finish each book'));
+  fireEvent.click(screen.getByLabelText('Grades over time'));
+  fireEvent.click(screen.getByRole('button', { name: 'Build PDF' }));
+  await waitFor(() =>
+    expect(calls.find((c) => c.command === 'portfolio.buildPdf')?.payload).toMatchObject({
+      studentId: 'eli',
+      progress: ['A1', 'C1'],
+    }),
+  );
+  click.mockRestore();
+});

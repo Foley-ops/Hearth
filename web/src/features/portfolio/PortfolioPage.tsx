@@ -77,6 +77,9 @@ export function StarButton({
   );
 }
 
+/** Progress charts the PDF can include. */
+const PDF_CHARTS = ['A1', 'A2', 'B2', 'C1', 'D1'];
+
 /** `/portfolio/:studentId`: starred samples by term, thin-subject nudges, and the PDF. */
 export function PortfolioPage() {
   const { studentId = '' } = useParams();
@@ -86,6 +89,8 @@ export function PortfolioPage() {
   const terms = useCommand<Term[]>('term.list', {});
   const [termId, setTermId] = useState('');
   const [grades, setGrades] = useState(false);
+  // Progress charts to add to the PDF (PROGRESS_ANALYTICS §3: "inclusion in the portfolio PDF on request").
+  const [charts, setCharts] = useState<string[]>([]);
   const [building, setBuilding] = useState(false);
   const items = useCommand<Item[]>('portfolio.list', { studentId, ...(termId ? { termId } : {}) });
   const nudges = useCommand<Nudge[]>('portfolio.nudges', {});
@@ -99,6 +104,7 @@ export function PortfolioPage() {
         await call<FilePayload>('portfolio.buildPdf', {
           studentId,
           includeGrades: grades,
+          ...(charts.length ? { progress: charts } : {}),
           ...(termId ? { termId } : {}),
         }),
       );
@@ -145,6 +151,19 @@ export function PortfolioPage() {
           <input type="checkbox" checked={grades} onChange={(e) => setGrades(e.target.checked)} />
           {t('portfolio.includeGrades')}
         </label>
+        <details className="pdf-charts">
+          <summary>{t('portfolio.addCharts')}</summary>
+          {PDF_CHARTS.map((c) => (
+            <label key={c} className="row">
+              <input
+                type="checkbox"
+                checked={charts.includes(c)}
+                onChange={(e) => setCharts((x) => (e.target.checked ? [...x, c] : x.filter((y) => y !== c)))}
+              />
+              {t(`portfolio.chart_${c}`)}
+            </label>
+          ))}
+        </details>
         <Button variant="primary" disabled={building || !studentId} onClick={() => void build()}>
           {building ? t('portfolio.building') : t('portfolio.buildPdf')}
         </Button>

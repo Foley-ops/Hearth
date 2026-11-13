@@ -2,6 +2,7 @@ import { scaleBand, scaleLinear, scalePoint } from 'd3-scale';
 import { area, line } from 'd3-shape';
 import { useId, type ReactNode } from 'react';
 import { t } from '../../i18n';
+import { saveFile } from '../../lib/download';
 import './charts.css';
 
 /**
@@ -65,6 +66,10 @@ function Frame({
         </div>
       )}
       {note && <p className="small muted hchart-note">{note}</p>}
+      <button type="button" className="btn btn-small hchart-csv" onClick={() => downloadCsv(title, columns, rows)}>
+        {t('charts.downloadCsv')}
+        <span className="visually-hidden">{`: ${title}`}</span>
+      </button>
       <details className="hchart-data">
         <summary>{t('charts.showNumbers')}</summary>
         <table>
@@ -97,6 +102,32 @@ function Frame({
       </details>
     </figure>
   );
+}
+
+/** The chart's numbers as CSV (the same table the chart shows). */
+export function toCsv(columns: string[], rows: (string | number | null)[][]): string {
+  const cell = (v: string | number | null) => {
+    const s = v == null ? '' : String(v);
+    return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  return [columns, ...rows].map((r) => r.map(cell).join(',')).join('\n') + '\n';
+}
+
+function downloadCsv(title: string, columns: string[], rows: (string | number | null)[][]) {
+  const bytes = new TextEncoder().encode(
+    toCsv(
+      columns.map((c, i) => (i === 0 && !c ? t('charts.item') : c)),
+      rows,
+    ),
+  );
+  let bin = '';
+  bytes.forEach((b) => (bin += String.fromCharCode(b)));
+  const name =
+    title
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '') || 'chart';
+  saveFile({ fileName: `${name}.csv`, mime: 'text/csv', dataBase64: btoa(bin) });
 }
 
 const fmt = (v: Num, digits = 1) => (v == null || Number.isNaN(v) ? null : Number(v.toFixed(digits)));
