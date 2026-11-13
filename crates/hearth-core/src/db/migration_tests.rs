@@ -251,3 +251,48 @@ async fn m0021_plugin_namespacing_on_a_v05_database() {
     pool.close().await;
     let _ = std::fs::remove_dir_all(dir);
 }
+
+/// S286: the model gateway tables. Keys are references, never values; settings are off by default;
+/// the cache is per household; a provider's models go with it.
+#[tokio::test]
+async fn m0035_ai_gateway() {
+    let pool = assert_tables(&[
+        "ai_provider",
+        "ai_model",
+        "ai_feature_setting",
+        "ai_student_setting",
+        "ai_draft",
+        "ai_call_log",
+        "ai_cache",
+        "mcp_connection",
+        "tutor_session",
+    ])
+    .await;
+    household(&pool).await;
+    let cols: Vec<String> =
+        sqlx::query_scalar("SELECT name FROM pragma_table_info('ai_provider')").fetch_all(&pool).await.unwrap();
+    assert!(cols.contains(&"secret_ref".to_string()) && !cols.iter().any(|c| c.contains("key") && c != "secret_ref"));
+    let bad = sqlx::query("INSERT INTO ai_provider (id,household_id,kind,label,base_url,is_local,created_at) VALUES ('p','h','gemini','x','http://x',0,?)")
+        .bind(NOW).execute(&pool).await;
+    assert!(bad.is_err(), "only the two adapter kinds");
+    sqlx::query("INSERT INTO ai_provider (id,household_id,kind,label,base_url,is_local,created_at) VALUES ('p','h','openai_compat','Ollama','http://localhost:11434/v1',1,?)")
+        .bind(NOW).execute(&pool).await.unwrap();
+    sqlx::query("INSERT INTO ai_model (id,provider_id,name,caps_json) VALUES ('m','p','llama3.1:8b','{}')")
+        .execute(&pool)
+        .await
+        .unwrap();
+    sqlx::query("INSERT INTO ai_feature_setting (feature_key,household_id) VALUES ('draft_feedback','h')")
+        .execute(&pool)
+        .await
+        .unwrap();
+    let on: i64 = sqlx::query_scalar("SELECT enabled FROM ai_feature_setting").fetch_one(&pool).await.unwrap();
+    assert_eq!(on, 0, "every AI feature is off until a guardian turns it on");
+    sqlx::query("DELETE FROM ai_provider WHERE id='p'").execute(&pool).await.unwrap();
+    let models: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM ai_model").fetch_one(&pool).await.unwrap();
+    assert_eq!(models, 0);
+    let pk: Vec<String> = sqlx::query_scalar("SELECT name FROM pragma_table_info('ai_cache') WHERE pk > 0 ORDER BY pk")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert_eq!(pk, ["household_id", "input_hash"]);
+}

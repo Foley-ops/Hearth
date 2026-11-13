@@ -1,4 +1,7 @@
+CREATE INDEX ai_call_log_by_household ON ai_call_log(household_id, at);
 CREATE INDEX ai_draft_inbox ON ai_draft(household_id, status, created_at);
+CREATE INDEX ai_model_by_provider ON ai_model(provider_id);
+CREATE INDEX ai_provider_by_household ON ai_provider(household_id);
 CREATE INDEX assessment_attempt_student ON assessment_attempt(student_id, started_at);
 CREATE INDEX assignment_event_by_assignment ON assignment_event(assignment_id, kind, at);
 CREATE INDEX assignment_event_by_student ON assignment_event(student_id, at);
@@ -10,6 +13,7 @@ CREATE INDEX course_source_pack ON course(source_pack_id);
 CREATE INDEX external_result_student ON external_result(student_id, taken_on);
 CREATE UNIQUE INDEX household_signin_code ON household(signin_code);
 CREATE INDEX item_attempt_by_student ON item_attempt(student_id, at);
+CREATE UNIQUE INDEX mcp_connection_token ON mcp_connection(token_hash);
 CREATE INDEX note_student ON note(student_id, on_date);
 CREATE INDEX plugin_call_log_plugin ON plugin_call_log(household_id, plugin_id, at);
 CREATE INDEX plugin_definition_plugin ON plugin_definition(plugin_id, kind);
@@ -21,12 +25,29 @@ CREATE INDEX schedule_block_source_pack ON schedule_block(source_pack_id);
 CREATE INDEX structure_event_by_student ON structure_event(student_id, at);
 CREATE INDEX study_source_pack ON study(source_pack_id);
 CREATE INDEX transcript_entry_student ON transcript_entry(student_id, school_year);
+CREATE INDEX tutor_session_by_student ON tutor_session(student_id, started_at);
+CREATE TABLE ai_cache (input_hash TEXT NOT NULL, household_id TEXT NOT NULL REFERENCES household(id),
+  feature_key TEXT NOT NULL, output_json TEXT NOT NULL, created_at TEXT NOT NULL,
+  PRIMARY KEY (household_id, input_hash));
+CREATE TABLE ai_call_log (id TEXT PRIMARY KEY, at TEXT NOT NULL, household_id TEXT NOT NULL REFERENCES household(id),
+  actor TEXT NOT NULL, feature_key TEXT, mcp_app_id TEXT, data_class TEXT NOT NULL, provider_id TEXT, model TEXT,
+  tokens_in INTEGER, tokens_out INTEGER, cost_cents INTEGER, outcome TEXT NOT NULL);
 CREATE TABLE ai_draft (id TEXT PRIMARY KEY, household_id TEXT NOT NULL REFERENCES household(id),
   feature_key TEXT NOT NULL, target_type TEXT, target_id TEXT, payload_json TEXT NOT NULL,
   status TEXT NOT NULL CHECK (status IN ('pending','accepted','edited','discarded')),
   provider_id TEXT, model TEXT, prompt_version TEXT, input_hash TEXT, created_at TEXT NOT NULL,
   decided_at TEXT, decided_by TEXT,
   source TEXT NOT NULL DEFAULT 'ai' CHECK (source IN ('plugin','ai')), plugin_id TEXT);
+CREATE TABLE ai_feature_setting (feature_key TEXT NOT NULL, household_id TEXT NOT NULL REFERENCES household(id),
+  enabled INTEGER NOT NULL DEFAULT 0, model_id TEXT, allow_cloud_class TEXT, monthly_budget_cents INTEGER,
+  PRIMARY KEY (feature_key, household_id));
+CREATE TABLE ai_model (id TEXT PRIMARY KEY, provider_id TEXT NOT NULL REFERENCES ai_provider(id) ON DELETE CASCADE,
+  name TEXT NOT NULL, tier TEXT, caps_json TEXT NOT NULL, probed_at TEXT);
+CREATE TABLE ai_provider (id TEXT PRIMARY KEY, household_id TEXT NOT NULL REFERENCES household(id),
+  kind TEXT NOT NULL CHECK (kind IN ('openai_compat','anthropic')),
+  label TEXT NOT NULL, base_url TEXT NOT NULL, is_local INTEGER NOT NULL, secret_ref TEXT, created_at TEXT NOT NULL);
+CREATE TABLE ai_student_setting (student_id TEXT NOT NULL REFERENCES student(id), feature_key TEXT NOT NULL,
+  enabled INTEGER NOT NULL DEFAULT 0, daily_minutes INTEGER, PRIMARY KEY (student_id, feature_key));
 CREATE TABLE answer_key (id TEXT PRIMARY KEY, household_id TEXT NOT NULL REFERENCES household(id),
   textbook_id TEXT NOT NULL, problem_label TEXT NOT NULL, answer TEXT NOT NULL,
   require_lowest_terms INTEGER NOT NULL DEFAULT 0, UNIQUE (textbook_id, problem_label));
@@ -142,6 +163,9 @@ CREATE TABLE lesson (id TEXT PRIMARY KEY, unit_id TEXT NOT NULL REFERENCES unit(
   position INTEGER NOT NULL, title TEXT NOT NULL, objectives TEXT, est_minutes INTEGER,
   status TEXT NOT NULL DEFAULT 'planned' CHECK (status IN ('planned','in_progress','done','skipped')),
   created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE TABLE mcp_connection (id TEXT PRIMARY KEY, household_id TEXT NOT NULL REFERENCES household(id),
+  app_name TEXT NOT NULL, scope TEXT NOT NULL, token_hash TEXT NOT NULL, created_at TEXT NOT NULL,
+  expires_at TEXT NOT NULL, last_used_at TEXT, revoked INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE metric_snapshot (student_id TEXT NOT NULL REFERENCES student(id), metric_key TEXT NOT NULL,
   range_key TEXT NOT NULL, computed_at TEXT NOT NULL, json TEXT NOT NULL,
   PRIMARY KEY (student_id, metric_key, range_key));
@@ -264,6 +288,9 @@ CREATE TABLE transcript_entry (id TEXT PRIMARY KEY, household_id TEXT NOT NULL R
   school_year TEXT NOT NULL, grade_label TEXT, title TEXT NOT NULL, final_grade TEXT NOT NULL DEFAULT '',
   credits REAL NOT NULL DEFAULT 0 CHECK (credits >= 0), notes TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL, UNIQUE (student_id, course_id, school_year));
+CREATE TABLE tutor_session (id TEXT PRIMARY KEY, student_id TEXT NOT NULL REFERENCES student(id), assignment_id TEXT,
+  feature_key TEXT NOT NULL, started_at TEXT NOT NULL, ended_at TEXT, transcript_json TEXT NOT NULL DEFAULT '[]',
+  hints_used INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE unit (id TEXT PRIMARY KEY, course_id TEXT NOT NULL REFERENCES course(id), position INTEGER NOT NULL, title TEXT NOT NULL);
 CREATE TABLE work_time (assignment_id TEXT NOT NULL REFERENCES assignment(id) ON DELETE CASCADE,
   student_id TEXT NOT NULL REFERENCES student(id), on_date TEXT NOT NULL,
