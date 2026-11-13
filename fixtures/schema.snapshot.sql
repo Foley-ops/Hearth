@@ -1,3 +1,4 @@
+CREATE INDEX assessment_attempt_student ON assessment_attempt(student_id, started_at);
 CREATE UNIQUE INDEX block_lane_uq ON block_lane(block_id, IFNULL(student_id, ''));
 CREATE INDEX external_result_student ON external_result(student_id, taken_on);
 CREATE INDEX note_student ON note(student_id, on_date);
@@ -9,6 +10,23 @@ CREATE TABLE app_user (
   role TEXT NOT NULL CHECK (role IN ('guardian','coteacher','student')),
   display_name TEXT NOT NULL, login TEXT UNIQUE, password_hash TEXT, pin_hash TEXT,
   student_id TEXT REFERENCES student(id), created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE TABLE assessment (id TEXT PRIMARY KEY, household_id TEXT NOT NULL REFERENCES household(id),
+  pack_id TEXT NOT NULL, version TEXT NOT NULL, title TEXT NOT NULL, subject TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('published','demo','draft')), pack_json TEXT NOT NULL,
+  source_pack_id TEXT, installed_at TEXT NOT NULL, UNIQUE (household_id, pack_id));
+CREATE TABLE assessment_attempt (id TEXT PRIMARY KEY, household_id TEXT NOT NULL REFERENCES household(id),
+  assessment_id TEXT NOT NULL REFERENCES assessment(id) ON DELETE CASCADE,
+  student_id TEXT NOT NULL REFERENCES student(id),
+  status TEXT NOT NULL CHECK (status IN ('in_progress','awaiting_scoring','complete')),
+  current_section TEXT, path_json TEXT NOT NULL DEFAULT '[]', assigned_by TEXT,
+  started_at TEXT NOT NULL, finished_at TEXT);
+CREATE TABLE assessment_item (assessment_id TEXT NOT NULL REFERENCES assessment(id) ON DELETE CASCADE,
+  section_id TEXT NOT NULL, item_id TEXT NOT NULL, position INTEGER NOT NULL, kind TEXT NOT NULL,
+  points INTEGER NOT NULL, skills_json TEXT NOT NULL, PRIMARY KEY (assessment_id, item_id));
+CREATE TABLE assessment_response (id TEXT PRIMARY KEY,
+  attempt_id TEXT NOT NULL REFERENCES assessment_attempt(id) ON DELETE CASCADE,
+  section_id TEXT NOT NULL, item_id TEXT NOT NULL, response_json TEXT NOT NULL, points REAL,
+  correct INTEGER, scored_by TEXT, created_at TEXT NOT NULL, scored_at TEXT, UNIQUE (attempt_id, item_id));
 CREATE TABLE assignment (id TEXT PRIMARY KEY, course_id TEXT NOT NULL REFERENCES course(id),
   student_id TEXT NOT NULL REFERENCES student(id), lesson_id TEXT REFERENCES lesson(id),
   template_key TEXT, structure_node_id TEXT, title TEXT NOT NULL, steps_json TEXT NOT NULL DEFAULT '[]',

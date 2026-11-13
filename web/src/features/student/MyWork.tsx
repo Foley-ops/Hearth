@@ -1,3 +1,4 @@
+import { StudentChecks } from './StudentAssessment';
 import { Link } from 'react-router';
 import { useCommand } from '../../api/hooks';
 import { Card, EmptyState, Pill, type Tone } from '../../components';
@@ -54,6 +55,7 @@ export function MyWork() {
   return (
     <>
       <h1>{t('portal.myWork')}</h1>
+      <StudentChecks />
       {g.overdue.length > 0 && section(t('portal.overdue'), g.overdue, '')}
       {section(t('portal.dueToday'), g.today, t('portal.nothingDueToday'))}
       {section(t('portal.thisWeek'), g.week, t('portal.nothingThisWeek'))}

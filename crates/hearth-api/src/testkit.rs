@@ -36,6 +36,8 @@ pub struct Kit {
     pub eli_attachment: String,
     /// A narration check on Eli's reading entry.
     pub eli_check: String,
+    /// An assessment attempt (fixture pack) assigned to Eli.
+    pub eli_attempt: String,
 }
 
 /// Call `command` on `registry` as `actor` (None = signed out).
@@ -250,9 +252,17 @@ impl Kit {
         .await
         .unwrap()
         .id;
+        let pack = hearth_core::assessment::pack::load_dir(
+            &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/assessment/math-sample"),
+        )
+        .unwrap();
+        let asm = hearth_core::assessment::engine::install(&app.pool, &guardian, &pack, None).await.unwrap();
+        let eli_attempt =
+            hearth_core::assessment::engine::assign(&app.pool, &guardian, &asm.id, &eli).await.unwrap().id;
         Self {
             eli_attachment,
             eli_check,
+            eli_attempt,
             eli_submission,
             app,
             registry,

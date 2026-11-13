@@ -182,6 +182,13 @@ pub const ROWS: &[Row] = &[
     ),
     ("result.list", r#"{"studentId":"$ELI"}"#, [A, A, D, D]),
     ("result.delete", r#"{"id":"missing"}"#, [A, D, D, D]),
+    // assessments
+    ("assessment.list", "{}", [A, A, D, D]),
+    ("assessment.assign", r#"{"assessmentId":"missing","studentId":"$ELI"}"#, [A, A, D, D]),
+    ("assessment.attempts", "{}", [A, A, A, A]),
+    ("assessment.current", r#"{"attemptId":"$ELI_ATTEMPT"}"#, [A, A, A, D]),
+    ("assessment.respond", r#"{"attemptId":"$ELI_ATTEMPT","itemId":"s1-q1","response":{"choice":1}}"#, [A, A, A, D]),
+    ("assessment.score", r#"{"attemptId":"$ELI_ATTEMPT","itemId":"s2-q3","points":1}"#, [A, A, D, D]),
     // calendar feeds
     ("calendar.icsUrl", r#"{"scope":"household"}"#, [A, D, D, D]),
     ("calendar.rotateIcsToken", r#"{"scope":"student","studentId":"$ELI"}"#, [A, D, D, D]),
@@ -235,7 +242,8 @@ fn fill(k: &Kit, s: &str) -> Value {
         .replace("$BOOK", &k.book)
         .replace("$ELI_SUBMISSION", &k.eli_submission)
         .replace("$ELI_ATTACHMENT", &k.eli_attachment)
-        .replace("$ELI_CHECK", &k.eli_check);
+        .replace("$ELI_CHECK", &k.eli_check)
+        .replace("$ELI_ATTEMPT", &k.eli_attempt);
     serde_json::from_str(&s.replace("$ELI", &k.eli).replace("$JUNE", &k.june)).expect("matrix payload json")
 }
 
@@ -302,6 +310,7 @@ mod tests {
             &k.eli_submission,
             &k.eli_attachment,
             &k.eli_lesson,
+            &k.eli_attempt,
         ];
         let calls = [
             ("student.list", "{}"),
@@ -311,6 +320,8 @@ mod tests {
             ("submission.list", r#"{"studentId":"$ELI"}"#),
             ("course.list", "{}"),
             ("auth.me", "{}"),
+            ("assessment.attempts", "{}"),
+            ("assessment.attempts", r#"{"studentId":"$ELI"}"#),
         ];
         for (cmd, payload) in calls {
             let out = k.as_actor(&june, cmd, fill(&k, payload)).await.unwrap().to_string();

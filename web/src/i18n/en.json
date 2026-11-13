@@ -510,7 +510,17 @@
     "nothingThisWeek": "Nothing else due this week.",
     "due": "due {date}",
     "doneOf": "{done} of {total} done",
-    "sections": "Student sections"
+    "sections": "Student sections",
+    "checks": "Checks",
+    "checkReady": "Ready when you are",
+    "checkWaiting": "Your parent will look at this part next.",
+    "checkDone": "All done. Nice work!",
+    "question": "Question {n}",
+    "answerSaved": "Saved",
+    "saveAnswer": "Save answer",
+    "readItAloud": "I read it to my parent",
+    "part": "Part {n}",
+    "backToWork": "Back to my work"
   },
   "student": {
     "dueToday": "due today",
@@ -924,6 +934,7 @@
     "actions": "Actions",
     "delete": "Delete",
     "link": "Assessments",
-    "resultsTable": "All results, newest first"
+    "resultsTable": "All results, newest first",
+    "demoOnly": "Demo only, not for placement"
   }
 }

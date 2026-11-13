@@ -62,7 +62,7 @@ pub fn sniff(bytes: &[u8], declared: Option<&str>) -> CoreResult<&'static str> {
 }
 
 /// Owner types students may attach to (ownership is verified per type).
-const STUDENT_OWNER_TYPES: [&str; 3] = ["submission", "submission_answer", "reading_entry"];
+const STUDENT_OWNER_TYPES: [&str; 4] = ["submission", "submission_answer", "reading_entry", "assessment_attempt"];
 
 /// Verify the actor may attach files to (or read files of) `owner_type/owner_id`.
 pub async fn check_owner(pool: &Pool, actor: &Actor, owner_type: &str, owner_id: &str) -> CoreResult<()> {
@@ -77,6 +77,7 @@ pub async fn check_owner(pool: &Pool, actor: &Actor, owner_type: &str, owner_id:
         "submission_answer" => {
             "SELECT s.student_id FROM submission_answer a JOIN submission s ON s.id=a.submission_id WHERE a.id=?"
         }
+        "assessment_attempt" => "SELECT student_id FROM assessment_attempt WHERE id=?",
         _ => "SELECT student_id FROM reading_entry WHERE id=?",
     };
     let owner: Option<String> = sqlx::query_scalar(sql).bind(owner_id).fetch_optional(pool).await?;

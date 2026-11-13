@@ -20,6 +20,7 @@ import { TodayPage } from '../features/today/TodayPage';
 import { StudentBooks } from '../features/student/StudentBooks';
 import { StudentGrades, StudentPortfolio } from '../features/student/StudentGrades';
 import { MyWork } from '../features/student/MyWork';
+import { StudentAssessment } from '../features/student/StudentAssessment';
 import { StudentShell } from '../features/student/StudentShell';
 import { StudentToday } from '../features/student/StudentToday';
 import { Placeholder } from './Placeholder';
@@ -57,6 +58,7 @@ export const routes: RouteObject[] = [
       { path: 'today', element: <StudentToday /> },
       { path: 'work', element: <MyWork /> },
       { path: 'work/:assignmentId', element: <AssignmentDetail /> },
+      { path: 'assessments/:attemptId', element: <StudentAssessment /> },
       { path: 'books', element: <StudentBooks /> },
       { path: 'grades', element: <StudentGrades /> },
       { path: 'portfolio', element: <StudentPortfolio /> },
