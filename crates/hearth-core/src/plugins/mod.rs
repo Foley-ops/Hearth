@@ -719,6 +719,10 @@ mod example_pack {
         uninstall(&pool, &w.actor, &v.id, true).await.unwrap();
         assert_eq!(engine::attempts(&pool, &w.actor, Some(&w.eli)).await.unwrap().len(), 1);
         assert!(report::report(&pool, &w.actor, &at.id).await.is_ok());
+        // Reinstalling the same pack takes its kept assessment back (and keeps the attempt).
+        install(&pool, &blobs, &w.actor, &bytes, &InstallOptions::default()).await.unwrap();
+        assert_eq!(engine::list(&pool, &w.actor).await.unwrap().len(), 1);
+        assert_eq!(engine::attempts(&pool, &w.actor, Some(&w.eli)).await.unwrap().len(), 1);
     }
 
     /// S206, S254: the v1 example pack validates, installs, and its course and overlay appear

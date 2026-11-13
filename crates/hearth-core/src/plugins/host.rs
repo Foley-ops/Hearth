@@ -24,6 +24,17 @@ pub const MAX_OUTPUT_KB: u32 = 4096;
 const DEFAULT_MEMORY_MB: u32 = 64;
 const DEFAULT_TIMEOUT_MS: u64 = 2000;
 const DEFAULT_OUTPUT_KB: u32 = 1024;
+/// Host calls one run may make; past it every call fails (and is not recorded), so a plugin cannot
+/// flood memory, the call log or the database.
+pub const MAX_HOST_CALLS: usize = 10_000;
+/// Drafts one run may propose.
+pub const MAX_DRAFTS_PER_RUN: usize = 100;
+/// Fuel (about one unit per wasm instruction) for start-up code: the start section and
+/// `_initialize`/`__wasm_call_ctors`, which run before the call timer starts.
+pub const INIT_FUEL: u64 = 200_000_000;
+/// A ceiling far above what the 10 s timeout allows, so calls stay governed by the timeout; Extism
+/// needs a call fuel limit whenever start-up fuel is limited.
+pub const CALL_FUEL: u64 = 100_000_000_000;
 
 /// The host functions a plugin may import (namespace `extism:host/user`).
 pub const FUNCTIONS: [&str; 9] = [
@@ -106,6 +117,10 @@ pub struct HostCtx {
     pub denied: Arc<Mutex<Option<String>>>,
     /// The first host-function failure during this call (its message is lost inside the wasm trap).
     pub failed: Arc<Mutex<Option<String>>>,
+    /// When the call's time runs out; host calls after it fail, and network waits stop at it.
+    pub deadline: Arc<std::sync::OnceLock<std::time::Instant>>,
+    /// Drafts proposed in this run.
+    pub drafts: Arc<std::sync::atomic::AtomicUsize>,
 }
 
 impl HostCtx {
@@ -122,6 +137,8 @@ impl HostCtx {
             calls: Arc::default(),
             denied: Arc::default(),
             failed: Arc::default(),
+            deadline: Arc::default(),
+            drafts: Arc::default(),
         }
     }
 
@@ -137,6 +154,11 @@ impl HostCtx {
     pub fn now(&self) -> chrono::DateTime<chrono::Utc> {
         self.now.unwrap_or_else(chrono::Utc::now)
     }
+
+    /// Time left before the deadline (`None`: no deadline).
+    pub fn remaining(&self) -> Option<Duration> {
+        self.deadline.get().map(|d| d.saturating_duration_since(std::time::Instant::now()))
+    }
 }
 
 type HostFn = fn(&HostCtx, Value) -> Result<Value, HostError>;
@@ -148,13 +170,10 @@ fn capability_of(function: &str, input: &Value) -> Option<String> {
         "hearth_query" => Some(format!("read:{entity}")),
         "hearth_draft" => Some(format!("draft:{entity}")),
         "hearth_kv_get" | "hearth_kv_set" | "hearth_kv_delete" => Some("storage".into()),
+        // The same parsing as the check in hearth_http, so the log names the host that was checked.
         "hearth_http" => Some(format!(
             "net:{}",
-            input["url"]
-                .as_str()
-                .and_then(|u| u.split("://").nth(1))
-                .and_then(|r| r.split(['/', ':', '?']).next())
-                .unwrap_or("?")
+            input["url"].as_str().and_then(super::host_fns::net_host).unwrap_or_else(|| "?".into())
         )),
         "hearth_ai_complete" => Some("ai:complete".into()),
         _ => None,
@@ -182,10 +201,30 @@ fn serve(
     outputs: &mut [Val],
     ctx: &HostCtx,
 ) -> Result<(), extism::Error> {
+    // Ceilings for one run: the number of host calls, and its time (a host call after the deadline fails).
+    if ctx.calls.lock().unwrap().len() >= MAX_HOST_CALLS {
+        ctx.failed
+            .lock()
+            .unwrap()
+            .get_or_insert_with(|| format!("it made more than {MAX_HOST_CALLS} host calls in one run"));
+        return Err(extism::Error::msg("host call limit reached"));
+    }
+    if ctx.remaining().is_some_and(|r| r.is_zero()) {
+        ctx.failed.lock().unwrap().get_or_insert_with(|| "its time ran out during a host call".into());
+        return Err(extism::Error::msg("time is up"));
+    }
     let raw: String = plugin.memory_get_val(&inputs[0])?;
     let input: Value = serde_json::from_str(&raw).unwrap_or(Value::Null);
     let capability = capability_of(name, &input);
-    let result = dispatch(name)(ctx, input);
+    let result = if name == "hearth_draft" && ctx.drafts.load(std::sync::atomic::Ordering::SeqCst) >= MAX_DRAFTS_PER_RUN
+    {
+        Err(HostError::Failed(format!("a run may propose at most {MAX_DRAFTS_PER_RUN} drafts")))
+    } else {
+        dispatch(name)(ctx, input)
+    };
+    if name == "hearth_draft" && result.is_ok() {
+        ctx.drafts.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+    }
     let at = ctx.now().format("%Y-%m-%dT%H:%M:%SZ").to_string();
     let (allowed, out) = match result {
         Ok(v) => (true, Ok(v.to_string())),
@@ -222,7 +261,11 @@ fn builder(wasm: &[u8], limits: Limits, ctx: HostCtx) -> PluginBuilder<'static> 
     let manifest = XManifest::new([Wasm::data(wasm.to_vec())])
         .with_timeout(Duration::from_millis(limits.timeout_ms))
         .with_memory_max(limits.memory_mb * 16);
-    let mut b = PluginBuilder::new(manifest).with_wasi(false);
+    // Fuel bounds start-up code, which runs before the call timer (see INIT_FUEL).
+    let mut b = PluginBuilder::new(manifest)
+        .with_wasi(false)
+        .with_fuel_limit(CALL_FUEL)
+        .with_initialization_fuel_limit(INIT_FUEL);
     for name in FUNCTIONS {
         let data = UserData::new(ctx.clone());
         b = b.with_function(name, [PTR], [PTR], data, move |plugin, inputs, outputs, user| {
@@ -247,6 +290,7 @@ pub fn compile(wasm: &[u8]) -> CoreResult<()> {
 
 /// Run one export with JSON input in a fresh instance (blocking: call from `spawn_blocking`).
 pub fn call(wasm: &[u8], ctx: HostCtx, export: &str, input: &Value, limits: Limits) -> CoreResult<Value> {
+    let deadline = ctx.deadline.clone();
     let denied = ctx.denied.clone();
     let failed = ctx.failed.clone();
     let mut plugin = builder(wasm, limits, ctx)
@@ -255,6 +299,9 @@ pub fn call(wasm: &[u8], ctx: HostCtx, export: &str, input: &Value, limits: Limi
     if !plugin.function_exists(export) {
         return Err(CoreError::invalid("plugin", format!("The plugin has no {export} export")));
     }
+    // The host-call clock starts here, after compiling and before start-up code (Extism's own timer
+    // starts a little later, after start-up), so time spent in host calls during start-up counts too.
+    let _ = deadline.set(std::time::Instant::now() + Duration::from_millis(limits.timeout_ms));
     let out = plugin.call::<String, String>(export, input.to_string());
     let out = match out {
         Ok(o) => o,
@@ -266,7 +313,10 @@ pub fn call(wasm: &[u8], ctx: HostCtx, export: &str, input: &Value, limits: Limi
                 return Err(CoreError::invalid("plugin", format!("The plugin failed: {m}")));
             }
             let msg = e.to_string();
-            let why = if msg.contains("timeout") || msg.contains("interrupt") {
+            let why = if msg.contains("fuel") {
+                "The plugin did more work than Hearth allows for one call (or in its start-up code) and was stopped"
+                    .to_string()
+            } else if msg.contains("timeout") || msg.contains("interrupt") {
                 format!("The plugin ran longer than its {} ms limit and was stopped", limits.timeout_ms)
             } else if msg.contains("memory") || msg.contains("grow") || msg.contains("out of bounds") || msg == "oom" {
                 format!("The plugin used more than its {} MB of memory and was stopped", limits.memory_mb)

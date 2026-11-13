@@ -352,7 +352,8 @@ pub async fn install(
         let granted: Vec<String> = if approved_now {
             requested.iter().filter(|c| granted.contains(c) || opts.approved.contains(c)).cloned().collect()
         } else {
-            granted
+            // Grants the new version no longer asks for are dropped, so they cannot come back unapproved.
+            requested.iter().filter(|c| granted.contains(c)).cloned().collect()
         };
         if !added.is_empty() && !approved_now {
             // The update waits until the guardian approves the new capabilities (§4).
@@ -428,6 +429,59 @@ pub async fn approve_update(
 
 /// Write the install record and (re)apply definitions. On update, definitions the new version no
 /// longer has are removed; the household's own data is never touched.
+/// Remove what a plugin left in the household outside its definitions: its storage, its waiting
+/// events and its drafts nobody decided on.
+pub(crate) async fn forget(pool: &Pool, household: &str, plugin_id: &str) -> CoreResult<()> {
+    for sql in [
+        "DELETE FROM plugin_kv WHERE household_id=? AND plugin_id=?",
+        "DELETE FROM plugin_delivery WHERE household_id=? AND plugin_id=?",
+        "DELETE FROM ai_draft WHERE household_id=? AND plugin_id=? AND status='pending'",
+    ] {
+        sqlx::query(sql).bind(household).bind(plugin_id).execute(pool).await?;
+    }
+    Ok(())
+}
+
+/// Plugin API v1 §6: a code plugin's `hearth_init` runs at install, update, approval and enable,
+/// with the capabilities it will hold. A plugin that does not start (an error, or no `{ "ok": true }`)
+/// is not activated. With the kill switch on nothing runs, so this waits for the next enable.
+pub(crate) async fn init(pool: &Pool, actor: &Actor, loaded: &Loaded, granted: &[String]) -> CoreResult<()> {
+    let Loaded::V1(p) = loaded else { return Ok(()) };
+    let Some(code) = &p.manifest.code else { return Ok(()) };
+    if !code.exports.iter().any(|e| e == "hearth_init") || super::kill_switch_on(pool).await? {
+        return Ok(());
+    }
+    let wasm = p.files.get(&code.module).ok_or_else(|| bad(format!("{} is missing from the package", code.module)))?;
+    // No config screen yet (DEFERRED.md): the plugin gets the defaults its config_schema declares.
+    let config: serde_json::Map<String, Value> = p
+        .manifest
+        .config_schema
+        .as_ref()
+        .and_then(|s| s["properties"].as_object())
+        .map(|props| props.iter().filter_map(|(k, v)| v.get("default").map(|d| (k.clone(), d.clone()))).collect())
+        .unwrap_or_default();
+    let input = json!({ "api": "1", "plugin_id": p.manifest.id, "config": config });
+    let limits = super::host::Limits::resolve(&code.limits);
+    let opts = super::runtime::RunOptions::default();
+    let out = super::runtime::run_module(
+        pool,
+        actor,
+        &p.manifest.id,
+        wasm,
+        granted.to_vec(),
+        "hearth_init",
+        input,
+        limits,
+        &opts,
+    )
+    .await
+    .map_err(|e| bad(format!("{} could not start: {e}", p.manifest.name)))?;
+    if out.output["ok"] != json!(true) {
+        return Err(bad(format!("{} did not start: hearth_init did not return {{ \"ok\": true }}", p.manifest.name)));
+    }
+    Ok(())
+}
+
 async fn activate(
     pool: &Pool,
     actor: &Actor,
@@ -437,6 +491,29 @@ async fn activate(
     signature: &Value,
     previous: Option<&Row>,
 ) -> CoreResult<()> {
+    let r = activate_steps(pool, actor, loaded, blob, granted, signature, previous).await;
+    if r.is_err() && previous.is_none() {
+        // A fresh install that failed (hearth_init or applying its content) leaves nothing behind
+        // for a later install of the same id to inherit.
+        forget(pool, &actor.household_id, loaded.id()).await?;
+        remove_definitions(pool, &actor.household_id, loaded.id(), None).await?;
+    }
+    r
+}
+
+async fn activate_steps(
+    pool: &Pool,
+    actor: &Actor,
+    loaded: &Loaded,
+    blob: &str,
+    granted: &[String],
+    signature: &Value,
+    previous: Option<&Row>,
+) -> CoreResult<()> {
+    // A paused plugin runs nothing, not even hearth_init: it starts again on resume.
+    if previous.is_none_or(|r| r.enabled && !r.paused) {
+        init(pool, actor, loaded, granted).await?;
+    }
     let id = loaded.id();
     let keep = apply(pool, actor, loaded, super::signing::by_maintainers(signature)).await?;
     if previous.is_some() {
@@ -786,7 +863,12 @@ pub async fn set_enabled(
     let r = row(pool, &actor.household_id, id).await?.ok_or_else(|| CoreError::not_found("plugin"))?;
     if enabled && !r.enabled && !r.package_blob.is_empty() {
         let sig: Value = serde_json::from_str(&r.signature_json).unwrap_or(json!({}));
-        apply(pool, actor, &load(&blobs.get(&r.package_blob)?)?, super::signing::by_maintainers(&sig)).await?;
+        let loaded = load(&blobs.get(&r.package_blob)?)?;
+        let granted: Vec<String> = serde_json::from_str(&r.granted_json).unwrap_or_default();
+        if !r.paused {
+            init(pool, actor, &loaded, &granted).await?;
+        }
+        apply(pool, actor, &loaded, super::signing::by_maintainers(&sig)).await?;
     }
     sqlx::query("UPDATE plugin_install SET enabled=?, updated_at=? WHERE household_id=? AND plugin_id=?")
         .bind(enabled)

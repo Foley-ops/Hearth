@@ -56,6 +56,9 @@ pub async fn contributions(pool: &Pool, actor: &Actor, slot: &str) -> CoreResult
         if !granted.iter().any(|g| g == cap) {
             continue;
         }
+        if !actor.is_guardian() && super::query::guardian_only_plugin(&granted) {
+            continue;
+        }
         let Ok(m) = serde_json::from_str::<Manifest>(&manifest) else { continue };
         for u in m.ui.iter().filter(|u| u.slot == slot) {
             out.push(Contribution {

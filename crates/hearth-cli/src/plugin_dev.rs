@@ -281,9 +281,8 @@ pub async fn test(dir: &Path) -> Result<Value> {
             .filter_map(|e| e.as_str().map(str::to_string))
             .collect();
         if exports.iter().any(|e| e == "hearth_init") {
-            let input = json!({ "api": "1", "plugin_id": v.id, "config": {} });
-            let r = plugins::runtime::run(&pool, &blobs, &demo.actor, &v.id, "hearth_init", input, &run).await;
-            results.push(record("hearth_init".into(), r.map(|o| o.output).map_err(|e| e.to_string())));
+            // Install already ran it (Plugin API v1 §6) and would have failed if it did not start.
+            results.push(json!({ "run": "hearth_init (at install)", "ok": true }));
         }
         for u in m["ui"].as_array().into_iter().flatten() {
             let (slot, view) = (u["slot"].as_str().unwrap_or(""), u["view"].as_str().unwrap_or(""));
@@ -389,13 +388,19 @@ mod tests {
             .collect();
         assert_eq!(
             runs,
-            [("hearth_init", true), ("view progress.report ui/students.json", true), ("action probe", true)]
+            [
+                ("hearth_init (at install)", true),
+                ("view progress.report ui/students.json", true),
+                ("action probe", true)
+            ]
         );
         assert_eq!(report["results"][1]["output"]["blocks"][0]["value"], 2, "the demo household has two students");
-        let functions: Vec<&str> =
-            report["calls"].as_array().unwrap().iter().map(|c| c["function"].as_str().unwrap()).collect();
-        assert_eq!(functions, ["hearth_log", "hearth_query"]);
-        assert_eq!(report["calls"][0]["at"], TEST_NOW, "host calls are stamped with the fake clock");
+        let calls = report["calls"].as_array().unwrap();
+        let mut functions: Vec<&str> = calls.iter().map(|c| c["function"].as_str().unwrap()).collect();
+        functions.sort();
+        assert_eq!(functions, ["hearth_log", "hearth_query"], "hearth_init's log at install, then the report's query");
+        let query = calls.iter().find(|c| c["function"] == "hearth_query").unwrap();
+        assert_eq!(query["at"], TEST_NOW, "runs after install are stamped with the fake clock");
         let _ = std::fs::remove_dir_all(root);
     }
 }

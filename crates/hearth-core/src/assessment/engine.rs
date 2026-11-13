@@ -75,18 +75,30 @@ pub async fn install(
 ) -> CoreResult<Installed> {
     actor.require_guardian()?;
     super::pack::check(pack).map_err(|e| CoreError::invalid("pack", e.join("; ")))?;
-    let existing: Option<String> = sqlx::query_scalar("SELECT id FROM assessment WHERE household_id=? AND pack_id=?")
-        .bind(&actor.household_id)
-        .bind(&pack.id)
-        .fetch_optional(pool)
-        .await?;
-    let id = existing.unwrap_or_else(new_id);
+    let existing: Option<(String, Option<String>, Option<String>)> =
+        sqlx::query_as("SELECT id, source_pack_id, detached_from FROM assessment WHERE household_id=? AND pack_id=?")
+            .bind(&actor.household_id)
+            .bind(&pack.id)
+            .fetch_optional(pool)
+            .await?;
+    // Plugin API v1 §4: a pack never overwrites another pack's assessment or one the guardian added.
+    // The pack it was detached from (its uninstall kept a taken assessment) may take it back.
+    if let Some((_, owner, detached)) = &existing
+        && owner.as_deref() != source_pack_id
+        && !(owner.is_none() && source_pack_id.is_some() && detached.as_deref() == source_pack_id)
+    {
+        return Err(CoreError::invalid(
+            "pack",
+            format!("The assessment {} is already installed from somewhere else; uninstall that first", pack.id),
+        ));
+    }
+    let id = existing.map(|(id, _, _)| id).unwrap_or_else(new_id);
     let mut tx = pool.begin().await?;
     sqlx::query(
         "INSERT INTO assessment (id, household_id, pack_id, version, title, subject, status, pack_json, source_pack_id, installed_at)
          VALUES (?,?,?,?,?,?,?,?,?,?)
          ON CONFLICT(id) DO UPDATE SET version=excluded.version, title=excluded.title, subject=excluded.subject,
-           status=excluded.status, pack_json=excluded.pack_json, source_pack_id=excluded.source_pack_id",
+           status=excluded.status, pack_json=excluded.pack_json, source_pack_id=excluded.source_pack_id, detached_from=NULL",
     )
     .bind(&id)
     .bind(&actor.household_id)
@@ -142,7 +154,7 @@ pub async fn remove_from_source(pool: &Pool, household_id: &str, source_pack_id:
     .bind(source_pack_id)
     .execute(pool)
     .await?;
-    sqlx::query("UPDATE assessment SET source_pack_id=NULL WHERE household_id=? AND source_pack_id=?")
+    sqlx::query("UPDATE assessment SET detached_from=source_pack_id, source_pack_id=NULL WHERE household_id=? AND source_pack_id=?")
         .bind(household_id)
         .bind(source_pack_id)
         .execute(pool)
@@ -693,6 +705,30 @@ pub(crate) mod tests {
 
     pub async fn installed_fixture(pool: &Pool, actor: &Actor) -> String {
         install(pool, actor, &fixture(), None).await.unwrap().id
+    }
+
+    /// Gate 20: a pack never takes over an assessment that another pack or the guardian installed.
+    #[tokio::test]
+    async fn packs_cannot_take_over_each_others_assessments() {
+        let pool = open_in_memory().await.unwrap();
+        let w = week(&pool).await;
+        install(&pool, &w.actor, &fixture(), Some("org.example.a")).await.unwrap();
+        install(&pool, &w.actor, &fixture(), Some("org.example.a")).await.unwrap();
+        assert!(install(&pool, &w.actor, &fixture(), Some("org.example.b")).await.is_err(), "another pack");
+        assert!(install(&pool, &w.actor, &fixture(), None).await.is_err(), "by hand over a pack's");
+        let owner: Option<String> =
+            sqlx::query_scalar("SELECT source_pack_id FROM assessment").fetch_one(&pool).await.unwrap();
+        assert_eq!(owner.as_deref(), Some("org.example.a"));
+        // Detached from pack a (its uninstall kept it because it was taken): a may take it back,
+        // b still may not.
+        sqlx::query("INSERT INTO assessment_attempt (id, household_id, assessment_id, student_id, status, started_at) SELECT 'x', household_id, id, ?, 'in_progress', '2026-11-12' FROM assessment")
+            .bind(&w.eli)
+            .execute(&pool)
+            .await
+            .unwrap();
+        remove_from_source(&pool, &w.actor.household_id, "org.example.a").await.unwrap();
+        assert!(install(&pool, &w.actor, &fixture(), Some("org.example.b")).await.is_err());
+        install(&pool, &w.actor, &fixture(), Some("org.example.a")).await.unwrap();
     }
 
     fn student(w: &crate::scheduler::testkit::Week, id: &str) -> Actor {

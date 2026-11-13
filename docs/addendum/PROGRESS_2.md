@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, answer IDEA.md questions 1–10 and IDEA_ADDENDUM.md questions 11–15.
 
-**Current step:** S257
+**Current step:** S258
 
 ## Starting point (S233)
 
@@ -217,7 +217,7 @@ New deferrals this plan will need (logged when their steps run): the maintainers
 - [x] S254 · Example: faith pack to v1 — 7051e7f
 - [x] S255 · Example: reading report — 70811d7
 - [x] S256 · Example: spaced review — 9b6cf9c
-- [ ] S257 · Plugin docs for developers
+- [x] S257 · Plugin docs for developers — bd8bebf
 - [ ] S258 · Phase gate 20
 
 ### Phase 21 — Progress analytics
@@ -383,6 +383,36 @@ Q14: the only chart (external results) is drawn from stored rows in code.
 Q15: code plugins reach Hearth only through capability-checked host functions. These are the pre-v1 functions (read, http_get; write now refused). Phase 20 replaces them with the PLUGIN_API §6 set.
 ```
 
+```
+Gate: S258  Date: 2026-11-12
+1 offline ok: yes
+2 data local unless guardian enabled sync: yes
+3 students blocked from siblings/guardian data: yes
+4 every student feature works in browser + tablet, no phone: yes
+5 schedule changes by drag and drop, undoable: yes
+6 program dates from feed/pack with source + last checked: yes
+7 no textbook text or problems stored or shipped: yes
+8 screens match mockups: yes
+9 every feature traces to R1–R27 / non-negotiables: yes
+10 everything exportable: yes
+11 works with all AI off: yes
+12 every AI/plugin output goes through guardian approval: yes
+13 student data to cloud only where enabled, visible in AI log: yes
+14 charts/trends/flags computed in code, reproducible, with evidence: yes
+15 plug-ins only through the documented API and approved capabilities: yes
+Notes:
+Phase 20 gate (Plugin API v1, S237–S257). CHECK passes with this commit (scripts/check.sh).
+Before answering, Q15 was reviewed "with care" by an independent multi-agent pass (4 angles, each finding adversarially verified): 13 distinct problems confirmed (5 claims refuted), all fixed, then a second pass checked each fix and found 4 still open, also fixed (ADR-064): start-up code is fuel-bounded; per-run ceilings on host calls (10,000) and drafts (100 + 100 from output); host calls stop at the deadline; routing headers refused; logged and checked net host are the same; kv quota is one atomic statement; paused plugins never run hearth_init, resume runs it; failed fresh installs leave nothing behind; updates drop grants no longer requested; compliance-capable plugins are guardian-only (co-teachers cannot see compliance); `//host` links refused; download extensions follow the allowed type; assessment packs cannot overwrite each other and can re-adopt what their uninstall kept. hearth_init now runs at install/update/approval/enable/resume (the S257 gap).
+Q1: plugins need net:<host> from the guardian to send anything; everything else works offline. Q2: plugin data (storage, events, drafts, call log) is in the household database; nothing leaves without a granted net: host.
+Q3: plugin slots, renders and actions are adult-only; students are refused (matrix rows plugin.*, pack.*, draft.*); student_tab params are checked to the household; there are no student-facing slots. Co-teachers lose compliance-capable plugins.
+Q4: no student feature changed (plugins show nothing to students). Q5: unchanged; plugin schedule changes are drafts applied through schedule.createBlock/updateBlock. Q6: calendar overlays are read-only and never program dates; plugins cannot write program windows.
+Q7: content schemas allow structure only; the examples carry no book text; spaced-review titles use the book title only. Q8: Plugins, install screen and Settings → Plugins have no mockups; they reuse the shell, cards, pills, dialogs and tables (as at the v0.4 gate).
+Q9: everything traces to R22 (Plugin API v1, IDEA_ADDENDUM) and PLUGIN_API §1–12. Q10: plugin_install, plugin_definition, plugin_kv, plugin_event, plugin_delivery, plugin_call_log and ai_draft all carry household_id and are in the household export.
+Q11: no AI exists yet (hearth_ai_complete refuses until Phase 22); every plugin feature works without AI. Q12: plugins never write: hearth_draft, on_event drafts and action drafts all land pending in the drafts inbox and apply only through draft.accept → the normal command; messages are never sent by Hearth.
+Q13: no AI provider exists, so no student data goes to a model. Q14: the reading report adds up minutes in code from stored sessions and shows the table with the chart; plugin charts always render their numbers as a table.
+Q15 (with care): plugins reach Hearth only through the documented host functions, exports, slots, actions and events, each checked against the granted capabilities, logged, time-limited and stoppable by pause and the kill switch (see the review above and ADR-050–ADR-064).
+```
+
 ## Noticed (not in the current step)
 
 - S234/S237: Plugin API v1 has no `assessment` content kind; assessment packs keep the pre-v1 manifest. Proposal for v1.1: add `assessments` (directory of assessment packs) to `provides`.
@@ -392,4 +422,5 @@ Q15: code plugins reach Hearth only through capability-checked host functions. T
 - S247: `hearth_http` checks the URL's host name against `net:<host>` but does not check where it resolves; a listed public name that resolves to a private address would be reached. Consider refusing private and loopback addresses outside tests (v1.1 hardening).
 - S253: `books::pack` round-trip test was flaky (it looked for "42" in an export whose random ids can contain "42"); the planted answer is now distinctive.
 - S255: Pre-v1 `.hplugin` code plugins a household installed (table `code_plugin`) stay in the database and exports but no longer run (ADR-062). The v0.6.0 release notes should say so.
-- S257: §6 says `hearth_init` runs at install, enable and config change, but install and `set_enabled` do not call it yet, and there is no config UI for `config_schema`. To fix at the S258 gate.
+- S257: §6 says `hearth_init` runs at install, enable and config change, but install and `set_enabled` did not call it, and there is no config UI for `config_schema`. Fixed at the S258 gate (init at install, update, approval, enable and resume, with `config_schema` defaults); the config screen is in DEFERRED.md.
+- S258: Residual plugin network notes (not defects in the boundary, policy calls for later): `hearth_http` honours the system proxy environment variables (an extra hop; HTTPS still goes to the checked host); manifests may grant IP literals such as `net:10.0.0.5`, and no address is checked against private ranges. Database host calls are bounded by the SQLite busy timeout (5 s), not by the plugin's deadline.

@@ -8,7 +8,12 @@ use crate::auth::Actor;
 use crate::db::Pool;
 use crate::ids::new_id;
 
+/// Written in one transaction (a run makes at most `host::MAX_HOST_CALLS` calls).
 pub async fn record(pool: &Pool, household_id: &str, plugin_id: &str, calls: &[HostCall]) -> CoreResult<()> {
+    if calls.is_empty() {
+        return Ok(());
+    }
+    let mut tx = pool.begin().await?;
     for c in calls {
         sqlx::query(
             "INSERT INTO plugin_call_log (id, household_id, plugin_id, function, capability, allowed, bytes_in, bytes_out, at)
@@ -23,9 +28,10 @@ pub async fn record(pool: &Pool, household_id: &str, plugin_id: &str, calls: &[H
         .bind(c.bytes_in as i64)
         .bind(c.bytes_out as i64)
         .bind(&c.at)
-        .execute(pool)
+        .execute(&mut *tx)
         .await?;
     }
+    tx.commit().await?;
     Ok(())
 }
 

@@ -52,6 +52,12 @@ fn misbehave(what: &str) -> FnResult<Option<String>> {
             Ok(None)
         }
         "big" => Ok(Some("x".repeat(6 * 1024 * 1024))),
+        "flood" => {
+            for _ in 0..20_000 {
+                host("log", &json!({ "level": "debug", "message": "x" }))?;
+            }
+            Ok(None)
+        }
         "memory" => {
             let v: Vec<u8> = vec![7u8; 300 * 1024 * 1024];
             Ok(Some(format!("{}", std::hint::black_box(v).len())))
@@ -63,6 +69,12 @@ fn misbehave(what: &str) -> FnResult<Option<String>> {
 #[plugin_fn]
 pub fn hearth_init(input: String) -> FnResult<String> {
     let i = parse(&input)?;
+    // A plugin id ending in `.fail-init` does not start (tests of install refusing it).
+    if i["plugin_id"].as_str().is_some_and(|id| id.ends_with(".fail-init")) {
+        // It leaves something behind first, to show a refused install cleans up.
+        let _ = host("kv_set", &json!({ "key": "left", "value": true }));
+        return Err(WithReturnCode::new(Error::msg("init failed on purpose"), 1));
+    }
     host("log", &json!({ "level": "info", "message": format!("init {}", i["plugin_id"].as_str().unwrap_or("")) }))?;
     Ok(json!({ "ok": true }).to_string())
 }

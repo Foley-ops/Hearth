@@ -245,6 +245,12 @@ mod tests {
             &json!({ "ui": "1", "title": "T", "blocks": [{ "type": "html", "html": "<script>" }] }).to_string(),
             "/blocks/0",
         );
+        // `//host` is another site, not a Hearth route.
+        bad(
+            "report_layouts",
+            &json!({ "ui": "1", "title": "T", "blocks": [{ "type": "link", "label": "x", "href": "//evil.example/x" }] }).to_string(),
+            "/blocks/0",
+        );
         ok(
             "ai_prompts",
             "---\nfeature: draft_feedback\nversion: 1\ntier: small\ndata_class: D2\n---\nYou are helping a parent.\n",

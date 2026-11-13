@@ -73,6 +73,9 @@ pub async fn run(
 ) -> CoreResult<Outcome> {
     actor.require_adult()?;
     let p = load(pool, blobs, actor, plugin_id).await?;
+    if !actor.is_guardian() && super::query::guardian_only_plugin(&p.granted) {
+        return Err(CoreError::forbidden("This plugin can see compliance records, so only a guardian can open it"));
+    }
     let code = p.manifest.code.clone().unwrap_or_else(|| unreachable!());
     if !code.exports.iter().any(|e| e == export) {
         return Err(CoreError::invalid("plugin", format!("The plugin does not export {export}")));
@@ -237,7 +240,12 @@ pub(crate) mod tests {
             .await
             .unwrap();
         let logged = crate::plugins::audit_log::list(&pool, &w.actor, Some(PROBE), 10).await.unwrap();
-        assert_eq!(logged.iter().map(|c| c.function.as_str()).collect::<Vec<_>>(), ["hearth_log", "hearth_now"]);
+        // Newest first by time: the log above, the probe's own hearth_init log at install, then the
+        // hearth_now call stamped with the fake (earlier) clock.
+        assert_eq!(
+            logged.iter().map(|c| c.function.as_str()).collect::<Vec<_>>(),
+            ["hearth_log", "hearth_log", "hearth_now"]
+        );
         assert!(logged.iter().all(|c| c.allowed && c.capability.is_none()));
     }
 
@@ -453,5 +461,223 @@ pub(crate) mod tests {
         assert_eq!(v.version, "1.1.0");
         assert!(v.pending.is_none());
         assert!(v.granted.contains(&"read:portfolio".to_string()));
+    }
+
+    /// §6: `hearth_init` runs at install and enable; a plugin that does not start is not installed.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn hearth_init_runs_at_install_and_enable() {
+        let pool = open_in_memory().await.unwrap();
+        let w = week(&pool).await;
+        let b = blobs();
+        install_probe(&pool, &b, &w.actor, &[], json!({})).await;
+        let inits = || async {
+            sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM plugin_call_log WHERE function='hearth_log'")
+                .fetch_one(&pool)
+                .await
+                .unwrap()
+        };
+        assert_eq!(inits().await, 1, "hearth_init ran (it logs once)");
+        crate::plugins::set_enabled(&pool, &b, &w.actor, PROBE, false).await.unwrap();
+        assert_eq!(inits().await, 1, "disabling runs nothing");
+        crate::plugins::set_enabled(&pool, &b, &w.actor, PROBE, true).await.unwrap();
+        assert_eq!(inits().await, 2, "enabling runs hearth_init again");
+
+        // A plugin whose hearth_init fails is refused, and nothing is installed.
+        let mut files = package::unzip(&probe_package("1.0.0", &[], &[], json!({}))).unwrap();
+        let mut m: Value = serde_json::from_slice(&files["manifest.json"]).unwrap();
+        m["id"] = json!("org.hearth.test.fail-init");
+        files.insert("manifest.json".into(), m.to_string().into_bytes());
+        let refs: Vec<(&str, &[u8])> = files.iter().map(|(n, b)| (n.as_str(), b.as_slice())).collect();
+        let opts = InstallOptions { approved: vec!["ui:report".into()], allow_unsigned: true, ..Default::default() };
+        let e = install(&pool, &b, &w.actor, &package::build(&refs), &opts).await.unwrap_err();
+        assert!(e.to_string().contains("could not start"), "{e}");
+        let n: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM plugin_install WHERE plugin_id='org.hearth.test.fail-init'")
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(n, 0);
+    }
+
+    /// Gate 20: start-up code (`_initialize`, the start section) runs before the call timer, so fuel
+    /// bounds it; an endless loop there is stopped quickly and nothing hangs.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn start_up_code_cannot_run_forever() {
+        let pool = open_in_memory().await.unwrap();
+        let w = week(&pool).await;
+        let wat = r#"(module
+            (func (export "_initialize") (loop $l (br $l)))
+            (func (export "run_action") (result i32) (i32.const 0)))"#;
+        let ctx = HostCtx::new(pool.clone(), w.actor.clone(), "org.hearth.test.spin-init", vec![]);
+        let limits = Limits::resolve(&crate::plugins::manifest::Limits { timeout_ms: Some(300), ..Default::default() });
+        let started = std::time::Instant::now();
+        let r = tokio::task::spawn_blocking(move || host::call(wat.as_bytes(), ctx, "run_action", &json!({}), limits))
+            .await
+            .unwrap();
+        assert!(r.is_err(), "the endless start-up loop is stopped");
+        assert!(started.elapsed() < std::time::Duration::from_secs(20), "stopped promptly: {:?}", started.elapsed());
+    }
+
+    /// Gate 20: a run may make at most MAX_HOST_CALLS host calls; the rest fail and are not logged.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn host_calls_per_run_are_capped() {
+        let pool = open_in_memory().await.unwrap();
+        let w = week(&pool).await;
+        let b = blobs();
+        install_probe(&pool, &b, &w.actor, &[], json!({ "timeout_ms": 10000 })).await;
+        let e = action(&pool, &b, &w.actor, json!({ "misbehave": "flood" })).await.unwrap_err();
+        assert!(e.to_string().contains("host calls"), "{e}");
+        let logged: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM plugin_call_log WHERE function='hearth_log'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(logged as usize, host::MAX_HOST_CALLS + 1, "the cap, plus hearth_init's log at install");
+    }
+
+    /// Gate 20: headers that would change where a request goes cannot be set.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn routing_headers_cannot_be_set() {
+        let pool = open_in_memory().await.unwrap();
+        let w = week(&pool).await;
+        let b = blobs();
+        install_probe(&pool, &b, &w.actor, &["net:127.0.0.1"], json!({})).await;
+        let (port, hits) = local_server();
+        for h in ["Host", "transfer-encoding", "Connection"] {
+            let input = json!({ "url": format!("http://127.0.0.1:{port}/"), "headers": { h: "other.example" } });
+            let e = call_with(&pool, &b, &w.actor, "http", input, true).await.unwrap_err();
+            assert!(e.to_string().contains("cannot be set"), "{h}: {e}");
+        }
+        assert_eq!(hits.load(std::sync::atomic::Ordering::SeqCst), 0, "no request was made");
+        let ok = json!({ "url": format!("http://127.0.0.1:{port}/"), "headers": { "Accept": "text/plain" } });
+        assert_eq!(call_with(&pool, &b, &w.actor, "http", ok, true).await.unwrap()["status"], 200);
+    }
+
+    /// Gate 20: a view a co-teacher opens cannot read guardian-only data through the plugin.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn co_teachers_cannot_read_compliance_through_a_plugin() {
+        let pool = open_in_memory().await.unwrap();
+        let w = week(&pool).await;
+        let b = blobs();
+        install_probe(&pool, &b, &w.actor, &["read:compliance", "read:students"], json!({})).await;
+        let co = Actor { role: crate::auth::Role::Coteacher, ..w.actor.clone() };
+        let q = |entity: &str| json!({ "call": "query", "input": { "entity": entity } });
+        // A plugin that can see compliance runs and shows only for guardians, so nothing it learned
+        // (in its views, storage or actions) reaches a co-teacher.
+        assert!(matches!(action(&pool, &b, &co, q("compliance")).await, Err(CoreError::Forbidden(_))));
+        assert!(matches!(action(&pool, &b, &co, q("students")).await, Err(CoreError::Forbidden(_))));
+        assert!(crate::plugins::slots::contributions(&pool, &co, "progress.report").await.unwrap().is_empty());
+        action(&pool, &b, &w.actor, q("compliance")).await.unwrap();
+        assert_eq!(crate::plugins::slots::contributions(&pool, &w.actor, "progress.report").await.unwrap().len(), 1);
+    }
+
+    /// The same plugin without compliance grants is open to co-teachers.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn co_teachers_use_plugins_that_cannot_see_compliance() {
+        let pool = open_in_memory().await.unwrap();
+        let w = week(&pool).await;
+        let b = blobs();
+        install_probe(&pool, &b, &w.actor, &["read:students"], json!({})).await;
+        let co = Actor { role: crate::auth::Role::Coteacher, ..w.actor.clone() };
+        action(&pool, &b, &co, json!({ "call": "query", "input": { "entity": "students" } })).await.unwrap();
+        assert_eq!(crate::plugins::slots::contributions(&pool, &co, "progress.report").await.unwrap().len(), 1);
+    }
+
+    /// Gate 20: a paused plugin runs nothing, not even hearth_init; resuming starts it.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_paused_plugin_does_not_init_until_resumed() {
+        let pool = open_in_memory().await.unwrap();
+        let w = week(&pool).await;
+        let b = blobs();
+        install_probe(&pool, &b, &w.actor, &[], json!({})).await;
+        let inits = || async {
+            sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM plugin_call_log WHERE function='hearth_log'")
+                .fetch_one(&pool)
+                .await
+                .unwrap()
+        };
+        assert_eq!(inits().await, 1);
+        crate::plugins::control::pause(&pool, &w.actor, PROBE).await.unwrap();
+        crate::plugins::set_enabled(&pool, &b, &w.actor, PROBE, false).await.unwrap();
+        crate::plugins::set_enabled(&pool, &b, &w.actor, PROBE, true).await.unwrap();
+        let opts = InstallOptions { approved: vec!["ui:report".into()], allow_unsigned: true, ..Default::default() };
+        install(&pool, &b, &w.actor, &probe_package("1.0.1", &[], &[], json!({})), &opts).await.unwrap();
+        assert_eq!(inits().await, 1, "no init while paused (enable or update)");
+        crate::plugins::events::resume(&pool, &b, &w.actor, PROBE).await.unwrap();
+        assert_eq!(inits().await, 2, "resume runs hearth_init");
+    }
+
+    /// Gate 20: an update keeps only grants the new version still asks for.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn an_update_drops_grants_it_no_longer_asks_for() {
+        let pool = open_in_memory().await.unwrap();
+        let w = week(&pool).await;
+        let b = blobs();
+        install_probe(&pool, &b, &w.actor, &["read:grades", "read:students"], json!({})).await;
+        let opts = InstallOptions { allow_unsigned: true, ..Default::default() };
+        let v = install(&pool, &b, &w.actor, &probe_package("1.1.0", &["read:students"], &[], json!({})), &opts)
+            .await
+            .unwrap();
+        assert!(v.pending.is_none());
+        assert!(!v.granted.contains(&"read:grades".to_string()), "{:?}", v.granted);
+        // Asking for it again later needs a fresh approval.
+        let v = install(
+            &pool,
+            &b,
+            &w.actor,
+            &probe_package("1.2.0", &["read:students", "read:grades"], &[], json!({})),
+            &opts,
+        )
+        .await
+        .unwrap();
+        assert_eq!(v.pending.as_ref().map(|p| p.added.clone()), Some(vec!["read:grades".to_string()]));
+    }
+
+    /// Gate 20: an install refused because hearth_init failed leaves nothing behind.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_refused_install_leaves_nothing_behind() {
+        let pool = open_in_memory().await.unwrap();
+        let w = week(&pool).await;
+        let b = blobs();
+        let mut files = package::unzip(&probe_package("1.0.0", &["storage"], &[], json!({}))).unwrap();
+        let mut m: Value = serde_json::from_slice(&files["manifest.json"]).unwrap();
+        m["id"] = json!("org.hearth.test.fail-init");
+        files.insert("manifest.json".into(), m.to_string().into_bytes());
+        let refs: Vec<(&str, &[u8])> = files.iter().map(|(n, b)| (n.as_str(), b.as_slice())).collect();
+        let opts = InstallOptions {
+            approved: vec!["storage".into(), "ui:report".into()],
+            allow_unsigned: true,
+            ..Default::default()
+        };
+        assert!(install(&pool, &b, &w.actor, &package::build(&refs), &opts).await.is_err());
+        let left: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM plugin_kv").fetch_one(&pool).await.unwrap();
+        assert_eq!(left, 0);
+    }
+
+    /// Gate 20: the quota counts every key; replacing a key counts its new size only.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn storage_quota_spans_keys_and_replaces_in_place() {
+        let pool = open_in_memory().await.unwrap();
+        let w = week(&pool).await;
+        let b = blobs();
+        install_probe(&pool, &b, &w.actor, &["storage"], json!({})).await;
+        // Fill to just under the quota with rows written directly (moving 10 MB through the module is slow).
+        let chunk = super::super::host_fns::KV_QUOTA / 4;
+        for k in ["a", "b", "c"] {
+            sqlx::query("INSERT INTO plugin_kv (household_id, plugin_id, key, value_json, size, updated_at) VALUES (?,?,?,'0',?,'x')")
+                .bind(&w.actor.household_id)
+                .bind(PROBE)
+                .bind(k)
+                .bind(chunk)
+                .execute(&pool)
+                .await
+                .unwrap();
+        }
+        let a = &w.actor;
+        let big = "x".repeat(chunk as usize + 10);
+        let e = call_with(&pool, &b, a, "kv_set", json!({ "key": "d", "value": big }), false).await.unwrap_err();
+        assert!(e.to_string().contains("storage is full"), "{e}");
+        // Replacing "a" with a small value fits, and frees its old size.
+        call_with(&pool, &b, a, "kv_set", json!({ "key": "a", "value": 1 }), false).await.unwrap();
+        call_with(&pool, &b, a, "kv_set", json!({ "key": "d", "value": "small" }), false).await.unwrap();
     }
 }

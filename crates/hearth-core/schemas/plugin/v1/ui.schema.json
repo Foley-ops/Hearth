@@ -270,7 +270,7 @@
             },
             "href": {
               "type": "string",
-              "pattern": "^(/[A-Za-z0-9/_?=&.-]*|https://\\S+)$"
+              "pattern": "^(/([A-Za-z0-9_?=&.-][A-Za-z0-9/_?=&.-]*)?|https://\\S+)$"
             }
           }
         },

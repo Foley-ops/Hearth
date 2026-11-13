@@ -55,6 +55,27 @@ fn file_name(raw: &str) -> CoreResult<String> {
     Ok(name)
 }
 
+/// The extension always matches the file type, whatever the plugin named it: `report.pdf.exe` as
+/// application/pdf saves as `report_pdf.pdf`.
+fn with_extension(name: &str, mime: &str) -> String {
+    let ext = match mime {
+        "text/csv" => "csv",
+        "text/markdown" => "md",
+        "application/json" => "json",
+        "application/pdf" => "pdf",
+        "text/calendar" => "ics",
+        _ => "txt",
+    };
+    // Drop the last part only when it looks like an extension (`.csv`, `.exe`), not `v1.2`.
+    let stem = match name.rsplit_once('.') {
+        Some((s, ext)) if (1..=5).contains(&ext.len()) && ext.chars().all(|c| c.is_ascii_alphabetic()) => s,
+        _ => name,
+    };
+    let stem = stem.replace('.', "_");
+    let stem = if stem.trim().is_empty() { "download".to_string() } else { stem };
+    format!("{stem}.{ext}")
+}
+
 /// `{ filename, content_type, text | base64 }` → a file for the browser.
 fn download(v: &Value) -> CoreResult<Download> {
     let mime = v["content_type"].as_str().unwrap_or("");
@@ -69,7 +90,11 @@ fn download(v: &Value) -> CoreResult<Download> {
         }
         _ => return Err(bad("A plugin file has either text or base64")),
     };
-    Ok(Download { file_name: file_name(v["filename"].as_str().unwrap_or(""))?, mime: mime.into(), data_base64: data })
+    Ok(Download {
+        file_name: with_extension(&file_name(v["filename"].as_str().unwrap_or(""))?, mime),
+        mime: mime.into(),
+        data_base64: data,
+    })
 }
 
 /// Run declared action `action` of `plugin_id` with `params`.
@@ -105,8 +130,11 @@ pub async fn run(
         v => Some(download(v)?),
     };
     let mut drafts = Vec::new();
-    let mut refused = 0;
-    for d in out["drafts"].as_array().cloned().unwrap_or_default() {
+    let mut refused = 0usize;
+    // At most MAX_DRAFTS_PER_RUN from the output too; the rest are dropped and counted.
+    let proposed = out["drafts"].as_array().cloned().unwrap_or_default();
+    refused += proposed.len().saturating_sub(super::host::MAX_DRAFTS_PER_RUN);
+    for d in proposed.into_iter().take(super::host::MAX_DRAFTS_PER_RUN) {
         match super::host_fns::propose(pool, &actor.household_id, plugin_id, &loaded.granted, &d).await {
             Ok(id) => drafts.push(id),
             Err(_) => refused += 1,
@@ -142,6 +170,14 @@ mod tests {
                 .is_err()
         );
         assert!(download(&json!({ "filename": "...", "content_type": "text/csv", "text": "a" })).is_err());
+        let d =
+            download(&json!({ "filename": "report.pdf.exe", "content_type": "application/pdf", "base64": "JVBERg==" }))
+                .unwrap();
+        assert_eq!(d.file_name, "report_pdf.pdf", "the extension follows the type");
+        let d = download(&json!({ "filename": "notes", "content_type": "text/plain", "text": "hi" })).unwrap();
+        assert_eq!(d.file_name, "notes.txt");
+        let d = download(&json!({ "filename": "week 46 v1.2", "content_type": "text/csv", "text": "a" })).unwrap();
+        assert_eq!(d.file_name, "week 46 v1_2.csv");
     }
 
     #[tokio::test(flavor = "multi_thread")]

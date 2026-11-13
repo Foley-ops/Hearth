@@ -77,7 +77,7 @@ async fn pause(ctx: Ctx, v: Value) -> CoreResult<Value> {
 async fn resume(ctx: Ctx, v: Value) -> CoreResult<Value> {
     let actor = ctx.actor()?.clone();
     let id = parse::<IdReq>(v)?.id;
-    plugins::events::resume(ctx.pool(), &actor, &id).await?;
+    plugins::events::resume(ctx.pool(), &ctx.blobs()?, &actor, &id).await?;
     ok(plugins::view(ctx.pool(), &actor, &id).await?)
 }
 

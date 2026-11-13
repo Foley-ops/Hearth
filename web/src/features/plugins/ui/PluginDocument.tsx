@@ -49,7 +49,8 @@ export interface UiDocument {
 
 const KINDS = ['text', 'stat', 'table', 'chart', 'list', 'form', 'button', 'link', 'divider'] as const;
 const ACTION = /^[a-z][a-z0-9_]*$/;
-const HREF = /^(\/[A-Za-z0-9/_?=&.-]*|https:\/\/\S+)$/;
+// A Hearth route (one leading slash, never `//host`) or an https URL.
+const HREF = /^(\/([A-Za-z0-9_?=&.-][A-Za-z0-9/_?=&.-]*)?|https:\/\/\S+)$/;
 
 const isStr = (v: unknown): v is string => typeof v === 'string';
 const isScalar = (v: unknown) => typeof v === 'string' || typeof v === 'number';
@@ -286,7 +287,7 @@ function PluginForm({ b, onAction }: { b: Extract<Block, { type: 'form' }>; onAc
 /** A link to a Hearth route, or to an https site after the guardian confirms leaving Hearth. */
 function PluginLink({ b }: { b: Extract<Block, { type: 'link' }> }) {
   const [asking, setAsking] = useState(false);
-  if (b.href.startsWith('/')) return <Link to={b.href}>{b.label}</Link>;
+  if (b.href.startsWith('/') && !b.href.startsWith('//')) return <Link to={b.href}>{b.label}</Link>;
   const host = new URL(b.href).host;
   return (
     <>

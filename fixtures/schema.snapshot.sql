@@ -32,7 +32,7 @@ CREATE TABLE app_user (
 CREATE TABLE assessment (id TEXT PRIMARY KEY, household_id TEXT NOT NULL REFERENCES household(id),
   pack_id TEXT NOT NULL, version TEXT NOT NULL, title TEXT NOT NULL, subject TEXT NOT NULL,
   status TEXT NOT NULL CHECK (status IN ('published','demo','draft')), pack_json TEXT NOT NULL,
-  source_pack_id TEXT, installed_at TEXT NOT NULL, UNIQUE (household_id, pack_id));
+  source_pack_id TEXT, installed_at TEXT NOT NULL, detached_from TEXT, UNIQUE (household_id, pack_id));
 CREATE TABLE assessment_attempt (id TEXT PRIMARY KEY, household_id TEXT NOT NULL REFERENCES household(id),
   assessment_id TEXT NOT NULL REFERENCES assessment(id) ON DELETE CASCADE,
   student_id TEXT NOT NULL REFERENCES student(id),

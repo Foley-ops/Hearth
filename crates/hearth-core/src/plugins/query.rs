@@ -13,6 +13,17 @@ use crate::{CoreError, CoreResult};
 pub const DEFAULT_LIMIT: i64 = 100;
 pub const MAX_LIMIT: i64 = 1000;
 
+/// Entities only a guardian may read (co-teachers do not see compliance in Hearth either).
+pub const GUARDIAN_ONLY: [&str; 1] = ["compliance"];
+
+/// Grants through which a plugin can learn guardian-only data. A plugin holding one is opened and run
+/// only by guardians, so it cannot pass that data to a co-teacher through its views, storage or actions.
+pub const GUARDIAN_ONLY_GRANTS: [&str; 2] = ["read:compliance", "events:compliance.task_due"];
+
+pub fn guardian_only_plugin(granted: &[String]) -> bool {
+    granted.iter().any(|g| GUARDIAN_ONLY_GRANTS.contains(&g.as_str()))
+}
+
 /// One readable entity: its capability suffix, its view (bound once with the household id) and fields.
 pub struct Entity {
     pub name: &'static str,

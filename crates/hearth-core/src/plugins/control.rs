@@ -58,7 +58,7 @@ mod tests {
             crate::plugins::events::paused(&pool, &w.actor.household_id).await.unwrap().is_empty(),
             "a pause the guardian chose is not a failure notice"
         );
-        crate::plugins::events::resume(&pool, &w.actor, PROBE).await.unwrap();
+        crate::plugins::events::resume(&pool, &b, &w.actor, PROBE).await.unwrap();
         action(&pool, &b, &w.actor, json!({})).await.unwrap();
 
         let co = Actor { role: crate::auth::Role::Coteacher, ..w.actor.clone() };
@@ -96,6 +96,7 @@ mod tests {
         assert_eq!(
             seen,
             [
+                ("hearth_log".to_string(), None, true), // hearth_init at install
                 ("hearth_query".to_string(), Some("read:students".to_string()), true),
                 ("hearth_query".to_string(), Some("read:grades".to_string()), false),
                 ("hearth_log".to_string(), None, true),

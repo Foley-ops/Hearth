@@ -13,6 +13,10 @@ fn later(name: &str) -> Result<Value, HostError> {
 pub fn query(ctx: &HostCtx, input: Value) -> Result<Value, HostError> {
     let entity = input["entity"].as_str().unwrap_or("");
     ctx.require(&format!("read:{entity}"))?;
+    // A plugin view run by a co-teacher reads only what a co-teacher may see.
+    if super::query::GUARDIAN_ONLY.contains(&entity) && !ctx.actor.is_guardian() {
+        return Err(HostError::Denied(format!("capability denied: read:{entity} (guardians only)")));
+    }
     Ok(ctx.rt.block_on(super::query::run(&ctx.pool, &ctx.actor.household_id, &input))?)
 }
 
@@ -103,25 +107,17 @@ pub fn kv_set(ctx: &HostCtx, input: Value) -> Result<Value, HostError> {
     let key = kv_key(ctx, &input)?;
     let value = input["value"].to_string();
     let size = (key.len() + value.len()) as i64;
-    let used: i64 = ctx
-        .rt
-        .block_on(
-            sqlx::query_scalar(
-                "SELECT COALESCE(SUM(size), 0) FROM plugin_kv WHERE household_id=? AND plugin_id=? AND key<>?",
-            )
-            .bind(&ctx.actor.household_id)
-            .bind(&ctx.plugin_id)
-            .bind(&key)
-            .fetch_one(&ctx.pool),
-        )
-        .map_err(|e| HostError::Failed(e.to_string()))?;
-    if used + size > KV_QUOTA {
+    if size > KV_QUOTA {
         return Err(HostError::Failed("storage is full (10 MB per plugin)".into()));
     }
-    ctx.rt
+    // The quota check and the write are one statement, so runs at the same time cannot both fit.
+    let written = ctx
+        .rt
         .block_on(
             sqlx::query(
-                "INSERT INTO plugin_kv (household_id, plugin_id, key, value_json, size, updated_at) VALUES (?,?,?,?,?,?)
+                "INSERT INTO plugin_kv (household_id, plugin_id, key, value_json, size, updated_at)
+                 SELECT ?1, ?2, ?3, ?4, ?5, ?6
+                 WHERE (SELECT COALESCE(SUM(size), 0) FROM plugin_kv WHERE household_id=?1 AND plugin_id=?2 AND key<>?3) + ?5 <= ?7
                  ON CONFLICT (household_id, plugin_id, key) DO UPDATE SET value_json=excluded.value_json,
                  size=excluded.size, updated_at=excluded.updated_at",
             )
@@ -131,9 +127,14 @@ pub fn kv_set(ctx: &HostCtx, input: Value) -> Result<Value, HostError> {
             .bind(&value)
             .bind(size)
             .bind(crate::time::now_iso())
+            .bind(KV_QUOTA)
             .execute(&ctx.pool),
         )
-        .map_err(|e| HostError::Failed(e.to_string()))?;
+        .map_err(|e| HostError::Failed(e.to_string()))?
+        .rows_affected();
+    if written == 0 {
+        return Err(HostError::Failed("storage is full (10 MB per plugin)".into()));
+    }
     Ok(json!({ "ok": true }))
 }
 
@@ -157,10 +158,29 @@ pub fn kv_delete(ctx: &HostCtx, input: Value) -> Result<Value, HostError> {
 /// `{ method, url, headers, body }` → `{ status, headers, body }`, with `net:<host>` for the URL's
 /// host. HTTPS only (tests may reach http://127.0.0.1), no redirects (a redirect could leave the
 /// listed host), 5 MB each way.
+/// The host a `hearth_http` URL reaches, lower case: what `net:<host>` is checked against (and logged as).
+pub fn net_host(raw: &str) -> Option<String> {
+    reqwest::Url::parse(raw).ok()?.host_str().map(str::to_ascii_lowercase)
+}
+
+/// Headers a plugin may not set: they would change where the request goes or how it is framed, so
+/// the host on the wire is always the checked URL host.
+const FORBIDDEN_HEADERS: [&str; 9] = [
+    "host",
+    "connection",
+    "content-length",
+    "transfer-encoding",
+    "te",
+    "upgrade",
+    "keep-alive",
+    "proxy-authorization",
+    "proxy-connection",
+];
+
 pub fn http(ctx: &HostCtx, input: Value) -> Result<Value, HostError> {
     let raw = input["url"].as_str().unwrap_or("");
     let url = reqwest::Url::parse(raw).map_err(|_| HostError::Failed("url is not a valid URL".into()))?;
-    let host = url.host_str().unwrap_or("").to_ascii_lowercase();
+    let host = net_host(raw).unwrap_or_default();
     ctx.require(&format!("net:{host}"))?;
     let local = matches!(host.as_str(), "127.0.0.1" | "localhost");
     match url.scheme() {
@@ -184,6 +204,10 @@ pub fn http(ctx: &HostCtx, input: Value) -> Result<Value, HostError> {
     let mut req = ctx.http.request(method, url);
     if let Some(h) = input["headers"].as_object() {
         for (k, v) in h {
+            let name = k.to_ascii_lowercase();
+            if FORBIDDEN_HEADERS.contains(&name.as_str()) || name.starts_with(':') {
+                return Err(HostError::Failed(format!("the {k} header cannot be set")));
+            }
             let v = v.as_str().ok_or_else(|| HostError::Failed("header values are strings".into()))?;
             req = req.header(k.as_str(), v);
         }
@@ -191,6 +215,13 @@ pub fn http(ctx: &HostCtx, input: Value) -> Result<Value, HostError> {
     if !body.is_empty() {
         req = req.body(body);
     }
+    // The wait counts against the plugin's own time limit, never more than HTTP_TIMEOUT_SECS.
+    let wait =
+        ctx.remaining().unwrap_or(std::time::Duration::MAX).min(std::time::Duration::from_secs(HTTP_TIMEOUT_SECS));
+    if wait.is_zero() {
+        return Err(HostError::Failed("its time ran out before the request".into()));
+    }
+    req = req.timeout(wait);
     ctx.rt.block_on(async {
         let mut res = req.send().await.map_err(|e| HostError::Failed(format!("the request failed: {e}")))?;
         let status = res.status().as_u16();

@@ -327,3 +327,17 @@ Reason: Two code-plugin systems with different trust models would be harder to a
 Date: 2026-11-12
 Decision: `org.hearth.example.spaced-review` (`plugins/spaced-review`, bundled maintainers-signed as `packs/plugins/spaced-review.hpack`) subscribes to `textbook.section_done` and asks for `read:textbooks` and `draft:assignments` only. For each event, it looks up the textbook's course and drafts two `assignment.create` proposals. Each is self-graded with no answer key, linked to the finished section through `structureNodeId`, titled "Quick review N of 2: <book>", and due 3 and 10 days after the household's local date, using recall and redo steps. A textbook with no course gets no drafts, only a log line. Nothing is assigned until the guardian accepts the drafts; then they go through the normal command (ADR-052). Marking a section done again does not send the event again, because the event fires only when a section changes to done (ADR-054).
 Reason: Plugin API v1 §12 example 3. The plugin only proposes, which shows the drafts path end to end.
+
+## ADR-064: Hardening of the plugin boundary at the Phase 20 gate
+Date: 2026-11-12
+Decision: An independent review of the plugin boundary (gate question 15) led to these rules.
+- **Start-up code:** the start section and `_initialize`/`__wasm_call_ctors` get 200 M fuel units. Calls get a 100 G ceiling, so the 10 s timeout still governs them.
+- **Per-run ceilings:** one run makes at most 10,000 host calls. It proposes at most 100 drafts through `hearth_draft`, and at most 100 more in its output; the rest are dropped and counted. Host calls fail after the run's deadline, and `hearth_http` waits at most the time left. The call log is written in one transaction.
+- **Network:** `hearth_http` refuses routing and framing headers (`Host`, `Connection`, `Content-Length`, `Transfer-Encoding`, `TE`, `Upgrade`, `Keep-Alive`, proxy headers). The log and the check use the same host parser.
+- **Storage:** the quota check and the write are one SQL statement.
+- **Lifecycle:** a paused plugin runs nothing, not even `hearth_init`. Resume runs `hearth_init` first and stays paused if it fails. A fresh install that fails (at init or applying content) leaves no storage, deliveries, pending drafts or definitions behind. An update keeps only the grants its new version still requests.
+- **Co-teachers:** a plugin granted `read:compliance` or `events:compliance.task_due` is opened, run and shown only for guardians. Co-teachers cannot see compliance in Hearth, and the plugin could otherwise pass it on through storage or a view.
+- **Links:** a link must be a single-slash Hearth route or https; `//host` is refused, in the schema and in the renderer.
+- **Downloads:** a returned file always ends in the extension of its allowed type.
+- **Assessment packs:** a pack never overwrites an assessment another pack or the guardian installed. Uninstall records `detached_from` on the taken assessments it keeps, so reinstalling that pack takes them back.
+Reason: Each rule closes a confirmed way around "plug-ins reach Hearth only through the documented API and the capabilities the guardian approved", and keeps the time limit, kill switch, call log and drafts-only promises true.

@@ -154,6 +154,10 @@ test('checkDocument refuses bad documents', () => {
   expect(checkDocument({ ui: '2', title: 'x', blocks: [] }).ok).toBe(false);
   expect(checkDocument(doc([{ type: 'link', label: 'x', href: 'javascript:alert(1)' }])).ok).toBe(false);
   expect(checkDocument(doc([{ type: 'link', label: 'x', href: 'http://plain.example' }])).ok).toBe(false);
+  // `//host` is another site, not a Hearth route: refused, never a plain in-app link.
+  expect(checkDocument(doc([{ type: 'link', label: 'x', href: '//evil.example/x' }])).ok).toBe(false);
+  expect(checkDocument(doc([{ type: 'link', label: 'x', href: '/reading?week=W46' }])).ok).toBe(true);
+  expect(checkDocument(doc([{ type: 'link', label: 'x', href: '/' }])).ok).toBe(true);
   expect(checkDocument(doc([{ type: 'button', label: 'x', action: 'Bad-Action' }])).ok).toBe(false);
   expect(checkDocument(doc([{ type: 'chart', kind: 'pie', x: [], series: [{ name: 'a', values: [] }] }])).ok).toBe(
     false,

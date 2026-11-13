@@ -220,14 +220,22 @@ fn check_output(out: &Value) -> CoreResult<()> {
 /// Drafts a delivery returned, each checked like `hearth_draft`. A refused draft is logged and
 /// dropped; the delivery still counts as delivered.
 async fn drafts_from(pool: &Pool, household: &str, plugin: &str, granted: &[String], output: &Value) {
-    for d in output["drafts"].as_array().cloned().unwrap_or_default() {
+    // At most MAX_DRAFTS_PER_RUN per delivery; refusals are audited once per delivery, not per draft.
+    let proposed = output["drafts"].as_array().cloned().unwrap_or_default();
+    let mut refused = proposed.len().saturating_sub(super::host::MAX_DRAFTS_PER_RUN);
+    let mut first_error = None;
+    for d in proposed.into_iter().take(super::host::MAX_DRAFTS_PER_RUN) {
         if let Err(e) = super::host_fns::propose(pool, household, plugin, granted, &d).await {
-            let why = match e {
+            refused += 1;
+            first_error.get_or_insert(match e {
                 super::host::HostError::Denied(m) | super::host::HostError::Failed(m) => m,
-            };
-            let actor = system_actor(household, plugin);
-            let _ = audit::record(pool, Some(&actor), "plugin.draftRefused", plugin, json!({ "error": why })).await;
+            });
         }
+    }
+    if refused > 0 {
+        let actor = system_actor(household, plugin);
+        let detail = json!({ "refused": refused, "error": first_error.unwrap_or_else(|| "too many drafts".into()) });
+        let _ = audit::record(pool, Some(&actor), "plugin.draftRefused", plugin, detail).await;
     }
 }
 
@@ -275,8 +283,23 @@ pub async fn paused(pool: &Pool, household_id: &str) -> CoreResult<Vec<(String, 
 }
 
 /// Turn a paused plugin back on; its waiting deliveries are retried.
-pub async fn resume(pool: &Pool, actor: &Actor, plugin_id: &str) -> CoreResult<()> {
+pub async fn resume(pool: &Pool, blobs: &BlobStore, actor: &Actor, plugin_id: &str) -> CoreResult<()> {
     actor.require_guardian()?;
+    // It starts again the way an enable does: hearth_init first (Plugin API v1 §6). If that fails it stays paused.
+    let row: Option<(String, String, bool)> = sqlx::query_as(
+        "SELECT package_blob, granted_json, enabled FROM plugin_install WHERE household_id=? AND plugin_id=? AND paused=1",
+    )
+    .bind(&actor.household_id)
+    .bind(plugin_id)
+    .fetch_optional(pool)
+    .await?;
+    if let Some((blob, granted, true)) = row
+        && !blob.is_empty()
+    {
+        let loaded = super::install::load(&blobs.get(&blob)?)?;
+        let granted: Vec<String> = serde_json::from_str(&granted).unwrap_or_default();
+        super::install::init(pool, actor, &loaded, &granted).await?;
+    }
     let n = sqlx::query("UPDATE plugin_install SET paused=0, event_failures=0 WHERE household_id=? AND plugin_id=?")
         .bind(&actor.household_id)
         .bind(plugin_id)
@@ -456,7 +479,7 @@ mod tests {
         assert_eq!(audited, 1);
         // Once the cause is fixed, resuming delivers what waited, in order.
         sqlx::query("UPDATE plugin_event SET payload_json='{}' WHERE id<>?").bind(&next).execute(&pool).await.unwrap();
-        resume(&pool, &w.actor, PROBE).await.unwrap();
+        resume(&pool, &b, &w.actor, PROBE).await.unwrap();
         assert_eq!(run(&pool, &b).await.delivered, 2);
         assert!(paused(&pool, h).await.unwrap().is_empty());
     }
