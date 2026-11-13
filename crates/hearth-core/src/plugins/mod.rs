@@ -8,6 +8,7 @@
 
 pub mod content;
 pub mod manifest;
+pub mod package;
 
 use std::io::{Cursor, Read};
 

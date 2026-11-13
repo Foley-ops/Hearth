@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, answer IDEA.md questions 1–10 and IDEA_ADDENDUM.md questions 11–15.
 
-**Current step:** S238
+**Current step:** S239
 
 ## Starting point (S233)
 
@@ -198,7 +198,7 @@ New deferrals this plan will need (logged when their steps run): the maintainers
 ### Phase 20 — Plugin API v1
 
 - [x] S237 · Manifest schema — a141208
-- [ ] S238 · Content file schemas
+- [x] S238 · Content file schemas — 02da323
 - [ ] S239 · Package reader
 - [ ] S240 · Namespacing
 - [ ] S241 · Disable, uninstall, update semantics
