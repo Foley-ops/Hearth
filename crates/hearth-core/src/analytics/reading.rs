@@ -24,6 +24,8 @@ pub struct Book {
     /// `reading`, `finished` or `abandoned`.
     pub status: String,
     pub read_together: bool,
+    /// Marked harder or longer than usual (never flagged as a long book).
+    pub harder: bool,
 }
 
 /// One logged reading session.
@@ -158,15 +160,15 @@ fn date(s: &str) -> Option<NaiveDate> {
     NaiveDate::parse_from_str(s, "%Y-%m-%d").ok()
 }
 
-/// (entry id, title, started on, finished on, status, read together)
-type EntryRow = (String, String, String, Option<String>, String, bool);
+/// (entry id, title, started on, finished on, status, read together, harder)
+type EntryRow = (String, String, String, Option<String>, String, bool, bool);
 /// (on date, minutes, pages, chapters, read together)
 type SessionRow = (String, Option<i64>, Option<i64>, Option<i64>, bool);
 
 /// A student's books and sessions.
 pub async fn load(pool: &Pool, student_id: &str) -> CoreResult<(Vec<Book>, Vec<Session>)> {
     let rows: Vec<EntryRow> = sqlx::query_as(
-        "SELECT re.id, b.title, re.started_on, re.finished_on, re.status, re.read_together
+        "SELECT re.id, b.title, re.started_on, re.finished_on, re.status, re.read_together, re.harder
          FROM reading_entry re JOIN book b ON b.id = re.book_id WHERE re.student_id = ?",
     )
     .bind(student_id)
@@ -174,7 +176,7 @@ pub async fn load(pool: &Pool, student_id: &str) -> CoreResult<(Vec<Book>, Vec<S
     .await?;
     let books = rows
         .into_iter()
-        .filter_map(|(id, title, started, finished, status, together)| {
+        .filter_map(|(id, title, started, finished, status, together, harder)| {
             Some(Book {
                 entry_id: id,
                 title,
@@ -182,6 +184,7 @@ pub async fn load(pool: &Pool, student_id: &str) -> CoreResult<(Vec<Book>, Vec<S
                 finished_on: finished.as_deref().and_then(date),
                 status,
                 read_together: together,
+                harder,
             })
         })
         .collect();
@@ -217,6 +220,7 @@ mod tests {
             finished_on: finish.map(d),
             status: status.into(),
             read_together: together,
+            harder: false,
         }
     }
 

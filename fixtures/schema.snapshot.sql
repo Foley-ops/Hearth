@@ -186,7 +186,7 @@ CREATE TABLE program_window_source (window_id TEXT NOT NULL REFERENCES program_w
 CREATE TABLE reading_entry (id TEXT PRIMARY KEY, student_id TEXT NOT NULL REFERENCES student(id),
   book_id TEXT NOT NULL REFERENCES book(id),
   status TEXT NOT NULL CHECK (status IN ('reading','finished','abandoned')),
-  started_on TEXT NOT NULL, finished_on TEXT, rating INTEGER, notes TEXT, read_together INTEGER NOT NULL DEFAULT 0);
+  started_on TEXT NOT NULL, finished_on TEXT, rating INTEGER, notes TEXT, read_together INTEGER NOT NULL DEFAULT 0, harder INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE reading_session (id TEXT PRIMARY KEY, reading_entry_id TEXT NOT NULL REFERENCES reading_entry(id) ON DELETE CASCADE,
   on_date TEXT NOT NULL, minutes INTEGER, pages INTEGER, chapters INTEGER);
 CREATE TABLE requirement (id TEXT PRIMARY KEY, jurisdiction_id TEXT NOT NULL REFERENCES jurisdiction(id),

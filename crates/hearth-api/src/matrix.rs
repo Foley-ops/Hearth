@@ -107,6 +107,7 @@ pub const ROWS: &[Row] = &[
     ("reading.logSession", r#"{"entryId":"$ELI_READING","onDate":"2026-11-10","minutes":20}"#, [A, A, A, D]),
     ("reading.finish", r#"{"id":"$ELI_READING","on":"2026-11-10"}"#, [A, A, A, D]),
     ("reading.abandon", r#"{"id":"$ELI_READING","on":"2026-11-10"}"#, [A, A, D, D]),
+    ("reading.setHarder", r#"{"id":"$ELI_READING","harder":true}"#, [A, A, D, D]),
     ("reading.addCheck", r#"{"entryId":"$ELI_READING","kind":"narration_text"}"#, [A, A, D, D]),
     ("reading.checks", r#"{"entryId":"$ELI_READING"}"#, [A, A, A, D]),
     ("reading.submitCheck", r#"{"id":"x"}"#, [A, A, A, A]),

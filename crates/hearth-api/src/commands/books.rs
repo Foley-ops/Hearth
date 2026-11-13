@@ -120,6 +120,18 @@ async fn reading_abandon(ctx: Ctx, v: Value) -> CoreResult<Value> {
     ok(reading::abandon(ctx.pool(), &actor, &r.id, &r.on).await?)
 }
 
+#[derive(Deserialize)]
+struct HarderReq {
+    id: String,
+    harder: bool,
+}
+
+async fn reading_set_harder(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let actor = ctx.actor()?.clone();
+    let r: HarderReq = parse(v)?;
+    ok(reading::set_harder(ctx.pool(), &actor, &r.id, r.harder).await?)
+}
+
 async fn reading_add_check(ctx: Ctx, v: Value) -> CoreResult<Value> {
     let actor = ctx.actor()?.clone();
     ok(checks::add(ctx.pool(), &actor, parse::<CheckInput>(v)?).await?)
@@ -332,6 +344,7 @@ pub fn register(r: &mut Registry) {
     r.add("reading.logSession", MinRole::Member, reading_log);
     r.add("reading.finish", MinRole::Member, reading_finish);
     r.add("reading.abandon", MinRole::Adult, reading_abandon);
+    r.add("reading.setHarder", MinRole::Adult, reading_set_harder);
     r.add("reading.addCheck", MinRole::Adult, reading_add_check);
     r.add("reading.checks", MinRole::Member, reading_checks);
     r.add("reading.submitCheck", MinRole::Member, reading_submit_check);

@@ -412,3 +412,21 @@ Decision: D1 and D2 use the schedule's occurrences for one student. That means b
 - D2 gives done minutes per subject per week.
 - E1 draws one line of scale scores per test and subject, in date order. Results without a scale score are left out.
 Reason: PROGRESS_ANALYTICS §3. A carry-over defined this way can be counted for any past week from stored statuses, which the carry-over flag needs.
+
+## ADR-075: Flag rules are pure, reproducible and judged only against the student's own history
+Date: 2026-11-12
+Decision: `analytics::flags` implements the ten rules in PROGRESS_ANALYTICS §4. Each is a pure function returning `Fires(flag)`, `Quiet` or `Insufficient {needed, have}`. A flag stores its rule, chart (metric), subject, a title that states the finding, the numbers in words and as JSON, the thresholds it used, a date range and a severity (3 grade drift, slow slide and behind plan by 2+ weeks; 2 section slowdown, behind plan, declines, practice/test gap, crutch pattern; 1 reading pace, long book, carry-over build-up).
+
+Interpretations:
+- **Section slowdown** looks at the latest done section with time recorded.
+- **Reading pace** compares whole weeks only (the current week is not over). It counts chapters, else pages, and needs reading in 8 of the last 12 weeks.
+- **Long book** compares the latest finished book with the median of the 5 before it. Books an adult marked harder or longer (new `reading_entry.harder`, set with `reading.setHarder`) are never flagged.
+- **Grade drift** takes the EWMA of z-scores, starting at 0, against the first 8 items (the caller passes the term, so it re-baselines each term). σ has a floor of 1 point, so a run of nearly identical grades cannot make a tiny wobble look huge.
+- **Slow slide** uses the latest CUSUM value, so a recovery clears it.
+- **Consecutive declines** looks at the latest items of one kind in a course.
+- **Practice/test gap** looks at the last 4 weeks.
+- **Crutch pattern** uses first-try results.
+- **Carry-over build-up** looks at the last 3 whole weeks, strictly rising.
+
+Every threshold is a household setting (`progress.flags:<household>`) with the §4 defaults; settings that are not set fall back to the defaults.
+Reason: §4 asks that flags can always be reproduced and are robust with small samples. Storing the numbers and thresholds on each flag makes that possible.

@@ -23,6 +23,9 @@ pub struct ReadingEntry {
     pub rating: Option<i64>,
     pub notes: Option<String>,
     pub read_together: bool,
+    /// Marked harder or longer than usual by an adult (never flagged as a long book).
+    #[sqlx(default)]
+    pub harder: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow, PartialEq)]
@@ -155,6 +158,15 @@ pub async fn finish(
     let days = (parse_date(on)? - parse_date(&e.started_on)?).num_days() + 1;
     let ev = json!({ "entry_id": e.id, "student_id": e.student_id, "days": days });
     crate::plugins::events::emit(pool, &actor.household_id, "reading.finished", ev).await;
+    get_entry(pool, actor, id).await
+}
+
+/// An adult marks a book as harder or longer than usual (PROGRESS_ANALYTICS §4, "Long book").
+pub async fn set_harder(pool: &Pool, actor: &Actor, id: &str, harder: bool) -> CoreResult<ReadingEntry> {
+    actor.require_adult()?;
+    get_entry(pool, actor, id).await?;
+    sqlx::query("UPDATE reading_entry SET harder=? WHERE id=?").bind(harder).bind(id).execute(pool).await?;
+    audit::record(pool, Some(actor), "reading.setHarder", id, json!({ "harder": harder })).await?;
     get_entry(pool, actor, id).await
 }
 
