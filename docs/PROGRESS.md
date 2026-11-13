@@ -294,7 +294,7 @@ Update after every step: tick the box, add the commit hash. At each phase gate, 
 - [x] S229 · Privacy controls — cebfd2d
 - [x] S230 · Adaptive assessment — cc27f9f
 - [x] S231 · Mobile builds — 5ffd9f3
-- [ ] S232 · Final release
+- [x] S232 · Final release — dc68198
 
 ## Final summary (v0.5.0, 2026-11-12)
 
