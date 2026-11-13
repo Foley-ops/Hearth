@@ -227,3 +227,8 @@ Reason: One set of scope rules for export, isolation checks and deletion means "
 Date: 2026-11-12
 Decision: `assessment::irt` implements Rasch and 2PL. Ability is the EAP estimate on a 201-point grid over [-5, 5] with a standard-normal prior (finite even for all-right or all-wrong patterns); SE is the posterior SD. The next item is the unused one with the most Fisher information at the estimate. Testing stops at the pack's SE target once its minimum item count is reached, at its maximum, or when the bank runs out. A pack is delivered adaptively only if it declares `adaptive` (model, se_target, min/max items) and every item carries calibrated `irt` parameters (`b`, plus `a` for 2PL); adaptive items must be self-scoring. The student sees one question at a time and may only answer the one chosen. Placement can use `ability_band` (labels by minimum theta). Simulation tests on synthetic 300-item banks recover abilities from -2 to 2 within 0.35 mean absolute error with 2-SE coverage of at least 80%.
 Reason: EAP is the standard robust choice for short tests; and PROJECT §8.6 says phase C depends on real calibration data, so Hearth refuses adaptive delivery unless the pack ships it.
+
+## ADR-044: Mobile builds deferred; tablets use the student web portal
+Date: 2026-11-12
+Decision: S231 is logged as a deferral: no Android or Apple tooling exists on the build machine. A manual GitHub workflow describes the Android build. The tablet experience stays the responsive student portal served by the household server or a hosted Hearth.
+Reason: The build step allows a deferral when host tooling is missing; IDEA's tablet requirement is already met by the web portal, so nothing a family needs waits on an app store.

@@ -1,0 +1,38 @@
+# Android build of the Hearth app (S231). Run by hand: it needs the Android SDK/NDK, which the
+# main CI does not install. iOS builds need macOS, Xcode and an Apple developer account
+# (see docs/DEFERRED.md). Not yet verified end to end.
+name: mobile
+on:
+  workflow_dispatch:
+
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+      - name: NDK
+        run: sdkmanager "ndk;27.0.12077973" && echo "NDK_HOME=$ANDROID_HOME/ndk/27.0.12077973" >> "$GITHUB_ENV"
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Web build
+        run: cd web && npm ci && npm run build
+      - name: Tauri CLI
+        run: cargo install tauri-cli --version "^2" --locked
+      - name: Android project and APK
+        working-directory: crates/hearth-desktop
+        run: |
+          cargo tauri android init
+          cargo tauri android build --apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: hearth-android
+          path: crates/hearth-desktop/gen/android/app/build/outputs/apk/**/*.apk
