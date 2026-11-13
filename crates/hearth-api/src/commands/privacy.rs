@@ -23,7 +23,10 @@ async fn delete_household(ctx: Ctx, v: Value) -> CoreResult<Value> {
     let actor = ctx.actor()?.clone();
     let r: DeleteReq = parse(v)?;
     let hosted = ctx.app.config.server.hosted;
+    // AI keys live outside the database: note them first, delete them once the household is gone.
+    let refs = hearth_core::ai::providers::secret_refs(ctx.pool(), &actor.household_id).await?;
     let mut out = hearth_core::privacy::delete_household(ctx.pool(), &ctx.blobs()?, &actor, &r.confirm, hosted).await?;
+    hearth_core::ai::providers::forget_keys(ctx.app.secrets.as_ref(), &actor.household_id, &refs).await?;
     out[LOGOUT_KEY] = json!(true);
     ok(out)
 }
@@ -31,4 +34,39 @@ async fn delete_household(ctx: Ctx, v: Value) -> CoreResult<Value> {
 pub fn register(r: &mut Registry) {
     r.add("privacy.consents", MinRole::Guardian, consents);
     r.add("privacy.deleteHousehold", MinRole::Guardian, delete_household);
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use crate::testkit::Kit;
+
+    /// S291: deleting the household also deletes its AI keys, which live outside the database.
+    #[tokio::test]
+    async fn deleting_the_household_forgets_its_ai_keys() {
+        let k = Kit::new().await;
+        let p = hearth_core::ai::providers::add(
+            &k.app.pool,
+            k.app.secrets.as_ref(),
+            &k.guardian,
+            hearth_core::ai::NewProvider {
+                kind: hearth_core::ai::ProviderKind::Anthropic,
+                label: "Anthropic".into(),
+                base_url: "https://api.anthropic.com".into(),
+                api_key: Some(hearth_core::ai::ApiKey::new("sk-ant-test-1234567").unwrap()),
+            },
+            false,
+        )
+        .await
+        .unwrap();
+        let r = p.secret_ref.unwrap();
+        let h = k.guardian.household_id.clone();
+        assert!(k.app.secrets.get(&h, &r).await.unwrap().is_some());
+        // A wrong confirmation deletes nothing, keys included.
+        assert!(k.guardian("privacy.deleteHousehold", json!({ "confirm": "nope" })).await.is_err());
+        assert!(k.app.secrets.get(&h, &r).await.unwrap().is_some());
+        k.guardian("privacy.deleteHousehold", json!({ "confirm": "Demo Homeschool" })).await.unwrap();
+        assert!(k.app.secrets.get(&h, &r).await.unwrap().is_none());
+    }
 }

@@ -1,8 +1,11 @@
-//! An API key in memory. It never prints, serializes or clones itself; only the adapters read it.
+//! An API key in memory. It never prints, serializes or clones itself, its memory is cleared when
+//! it is dropped, and only code in `crate::ai` (the adapters and the secret stores) reads it.
+
+use zeroize::Zeroizing;
 
 use crate::{CoreError, CoreResult};
 
-pub struct ApiKey(String);
+pub struct ApiKey(Zeroizing<String>);
 
 impl ApiKey {
     /// Trims the key, and refuses an empty one, one over 4 KB, or one with control characters.
@@ -11,7 +14,7 @@ impl ApiKey {
         if s.is_empty() || s.len() > 4096 || s.chars().any(char::is_control) {
             return Err(CoreError::invalid("apiKey", "That doesn't look like an API key"));
         }
-        Ok(ApiKey(s))
+        Ok(ApiKey(Zeroizing::new(s)))
     }
 
     pub(in crate::ai) fn expose(&self) -> &str {

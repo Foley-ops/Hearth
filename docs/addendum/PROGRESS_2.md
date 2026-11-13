@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, answer IDEA.md questions 1–10 and IDEA_ADDENDUM.md questions 11–15.
 
-**Current step:** S290
+**Current step:** S291
 
 ## Starting point (S233)
 
@@ -256,7 +256,7 @@ New deferrals this plan will need (logged when their steps run): the maintainers
 - [x] S287 · Provider trait — d12ff01
 - [x] S288 · Mock provider — 75cda8c
 - [x] S289 · OpenAI-compatible adapter — a2d40cb
-- [ ] S290 · Anthropic adapter
+- [x] S290 · Anthropic adapter — e663914
 - [ ] S291 · Secrets
 - [ ] S292 · Capability probe
 - [ ] S293 · Data classes and policy

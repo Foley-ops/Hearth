@@ -20,7 +20,7 @@ tauri-build = { version = "2.7.4", features = [] }
 
 [dependencies]
 hearth-api = { version = "0.6.0", path = "../hearth-api" }
-hearth-core = { version = "0.6.0", path = "../hearth-core" }
+hearth-core = { version = "0.6.0", path = "../hearth-core", features = ["keychain"] }
 hearth-server = { version = "0.6.0", path = "../hearth-server" }
 mdns-sd = { version = "0.21.7", optional = true }
 serde = { version = "1.0.229", features = ["derive"] }

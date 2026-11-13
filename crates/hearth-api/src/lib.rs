@@ -31,6 +31,9 @@ pub struct App {
     pub openlibrary: Arc<dyn hearth_core::books::openlibrary::OpenLibraryClient>,
     /// Program feed polling (start it with `start_background`).
     pub programs: Arc<hearth_core::programs::poller::Poller>,
+    /// Where AI provider keys are kept: the OS keychain on the desktop, an encrypted file on servers,
+    /// memory in tests. Never the database.
+    pub secrets: Arc<dyn hearth_core::ai::SecretStore>,
 }
 
 impl App {
@@ -40,6 +43,12 @@ impl App {
     }
 
     pub fn new(pool: Pool, config: Config) -> Arc<Self> {
+        let secrets = Arc::new(hearth_core::ai::FileSecrets::new(&config.data_dir(), config.server.hosted));
+        Self::new_with_secrets(pool, config, secrets)
+    }
+
+    /// An app whose AI keys live in `secrets` (the desktop passes the OS keychain).
+    pub fn new_with_secrets(pool: Pool, config: Config, secrets: Arc<dyn hearth_core::ai::SecretStore>) -> Arc<Self> {
         let data_dir = config.data_dir();
         let programs = Arc::new(hearth_core::programs::poller::Poller::from_config(pool.clone(), &config.feeds));
         Arc::new(Self {
@@ -50,6 +59,7 @@ impl App {
             lockout: PinLockout::new(),
             config,
             openlibrary: Arc::new(hearth_core::books::openlibrary::HttpOpenLibrary::new()),
+            secrets,
         })
     }
 
@@ -66,8 +76,9 @@ impl App {
         config.storage.data_dir = dir.to_string_lossy().to_string();
         edit(&mut config);
         let mut app = Self::new(pool, config);
-        Arc::get_mut(&mut app).expect("fresh app").openlibrary =
-            Arc::new(hearth_core::books::openlibrary::FixtureOpenLibrary::repo());
+        let fresh = Arc::get_mut(&mut app).expect("fresh app");
+        fresh.openlibrary = Arc::new(hearth_core::books::openlibrary::FixtureOpenLibrary::repo());
+        fresh.secrets = Arc::new(hearth_core::ai::MemorySecrets::default());
         app
     }
 }

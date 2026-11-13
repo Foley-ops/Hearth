@@ -24,7 +24,18 @@ pub async fn startup(config_dir: &Path, data_dir: &Path) -> CoreResult<Arc<App>>
     let config = load_config(config_dir, data_dir)?;
     std::fs::create_dir_all(config.data_dir()).map_err(CoreError::internal)?;
     let pool = hearth_core::db::open(&config.data_dir()).await?;
-    Ok(App::new(pool, config))
+    let secrets = secret_store(&config);
+    Ok(App::new_with_secrets(pool, config, secrets))
+}
+
+/// AI keys go to the OS keychain once `run` has installed it; otherwise (no keychain, or tests) to
+/// the encrypted file beside the data, and Settings → AI says which.
+pub fn secret_store(config: &Config) -> Arc<dyn hearth_core::ai::SecretStore> {
+    if hearth_core::ai::keychain::installed() {
+        Arc::new(hearth_core::ai::keychain::KeychainSecrets)
+    } else {
+        Arc::new(hearth_core::ai::FileSecrets::new(&config.data_dir(), false))
+    }
 }
 
 #[cfg(test)]
@@ -38,6 +49,7 @@ mod tests {
         let app = startup(&cfg, &data).await.unwrap();
         assert!(data.join("hearth.db").exists());
         assert_eq!(app.data_dir, data);
+        assert_eq!(app.secrets.kind(), "encrypted_file", "tests never touch the real keychain");
         let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM household").fetch_one(&app.pool).await.unwrap();
         assert_eq!(n, 0);
         app.pool.close().await;

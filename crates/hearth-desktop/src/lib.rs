@@ -36,6 +36,9 @@ pub fn open_kiosk_window(app: &tauri::AppHandle, label: &str, title: &str) -> ta
 /// Build and run the Tauri application.
 pub fn run() {
     hearth_core::telemetry::init("info");
+    if let Err(e) = hearth_core::ai::keychain::install() {
+        tracing::warn!("no system keychain ({e}); AI keys will be kept in an encrypted file");
+    }
     tauri::Builder::default()
         .setup(|app| {
             let paths = app.path();

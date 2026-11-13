@@ -20,9 +20,13 @@ use serde::{Deserialize, Serialize};
 pub mod anthropic;
 mod http;
 pub mod key;
+#[cfg(feature = "keychain")]
+pub mod keychain;
 pub mod mock;
 pub mod openai;
 pub mod provider;
+pub mod providers;
+pub mod secrets;
 mod sse;
 #[cfg(test)]
 mod testing;
@@ -32,6 +36,8 @@ pub use anthropic::Anthropic;
 pub use key::ApiKey;
 pub use openai::{Endpoint, OpenAiCompat};
 pub use provider::{AiError, Cleared, Provider};
+pub use providers::{HttpProviderFactory, NewProvider, ProviderFactory, ProviderKind, ProviderRow, ProviderView};
+pub use secrets::{FileSecrets, MemorySecrets, SecretStore};
 pub use types::*;
 
 /// How sensitive the data in a request is (AI_INTEGRATION §2).

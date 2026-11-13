@@ -50,7 +50,7 @@ impl OpenAiCompat {
     }
 
     #[cfg(test)]
-    fn for_test(ep: Endpoint, key: Option<ApiKey>, idle: Duration) -> Self {
+    pub(in crate::ai) fn for_test(ep: Endpoint, key: Option<ApiKey>, idle: Duration) -> Self {
         let mut p = OpenAiCompat::new(ep, key).unwrap();
         p.http = http::test_client();
         p.idle = idle;
