@@ -60,3 +60,7 @@ jobs:
         run: cargo test -p hearth-core --features postgres
         env:
           HEARTH_PG_URL: postgres://postgres:hearth@127.0.0.1:5432/postgres
+      - name: Discovery service against Postgres
+        run: cargo test -p hearth-discovery --features postgres
+        env:
+          HEARTH_PG_URL: postgres://postgres:hearth@127.0.0.1:5432/postgres

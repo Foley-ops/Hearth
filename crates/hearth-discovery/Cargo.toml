@@ -1,0 +1,25 @@
+[package]
+name = "hearth-discovery"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+# Store profiles in PostgreSQL (production). Without it, an in-memory store (tests, demos).
+postgres = ["dep:sqlx"]
+
+[dependencies]
+axum = "0.8.9"
+getrandom = "0.4.3"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+sha2 = "0.10"
+sqlx = { version = "0.9.0", default-features = false, features = ["runtime-tokio", "postgres", "migrate", "macros"], optional = true }
+tokio = { version = "1.54.1", features = ["full"] }
+
+[dev-dependencies]
+http-body-util = "0.1"
+tower = { version = "0.5", features = ["util"] }

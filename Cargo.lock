@@ -2282,6 +2282,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "hearth-discovery"
+version = "0.3.0"
+dependencies = [
+ "axum",
+ "getrandom 0.4.3",
+ "http-body-util",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "sqlx",
+ "tokio",
+ "tower",
+]
+
+[[package]]
 name = "hearth-feedwatch"
 version = "0.3.0"
 dependencies = [
