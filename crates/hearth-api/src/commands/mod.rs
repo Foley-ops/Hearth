@@ -1,5 +1,6 @@
 //! Command handlers, one module per area.
 
+pub mod assessment;
 pub mod auth;
 pub mod backup;
 pub mod books;
@@ -22,6 +23,7 @@ use crate::Registry;
 
 pub fn register_all(r: &mut Registry) {
     auth::register(r);
+    assessment::register(r);
     people::register(r);
     pack::register(r);
     portfolio::register(r);

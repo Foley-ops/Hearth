@@ -174,6 +174,14 @@ pub const ROWS: &[Row] = &[
     ("today.summary", "{}", [A, A, D, D]),
     ("note.create", r#"{"studentId":"$ELI","body":"Built a bird feeder"}"#, [A, A, D, D]),
     ("note.list", r#"{"studentId":"$ELI"}"#, [A, A, D, D]),
+    // external assessment results
+    (
+        "result.create",
+        r#"{"studentId":"$ELI","testName":"MAP Growth","takenOn":"2026-05-01","scaleScore":214}"#,
+        [A, A, D, D],
+    ),
+    ("result.list", r#"{"studentId":"$ELI"}"#, [A, A, D, D]),
+    ("result.delete", r#"{"id":"missing"}"#, [A, D, D, D]),
     // calendar feeds
     ("calendar.icsUrl", r#"{"scope":"household"}"#, [A, D, D, D]),
     ("calendar.rotateIcsToken", r#"{"scope":"student","studentId":"$ELI"}"#, [A, D, D, D]),

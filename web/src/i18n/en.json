@@ -903,5 +903,27 @@
     "kind_calendar_overlay": "Calendar dates",
     "kind_compliance": "Compliance (hidden draft)",
     "kind_structure": "Textbook structures"
+  },
+  "assessments": {
+    "title": "Assessments",
+    "progress": "{name}’s progress",
+    "noScores": "No scale scores yet. Record a result to start the chart.",
+    "chartLabel": "Scale scores over time, {n} results. The table below lists them.",
+    "recordTitle": "Record a result",
+    "resultsTitle": "Results",
+    "none": "No results recorded yet.",
+    "testName": "Test",
+    "subject": "Subject",
+    "takenOn": "Date taken",
+    "scaleScore": "Scale score",
+    "percentile": "Percentile",
+    "report": "Score report",
+    "record": "Save result",
+    "saved": "Result saved",
+    "attached": "{n} file",
+    "actions": "Actions",
+    "delete": "Delete",
+    "link": "Assessments",
+    "resultsTable": "All results, newest first"
   }
 }

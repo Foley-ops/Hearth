@@ -214,6 +214,9 @@ export function GradebookPage() {
               </button>
             );
           })}
+          <Link className="btn btn-small" to={student ? `/assessments?student=${student.id}` : '/assessments'}>
+            {t('assessments.link')}
+          </Link>
         </div>
       </header>
       <div className="course-cards">

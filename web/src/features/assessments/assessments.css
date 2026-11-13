@@ -1,0 +1,37 @@
+.assessments-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(260px, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+.assessments-layout .results-card {
+  grid-column: 1 / -1;
+}
+@media (max-width: 860px) {
+  .assessments-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.progress-chart {
+  margin: 0;
+}
+.progress-chart svg[role='img'] {
+  width: 100%;
+  height: auto;
+}
+.progress-chart .axis {
+  stroke: var(--color-border);
+}
+.progress-chart .tick {
+  font-size: 11px;
+  fill: var(--color-muted);
+}
+.progress-chart .legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+.record-form {
+  display: grid;
+  gap: 10px;
+}

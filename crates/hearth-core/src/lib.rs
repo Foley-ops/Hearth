@@ -1,6 +1,7 @@
 //! Hearth core: domain, storage, services and engines. No HTTP, no Tauri.
 
 pub mod answers;
+pub mod assessment;
 pub mod assignments;
 pub mod attachments;
 pub mod attendance;

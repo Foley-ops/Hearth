@@ -1,4 +1,5 @@
 CREATE UNIQUE INDEX block_lane_uq ON block_lane(block_id, IFNULL(student_id, ''));
+CREATE INDEX external_result_student ON external_result(student_id, taken_on);
 CREATE INDEX note_student ON note(student_id, on_date);
 CREATE TABLE answer_key (id TEXT PRIMARY KEY, household_id TEXT NOT NULL REFERENCES household(id),
   textbook_id TEXT NOT NULL, problem_label TEXT NOT NULL, answer TEXT NOT NULL,
@@ -64,6 +65,10 @@ CREATE TABLE enrollment (course_id TEXT NOT NULL REFERENCES course(id), student_
 CREATE TABLE external_event (id TEXT PRIMARY KEY, calendar_link_id TEXT NOT NULL REFERENCES calendar_link(id) ON DELETE CASCADE,
   external_id TEXT NOT NULL, etag TEXT, title TEXT NOT NULL, start_at TEXT NOT NULL, end_at TEXT NOT NULL,
   student_id TEXT, adopted_block_id TEXT, UNIQUE (calendar_link_id, external_id));
+CREATE TABLE external_result (id TEXT PRIMARY KEY, household_id TEXT NOT NULL REFERENCES household(id),
+  student_id TEXT NOT NULL REFERENCES student(id), test_name TEXT NOT NULL, subject TEXT,
+  taken_on TEXT NOT NULL, scale_score REAL, percentile INTEGER CHECK (percentile IS NULL OR percentile BETWEEN 1 AND 99),
+  notes TEXT NOT NULL DEFAULT '', created_by TEXT, created_at TEXT NOT NULL);
 CREATE TABLE grade (id TEXT PRIMARY KEY, assignment_id TEXT NOT NULL REFERENCES assignment(id),
   student_id TEXT NOT NULL REFERENCES student(id), score REAL, max_score REAL, mastery_level INTEGER,
   complete INTEGER, feedback TEXT, graded_by TEXT, graded_at TEXT, UNIQUE (assignment_id, student_id));
