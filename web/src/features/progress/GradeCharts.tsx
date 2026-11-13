@@ -1,0 +1,125 @@
+import { useState } from 'react';
+import type { Student } from '../../api/types';
+import { EmptyState, SelectField } from '../../components';
+import { BarChart, DotTimeline, LineChart, type TimelinePoint } from '../../components/charts/charts';
+import { t } from '../../i18n';
+import { ChartCard } from './cards';
+import { chartId } from './FlagCards';
+import { toneOf } from './ReadingCharts';
+import { shortDate, type CourseCharts, type GradedItem, type Summary } from './types';
+
+const SHAPE: Record<GradedItem['kind'], TimelinePoint['shape']> = {
+  practice: 'circle',
+  test: 'square',
+  project: 'triangle',
+};
+
+/** C1 for the chosen course, C2 practice vs tests, and C3 once the hint tutor exists. */
+export function GradeCharts({ s, student }: { s: Summary; student: Student }) {
+  const [chosen, setChosen] = useState<string | null>(null);
+  if (s.courses.length === 0) return <EmptyState>{t('progress.noGrades')}</EmptyState>;
+  const course: CourseCharts = s.courses.find((c) => c.courseId === chosen) ?? s.courses[0];
+  const tone = toneOf(student);
+  const flags = s.flags.shown.concat(s.flags.waiting).filter((f) => f.subject === course.courseId);
+  const c1Flag = flags.find((f) => ['grade_drift', 'slow_slide', 'consecutive_declines'].includes(f.rule));
+  const gapFlag = flags.find((f) => f.rule === 'practice_test_gap');
+  const items = course.c1.items;
+  // The marks a "declines" flag is about are the last ones it lists.
+  const declines =
+    (c1Flag?.rule === 'consecutive_declines' && (c1Flag.numbers.percents as number[] | undefined)?.length) || 0;
+  const declineKind = c1Flag?.rule === 'consecutive_declines' ? String(c1Flag.numbers.kind ?? '').toLowerCase() : '';
+  const lastOfKind = items
+    .map((it, i) => ({ it, i }))
+    .filter(({ it }) => it.kind === declineKind)
+    .slice(-declines)
+    .map(({ i }) => i);
+  const points: TimelinePoint[] = items.map((it, i) => ({
+    on: it.on,
+    value: it.percent,
+    shape: SHAPE[it.kind],
+    group: t(`progress.kind_${it.kind}`),
+    label: it.mapped ? `${it.title} ${t('progress.mappedMark')}` : it.title,
+    flagged: declines > 0 && lastOfKind.includes(i),
+  }));
+  const mapped = items.some((it) => it.mapped);
+  const c2 = course.c2;
+  const c3 = s.courses.filter((c) => c.c3 && (c.c3.assistedN > 0 || c.c3.unassistedN > 0));
+  return (
+    <>
+      {s.courses.length > 1 && (
+        <SelectField label={t('progress.course')} value={course.courseId} onChange={(e) => setChosen(e.target.value)}>
+          {s.courses.map((c) => (
+            <option key={c.courseId} value={c.courseId}>
+              {c.title}
+            </option>
+          ))}
+        </SelectField>
+      )}
+      <div className="chart-grid">
+        <ChartCard id={chartId('C1', course.courseId)} explain={t('progress.c1Explain')}>
+          {items.length === 0 ? (
+            <EmptyState>{t('progress.c1Empty')}</EmptyState>
+          ) : (
+            <DotTimeline
+              title={
+                c1Flag
+                  ? c1Flag.title
+                  : course.c1.baseline
+                    ? t('progress.c1Steady', { course: course.title })
+                    : t('progress.c1SoFar', { course: course.title })
+              }
+              label={t('progress.c1Label', { name: student.displayName, course: course.title })}
+              points={points}
+              trend={{ name: t('progress.ewma'), values: course.c1.ewma }}
+              band={
+                course.c1.baseline
+                  ? { low: course.c1.baseline.low, high: course.c1.baseline.high, name: t('progress.usualRange') }
+                  : undefined
+              }
+              tone={tone}
+              unit="%"
+              note={mapped ? t('progress.c1NoteMapped') : t('progress.c1Note')}
+            />
+          )}
+        </ChartCard>
+        <ChartCard id={chartId('C2', course.courseId)} explain={t('progress.c2Explain')}>
+          {c2.every((w) => w.practice == null && w.test == null) ? (
+            <EmptyState>{t('progress.c2Empty')}</EmptyState>
+          ) : (
+            <LineChart
+              title={gapFlag ? gapFlag.title : t('progress.c2Title', { course: course.title })}
+              label={t('progress.c2Label', { course: course.title })}
+              x={c2.map((w) => shortDate(w.weekStart))}
+              series={[
+                { name: t('progress.kind_practice'), values: c2.map((w) => w.practice), tone, dots: true },
+                {
+                  name: t('progress.kind_test'),
+                  values: c2.map((w) => w.test),
+                  tone: 'muted',
+                  dashed: true,
+                  dots: true,
+                },
+              ]}
+              yMax={100}
+              unit="%"
+              note={t('progress.c2Note')}
+            />
+          )}
+        </ChartCard>
+        {s.tutorUsed && c3.length > 0 && (
+          <ChartCard id={chartId('C3')} explain={t('progress.c3Explain')}>
+            <BarChart
+              title={t('progress.c3Title')}
+              categories={c3.map((c) => c.title)}
+              series={[
+                { name: t('progress.withHints'), values: c3.map((c) => c.c3?.assistedPct ?? null), tone: 'muted' },
+                { name: t('progress.withoutHints'), values: c3.map((c) => c.c3?.unassistedPct ?? null), tone },
+              ]}
+              unit="%"
+            />
+          </ChartCard>
+        )}
+      </div>
+    </>
+  );
+}

@@ -1,5 +1,6 @@
 import { FlagCards } from './FlagCards';
 import type { ProgressParts } from './ProgressPage';
+import { GradeCharts } from './GradeCharts';
 import { ReadingCharts } from './ReadingCharts';
 import { TextbookCharts } from './TextbookCharts';
 
@@ -8,4 +9,5 @@ export const DEFAULT_PARTS: ProgressParts = {
   flags: (s, student) => <FlagCards flags={s.flags} student={student} />,
   reading: (s, student) => <ReadingCharts s={s} student={student} />,
   textbooks: (s, student) => <TextbookCharts s={s} student={student} />,
+  grades: (s, student) => <GradeCharts s={s} student={student} />,
 };
