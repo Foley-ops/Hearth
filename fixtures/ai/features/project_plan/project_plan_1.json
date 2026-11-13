@@ -1,0 +1,17 @@
+{
+  "json": {
+    "title": "Build a birdhouse and measure it",
+    "summary": "The students design, cut and assemble a birdhouse, measuring every piece and recording the results in a table.",
+    "milestones": [
+      { "title": "Design and measurements done", "due": "d2" },
+      { "title": "Birdhouse assembled", "due": "d5" }
+    ],
+    "materials": ["Pine board", "Wood glue", "Tape measure", "Sandpaper"],
+    "subjects": [{ "subject": "sj1", "how": "Measuring lengths and angles and recording them in a table." }],
+    "sessions": [
+      { "day": "d1", "start": "10:00", "minutes": 60, "title": "Birdhouse: design and measure", "category": "g2", "milestone": 1 },
+      { "day": "d3", "start": "10:00", "minutes": 60, "title": "Birdhouse: cut the pieces", "category": "g2", "milestone": 2 },
+      { "day": "d5", "start": "10:00", "minutes": 60, "title": "Birdhouse: assemble", "category": "g2", "milestone": 2 }
+    ]
+  }
+}

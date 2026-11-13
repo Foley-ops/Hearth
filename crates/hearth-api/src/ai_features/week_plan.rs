@@ -109,24 +109,7 @@ struct Keep {
 async fn scope(ctx: &Ctx, ids: Option<Vec<String>>) -> CoreResult<Vec<Student>> {
     let actor = ctx.actor()?;
     match ids {
-        Some(ids) => {
-            if ids.is_empty() || ids.len() > MAX_STUDENTS {
-                return Err(CoreError::invalid("studentIds", "Pick one to four students"));
-            }
-            let mut out: Vec<Student> = vec![];
-            for id in &ids {
-                // Household-scoped: another household's student is NotFound.
-                let s = students::get_in(ctx.pool(), actor, id).await?;
-                if s.archived {
-                    return Err(CoreError::invalid("studentIds", "That student is archived"));
-                }
-                if out.iter().any(|o| o.id == s.id) {
-                    return Err(CoreError::invalid("studentIds", "Each student once"));
-                }
-                out.push(s);
-            }
-            Ok(out)
-        }
+        Some(ids) => plan::chosen_students(ctx, &ids).await,
         None => {
             let all = students::list(ctx.pool(), &actor.household_id, false).await?;
             if all.is_empty() {

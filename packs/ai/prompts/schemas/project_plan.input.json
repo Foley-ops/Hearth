@@ -1,0 +1,53 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "project_plan input: the guardian's idea, how many students, the school days in the chosen range as refs, the school day's hours, the shared block categories and the family's subjects as refs; never a student's name, grade or age, notes, or any id",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["idea", "learners", "dayWindow", "days", "categories", "subjects"],
+  "properties": {
+    "idea": { "type": "string", "minLength": 3, "maxLength": 500 },
+    "learners": { "type": "string", "pattern": "^[1-4]$" },
+    "dayWindow": { "type": "string", "minLength": 1, "maxLength": 20 },
+    "days": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 65,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["ref", "label"],
+        "properties": {
+          "ref": { "type": "string", "pattern": "^d[0-9]+$" },
+          "label": { "type": "string", "maxLength": 20 }
+        }
+      }
+    },
+    "categories": {
+      "type": "array",
+      "maxItems": 10,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["ref", "label", "kind"],
+        "properties": {
+          "ref": { "type": "string", "pattern": "^g[0-9]+$" },
+          "label": { "type": "string", "maxLength": 60 },
+          "kind": { "type": "string", "maxLength": 20 }
+        }
+      }
+    },
+    "subjects": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["ref", "name"],
+        "properties": {
+          "ref": { "type": "string", "pattern": "^sj[0-9]+$" },
+          "name": { "type": "string", "maxLength": 60 }
+        }
+      }
+    }
+  }
+}

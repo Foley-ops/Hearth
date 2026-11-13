@@ -1,9 +1,11 @@
+import { useState } from 'react';
 import { useAiFeatures } from '../../api/ai';
 import type { Student } from '../../api/types';
 import { AiAction } from '../../components/ai/AiAction';
-import { Card } from '../../components';
+import { Button, Card } from '../../components';
 import { t } from '../../i18n';
 import { addDays, mondayOf, weekTitle } from '../../lib/time';
+import { PlanDialog, type PlanKind } from './PlanDialog';
 import { WeekPlanDiff } from './WeekPlanDiff';
 
 /** The week a plan is drafted for: the week on screen when it is still ahead, else next week. */
@@ -12,9 +14,10 @@ export function planTarget(monday: string, today: string): string {
   return monday > thisWeek ? monday : addDays(thisWeek, 7);
 }
 
-/** "Plan with AI" in the week planner's side column (S322): drafts next week's blocks as a diff
- * the guardian accepts or discards here. Renders nothing unless the week plan feature is on for
- * this person, so the planner is unchanged when AI is off. */
+/** "Plan with AI" in the week planner's side column: drafts next week's blocks as a diff the
+ * guardian accepts or discards here (S322), and opens the planning forms (a project, S324).
+ * Renders nothing unless one of these features is on for this person, so the planner is unchanged
+ * when AI is off. */
 export function PlanWithAi({
   monday,
   today,
@@ -27,16 +30,33 @@ export function PlanWithAi({
   students: Student[];
 }) {
   const { isOn, inbox } = useAiFeatures();
-  if (!isOn('week_plan')) return null;
+  const [form, setForm] = useState<PlanKind | null>(null);
+  const weekPlan = isOn('week_plan');
+  const project = isOn('project_plan');
+  if (!weekPlan && !project) return null;
   const target = planTarget(monday, today);
   return (
     <Card title={t('week.planWithAi')}>
-      <AiAction
-        feature="week_plan"
-        input={{ weekStart: target }}
-        label={t('week.weekPlanAI', { week: weekTitle(target) })}
-      />
-      <WeekPlanDiff monday={target} tz={tz} students={students} inbox={inbox} />
+      <div className="stack">
+        {weekPlan && (
+          <AiAction
+            feature="week_plan"
+            input={{ weekStart: target }}
+            label={t('week.weekPlanAI', { week: weekTitle(target) })}
+          />
+        )}
+        {project && (
+          <div>
+            <Button size="small" onClick={() => setForm('project')}>
+              {t('week.projectAI')}
+            </Button>
+          </div>
+        )}
+        {weekPlan && <WeekPlanDiff monday={target} tz={tz} students={students} inbox={inbox} />}
+      </div>
+      {form && (
+        <PlanDialog kind={form} monday={target} today={today} students={students} onClose={() => setForm(null)} />
+      )}
     </Card>
   );
 }

@@ -218,7 +218,18 @@
     "acceptPlan": "Accept the plan",
     "discardPlan": "Discard",
     "planAccepted": "Plan added to the week",
-    "planDiscarded": "Plan discarded"
+    "planDiscarded": "Plan discarded",
+    "projectAI": "Plan a project (AI)",
+    "projectTitle": "Plan a project",
+    "projectHint": "Hearth sends the idea (with your family's names hidden), how many students, your school days, and your block categories and subjects; never which students or their ages. The plan and its sessions wait in the drafts inbox until a guardian accepts them.",
+    "projectIdea": "The project idea",
+    "students": "Students",
+    "studentsMax": "Pick up to four students",
+    "from": "From",
+    "to": "To",
+    "fromPast": "Start today or later",
+    "rangeError": "End on or after the first day, at most 90 days later",
+    "projectGo": "Draft the project plan (AI)"
   },
   "rhythms": {
     "title": "Day rhythms",

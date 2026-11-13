@@ -32,6 +32,7 @@ const COUNTABLE: &[&str] = &[
     "course",
     "schedule_block",
     "block_exception",
+    "block_lane",
     "assignment",
     "assignment_item",
     "item_attempt",

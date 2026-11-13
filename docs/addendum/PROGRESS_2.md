@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, answer IDEA.md questions 1–10 and IDEA_ADDENDUM.md questions 11–15.
 
-**Current step:** S323
+**Current step:** S324
 
 ## Starting point (S233)
 
@@ -295,7 +295,7 @@ New deferrals this plan will need (logged when their steps run): the maintainers
 - [x] S320 · Mastery gap review — 9c8c9c5
 - [x] S321 · Syllabus / scope and sequence — afc84a7
 - [x] S322 · Week plan draft — 6d307ba
-- [ ] S323 · Catch-up plan
+- [x] S323 · Catch-up plan — d567f29
 - [ ] S324 · Project planner
 - [ ] S325 · Unit study builder
 - [ ] S326 · Outing planner
@@ -564,3 +564,7 @@ A review workflow checked Phase 23 (the MCP server, S303–S314). There was one 
 - S322: The week plan's changes are not checked for overlaps with what is already planned or with each other (the prompt asks the model to avoid them; the planner's conflict markers show any after accept). A code-side overlap warning on the draft (a `meta.warnings` code with an inbox string) would catch a careless answer before accept.
 - S322: "Plan with AI" drafts for the week on screen when it is ahead; browsing more than eight weeks ahead and pressing it gets the server's "Pick a week no more than 8 weeks ahead". Disabling the button (the `disabled` prop) for such weeks would say so before the click.
 - S323: The catch-up plan's "caught up by" date is when the behind sections are done at the chosen extra sessions a week; it assumes the regular weekly work on later sections carries on alongside (the plan assigns only the behind sections). The burn-up keeps adding planned sections each week, so the B2 chart reaches zero behind only if that regular work also keeps pace. Saying so in the plan document, or offering an option that pauses new sections, would make the date's meaning plain.
+- S323: The catch-up plan offers the school days of the term that contains today, while the plan starts next Monday. If a new term with different school days begins in between, the offered days follow the old term (the dates still match what `assignments.generateCommit` produces). Reading the term that contains the start date would follow the new one.
+- S324: The project planner sends only the idea and the calendar (Settings → AI promises "Project idea and calendar only"), so the model never sees what is already planned in the range and its sessions can land on existing blocks (the planner shows the overlap after accept). A code-side check against `conflicts::all_occurrences` (a `meta.warnings` code, or refusing a session that overlaps a block in any chosen student's lane) would catch it before accept.
+- S324: The gateway masks any household member's name wherever it appears as a word, so in the test household (co-teacher "Co") the shared "Co-op" category reaches the model as "Teacher B-op" (restored in the answer). A real family member whose name is also a common word or a label part (June, Rose, Mark) is masked the same way in titles and labels; harmless for the drafts, but it can confuse a model.
+- S324: A project may start today, and today's day ref is offered like any other, so a session the model puts earlier today (or two sessions it puts at overlapping times) becomes a block in the past (or an overlap) once accepted. The guardian sees the times in the draft; refusing a start before now and sessions that overlap each other in the mapper would catch it before accept.

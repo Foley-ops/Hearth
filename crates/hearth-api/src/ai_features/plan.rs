@@ -6,6 +6,7 @@
 use chrono::{Datelike, Duration, NaiveDate, Weekday};
 use hearth_core::household::Household;
 use hearth_core::scheduler::blocks::{self, NewBlock};
+use hearth_core::students::{self, Student};
 use hearth_core::terms::{self, SchoolCalendar};
 use hearth_core::time::{self, format_iso, parse_hm, parse_iso};
 use hearth_core::{CoreError, CoreResult};
@@ -33,6 +34,27 @@ pub fn day_span(days: &[Weekday]) -> String {
 /// A day as the planner and prompts label it: "Mon Nov 16".
 pub fn day_label(d: NaiveDate) -> String {
     d.format("%a %b %-d").to_string()
+}
+
+/// The students a plan is for, as asked: one to four, each once, of this household (another
+/// household's id is NotFound, `students::get_in`) and not archived.
+pub async fn chosen_students(ctx: &Ctx, ids: &[String]) -> CoreResult<Vec<Student>> {
+    let actor = ctx.actor()?;
+    if ids.is_empty() || ids.len() > 4 {
+        return Err(CoreError::invalid("studentIds", "Pick one to four students"));
+    }
+    let mut out: Vec<Student> = vec![];
+    for id in ids {
+        let s = students::get_in(ctx.pool(), actor, id).await?;
+        if s.archived {
+            return Err(CoreError::invalid("studentIds", "That student is archived"));
+        }
+        if out.iter().any(|o| o.id == s.id) {
+            return Err(CoreError::invalid("studentIds", "Each student once"));
+        }
+        out.push(s);
+    }
+    Ok(out)
 }
 
 /// The last day of the household's last term (`None` with no terms).

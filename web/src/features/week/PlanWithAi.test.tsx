@@ -155,3 +155,64 @@ test('a co-teacher can draft a plan but never sees the inbox diff', async () => 
   expect(screen.queryByRole('list', { name: 'Proposed changes' })).toBeNull();
   expect(calls.some((c) => c.command === 'draft.list')).toBe(false);
 });
+
+test('"Plan a project (AI)" shows only while the project planner is on', async () => {
+  const off = api(['week_plan'], true);
+  const first = renderAt(
+    <PlanWithAi monday="2026-01-05" today={today} tz={TZ} students={fixtures.students as never} />,
+  );
+  await screen.findByRole('button', { name: /Draft a plan/ });
+  expect(screen.queryByRole('button', { name: 'Plan a project (AI)' })).toBeNull();
+  expect(off.some((c) => c.command === 'ai.run')).toBe(false);
+  first.unmount();
+
+  api(['project_plan'], true);
+  renderAt(<PlanWithAi monday="2026-01-05" today={today} tz={TZ} students={fixtures.students as never} />);
+  await screen.findByRole('button', { name: 'Plan a project (AI)' });
+  expect(screen.getByText('Plan with AI')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: /Draft a plan/ })).toBeNull();
+});
+
+test('the project form needs an idea and sends the idea, students and range', async () => {
+  const calls = api(['project_plan'], true, {
+    'ai.run.poll': {
+      seq: 1,
+      done: true,
+      result: { draftIds: ['p1', 'p2'], summary: 'Build a birdhouse', status: 'pending' },
+      error: null,
+    },
+  });
+  renderAt(<PlanWithAi monday="2026-01-05" today={today} tz={TZ} students={fixtures.students as never} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Plan a project (AI)' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Plan a project' });
+  const go = within(dialog).getByRole('button', { name: 'Draft the project plan (AI)' });
+  expect(go).toBeDisabled();
+  expect(within(dialog).getByLabelText('Eli')).toBeChecked();
+  expect(within(dialog).getByLabelText('June')).toBeChecked();
+  expect(within(dialog).getByLabelText('From')).toHaveValue(target);
+  expect(within(dialog).getByLabelText('To')).toHaveValue(addDays(target, 27));
+  expect(await axeViolations(dialog)).toEqual([]);
+
+  fireEvent.change(within(dialog).getByLabelText('The project idea'), {
+    target: { value: '  Build a birdhouse and measure it  ' },
+  });
+  expect(go).toBeEnabled();
+  // No student, or an end before the start: nothing can run.
+  fireEvent.click(within(dialog).getByLabelText('Eli'));
+  fireEvent.click(within(dialog).getByLabelText('June'));
+  expect(go).toBeDisabled();
+  fireEvent.click(within(dialog).getByLabelText('June'));
+  fireEvent.change(within(dialog).getByLabelText('To'), { target: { value: addDays(target, -1) } });
+  expect(go).toBeDisabled();
+  expect(within(dialog).getByText('End on or after the first day, at most 90 days later')).toBeInTheDocument();
+  fireEvent.change(within(dialog).getByLabelText('To'), { target: { value: addDays(target, 11) } });
+  expect(go).toBeEnabled();
+  expect(calls.some((c) => c.command === 'ai.run')).toBe(false);
+
+  fireEvent.click(go);
+  await within(dialog).findByText(/Draft ready/);
+  expect(calls.find((c) => c.command === 'ai.run')?.payload).toEqual({
+    feature: 'project_plan',
+    input: { idea: 'Build a birdhouse and measure it', studentIds: ['june'], from: target, to: addDays(target, 11) },
+  });
+});
