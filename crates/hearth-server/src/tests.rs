@@ -165,6 +165,21 @@ async fn sibling_attachments_are_not_downloadable() {
     assert_eq!(r.bytes().await.unwrap().to_vec(), png);
     let anon = reqwest::Client::new().get(&url).send().await.unwrap();
     assert_eq!(anon.status(), 403);
+
+    // S223: a student session gets 403 on every community path, pages and commands alike.
+    for c in [&eli, &june] {
+        for path in ["/community", "/community/", "/community/rooms/x", "/community/settings"] {
+            assert_eq!(c.get(format!("{base}{path}")).send().await.unwrap().status(), 403, "{path}");
+        }
+        let st: Value =
+            c.post(format!("{base}/api/auth.status")).json(&json!({})).send().await.unwrap().json().await.unwrap();
+        let csrf = st["me"]["csrfToken"].as_str().unwrap().to_string();
+        for cmd in hearth_api::registry().names().into_iter().filter(|n| hearth_api::registry::is_community(n)) {
+            let (s, _) = post(c, &base, cmd, json!({}), Some(&csrf)).await;
+            assert_eq!(s, 403, "{cmd}");
+        }
+    }
+    assert_ne!(g.get(format!("{base}/community")).send().await.unwrap().status(), 403, "guardians are not refused");
 }
 
 /// A calendar app subscribes with only the token; rotating the token cuts it off.

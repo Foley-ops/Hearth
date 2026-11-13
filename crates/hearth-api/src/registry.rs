@@ -114,14 +114,38 @@ impl Registry {
     pub async fn call(&self, ctx: Ctx, name: &str, payload: Value) -> CoreResult<Value> {
         let cmd = self.get(name).ok_or_else(|| CoreError::not_found(format!("command {name}")))?;
         allowed(cmd.min_role, ctx.actor.as_ref())?;
+        // Students never reach the community, whatever a command's role says (IDEA non-negotiable 3).
+        if is_community(name) && ctx.actor.as_ref().is_some_and(|a| a.is_student()) {
+            return Err(CoreError::forbidden("students cannot use the community"));
+        }
         (cmd.handler)(ctx, payload).await
     }
+}
+
+/// Commands that belong to the parent community.
+pub fn is_community(name: &str) -> bool {
+    name.starts_with("community.")
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use serde_json::json;
+
+    /// S223: every community command (present and future) refuses student sessions.
+    #[tokio::test]
+    async fn students_get_forbidden_on_every_community_command() {
+        let k = crate::testkit::Kit::new().await;
+        let names: Vec<&str> = crate::registry().names().into_iter().filter(|n| is_community(n)).collect();
+        assert!(names.len() >= 10, "{names:?}");
+        for who in [k.eli.clone(), k.june.clone()] {
+            let student = k.student_actor(&who);
+            for n in &names {
+                let r = k.as_actor(&student, n, json!({ "roomId": "!coop:hearth.test", "body": "hi" })).await;
+                assert!(matches!(r, Err(CoreError::Forbidden(_))), "{n} as a student: {r:?}");
+            }
+        }
+    }
 
     #[tokio::test]
     async fn dummy_command() {

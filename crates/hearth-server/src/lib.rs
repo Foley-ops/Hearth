@@ -233,6 +233,22 @@ pub fn default_web_dir() -> Option<PathBuf> {
     candidates.into_iter().find(|p| p.join("index.html").exists())
 }
 
+/// `/community` pages: refused outright for student sessions (403), the app shell otherwise.
+async fn community_page(State(state): State<ServerState>, headers: HeaderMap) -> Response {
+    if session_from_headers(&state.app, &headers).await.is_some_and(|v| v.actor.is_student()) {
+        return (
+            StatusCode::FORBIDDEN,
+            [(header::CONTENT_TYPE, "text/html; charset=utf-8")],
+            "<!doctype html><title>Not for students</title><p>The community is for parents.</p>",
+        )
+            .into_response();
+    }
+    match state.web_dir.as_ref().map(|d| std::fs::read_to_string(d.join("index.html"))) {
+        Some(Ok(html)) => ([(header::CONTENT_TYPE, "text/html; charset=utf-8")], html).into_response(),
+        _ => StatusCode::NOT_FOUND.into_response(),
+    }
+}
+
 /// The full router: `/api/*`, then static files with an SPA fallback to `index.html`.
 pub fn router(state: ServerState) -> Router {
     let web_dir = state.web_dir.clone();
@@ -250,7 +266,10 @@ pub fn router(state: ServerState) -> Router {
         )
         .route("/api/{command}", post(api))
         .route("/ics/{file}", get(ics))
-        .route("/healthz", get(healthz));
+        .route("/healthz", get(healthz))
+        .route("/community", get(community_page))
+        .route("/community/", get(community_page))
+        .route("/community/{*rest}", get(community_page));
     if let Some(dir) = web_dir {
         let index = dir.join("index.html");
         let serve = tower_http::services::ServeDir::new(&dir).fallback(tower_http::services::ServeFile::new(index));
