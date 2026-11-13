@@ -146,14 +146,14 @@ mod tests {
         let app = hearth_api::App::new(pool, config);
         let ctx_app = app.clone();
         let guardian = demo.actor.clone();
-        let ctx = hearth_api::Ctx { app, actor: Some(demo.actor), session_id: None };
+        let ctx = hearth_api::Ctx::new(app, Some(demo.actor), None);
         let list = hearth_api::registry().call(ctx, "student.list", serde_json::json!({})).await.unwrap();
         let names: Vec<_> =
             list.as_array().unwrap().iter().map(|s| s["displayName"].as_str().unwrap().to_string()).collect();
         assert_eq!(names, vec!["Eli", "June"]);
         assert_eq!(list[0]["age"], 11);
         assert_eq!(list[1]["age"], 6);
-        let ctx = hearth_api::Ctx { app: ctx_app.clone(), actor: Some(guardian.clone()), session_id: None };
+        let ctx = hearth_api::Ctx::new(ctx_app.clone(), Some(guardian.clone()), None);
         let books = hearth_api::registry().call(ctx, "textbook.list", serde_json::json!({})).await.unwrap();
         let mut titles: Vec<String> = books
             .as_array()

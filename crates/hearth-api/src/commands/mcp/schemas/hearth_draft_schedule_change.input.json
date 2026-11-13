@@ -1,0 +1,214 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "changes": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 40,
+      "items": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "op": {
+                "const": "add"
+              },
+              "title": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200,
+                "description": "What the block is called on the schedule."
+              },
+              "categoryId": {
+                "$ref": "#/$defs/id",
+                "description": "The block category."
+              },
+              "startAt": {
+                "$ref": "#/$defs/instant",
+                "description": "Start time in UTC."
+              },
+              "durationMin": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1440,
+                "description": "Length in minutes."
+              },
+              "studentIds": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/id"
+                },
+                "maxItems": 20,
+                "uniqueItems": true,
+                "description": "Students whose lanes the block is in."
+              },
+              "together": {
+                "type": "boolean",
+                "description": "A together block for the whole family."
+              },
+              "lessonId": {
+                "$ref": "#/$defs/id",
+                "description": "A lesson the block is for."
+              },
+              "assignmentId": {
+                "$ref": "#/$defs/id",
+                "description": "An assignment the block is for."
+              },
+              "pinned": {
+                "type": "boolean",
+                "description": "Keep the block where it is when the week is rearranged."
+              },
+              "notes": {
+                "type": "string",
+                "maxLength": 2000,
+                "description": "A short note on the block."
+              }
+            },
+            "required": [
+              "op",
+              "title",
+              "categoryId",
+              "startAt",
+              "durationMin"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "op": {
+                "const": "move"
+              },
+              "blockId": {
+                "$ref": "#/$defs/id"
+              },
+              "occurrenceStart": {
+                "$ref": "#/$defs/instant",
+                "description": "The start of the occurrence being moved, in UTC."
+              },
+              "newStart": {
+                "$ref": "#/$defs/instant",
+                "description": "Its new start, in UTC."
+              },
+              "newDurationMin": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 1440
+              },
+              "scope": {
+                "type": "string",
+                "enum": [
+                  "this",
+                  "following",
+                  "all"
+                ],
+                "default": "this"
+              }
+            },
+            "required": [
+              "op",
+              "blockId",
+              "occurrenceStart",
+              "newStart"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "op": {
+                "const": "update"
+              },
+              "blockId": {
+                "$ref": "#/$defs/id"
+              },
+              "patch": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200,
+                    "description": "What the block is called on the schedule."
+                  },
+                  "categoryId": {
+                    "$ref": "#/$defs/id",
+                    "description": "The block category."
+                  },
+                  "startAt": {
+                    "$ref": "#/$defs/instant",
+                    "description": "Start time in UTC."
+                  },
+                  "durationMin": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 1440,
+                    "description": "Length in minutes."
+                  },
+                  "studentIds": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/$defs/id"
+                    },
+                    "maxItems": 20,
+                    "uniqueItems": true,
+                    "description": "Students whose lanes the block is in."
+                  },
+                  "together": {
+                    "type": "boolean",
+                    "description": "A together block for the whole family."
+                  },
+                  "lessonId": {
+                    "$ref": "#/$defs/id",
+                    "description": "A lesson the block is for."
+                  },
+                  "assignmentId": {
+                    "$ref": "#/$defs/id",
+                    "description": "An assignment the block is for."
+                  },
+                  "pinned": {
+                    "type": "boolean",
+                    "description": "Keep the block where it is when the week is rearranged."
+                  },
+                  "notes": {
+                    "type": "string",
+                    "maxLength": 2000,
+                    "description": "A short note on the block."
+                  }
+                },
+                "minProperties": 1,
+                "additionalProperties": false
+              }
+            },
+            "required": [
+              "op",
+              "blockId",
+              "patch"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "summary": {
+      "type": "string",
+      "maxLength": 500,
+      "description": "One line the guardian sees on the draft."
+    }
+  },
+  "required": [
+    "changes"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{1,64}$"
+    },
+    "instant": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2})?Z$"
+    }
+  }
+}

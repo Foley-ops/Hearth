@@ -26,6 +26,7 @@ pub mod household;
 pub mod ids;
 pub mod lessons;
 pub mod library;
+pub mod mcp;
 pub mod notes;
 pub mod pdf;
 pub mod plugins;

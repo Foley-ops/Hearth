@@ -69,11 +69,11 @@ pub async fn bridge(state: &DesktopState, label: &str, command: &str, payload: V
         Some(id) => session::validate(&state.app.pool, id).await.ok(),
         None => None,
     };
-    let ctx = Ctx {
-        app: state.app.clone(),
-        actor: validated.as_ref().map(|v| v.actor.clone()),
-        session_id: validated.as_ref().map(|v| v.session.id.clone()),
-    };
+    let ctx = Ctx::new(
+        state.app.clone(),
+        validated.as_ref().map(|v| v.actor.clone()),
+        validated.as_ref().map(|v| v.session.id.clone()),
+    );
     if command.starts_with("server.") || command.starts_with("kiosk.") {
         return desktop_command(state, label, &ctx, command, payload).await.map_err(|e| e.to_json());
     }

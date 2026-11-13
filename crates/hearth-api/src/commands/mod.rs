@@ -14,6 +14,7 @@ pub mod courses;
 pub mod drafts;
 pub mod export;
 pub mod library;
+pub mod mcp;
 pub mod pack;
 pub mod people;
 pub mod plugin_ui;
@@ -49,6 +50,7 @@ pub fn register_all(r: &mut Registry) {
     drafts::register(r);
     export::register(r);
     library::register(r);
+    mcp::register(r);
     books::register(r);
     backup::register(r);
     builder::register(r);

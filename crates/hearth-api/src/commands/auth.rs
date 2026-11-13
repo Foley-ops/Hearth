@@ -186,7 +186,7 @@ mod tests {
     async fn setup_twice_conflicts_and_wrong_password_forbidden() {
         let app = App::in_memory().await;
         let r = crate::registry();
-        let ctx = Ctx { app, actor: None, session_id: None };
+        let ctx = Ctx::new(app, None, None);
         let st = r.call(ctx.clone(), "auth.status", json!({})).await.unwrap();
         assert_eq!(st["setupNeeded"], true);
         let v = r.call(ctx.clone(), "auth.setupGuardian", setup_payload()).await.unwrap();

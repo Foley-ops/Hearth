@@ -1,0 +1,1099 @@
+[
+  {
+    "dataClass": null,
+    "description": "Reports whether the guardian accepted a draft this app proposed; accepted drafts are applied in Hearth when the guardian accepts them. Never applies anything itself. Shares: the draft's status only.",
+    "inputSchema": {
+      "$defs": {
+        "id": {
+          "pattern": "^[A-Za-z0-9_-]{1,64}$",
+          "type": "string"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "draftId": {
+          "$ref": "#/$defs/id"
+        }
+      },
+      "required": [
+        "draftId"
+      ],
+      "type": "object"
+    },
+    "kind": "tool",
+    "name": "hearth_apply_draft",
+    "readOnly": true,
+    "scope": "admin",
+    "title": "Check an applied draft"
+  },
+  {
+    "dataClass": "D1",
+    "description": "Proposes assignments from a textbook's sections and a template. They wait in the guardian's AI drafts inbox; nothing is assigned until the guardian accepts. Shares: the draft's id and status.",
+    "inputSchema": {
+      "$defs": {
+        "date": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^[A-Za-z0-9_-]{1,64}$",
+          "type": "string"
+        },
+        "key": {
+          "pattern": "^[A-Za-z0-9._/-]{1,200}$",
+          "type": "string"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "answerMode": {
+          "enum": [
+            "none",
+            "answer",
+            "answer_photo",
+            "photo",
+            "typed",
+            "audio",
+            "checkoff",
+            "upload"
+          ],
+          "type": "string"
+        },
+        "category": {
+          "maxLength": 80,
+          "minLength": 1,
+          "type": "string"
+        },
+        "days": {
+          "description": "School days to place assignments on.",
+          "items": {
+            "enum": [
+              "MO",
+              "TU",
+              "WE",
+              "TH",
+              "FR",
+              "SA",
+              "SU"
+            ],
+            "type": "string"
+          },
+          "maxItems": 7,
+          "minItems": 1,
+          "type": "array",
+          "uniqueItems": true
+        },
+        "gradingMode": {
+          "enum": [
+            "auto",
+            "parent",
+            "self"
+          ],
+          "type": "string"
+        },
+        "nodeIds": {
+          "description": "Structure nodes (sections) to assign, in order.",
+          "items": {
+            "$ref": "#/$defs/id"
+          },
+          "maxItems": 60,
+          "minItems": 1,
+          "type": "array",
+          "uniqueItems": true
+        },
+        "note": {
+          "description": "Why these assignments, shown to the guardian with the draft.",
+          "maxLength": 2000,
+          "type": "string"
+        },
+        "range": {
+          "additionalProperties": false,
+          "description": "Problem numbers or pages; omitted uses each section's problem count.",
+          "properties": {
+            "from": {
+              "maximum": 100000,
+              "minimum": 1,
+              "type": "integer"
+            },
+            "to": {
+              "maximum": 100000,
+              "minimum": 1,
+              "type": "integer"
+            }
+          },
+          "required": [
+            "from",
+            "to"
+          ],
+          "type": "object"
+        },
+        "startDate": {
+          "$ref": "#/$defs/date",
+          "description": "First possible due date."
+        },
+        "stepsEnabled": {
+          "description": "Template step ids to include; omitted uses each step's default.",
+          "items": {
+            "maxLength": 64,
+            "minLength": 1,
+            "type": "string"
+          },
+          "maxItems": 20,
+          "type": "array",
+          "uniqueItems": true
+        },
+        "templateKey": {
+          "$ref": "#/$defs/key",
+          "description": "The assignment template to use."
+        },
+        "textbookId": {
+          "$ref": "#/$defs/id"
+        }
+      },
+      "required": [
+        "textbookId",
+        "nodeIds",
+        "templateKey",
+        "days"
+      ],
+      "type": "object"
+    },
+    "kind": "tool",
+    "name": "hearth_draft_assignments",
+    "readOnly": false,
+    "scope": "draft",
+    "title": "Draft assignments"
+  },
+  {
+    "dataClass": "D2",
+    "description": "Proposes feedback and a suggested score for a submission. The student sees nothing until the guardian accepts. Shares: the draft's id and status.",
+    "inputSchema": {
+      "$defs": {
+        "id": {
+          "pattern": "^[A-Za-z0-9_-]{1,64}$",
+          "type": "string"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "description": "Feedback for the student.",
+          "maxLength": 8000,
+          "minLength": 1,
+          "type": "string"
+        },
+        "criteria": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "comment": {
+                "maxLength": 1000,
+                "type": "string"
+              },
+              "label": {
+                "maxLength": 120,
+                "minLength": 1,
+                "type": "string"
+              },
+              "score": {
+                "maximum": 100000,
+                "minimum": 0,
+                "type": "number"
+              }
+            },
+            "required": [
+              "label"
+            ],
+            "type": "object"
+          },
+          "maxItems": 20,
+          "type": "array"
+        },
+        "submissionId": {
+          "$ref": "#/$defs/id"
+        },
+        "suggestedScore": {
+          "maximum": 100000,
+          "minimum": 0,
+          "type": "number"
+        }
+      },
+      "required": [
+        "submissionId",
+        "body"
+      ],
+      "type": "object"
+    },
+    "kind": "tool",
+    "name": "hearth_draft_feedback",
+    "readOnly": false,
+    "scope": "draft",
+    "title": "Draft feedback"
+  },
+  {
+    "dataClass": "D2",
+    "description": "Saves an email, letter or note as a draft for the guardian. Nothing is sent. Shares: the draft's id and status.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "maxLength": 20000,
+          "minLength": 1,
+          "type": "string"
+        },
+        "kind": {
+          "enum": [
+            "email",
+            "letter",
+            "note"
+          ],
+          "type": "string"
+        },
+        "subject": {
+          "maxLength": 300,
+          "type": "string"
+        },
+        "toLabel": {
+          "description": "Who it is for, in words (no addresses are looked up).",
+          "maxLength": 200,
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "body"
+      ],
+      "type": "object"
+    },
+    "kind": "tool",
+    "name": "hearth_draft_message",
+    "readOnly": false,
+    "scope": "draft",
+    "title": "Draft a message"
+  },
+  {
+    "dataClass": "D1",
+    "description": "Proposes a syllabus, unit study or project plan, with optional milestones and lessons, for the guardian to accept. Shares: the draft's id and status.",
+    "inputSchema": {
+      "$defs": {
+        "date": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^[A-Za-z0-9_-]{1,64}$",
+          "type": "string"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "body": {
+          "maxLength": 50000,
+          "type": "string"
+        },
+        "courseId": {
+          "$ref": "#/$defs/id"
+        },
+        "kind": {
+          "enum": [
+            "syllabus",
+            "unit_study",
+            "project_plan"
+          ],
+          "type": "string"
+        },
+        "lessons": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "estMinutes": {
+                "maximum": 600,
+                "minimum": 1,
+                "type": "integer"
+              },
+              "objectives": {
+                "maxLength": 2000,
+                "type": "string"
+              },
+              "studentId": {
+                "$ref": "#/$defs/id"
+              },
+              "title": {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              },
+              "unitId": {
+                "$ref": "#/$defs/id"
+              }
+            },
+            "required": [
+              "unitId",
+              "title"
+            ],
+            "type": "object"
+          },
+          "maxItems": 100,
+          "type": "array"
+        },
+        "milestones": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "due": {
+                "$ref": "#/$defs/date"
+              },
+              "title": {
+                "maxLength": 200,
+                "minLength": 1,
+                "type": "string"
+              }
+            },
+            "required": [
+              "title"
+            ],
+            "type": "object"
+          },
+          "maxItems": 50,
+          "type": "array"
+        },
+        "studentIds": {
+          "items": {
+            "$ref": "#/$defs/id"
+          },
+          "maxItems": 20,
+          "type": "array",
+          "uniqueItems": true
+        },
+        "title": {
+          "maxLength": 200,
+          "minLength": 1,
+          "type": "string"
+        }
+      },
+      "required": [
+        "kind",
+        "title",
+        "body"
+      ],
+      "type": "object"
+    },
+    "kind": "tool",
+    "name": "hearth_draft_plan",
+    "readOnly": false,
+    "scope": "draft",
+    "title": "Draft a plan"
+  },
+  {
+    "dataClass": "D2",
+    "description": "Proposes term comments for a student, one per course, for the guardian to accept. Shares: the draft's id and status.",
+    "inputSchema": {
+      "$defs": {
+        "id": {
+          "pattern": "^[A-Za-z0-9_-]{1,64}$",
+          "type": "string"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "comments": {
+          "items": {
+            "additionalProperties": false,
+            "properties": {
+              "body": {
+                "maxLength": 4000,
+                "minLength": 1,
+                "type": "string"
+              },
+              "courseId": {
+                "$ref": "#/$defs/id"
+              }
+            },
+            "required": [
+              "courseId",
+              "body"
+            ],
+            "type": "object"
+          },
+          "maxItems": 20,
+          "minItems": 1,
+          "type": "array"
+        },
+        "studentId": {
+          "$ref": "#/$defs/id"
+        },
+        "termId": {
+          "$ref": "#/$defs/id"
+        }
+      },
+      "required": [
+        "studentId",
+        "comments"
+      ],
+      "type": "object"
+    },
+    "kind": "tool",
+    "name": "hearth_draft_report_comments",
+    "readOnly": false,
+    "scope": "draft",
+    "title": "Draft report comments"
+  },
+  {
+    "dataClass": "D1",
+    "description": "Proposes added, moved or changed schedule blocks, shown to the guardian as a diff. Nothing changes until the guardian accepts. Shares: the draft's id and status.",
+    "inputSchema": {
+      "$defs": {
+        "id": {
+          "pattern": "^[A-Za-z0-9_-]{1,64}$",
+          "type": "string"
+        },
+        "instant": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}(:\\d{2})?Z$",
+          "type": "string"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "changes": {
+          "items": {
+            "oneOf": [
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "assignmentId": {
+                    "$ref": "#/$defs/id",
+                    "description": "An assignment the block is for."
+                  },
+                  "categoryId": {
+                    "$ref": "#/$defs/id",
+                    "description": "The block category."
+                  },
+                  "durationMin": {
+                    "description": "Length in minutes.",
+                    "maximum": 1440,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "lessonId": {
+                    "$ref": "#/$defs/id",
+                    "description": "A lesson the block is for."
+                  },
+                  "notes": {
+                    "description": "A short note on the block.",
+                    "maxLength": 2000,
+                    "type": "string"
+                  },
+                  "op": {
+                    "const": "add"
+                  },
+                  "pinned": {
+                    "description": "Keep the block where it is when the week is rearranged.",
+                    "type": "boolean"
+                  },
+                  "startAt": {
+                    "$ref": "#/$defs/instant",
+                    "description": "Start time in UTC."
+                  },
+                  "studentIds": {
+                    "description": "Students whose lanes the block is in.",
+                    "items": {
+                      "$ref": "#/$defs/id"
+                    },
+                    "maxItems": 20,
+                    "type": "array",
+                    "uniqueItems": true
+                  },
+                  "title": {
+                    "description": "What the block is called on the schedule.",
+                    "maxLength": 200,
+                    "minLength": 1,
+                    "type": "string"
+                  },
+                  "together": {
+                    "description": "A together block for the whole family.",
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "op",
+                  "title",
+                  "categoryId",
+                  "startAt",
+                  "durationMin"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "blockId": {
+                    "$ref": "#/$defs/id"
+                  },
+                  "newDurationMin": {
+                    "maximum": 1440,
+                    "minimum": 1,
+                    "type": "integer"
+                  },
+                  "newStart": {
+                    "$ref": "#/$defs/instant",
+                    "description": "Its new start, in UTC."
+                  },
+                  "occurrenceStart": {
+                    "$ref": "#/$defs/instant",
+                    "description": "The start of the occurrence being moved, in UTC."
+                  },
+                  "op": {
+                    "const": "move"
+                  },
+                  "scope": {
+                    "default": "this",
+                    "enum": [
+                      "this",
+                      "following",
+                      "all"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "op",
+                  "blockId",
+                  "occurrenceStart",
+                  "newStart"
+                ],
+                "type": "object"
+              },
+              {
+                "additionalProperties": false,
+                "properties": {
+                  "blockId": {
+                    "$ref": "#/$defs/id"
+                  },
+                  "op": {
+                    "const": "update"
+                  },
+                  "patch": {
+                    "additionalProperties": false,
+                    "minProperties": 1,
+                    "properties": {
+                      "assignmentId": {
+                        "$ref": "#/$defs/id",
+                        "description": "An assignment the block is for."
+                      },
+                      "categoryId": {
+                        "$ref": "#/$defs/id",
+                        "description": "The block category."
+                      },
+                      "durationMin": {
+                        "description": "Length in minutes.",
+                        "maximum": 1440,
+                        "minimum": 1,
+                        "type": "integer"
+                      },
+                      "lessonId": {
+                        "$ref": "#/$defs/id",
+                        "description": "A lesson the block is for."
+                      },
+                      "notes": {
+                        "description": "A short note on the block.",
+                        "maxLength": 2000,
+                        "type": "string"
+                      },
+                      "pinned": {
+                        "description": "Keep the block where it is when the week is rearranged.",
+                        "type": "boolean"
+                      },
+                      "startAt": {
+                        "$ref": "#/$defs/instant",
+                        "description": "Start time in UTC."
+                      },
+                      "studentIds": {
+                        "description": "Students whose lanes the block is in.",
+                        "items": {
+                          "$ref": "#/$defs/id"
+                        },
+                        "maxItems": 20,
+                        "type": "array",
+                        "uniqueItems": true
+                      },
+                      "title": {
+                        "description": "What the block is called on the schedule.",
+                        "maxLength": 200,
+                        "minLength": 1,
+                        "type": "string"
+                      },
+                      "together": {
+                        "description": "A together block for the whole family.",
+                        "type": "boolean"
+                      }
+                    },
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "op",
+                  "blockId",
+                  "patch"
+                ],
+                "type": "object"
+              }
+            ]
+          },
+          "maxItems": 40,
+          "minItems": 1,
+          "type": "array"
+        },
+        "summary": {
+          "description": "One line the guardian sees on the draft.",
+          "maxLength": 500,
+          "type": "string"
+        }
+      },
+      "required": [
+        "changes"
+      ],
+      "type": "object"
+    },
+    "kind": "tool",
+    "name": "hearth_draft_schedule_change",
+    "readOnly": false,
+    "scope": "draft",
+    "title": "Draft a schedule change"
+  },
+  {
+    "dataClass": "D1",
+    "description": "Gets the household's compliance requirements, tasks and program windows, each with its source. Shares: requirement and task status and program dates.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {},
+      "type": "object"
+    },
+    "kind": "tool",
+    "name": "hearth_get_compliance",
+    "readOnly": true,
+    "scope": "read",
+    "title": "Get compliance"
+  },
+  {
+    "dataClass": "D2",
+    "description": "Gets a student's grades: per-course averages and graded items. Shares: grades and scores.",
+    "inputSchema": {
+      "$defs": {
+        "id": {
+          "pattern": "^[A-Za-z0-9_-]{1,64}$",
+          "type": "string"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "courseId": {
+          "$ref": "#/$defs/id",
+          "description": "Only this course."
+        },
+        "studentId": {
+          "$ref": "#/$defs/id"
+        }
+      },
+      "required": [
+        "studentId"
+      ],
+      "type": "object"
+    },
+    "kind": "tool",
+    "name": "hearth_get_gradebook",
+    "readOnly": true,
+    "scope": "read",
+    "title": "Get the gradebook"
+  },
+  {
+    "dataClass": "D2",
+    "description": "Gets a student's computed progress metrics and flags for the last four weeks, the term or the year. Shares: progress metrics and flags.",
+    "inputSchema": {
+      "$defs": {
+        "id": {
+          "pattern": "^[A-Za-z0-9_-]{1,64}$",
+          "type": "string"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "range": {
+          "default": "term",
+          "description": "The last four weeks, the current term, or the school year.",
+          "enum": [
+            "weeks4",
+            "term",
+            "year"
+          ],
+          "type": "string"
+        },
+        "studentId": {
+          "$ref": "#/$defs/id"
+        }
+      },
+      "required": [
+        "studentId"
+      ],
+      "type": "object"
+    },
+    "kind": "tool",
+    "name": "hearth_get_progress",
+    "readOnly": true,
+    "scope": "read",
+    "title": "Get progress"
+  },
+  {
+    "dataClass": "D2",
+    "description": "Gets a student's reading log for a date range. Shares: book titles, reading dates and session lengths.",
+    "inputSchema": {
+      "$defs": {
+        "date": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^[A-Za-z0-9_-]{1,64}$",
+          "type": "string"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "from": {
+          "$ref": "#/$defs/date",
+          "description": "Sessions on or after this day."
+        },
+        "studentId": {
+          "$ref": "#/$defs/id"
+        },
+        "to": {
+          "$ref": "#/$defs/date",
+          "description": "Sessions on or before this day."
+        }
+      },
+      "required": [
+        "studentId"
+      ],
+      "type": "object"
+    },
+    "kind": "tool",
+    "name": "hearth_get_reading_log",
+    "readOnly": true,
+    "scope": "read",
+    "title": "Get the reading log"
+  },
+  {
+    "dataClass": "D1",
+    "description": "Gets the scheduled blocks for a date range, for everyone or one student. Shares: block titles, times, categories and which students each block is for.",
+    "inputSchema": {
+      "$defs": {
+        "date": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^[A-Za-z0-9_-]{1,64}$",
+          "type": "string"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "from": {
+          "$ref": "#/$defs/date",
+          "description": "First day, in household dates."
+        },
+        "studentId": {
+          "$ref": "#/$defs/id",
+          "description": "Only this student's lanes (and together blocks)."
+        },
+        "to": {
+          "$ref": "#/$defs/date",
+          "description": "Last day, in household dates."
+        }
+      },
+      "required": [
+        "from",
+        "to"
+      ],
+      "type": "object"
+    },
+    "kind": "tool",
+    "name": "hearth_get_schedule",
+    "readOnly": true,
+    "scope": "read",
+    "title": "Get the schedule"
+  },
+  {
+    "dataClass": "D1",
+    "description": "Gets a textbook's chapters, sections, page ranges and problem numbers. Never the book's text or answer keys. Shares: the book's title and structure.",
+    "inputSchema": {
+      "$defs": {
+        "id": {
+          "pattern": "^[A-Za-z0-9_-]{1,64}$",
+          "type": "string"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "textbookId": {
+          "$ref": "#/$defs/id"
+        }
+      },
+      "required": [
+        "textbookId"
+      ],
+      "type": "object"
+    },
+    "kind": "tool",
+    "name": "hearth_get_textbook_structure",
+    "readOnly": true,
+    "scope": "read",
+    "title": "Get a textbook's structure"
+  },
+  {
+    "dataClass": "D2",
+    "description": "Lists assignments, optionally for one student, course, status or due-date range. Shares: assignment titles, courses, due dates and status.",
+    "inputSchema": {
+      "$defs": {
+        "date": {
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "type": "string"
+        },
+        "id": {
+          "pattern": "^[A-Za-z0-9_-]{1,64}$",
+          "type": "string"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "courseId": {
+          "$ref": "#/$defs/id"
+        },
+        "dueFrom": {
+          "$ref": "#/$defs/date",
+          "description": "Due on or after this day."
+        },
+        "dueTo": {
+          "$ref": "#/$defs/date",
+          "description": "Due on or before this day."
+        },
+        "status": {
+          "enum": [
+            "todo",
+            "in_progress",
+            "submitted",
+            "graded",
+            "returned"
+          ],
+          "type": "string"
+        },
+        "studentId": {
+          "$ref": "#/$defs/id"
+        }
+      },
+      "type": "object"
+    },
+    "kind": "tool",
+    "name": "hearth_list_assignments",
+    "readOnly": true,
+    "scope": "read",
+    "title": "List assignments"
+  },
+  {
+    "dataClass": "D1",
+    "description": "Lists the household's students. Shares: student names, ages, grade levels and courses.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {},
+      "type": "object"
+    },
+    "kind": "tool",
+    "name": "hearth_list_students",
+    "readOnly": true,
+    "scope": "read",
+    "title": "List students"
+  },
+  {
+    "dataClass": "D0",
+    "description": "Searches Hearth's library of materials and research entries. Shares: no household data.",
+    "inputSchema": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "grade": {
+          "maxLength": 20,
+          "type": "string"
+        },
+        "kind": {
+          "default": "all",
+          "description": "Materials, research entries, or both.",
+          "enum": [
+            "resources",
+            "studies",
+            "all"
+          ],
+          "type": "string"
+        },
+        "maxResults": {
+          "default": 20,
+          "maximum": 50,
+          "minimum": 1,
+          "type": "integer"
+        },
+        "query": {
+          "description": "Words to look for in titles, subjects and descriptions.",
+          "maxLength": 200,
+          "type": "string"
+        },
+        "subject": {
+          "maxLength": 80,
+          "type": "string"
+        }
+      },
+      "type": "object"
+    },
+    "kind": "tool",
+    "name": "hearth_search_library",
+    "readOnly": true,
+    "scope": "read",
+    "title": "Search the library"
+  },
+  {
+    "dataClass": "D1",
+    "description": "The household's compliance requirements, tasks and program windows, each with its source. Shares: requirement and task status and program dates.",
+    "inputSchema": {
+      "$defs": {
+        "key": {
+          "pattern": "^[A-Za-z0-9._/-]{1,200}$",
+          "type": "string"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "jurisdiction": {
+          "$ref": "#/$defs/key",
+          "description": "The household's jurisdiction, e.g. US-TX."
+        }
+      },
+      "required": [
+        "jurisdiction"
+      ],
+      "type": "object"
+    },
+    "kind": "resource",
+    "name": "hearth://compliance/{jurisdiction}",
+    "readOnly": true,
+    "scope": "read",
+    "title": "Compliance"
+  },
+  {
+    "dataClass": "D2",
+    "description": "A student's computed progress metrics and flags for weeks4, term or year. Shares: progress metrics and flags.",
+    "inputSchema": {
+      "$defs": {
+        "id": {
+          "pattern": "^[A-Za-z0-9_-]{1,64}$",
+          "type": "string"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "range": {
+          "enum": [
+            "weeks4",
+            "term",
+            "year"
+          ],
+          "type": "string"
+        },
+        "studentId": {
+          "$ref": "#/$defs/id"
+        }
+      },
+      "required": [
+        "studentId",
+        "range"
+      ],
+      "type": "object"
+    },
+    "kind": "resource",
+    "name": "hearth://progress/{studentId}/{range}",
+    "readOnly": true,
+    "scope": "read",
+    "title": "Progress"
+  },
+  {
+    "dataClass": "D1",
+    "description": "A student's summary. Shares: the student's name, age, grade level and courses.",
+    "inputSchema": {
+      "$defs": {
+        "id": {
+          "pattern": "^[A-Za-z0-9_-]{1,64}$",
+          "type": "string"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id",
+          "description": "The student."
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "kind": "resource",
+    "name": "hearth://students/{id}/summary",
+    "readOnly": true,
+    "scope": "read",
+    "title": "Student summary"
+  },
+  {
+    "dataClass": "D1",
+    "description": "A textbook's chapters, sections, page ranges and problem numbers. Never the book's text or answer keys. Shares: the book's title and structure.",
+    "inputSchema": {
+      "$defs": {
+        "id": {
+          "pattern": "^[A-Za-z0-9_-]{1,64}$",
+          "type": "string"
+        }
+      },
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/id",
+          "description": "The textbook."
+        }
+      },
+      "required": [
+        "id"
+      ],
+      "type": "object"
+    },
+    "kind": "resource",
+    "name": "hearth://textbooks/{id}/structure",
+    "readOnly": true,
+    "scope": "read",
+    "title": "Textbook structure"
+  }
+]

@@ -48,7 +48,7 @@ pub async fn call(
     command: &str,
     payload: Value,
 ) -> CoreResult<Value> {
-    registry.call(Ctx { app: app.clone(), actor: actor.cloned(), session_id: None }, command, payload).await
+    registry.call(Ctx::new(app.clone(), actor.cloned(), None), command, payload).await
 }
 
 impl Kit {

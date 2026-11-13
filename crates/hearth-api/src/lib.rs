@@ -15,10 +15,11 @@ pub mod isolation;
 #[cfg(test)]
 pub mod matrix;
 pub mod registry;
-#[cfg(test)]
+/// The fixture household, for this crate's tests and (feature `testkit`) other crates' tests.
+#[cfg(any(test, feature = "testkit"))]
 pub mod testkit;
 
-pub use registry::{Ctx, MinRole, Registry};
+pub use registry::{Ctx, Mcp, McpKind, MinRole, Registry};
 
 /// Shared application state behind every command.
 pub struct App {

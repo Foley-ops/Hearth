@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "studentId": {
+      "$ref": "#/$defs/id"
+    },
+    "range": {
+      "type": "string",
+      "enum": [
+        "weeks4",
+        "term",
+        "year"
+      ]
+    }
+  },
+  "required": [
+    "studentId",
+    "range"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{1,64}$"
+    }
+  }
+}

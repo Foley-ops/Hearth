@@ -317,6 +317,27 @@ pub const ROWS: &[Row] = &[
     ("term.update", r#"{"id":"x"}"#, [A, D, D, D]),
     ("term.addBreak", r#"{"termId":"x","name":"B","startDate":"2026-11-23","endDate":"2026-11-27"}"#, [A, D, D, D]),
     ("term.removeBreak", r#"{"id":"x"}"#, [A, D, D, D]),
+    // MCP (S303): only connected AI apps reach these, so every UI call is refused.
+    ("mcp.tool.listStudents", "{}", [D, D, D, D]),
+    ("mcp.tool.getSchedule", "{}", [D, D, D, D]),
+    ("mcp.tool.getTextbookStructure", "{}", [D, D, D, D]),
+    ("mcp.tool.listAssignments", "{}", [D, D, D, D]),
+    ("mcp.tool.getGradebook", "{}", [D, D, D, D]),
+    ("mcp.tool.getReadingLog", "{}", [D, D, D, D]),
+    ("mcp.tool.getProgress", "{}", [D, D, D, D]),
+    ("mcp.tool.getCompliance", "{}", [D, D, D, D]),
+    ("mcp.tool.searchLibrary", "{}", [D, D, D, D]),
+    ("mcp.tool.draftAssignments", "{}", [D, D, D, D]),
+    ("mcp.tool.draftScheduleChange", "{}", [D, D, D, D]),
+    ("mcp.tool.draftMessage", "{}", [D, D, D, D]),
+    ("mcp.tool.draftFeedback", "{}", [D, D, D, D]),
+    ("mcp.tool.draftReportComments", "{}", [D, D, D, D]),
+    ("mcp.tool.draftPlan", "{}", [D, D, D, D]),
+    ("mcp.tool.applyDraft", "{}", [D, D, D, D]),
+    ("mcp.resource.studentSummary", "{}", [D, D, D, D]),
+    ("mcp.resource.textbookStructure", "{}", [D, D, D, D]),
+    ("mcp.resource.progress", "{}", [D, D, D, D]),
+    ("mcp.resource.compliance", "{}", [D, D, D, D]),
 ];
 
 pub fn fill(k: &Kit, s: &str) -> Value {

@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "from": {
+      "$ref": "#/$defs/date",
+      "description": "First day, in household dates."
+    },
+    "to": {
+      "$ref": "#/$defs/date",
+      "description": "Last day, in household dates."
+    },
+    "studentId": {
+      "$ref": "#/$defs/id",
+      "description": "Only this student's lanes (and together blocks)."
+    }
+  },
+  "required": [
+    "from",
+    "to"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{1,64}$"
+    },
+    "date": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+    }
+  }
+}

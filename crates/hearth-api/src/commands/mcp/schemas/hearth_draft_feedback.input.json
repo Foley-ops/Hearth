@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "submissionId": {
+      "$ref": "#/$defs/id"
+    },
+    "body": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 8000,
+      "description": "Feedback for the student."
+    },
+    "suggestedScore": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 100000
+    },
+    "criteria": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "score": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100000
+          },
+          "comment": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        },
+        "required": [
+          "label"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "submissionId",
+    "body"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{1,64}$"
+    }
+  }
+}

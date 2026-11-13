@@ -96,11 +96,11 @@ async fn api(
             Err(e) => return error_response(&CoreError::invalid("payload", e.to_string())),
         }
     };
-    let ctx = Ctx {
-        app: state.app.clone(),
-        actor: validated.as_ref().map(|v| v.actor.clone()),
-        session_id: validated.as_ref().map(|v| v.session.id.clone()),
-    };
+    let ctx = Ctx::new(
+        state.app.clone(),
+        validated.as_ref().map(|v| v.actor.clone()),
+        validated.as_ref().map(|v| v.session.id.clone()),
+    );
     match state.registry.call(ctx, &command, payload).await {
         Ok(mut v) => {
             let mut resp_headers = HeaderMap::new();

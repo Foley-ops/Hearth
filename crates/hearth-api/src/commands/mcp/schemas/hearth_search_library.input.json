@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "query": {
+      "type": "string",
+      "maxLength": 200,
+      "description": "Words to look for in titles, subjects and descriptions."
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "resources",
+        "studies",
+        "all"
+      ],
+      "default": "all",
+      "description": "Materials, research entries, or both."
+    },
+    "subject": {
+      "type": "string",
+      "maxLength": 80
+    },
+    "grade": {
+      "type": "string",
+      "maxLength": 20
+    },
+    "maxResults": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 50,
+      "default": 20
+    }
+  },
+  "additionalProperties": false
+}

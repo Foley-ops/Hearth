@@ -1,0 +1,130 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "textbookId": {
+      "$ref": "#/$defs/id"
+    },
+    "nodeIds": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/id"
+      },
+      "minItems": 1,
+      "maxItems": 60,
+      "uniqueItems": true,
+      "description": "Structure nodes (sections) to assign, in order."
+    },
+    "templateKey": {
+      "$ref": "#/$defs/key",
+      "description": "The assignment template to use."
+    },
+    "days": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "enum": [
+          "MO",
+          "TU",
+          "WE",
+          "TH",
+          "FR",
+          "SA",
+          "SU"
+        ]
+      },
+      "minItems": 1,
+      "maxItems": 7,
+      "uniqueItems": true,
+      "description": "School days to place assignments on."
+    },
+    "stepsEnabled": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1,
+        "maxLength": 64
+      },
+      "maxItems": 20,
+      "uniqueItems": true,
+      "description": "Template step ids to include; omitted uses each step's default."
+    },
+    "range": {
+      "type": "object",
+      "properties": {
+        "from": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100000
+        },
+        "to": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 100000
+        }
+      },
+      "required": [
+        "from",
+        "to"
+      ],
+      "additionalProperties": false,
+      "description": "Problem numbers or pages; omitted uses each section's problem count."
+    },
+    "answerMode": {
+      "type": "string",
+      "enum": [
+        "none",
+        "answer",
+        "answer_photo",
+        "photo",
+        "typed",
+        "audio",
+        "checkoff",
+        "upload"
+      ]
+    },
+    "gradingMode": {
+      "type": "string",
+      "enum": [
+        "auto",
+        "parent",
+        "self"
+      ]
+    },
+    "startDate": {
+      "$ref": "#/$defs/date",
+      "description": "First possible due date."
+    },
+    "category": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+    },
+    "note": {
+      "type": "string",
+      "maxLength": 2000,
+      "description": "Why these assignments, shown to the guardian with the draft."
+    }
+  },
+  "required": [
+    "textbookId",
+    "nodeIds",
+    "templateKey",
+    "days"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{1,64}$"
+    },
+    "key": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9._/-]{1,200}$"
+    },
+    "date": {
+      "type": "string",
+      "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+    }
+  }
+}

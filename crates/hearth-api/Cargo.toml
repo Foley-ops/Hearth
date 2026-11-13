@@ -18,6 +18,11 @@ sqlx = { version = "0.9.0", default-features = false, features = ["sqlite", "run
 tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "time"] }
 tracing = "0.1.44"
 
+[features]
+default = []
+# The fixture household (`testkit::Kit`) for other crates' tests (hearth-mcp).
+testkit = []
+
 [dev-dependencies]
 hearth-community-client = { version = "0.6.0", path = "../hearth-community-client", features = ["mock"] }
 zip = "9"
