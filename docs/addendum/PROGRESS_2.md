@@ -4,6 +4,10 @@ Update after every step: tick the box, add the commit hash. At each phase gate, 
 
 **Current step:** S233
 
+## Starting point (S233)
+
+v0.5.0 = `2a06d69` (S232 done in docs/PROGRESS.md). Addendum docs committed in `1753d25`. At `1753d25`, `CHECK_E2E=1 scripts/check.sh` passes: 214 Rust tests, 153 component tests, 14 Playwright specs.
+
 ## Plugin inventory (S234)
 
 (fill in)
