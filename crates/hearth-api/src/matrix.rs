@@ -269,6 +269,10 @@ pub const ROWS: &[Row] = &[
     ("plugin.slots", r#"{"slot":"today_card"}"#, [A, A, D, D]),
     ("plugin.render", r#"{"pluginId":"missing","slot":"today_card","view":"v"}"#, [A, A, D, D]),
     ("plugin.runAction", r#"{"pluginId":"missing","action":"x"}"#, [A, A, D, D]),
+    ("plugin.settings", "{}", [A, D, D, D]),
+    ("plugin.setKillSwitch", r#"{"on":false}"#, [A, D, D, D]),
+    ("plugin.callLog", "{}", [A, D, D, D]),
+    ("pack.pause", r#"{"id":"missing"}"#, [A, D, D, D]),
     // library
     ("library.resources", "{}", [A, A, D, D]),
     ("library.studies", "{}", [A, A, D, D]),

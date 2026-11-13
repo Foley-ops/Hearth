@@ -1,3 +1,4 @@
+import { PluginSettings } from './PluginSettings';
 import { NavLink, Navigate, Route, Routes } from 'react-router';
 import { Card } from '../../components';
 import { t } from '../../i18n';
@@ -24,7 +25,7 @@ export const SECTIONS: { path: string; key: string }[] = [
   { path: 'backup', key: 'settings.backup' },
   { path: 'export', key: 'settings.export' },
   { path: 'privacy', key: 'settings.privacy' },
-  { path: 'packs', key: 'settings.packs' },
+  { path: 'plugins', key: 'settings.plugins' },
 ];
 
 export function SettingsPage() {
@@ -55,6 +56,7 @@ export function SettingsPage() {
         <Route path="server" element={<ServerSettings />} />
         <Route path="calendars" element={<CalendarSettings />} />
         <Route path="privacy" element={<PrivacySettings />} />
+        <Route path="plugins" element={<PluginSettings />} />
         {SECTIONS.filter(
           (s) =>
             ![
@@ -68,6 +70,7 @@ export function SettingsPage() {
               'backup',
               'server',
               'calendars',
+              'plugins',
             ].includes(s.path),
         ).map((s) => (
           <Route key={s.path} path={s.path} element={<Card title={t(s.key)}>{t('settings.comingSoon')}</Card>} />

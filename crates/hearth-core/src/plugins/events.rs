@@ -265,9 +265,11 @@ async fn failed(pool: &Pool, household: &str, plugin: &str, event_id: &str, erro
 /// Plugins paused after failed deliveries, for the guardian's Today list: (id, name).
 pub async fn paused(pool: &Pool, household_id: &str) -> CoreResult<Vec<(String, String)>> {
     Ok(sqlx::query_as(
-        "SELECT plugin_id, name FROM plugin_install WHERE household_id=? AND paused=1 AND enabled=1 ORDER BY name",
+        "SELECT plugin_id, name FROM plugin_install WHERE household_id=? AND paused=1 AND enabled=1 AND event_failures>=?
+         ORDER BY name",
     )
     .bind(household_id)
+    .bind(PAUSE_AFTER)
     .fetch_all(pool)
     .await?)
 }

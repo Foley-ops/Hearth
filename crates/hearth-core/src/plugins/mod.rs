@@ -9,6 +9,7 @@
 pub mod actions;
 pub mod audit_log;
 pub mod content;
+pub mod control;
 pub mod events;
 pub mod host;
 pub(crate) mod host_fns;

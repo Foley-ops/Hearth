@@ -1,4 +1,4 @@
-//! pack.* commands: plugins (Plugin API v1 §4), guardian only.
+//! pack.* commands: plugins (Plugin API v1 Â§4), guardian only.
 
 use base64::Engine;
 use hearth_core::{CoreError, CoreResult, plugins};
@@ -65,6 +65,14 @@ struct IdReq {
     id: String,
 }
 
+/// Pause one code plugin (Settings → Plugins).
+async fn pause(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let actor = ctx.actor()?.clone();
+    let id = parse::<IdReq>(v)?.id;
+    plugins::control::pause(ctx.pool(), &actor, &id).await?;
+    ok(plugins::view(ctx.pool(), &actor, &id).await?)
+}
+
 /// Turn a plugin paused after failed event deliveries back on.
 async fn resume(ctx: Ctx, v: Value) -> CoreResult<Value> {
     let actor = ctx.actor()?.clone();
@@ -115,5 +123,6 @@ pub fn register(r: &mut Registry) {
     r.add("pack.uninstall", MinRole::Guardian, uninstall);
     r.add("pack.approveUpdate", MinRole::Guardian, approve_update);
     r.add("pack.resume", MinRole::Guardian, resume);
+    r.add("pack.pause", MinRole::Guardian, pause);
     r.add("pack.preview", MinRole::Guardian, preview);
 }

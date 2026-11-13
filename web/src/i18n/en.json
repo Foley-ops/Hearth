@@ -77,7 +77,8 @@
     "packs": "Packs",
     "comingSoon": "This section arrives in a later build step.",
     "courses": "Courses",
-    "privacy": "Privacy"
+    "privacy": "Privacy",
+    "plugins": "Plugins"
   },
   "students": {
     "title": "Students",
@@ -1212,5 +1213,32 @@
     "event_term_started": "A term starts",
     "event_term_ended": "A term ends",
     "event_compliance_task_due": "A compliance task is coming due"
+  },
+  "pluginSettings": {
+    "killTitle": "Kill switch",
+    "killBody": "Stops every code plugin at once: no views, actions or events. Nothing is uninstalled, and waiting events are kept for later.",
+    "killLabel": "Turn off all code plugins",
+    "killOn": "All code plugins are off until you turn this switch back off.",
+    "codeTitle": "Code plugins",
+    "noCode": "No code plugins are installed.",
+    "pause": "Pause",
+    "state_running": "Running",
+    "state_paused": "Paused",
+    "state_off": "Off",
+    "state_stopped": "Stopped by the kill switch",
+    "logTitle": "Host calls",
+    "logBody": "Every time a plugin asks Hearth for something: what it asked for, whether it was allowed, and how much data moved.",
+    "logFilter": "Show calls from",
+    "allPlugins": "All plugins",
+    "noCalls": "No host calls yet.",
+    "colAt": "When",
+    "colPlugin": "Plugin",
+    "colFunction": "Function",
+    "colCapability": "Permission",
+    "colResult": "Result",
+    "colSize": "Data in / out",
+    "allowed": "Allowed",
+    "denied": "Denied",
+    "bytes": "{in} B / {out} B"
   }
 }

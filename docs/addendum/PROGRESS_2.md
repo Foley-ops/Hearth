@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, answer IDEA.md questions 1–10 and IDEA_ADDENDUM.md questions 11–15.
 
-**Current step:** S251
+**Current step:** S252
 
 ## Starting point (S233)
 
@@ -211,7 +211,7 @@ New deferrals this plan will need (logged when their steps run): the maintainers
 - [x] S248 · Declarative UI renderer — a1b2206
 - [x] S249 · UI slots — 4d4ccbd
 - [x] S250 · Actions — 90d31bf
-- [ ] S251 · Install screen
+- [x] S251 · Install screen — b55becf
 - [ ] S252 · Audit log and kill switch
 - [ ] S253 · Developer CLI
 - [ ] S254 · Example: faith pack to v1
