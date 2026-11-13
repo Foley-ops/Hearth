@@ -1,0 +1,19 @@
+[package]
+name = "hearth-plugin-probe-v1"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+# Test plugin for the Plugin API v1 host: every export and host function, driven by its input,
+# plus misbehaviour (endless loop, oversized output, memory hog) for the runtime limits.
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+extism-pdk = "1"
+serde_json = "1"
+
+[profile.release]
+opt-level = "s"
+lto = true
+strip = true

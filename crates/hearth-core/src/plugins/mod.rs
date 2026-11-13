@@ -6,10 +6,14 @@
 //! This file also reads pre-v1 content packs (v0.2–v0.5 `manifest.json` without `api`), which
 //! Hearth keeps supporting as the previous API major (assessment packs use it).
 
+pub mod audit_log;
 pub mod content;
+pub mod host;
+mod host_fns;
 pub mod install;
 pub mod manifest;
 pub mod package;
+pub mod runtime;
 pub mod signing;
 
 pub use install::{
@@ -37,6 +41,14 @@ pub fn namespaced(plugin_id: &str, kind: &str, key: &str) -> String {
 pub fn slug(title: &str) -> String {
     let s: String = title.to_lowercase().chars().map(|c| if c.is_alphanumeric() { c } else { '-' }).collect();
     s.split('-').filter(|p| !p.is_empty()).collect::<Vec<_>>().join("-")
+}
+
+/// The settings key of the global switch that turns every code plugin off (§10).
+pub const KILL_SWITCH: &str = "plugins.kill_switch";
+
+/// Is the global code-plugin kill switch on?
+pub async fn kill_switch_on(pool: &Pool) -> CoreResult<bool> {
+    Ok(crate::settings::get::<bool>(pool, KILL_SWITCH).await?.unwrap_or(false))
 }
 
 /// The SQL condition that hides definitions of disabled, paused or uninstalled packs (§4).

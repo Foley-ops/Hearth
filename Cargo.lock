@@ -2678,6 +2678,7 @@ dependencies = [
  "chrono",
  "chrono-tz",
  "ed25519-dalek",
+ "extism",
  "getrandom 0.4.3",
  "hex",
  "icalendar",

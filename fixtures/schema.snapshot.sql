@@ -6,6 +6,7 @@ CREATE INDEX course_source_pack ON course(source_pack_id);
 CREATE INDEX external_result_student ON external_result(student_id, taken_on);
 CREATE UNIQUE INDEX household_signin_code ON household(signin_code);
 CREATE INDEX note_student ON note(student_id, on_date);
+CREATE INDEX plugin_call_log_plugin ON plugin_call_log(household_id, plugin_id, at);
 CREATE INDEX plugin_definition_plugin ON plugin_definition(plugin_id, kind);
 CREATE INDEX resource_source_pack ON resource(source_pack_id);
 CREATE INDEX schedule_block_source_pack ON schedule_block(source_pack_id);
@@ -120,6 +121,9 @@ CREATE TABLE note (id TEXT PRIMARY KEY, household_id TEXT NOT NULL REFERENCES ho
   body TEXT NOT NULL DEFAULT '', on_date TEXT NOT NULL, created_by TEXT, created_at TEXT NOT NULL);
 CREATE TABLE pack (id TEXT PRIMARY KEY, kind TEXT NOT NULL, version TEXT NOT NULL, title TEXT NOT NULL,
   manifest_json TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 1, installed_at TEXT NOT NULL);
+CREATE TABLE plugin_call_log (id TEXT PRIMARY KEY, household_id TEXT NOT NULL REFERENCES household(id),
+  plugin_id TEXT NOT NULL, function TEXT NOT NULL, capability TEXT, allowed INTEGER NOT NULL,
+  bytes_in INTEGER NOT NULL, bytes_out INTEGER NOT NULL, at TEXT NOT NULL);
 CREATE TABLE plugin_definition (id TEXT PRIMARY KEY, plugin_id TEXT NOT NULL, kind TEXT NOT NULL,
   key TEXT NOT NULL, body_json TEXT NOT NULL);
 CREATE TABLE plugin_install (household_id TEXT NOT NULL REFERENCES household(id), plugin_id TEXT NOT NULL,

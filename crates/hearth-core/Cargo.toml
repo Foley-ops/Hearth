@@ -15,6 +15,7 @@ base64 = "0.23.1"
 chrono = { version = "0.4.45", features = ["serde"] }
 chrono-tz = "0.10.4"
 ed25519-dalek = "3.0.0"
+extism = { version = "1.41.0", default-features = false, features = ["wasmtime-default-features"] }
 getrandom = "0.4.3"
 hex = "0.4.3"
 icalendar = { version = "0.17.17", features = ["parser"] }
