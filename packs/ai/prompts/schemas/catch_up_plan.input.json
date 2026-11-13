@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "catch_up_plan input: how far behind plan a textbook is (B2 burn-up, computed by code), the sections to catch up on as refs, and the catch-up options with real dates worked out by code; never ids, book text, problems or answers",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["student", "book", "sections", "options"],
+  "properties": {
+    "student": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "grade"],
+      "properties": {
+        "name": { "type": "string", "maxLength": 120 },
+        "grade": { "type": "string", "maxLength": 40 }
+      }
+    },
+    "book": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["title", "unit", "pacePerWeek", "total", "done", "planned", "behindBy", "behindWeeks"],
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "unit": { "type": "string", "minLength": 1, "maxLength": 40 },
+        "pacePerWeek": { "type": "integer", "minimum": 0, "maximum": 1000 },
+        "total": { "type": "integer", "minimum": 0, "maximum": 100000 },
+        "done": { "type": "integer", "minimum": 0, "maximum": 100000 },
+        "planned": { "type": "integer", "minimum": 0, "maximum": 100000 },
+        "behindBy": { "type": "integer", "minimum": 0, "maximum": 100000 },
+        "behindWeeks": { "type": "number", "minimum": 0, "maximum": 10000 },
+        "likelyFinish": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "maxLength": 10 }
+      }
+    },
+    "sections": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["ref", "label", "assigned"],
+        "properties": {
+          "ref": { "type": "string", "pattern": "^n[0-9]+$" },
+          "label": { "type": "string", "minLength": 1, "maxLength": 120 },
+          "assigned": { "type": "boolean" }
+        }
+      }
+    },
+    "options": {
+      "type": "array",
+      "maxItems": 7,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["ref", "extraPerWeek", "days", "weeks", "caughtUpBy"],
+        "properties": {
+          "ref": { "type": "string", "pattern": "^op[0-9]+$" },
+          "extraPerWeek": { "type": "integer", "minimum": 1, "maximum": 7 },
+          "days": { "type": "string", "minLength": 1, "maxLength": 40 },
+          "weeks": { "type": "integer", "minimum": 1, "maximum": 1000 },
+          "caughtUpBy": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$", "maxLength": 10 }
+        }
+      }
+    }
+  }
+}

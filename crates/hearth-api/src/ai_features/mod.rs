@@ -50,6 +50,7 @@ use serde_json::Value;
 use crate::Ctx;
 use crate::commands::proposals::Proposal;
 
+pub mod catch_up_plan;
 pub mod common;
 pub mod evidence;
 pub mod flag_explainer;
@@ -231,6 +232,7 @@ pub static CATALOG: &[&'static dyn AiFeature] = &[
     &mastery_review::MasteryReview,       // S320
     &syllabus::Syllabus,                  // S321
     &week_plan::WeekPlan,                 // S322
+    &catch_up_plan::CatchUpPlan,          // S323
 ];
 
 #[cfg(test)]

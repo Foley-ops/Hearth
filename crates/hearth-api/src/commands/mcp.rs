@@ -20,13 +20,13 @@ use hearth_core::drafts;
 use hearth_core::grading::math::Average;
 use hearth_core::mcp::connections::{self, NewConnection};
 use hearth_core::mcp::{Caller, Scope};
-use hearth_core::templates::generate::{PreviewRequest, Range as GenRange};
+use hearth_core::templates::generate::Range as GenRange;
 use hearth_core::time::{local_to_utc, parse_date, today};
 use hearth_core::{CoreError, CoreResult, assignments, books, courses, household, students};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::commands::proposals::{self, INBOX, Origin, Proposal, at, compact, required_text};
+use crate::commands::proposals::{self, GenerateIn, INBOX, Origin, Proposal, at, compact, required_text};
 use crate::registry::{Ctx, Mcp, McpKind, MinRole, Registry, ok, parse};
 
 fn date(field: &str, s: &str) -> CoreResult<NaiveDate> {
@@ -916,54 +916,29 @@ struct DraftAssignmentsReq {
 }
 
 /// One `assignments` / `generate` draft: exactly the `assignment.generateCommit` request, checked
-/// as that command checks it (the textbook, its course, the template preview, days and start date).
+/// as that command checks it (`proposals::assignments_generate`), with the app's note in `meta`.
 async fn draft_assignments(ctx: Ctx, v: Value) -> CoreResult<Value> {
     connected(&ctx)?;
     let r: DraftAssignmentsReq = parse(v)?;
-    let actor = ctx.actor()?.clone();
-    let tb = books::textbooks::get(ctx.pool(), &actor, &r.textbook_id).await?;
-    if tb.row.course_id.is_none() {
-        return Err(CoreError::invalid("textbookId", "Link this textbook to a course first"));
+    let mut p = proposals::assignments_generate(
+        &ctx,
+        GenerateIn {
+            textbook_id: r.textbook_id,
+            node_ids: r.node_ids,
+            template_key: r.template_key,
+            days: r.days,
+            steps_enabled: r.steps_enabled,
+            range: r.range,
+            answer_mode: r.answer_mode,
+            grading_mode: r.grading_mode,
+            start_date: r.start_date,
+            category: r.category,
+        },
+    )
+    .await?;
+    if let Some(n) = r.note {
+        p.meta["note"] = Value::String(n);
     }
-    for d in &r.days {
-        hearth_core::time::parse_weekday_code(d)?;
-    }
-    if let Some(d) = &r.start_date {
-        date("startDate", d)?;
-    }
-    if let Some(c) = &r.category {
-        required_text("category", c)?;
-    }
-    let req = PreviewRequest {
-        textbook_id: tb.row.id.clone(),
-        node_ids: r.node_ids.clone(),
-        template_key: r.template_key.clone(),
-        steps_enabled: r.steps_enabled.clone(),
-        range: r.range,
-        answer_mode: r.answer_mode.clone(),
-        grading_mode: r.grading_mode.clone(),
-    };
-    let preview = hearth_core::templates::generate::preview(ctx.pool(), &actor, &req).await?;
-    let data = compact(serde_json::json!({
-        "textbookId": req.textbook_id,
-        "nodeIds": req.node_ids,
-        "templateKey": req.template_key,
-        "stepsEnabled": req.steps_enabled,
-        "range": req.range,
-        "answerMode": req.answer_mode,
-        "gradingMode": req.grading_mode,
-        "days": r.days,
-        "startDate": r.start_date,
-        "category": r.category.as_deref().map(str::trim),
-    }));
-    let items: Vec<Value> = preview
-        .iter()
-        .map(|d| {
-            serde_json::json!({ "structureNodeId": d.structure_node_id, "title": d.title, "itemCount": d.items.len() })
-        })
-        .collect();
-    let meta = compact(serde_json::json!({ "preview": items, "note": r.note, "book": tb.book.title }));
-    let p = Proposal { target_type: "assignments", target_id: None, op: "generate", data, meta };
     propose(&ctx, "hearth_draft_assignments", vec![p]).await
 }
 

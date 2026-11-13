@@ -145,6 +145,74 @@ test('"What could help? (AI)" asks for drafts about that flag; nothing changes u
   expect(await axeViolations(container)).toEqual([]);
 });
 
+test('"Catch-up plan (AI)" shows only on behind-plan cards while the catch-up plan is on', async () => {
+  const behind = flag({
+    id: 'f2',
+    rule: 'behind_plan',
+    metric: 'B2',
+    subject: 'tb7',
+    title: '7 sections behind plan in Sample Math 6',
+  });
+  signedInGuardian({
+    'ai.features': { features: [{ key: 'flag_explainer', label: 'Flag explainer' }], inbox: true },
+  });
+  const { unmount } = renderAt(<FlagCards flags={{ shown: [behind], waiting: [] }} student={eli} />);
+  await screen.findByRole('button', { name: 'Explain (AI)' });
+  expect(screen.queryByRole('button', { name: 'Catch-up plan (AI)' })).toBeNull(); // feature off
+  unmount();
+
+  signedInGuardian({
+    'ai.features': {
+      features: [
+        { key: 'flag_explainer', label: 'Flag explainer' },
+        { key: 'catch_up_plan', label: 'Catch-up plan' },
+      ],
+      inbox: true,
+    },
+  });
+  renderAt(<FlagCards flags={{ shown: [flag(), behind], waiting: [] }} student={eli} />);
+  const card = screen.getByRole('article', { name: '7 sections behind plan in Sample Math 6' });
+  await within(card).findByRole('button', { name: 'Catch-up plan (AI)' });
+  const names = within(card)
+    .getAllByRole('button')
+    .map((b) => b.textContent);
+  expect(names.indexOf('Explain (AI)')).toBeLessThan(names.indexOf('Catch-up plan (AI)'));
+  // Another rule's card has no catch-up button.
+  const other = screen.getByRole('article', { name: 'Section 4.2 took about 2.3 times as long as usual' });
+  await within(other).findByRole('button', { name: 'Explain (AI)' });
+  expect(within(other).queryByRole('button', { name: 'Catch-up plan (AI)' })).toBeNull();
+});
+
+test('"Catch-up plan (AI)" asks for drafts about the flag\'s textbook; nothing changes until accepted', async () => {
+  const calls = signedInGuardian({
+    'ai.features': { features: [{ key: 'catch_up_plan', label: 'Catch-up plan' }], inbox: true },
+    'ai.run': { runId: 'r3' },
+    'ai.run.poll': {
+      seq: 1,
+      done: true,
+      result: { draftIds: ['d1', 'd2'], summary: 'Catch-up plan: Sample Math 6', status: 'pending' },
+      error: null,
+    },
+  });
+  const behind = flag({ rule: 'behind_plan', metric: 'B2', subject: 'tb7', title: '7 sections behind plan' });
+  const { container } = renderAt(<FlagCards flags={{ shown: [behind], waiting: [] }} student={eli} />);
+  const card = screen.getByRole('article', { name: '7 sections behind plan' });
+  fireEvent.click(await within(card).findByRole('button', { name: 'Catch-up plan (AI)' }));
+  await waitFor(() =>
+    expect(calls.find((c) => c.command === 'ai.run')?.payload).toEqual({
+      feature: 'catch_up_plan',
+      input: { textbookId: 'tb7' },
+    }),
+  );
+  expect(await within(card).findByRole('link', { name: 'Open the drafts inbox' })).toHaveAttribute(
+    'href',
+    '/settings/ai?tab=inbox',
+  );
+  // Only the run: no assignment or flag command until a draft is accepted.
+  expect(calls.map((c) => c.command).filter((c) => !c.startsWith('ai.'))).toEqual([]);
+  expect(await axeViolations(container)).toEqual([]);
+});
+
 test('a long-book flag can be answered with "harder or longer book"', async () => {
   const calls = signedInGuardian({ 'reading.setHarder': {} });
   const f = flag({ rule: 'long_book', metric: 'A1', subject: 'entry9', title: 'Hatchet took 40 days' });

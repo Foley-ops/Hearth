@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "catch_up_plan output: a short summary, the chosen catch-up option's ref (or null to finish what is already assigned), why, and up to three tips",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["summary", "option", "why"],
+  "properties": {
+    "summary": { "type": "string", "minLength": 1, "maxLength": 500 },
+    "option": { "type": ["string", "null"], "pattern": "^op[0-9]+$", "maxLength": 12 },
+    "why": { "type": "string", "minLength": 1, "maxLength": 400 },
+    "tips": {
+      "type": "array",
+      "maxItems": 3,
+      "items": { "type": "string", "minLength": 1, "maxLength": 200 }
+    }
+  }
+}

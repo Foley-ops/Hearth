@@ -67,6 +67,9 @@ function FlagCard({ f }: { f: StoredFlag }) {
         </Button>
         <AiAction feature="flag_explainer" input={{ flagId: f.id }} label={t('progress.explain')} />
         <AiAction feature="struggle_playbook" input={{ flagId: f.id }} label={t('progress.playbookAI')} />
+        {f.rule === 'behind_plan' && (
+          <AiAction feature="catch_up_plan" input={{ textbookId: f.subject }} label={t('progress.catchUpAI')} />
+        )}
         {f.rule === 'long_book' && (
           <Button
             size="small"
@@ -90,9 +93,10 @@ function FlagCard({ f }: { f: StoredFlag }) {
 
 /**
  * "Worth a look" (PROGRESS_ANALYTICS §4–§5): at most three flag cards, the rest in a list.
- * "Explain (AI)" and "What could help? (AI)" appear only while the flag explainer or the struggle
- * playbook is on for this guardian; their answers are drafts in the drafts inbox (the playbook's
- * review assignments and session changes apply only when accepted), and the flag never changes.
+ * "Explain (AI)", "What could help? (AI)" and, on a behind-plan card, "Catch-up plan (AI)" appear
+ * only while the flag explainer, the struggle playbook or the catch-up plan is on for this guardian;
+ * their answers are drafts in the drafts inbox (review assignments, session changes and catch-up
+ * work apply only when accepted), and the flag never changes.
  */
 export function FlagCards({ flags, student }: { flags: FlagList; student: Student }) {
   if (flags.shown.length === 0) {

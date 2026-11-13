@@ -1391,7 +1391,8 @@
     "carryOvers": "Left undone",
     "hours": "hours",
     "playbookAI": "What could help? (AI)",
-    "masteryReviewAI": "Make a review plan (AI)"
+    "masteryReviewAI": "Make a review plan (AI)",
+    "catchUpAI": "Catch-up plan (AI)"
   },
   "myProgress": {
     "title": "My progress",

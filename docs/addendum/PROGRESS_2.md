@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, answer IDEA.md questions 1–10 and IDEA_ADDENDUM.md questions 11–15.
 
-**Current step:** S322
+**Current step:** S323
 
 ## Starting point (S233)
 
@@ -294,7 +294,7 @@ New deferrals this plan will need (logged when their steps run): the maintainers
 - [x] S319 · Struggle playbook — 8cdaccb
 - [x] S320 · Mastery gap review — 9c8c9c5
 - [x] S321 · Syllabus / scope and sequence — afc84a7
-- [ ] S322 · Week plan draft
+- [x] S322 · Week plan draft — 6d307ba
 - [ ] S323 · Catch-up plan
 - [ ] S324 · Project planner
 - [ ] S325 · Unit study builder
@@ -563,3 +563,4 @@ A review workflow checked Phase 23 (the MCP server, S303–S314). There was one 
 - S321: A very large book (hundreds of sections with long titles) could push the syllabus document's `weeks` data near the 256 KB draft limit. `create_all` refuses it with an error rather than failing silently; a cap on titles per week (or a shorter week entry) would let such books still get a syllabus.
 - S322: The week plan's changes are not checked for overlaps with what is already planned or with each other (the prompt asks the model to avoid them; the planner's conflict markers show any after accept). A code-side overlap warning on the draft (a `meta.warnings` code with an inbox string) would catch a careless answer before accept.
 - S322: "Plan with AI" drafts for the week on screen when it is ahead; browsing more than eight weeks ahead and pressing it gets the server's "Pick a week no more than 8 weeks ahead". Disabling the button (the `disabled` prop) for such weeks would say so before the click.
+- S323: The catch-up plan's "caught up by" date is when the behind sections are done at the chosen extra sessions a week; it assumes the regular weekly work on later sections carries on alongside (the plan assigns only the behind sections). The burn-up keeps adding planned sections each week, so the B2 chart reaches zero behind only if that regular work also keeps pace. Saying so in the plan document, or offering an option that pauses new sections, would make the date's meaning plain.

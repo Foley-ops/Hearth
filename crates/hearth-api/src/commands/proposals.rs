@@ -14,6 +14,7 @@ use hearth_core::drafts::{self, NewDraft, Source};
 use hearth_core::scheduler::blocks::{self, Block, NewBlock};
 use hearth_core::scheduler::conflicts::all_occurrences;
 use hearth_core::scheduler::ops::Scope as MoveScope;
+use hearth_core::templates::generate::{PreviewRequest, Range as GenRange};
 use hearth_core::time::{format_iso, parse_iso};
 use hearth_core::{CoreError, CoreResult};
 use serde::{Deserialize, Serialize};
@@ -124,6 +125,73 @@ pub(crate) async fn assignment_create(ctx: &Ctx, data: Value, meta: Value) -> Co
         .map_err(|e| CoreError::Internal(format!("assignment draft data doesn't fit assignment.create: {e}")))?;
     assignments::check(ctx.pool(), ctx.actor()?, &input).await?;
     Ok(Proposal { target_type: "assignments", target_id: None, op: "create", data: compact(data), meta })
+}
+
+/// An `assignment.generateCommit` request as a proposer builds it (the MCP draft tool's input
+/// without its note).
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct GenerateIn {
+    pub(crate) textbook_id: String,
+    pub(crate) node_ids: Vec<String>,
+    pub(crate) template_key: String,
+    pub(crate) days: Vec<String>,
+    pub(crate) steps_enabled: Option<Vec<String>>,
+    pub(crate) range: Option<GenRange>,
+    pub(crate) answer_mode: Option<String>,
+    pub(crate) grading_mode: Option<String>,
+    pub(crate) start_date: Option<String>,
+    pub(crate) category: Option<String>,
+}
+
+/// One `assignments`/`generate` draft (moved from `commands::mcp` in S323; shared by connected
+/// apps and the catch-up plan): exactly the `assignment.generateCommit` request, checked as that
+/// command checks it (the textbook, its course, the template preview, days and start date).
+/// `meta` carries the preview (each assignment's section, title and item count) and the book's
+/// title, for the inbox.
+pub(crate) async fn assignments_generate(ctx: &Ctx, r: GenerateIn) -> CoreResult<Proposal> {
+    let actor = ctx.actor()?;
+    let tb = hearth_core::books::textbooks::get(ctx.pool(), actor, &r.textbook_id).await?;
+    if tb.row.course_id.is_none() {
+        return Err(CoreError::invalid("textbookId", "Link this textbook to a course first"));
+    }
+    for d in &r.days {
+        hearth_core::time::parse_weekday_code(d)?;
+    }
+    if let Some(d) = &r.start_date {
+        hearth_core::time::parse_date(d).map_err(|_| CoreError::invalid("startDate", "Use a date like 2026-11-09"))?;
+    }
+    if let Some(c) = &r.category {
+        required_text("category", c)?;
+    }
+    let req = PreviewRequest {
+        textbook_id: tb.row.id.clone(),
+        node_ids: r.node_ids.clone(),
+        template_key: r.template_key.clone(),
+        steps_enabled: r.steps_enabled.clone(),
+        range: r.range,
+        answer_mode: r.answer_mode.clone(),
+        grading_mode: r.grading_mode.clone(),
+    };
+    let preview = hearth_core::templates::generate::preview(ctx.pool(), actor, &req).await?;
+    let data = compact(json!({
+        "textbookId": req.textbook_id,
+        "nodeIds": req.node_ids,
+        "templateKey": req.template_key,
+        "stepsEnabled": req.steps_enabled,
+        "range": req.range,
+        "answerMode": req.answer_mode,
+        "gradingMode": req.grading_mode,
+        "days": r.days,
+        "startDate": r.start_date,
+        "category": r.category.as_deref().map(str::trim),
+    }));
+    let items: Vec<Value> = preview
+        .iter()
+        .map(|d| json!({ "structureNodeId": d.structure_node_id, "title": d.title, "itemCount": d.items.len() }))
+        .collect();
+    let meta = json!({ "preview": items, "book": tb.book.title });
+    Ok(Proposal { target_type: "assignments", target_id: None, op: "generate", data, meta })
 }
 
 // ---- Schedule changes (moved from `commands::mcp` in S319; shared by connected apps and features) ----
