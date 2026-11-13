@@ -1,0 +1,13 @@
+{
+  "json": {
+    "summary": "A steady week. Student A finished 2 sections and Student B read 3 chapters.",
+    "students": [
+      {
+        "student": "s1",
+        "text": "Student A finished 2 sections of Sample Math 6 and is 7 sections behind plan. One flag is worth a look: the book is behind plan."
+      },
+      { "student": "s2", "text": "Student B read 3 chapters this week." }
+    ],
+    "suggestions": ["Look at the Sample Math 6 flag together before adding new work."]
+  }
+}

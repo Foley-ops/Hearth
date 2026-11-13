@@ -1,0 +1,118 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "weekly_digest input: one week's computed facts per student (never ids, notes or birthdates)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["weekLabel", "students"],
+  "properties": {
+    "weekLabel": { "type": "string", "minLength": 1, "maxLength": 40 },
+    "students": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 8,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["ref", "student", "flags", "textbooks", "reading", "grades", "habits"],
+        "properties": {
+          "ref": { "type": "string", "pattern": "^s[0-9]+$" },
+          "student": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "grade"],
+            "properties": {
+              "name": { "type": "string", "maxLength": 120 },
+              "grade": { "type": "string", "maxLength": 40 }
+            }
+          },
+          "flags": {
+            "type": "array",
+            "maxItems": 3,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["ref", "title", "detail", "chart"],
+              "properties": {
+                "ref": { "type": "string", "pattern": "^f[0-9]+$" },
+                "title": { "type": "string", "maxLength": 200 },
+                "detail": { "type": "string", "maxLength": 400 },
+                "chart": { "type": "string", "maxLength": 3 }
+              }
+            }
+          },
+          "textbooks": {
+            "type": "array",
+            "maxItems": 8,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["title", "unit", "doneThisWeek", "doneSoFar", "planned", "total", "behindBy"],
+              "properties": {
+                "title": { "type": "string", "maxLength": 200 },
+                "unit": { "type": "string", "maxLength": 20 },
+                "doneThisWeek": { "type": "integer", "minimum": 0 },
+                "doneSoFar": { "type": "integer", "minimum": 0 },
+                "planned": { "type": "integer", "minimum": 0 },
+                "total": { "type": "integer", "minimum": 0 },
+                "behindBy": { "type": "integer", "minimum": 0 }
+              }
+            }
+          },
+          "reading": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["finished", "perWeek", "unit", "minutes"],
+            "properties": {
+              "finished": {
+                "type": "array",
+                "maxItems": 10,
+                "items": {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["title", "days"],
+                  "properties": {
+                    "title": { "type": "string", "maxLength": 200 },
+                    "days": { "type": "integer", "minimum": 0 }
+                  }
+                }
+              },
+              "perWeek": { "type": "number", "minimum": 0 },
+              "unit": { "type": "string", "maxLength": 10 },
+              "minutes": { "type": "integer", "minimum": 0 }
+            }
+          },
+          "grades": {
+            "type": "array",
+            "maxItems": 10,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["course", "graded", "average"],
+              "properties": {
+                "course": { "type": "string", "maxLength": 200 },
+                "graded": { "type": "integer", "minimum": 1 },
+                "average": { "type": "integer" },
+                "usual": { "type": "integer" }
+              }
+            }
+          },
+          "habits": {
+            "type": "array",
+            "maxItems": 12,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["subject", "plannedHours", "doneHours", "carryOvers"],
+              "properties": {
+                "subject": { "type": "string", "maxLength": 100 },
+                "plannedHours": { "type": "number", "minimum": 0 },
+                "doneHours": { "type": "number", "minimum": 0 },
+                "carryOvers": { "type": "integer", "minimum": 0 }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

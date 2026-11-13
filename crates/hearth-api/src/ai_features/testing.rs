@@ -256,3 +256,117 @@ pub(crate) async fn wait_started(k: &Kit) {
     }
     panic!("no call started");
 }
+
+/// The household's local date now (the Kit's household is in America/Chicago).
+pub(crate) async fn local_today(k: &Kit) -> chrono::NaiveDate {
+    let h = hearth_core::household::get(&k.app.pool, &k.guardian.household_id).await.unwrap();
+    hearth_core::time::local_date(chrono::Utc::now(), h.tz())
+}
+
+/// Eli's "Sample Math 6": 2 chapters of 6 sections, started 21 days ago at 3 sections a week, with
+/// 2 sections done today. `burn_up` then gives `planned_now` 9 and `behind_by` 7 (on any weekday),
+/// so the real `behind_plan` rule fires. Returns the textbook id.
+pub(crate) async fn behind_textbook(k: &Kit) -> String {
+    use hearth_core::books;
+    let today = local_today(k).await;
+    let tb = books::textbooks::add(
+        &k.app.pool,
+        &k.guardian,
+        books::textbooks::TextbookInput {
+            book: Some(books::BookInput {
+                title: "Sample Math 6".into(),
+                kind: "textbook".into(),
+                ..Default::default()
+            }),
+            student_id: k.eli.clone(),
+            course_id: Some(k.course.clone()),
+            started_on: Some((today - chrono::Duration::days(21)).format("%Y-%m-%d").to_string()),
+            pace_units_per_week: Some(3),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    let tree = books::structure::quick_entry(
+        &k.app.pool,
+        &k.guardian,
+        books::structure::QuickEntry {
+            textbook_id: tb.row.id.clone(),
+            chapters: 2,
+            sections_per_chapter: vec![6],
+            exercises_per_section: vec![4],
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    for s in tree[0].children.iter().take(2) {
+        books::structure::set_status(&k.app.pool, &k.guardian, &s.node.id, "done").await.unwrap();
+    }
+    tb.row.id
+}
+
+/// June reads 3 chapters (30 minutes) today. Returns the reading entry id.
+pub(crate) async fn reading_this_week(k: &Kit) -> String {
+    use hearth_core::books;
+    let today = local_today(k).await.format("%Y-%m-%d").to_string();
+    let book = books::create(
+        &k.app.pool,
+        &k.guardian,
+        books::BookInput { title: "The Wind in the Willows".into(), kind: "reading".into(), ..Default::default() },
+    )
+    .await
+    .unwrap()
+    .id;
+    let entry = books::reading::start(
+        &k.app.pool,
+        &k.guardian,
+        books::reading::StartInput {
+            student_id: k.june.clone(),
+            book_id: book,
+            started_on: today.clone(),
+            read_together: false,
+        },
+    )
+    .await
+    .unwrap()
+    .id;
+    books::reading::log_session(
+        &k.app.pool,
+        &k.guardian,
+        books::reading::SessionInput {
+            entry_id: entry.clone(),
+            on_date: today,
+            minutes: Some(30),
+            pages: None,
+            chapters: Some(3),
+        },
+    )
+    .await
+    .unwrap();
+    entry
+}
+
+impl AiKit {
+    /// Row counts of the tables accepting a draft could change: equal before and after a run
+    /// means a pending draft changed nothing.
+    pub async fn live_counts(&self) -> Vec<(&'static str, i64)> {
+        let mut out = vec![];
+        for t in [
+            "lesson",
+            "unit",
+            "course",
+            "schedule_block",
+            "assignment",
+            "assignment_item",
+            "comment",
+            "grade",
+            "portfolio_item",
+            "reading_entry",
+            "textbook",
+        ] {
+            out.push((t, self.count(t).await));
+        }
+        out
+    }
+}

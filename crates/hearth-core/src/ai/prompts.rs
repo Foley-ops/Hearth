@@ -36,9 +36,16 @@ use super::{DataClass, Tier};
 use crate::{CoreError, CoreResult};
 
 /// The prompts Hearth ships, compiled in: (file name, text). Phase 24 adds the features' prompts.
-pub const BUILTIN: &[(&str, &str)] = &[];
+pub const BUILTIN: &[(&str, &str)] =
+    &[("weekly_digest.md", include_str!("../../../../packs/ai/prompts/weekly_digest.md"))];
 /// Their schemas: (path under `packs/ai/prompts`, text).
-pub const SCHEMAS: &[(&str, &str)] = &[];
+pub const SCHEMAS: &[(&str, &str)] = &[
+    ("schemas/weekly_digest.input.json", include_str!("../../../../packs/ai/prompts/schemas/weekly_digest.input.json")),
+    (
+        "schemas/weekly_digest.output.json",
+        include_str!("../../../../packs/ai/prompts/schemas/weekly_digest.output.json"),
+    ),
+];
 
 #[derive(Debug, Clone)]
 pub struct Template {

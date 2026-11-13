@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { Link } from 'react-router';
 import type { ApiError } from '../../api/call';
 import { useCommand, useMutationCommand } from '../../api/hooks';
 import { Button, Card, Dialog, EmptyState, Pill, TextAreaField, useToast } from '../../components';
@@ -84,7 +85,12 @@ function preview(d: DraftView) {
         body: text(x?.body),
       }))
     : undefined;
-  return body || prompt || sections ? { body, prompt, sections } : null;
+  const charts = Array.isArray(data.charts)
+    ? (data.charts as { studentId?: unknown; title?: unknown }[])
+        .map((c) => ({ studentId: text(c?.studentId), title: text(c?.title) }))
+        .filter((c): c is { studentId: string; title: string } => !!c.studentId && !!c.title)
+    : [];
+  return body || prompt || sections ? { body, prompt, sections, charts } : null;
 }
 
 /** One line about what a draft would do: its title, subject or caption, or its fields. A body
@@ -196,6 +202,20 @@ export function DraftsInbox({ names }: { names?: Names }) {
                           {x.body && <p>{x.body}</p>}
                         </div>
                       ))}
+                      {pv.charts.length > 0 && (
+                        <>
+                          <h4>{t('drafts.charts')}</h4>
+                          <ul className="plain-list">
+                            {pv.charts.map((c, n) => (
+                              <li key={n}>
+                                <Link to={`/progress?student=${encodeURIComponent(c.studentId)}&range=weeks4`}>
+                                  {c.title}
+                                </Link>
+                              </li>
+                            ))}
+                          </ul>
+                        </>
+                      )}
                     </details>
                   )}
                   <p className="small muted">{meta(d)}</p>

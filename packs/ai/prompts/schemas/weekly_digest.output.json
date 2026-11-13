@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "weekly_digest output: a short note, one paragraph per student (by ref), up to three suggestions",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["summary", "students"],
+  "properties": {
+    "summary": { "type": "string", "minLength": 1, "maxLength": 400 },
+    "students": {
+      "type": "array",
+      "maxItems": 8,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["student", "text"],
+        "properties": {
+          "student": { "type": "string", "pattern": "^s[0-9]+$" },
+          "text": { "type": "string", "minLength": 1, "maxLength": 900 }
+        }
+      }
+    },
+    "suggestions": {
+      "type": "array",
+      "maxItems": 3,
+      "items": { "type": "string", "minLength": 1, "maxLength": 200 }
+    }
+  }
+}

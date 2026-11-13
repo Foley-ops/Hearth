@@ -412,7 +412,8 @@ mod tests {
         assert_eq!((pr.monthly_budget_cents, pr.spent_cents), (Some(500), 5));
         assert_eq!(pr.models[0].tier, Some(Tier::Small));
         assert!(pr.models[0].caps.is_none(), "unprobed");
-        assert!(o.features.iter().all(|f| !f.setting.enabled && !f.available), "nothing is on, and nothing ships yet");
+        assert!(o.features.iter().all(|f| !f.setting.enabled), "nothing is on by default");
+        assert!(o.features.iter().any(|f| f.key == "weekly_digest" && f.available), "the digest ships (S317)");
         assert_eq!(o.students.len(), 2);
         assert!(o.students[0].features.iter().all(|f| !f.enabled));
         let co = Actor { role: crate::auth::Role::Coteacher, ..w.actor.clone() };

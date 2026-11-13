@@ -199,6 +199,42 @@ test('inbox: any draft with text shows it, and warning codes become pills', asyn
   expect(await axeViolations(container)).toEqual([]);
 });
 
+test('inbox: a weekly digest shows its sections and links to its charts', async () => {
+  signedInGuardian({
+    'draft.list': [
+      draft({
+        id: 'w1',
+        featureKey: 'weekly_digest',
+        targetType: 'documents',
+        payload: {
+          op: 'create',
+          data: {
+            kind: 'weekly_digest',
+            title: 'Weekly digest · Nov 9–13',
+            body: 'A steady week.',
+            sections: [{ heading: 'Eli', body: 'Eli finished 2 sections.' }],
+            charts: [
+              { studentId: 'eli', metric: 'B2', subjectId: 'tb1', title: '7 sections behind plan in Sample Math 6' },
+              { studentId: 'eli', metric: 'B2' },
+            ],
+          },
+        },
+      }),
+    ],
+  });
+  const { container } = renderAt(<DraftsInbox names={names} />);
+  const list = await screen.findByRole('list', { name: 'Drafts inbox' });
+  const card = within(list).getByRole('article');
+  fireEvent.click(within(card).getByText('Show text'));
+  expect(within(card).getByRole('heading', { name: 'Eli' })).toBeInTheDocument();
+  expect(within(card).getByRole('heading', { name: 'Charts' })).toBeInTheDocument();
+  const links = within(card).getAllByRole('link');
+  expect(links).toHaveLength(1);
+  expect(links[0]).toHaveTextContent('7 sections behind plan in Sample Math 6');
+  expect(links[0]).toHaveAttribute('href', '/progress?student=eli&range=weeks4');
+  expect(await axeViolations(container)).toEqual([]);
+});
+
 test('inbox: empty when nothing waits', async () => {
   signedInGuardian({ 'draft.list': [] });
   renderAt(<DraftsInbox names={names} />);

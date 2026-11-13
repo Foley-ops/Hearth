@@ -134,3 +134,11 @@
   border-color: var(--color-ink);
   font-weight: 700;
 }
+/* The weekly digest card: its opening lines only; the whole note is in the drafts inbox. */
+.digest-card p {
+  margin: var(--space-1) 0 var(--space-2);
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}

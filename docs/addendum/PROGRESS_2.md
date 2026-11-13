@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, answer IDEA.md questions 1–10 and IDEA_ADDENDUM.md questions 11–15.
 
-**Current step:** S316
+**Current step:** S317
 
 ## Starting point (S233)
 
@@ -288,7 +288,7 @@ New deferrals this plan will need (logged when their steps run): the maintainers
 
 ### Phase 24 — Guardian AI features
 
-- [ ] S316 · Feature framework
+- [x] S316 · Feature framework — 0976030
 - [ ] S317 · Weekly progress digest
 - [ ] S318 · Flag explainer
 - [ ] S319 · Struggle playbook
@@ -544,3 +544,7 @@ A review workflow checked Phase 23 (the MCP server, S303–S314). There was one 
 - S312: If the guardian closes the create-connection dialog while the create call is still running, the connection is still created but its token is never shown. It lists as "never used" and can be revoked, so nothing leaks; disabling close while creating (or revoking on close) would tidy it.
 - S316: The drafts inbox still edits a draft as JSON (`Fields (JSON)`). For document and message drafts (syllabi, letters, digests from Phase 24) a plain text box for `body` would be friendlier; the framework now keeps the edited text (FC2), so only the dialog would change.
 - S316: `FlagCards` keeps its old `aiEnabled`/`onExplain` props (unused by `ProgressPage`); S318 replaces them with `<AiAction feature="flag_explainer">`. `ai/settings.rs`'s test that no template is available breaks at the first shipped template and must change in S317 (framework correction F).
+- S317: The digest's textbook standing (done so far, planned through last week, behind) is the Progress page's as of today, even when `weekOf` names an earlier week; only `doneThisWeek`, reading, grades and planned time are that week's. A per-week burn-up snapshot would let an older digest state the standing at the time.
+- S317: A household with more than 8 active students gets a digest of the first 8 (the input schema's limit). Splitting into two drafts would cover the rest.
+- S317: Flags are listed as the Progress page shows them today (at most 3 per child), not the flags that were open during an earlier `weekOf`.
+- S317: The Today digest card shows the newest pending digest only; once it is accepted or discarded the card offers to write a new one, even for the same week (a second run stores a second draft; D2 is never cached).

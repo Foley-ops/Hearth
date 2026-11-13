@@ -50,9 +50,11 @@ use serde_json::Value;
 use crate::Ctx;
 use crate::commands::proposals::Proposal;
 
+pub mod common;
 pub mod evidence;
 pub mod overnight;
 pub mod run;
+pub mod weekly_digest;
 
 #[cfg(test)]
 mod dummy;
@@ -216,7 +218,9 @@ pub const REF_KINDS: &[(&str, &str)] = &[
 pub const TEXT_FALLBACK: &[&str] = &["weekly_digest", "flag_explainer", "leveled_text", "handwriting", "message_draft"];
 
 /// Every feature Hearth ships, one line per Phase 24 step.
-pub static CATALOG: &[&'static dyn AiFeature] = &[];
+pub static CATALOG: &[&'static dyn AiFeature] = &[
+    &weekly_digest::WeeklyDigest, // S317
+];
 
 #[cfg(test)]
 pub(crate) static TEST_CATALOG: &[&'static dyn AiFeature] =

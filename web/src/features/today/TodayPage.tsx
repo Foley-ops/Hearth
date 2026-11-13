@@ -7,6 +7,7 @@ import { useSession } from '../../app/session';
 import { Avatar, Button, EmptyState, studentColors } from '../../components';
 import { t } from '../../i18n';
 import { timeRange } from '../../lib/time';
+import { DigestCard } from './DigestCard';
 import { QuickCapture } from './QuickCapture';
 import './today.css';
 
@@ -192,6 +193,7 @@ export function TodayPage() {
         </section>
         <div className="stack">
           <PluginSlot slot="today_card" />
+          <DigestCard />
           {s.compliance && (
             <section className="card" aria-labelledby="comp-h">
               <div className="card-head">

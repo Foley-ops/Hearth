@@ -811,7 +811,10 @@
     "avgDays": "avg {n} days per book",
     "lastFinished": "Last finished:",
     "tagProgress": "Worth a look",
-    "actLook": "Look"
+    "actLook": "Look",
+    "digest": "This week's digest",
+    "digestRead": "Read it in the drafts inbox",
+    "digestAI": "Write the digest now (AI)"
   },
   "capture": {
     "title": "Add a note or photo",
@@ -1576,7 +1579,8 @@
       "possible_real_name": "Check names",
       "placeholder_name": "Check names",
       "number_not_in_evidence": "Check numbers"
-    }
+    },
+    "charts": "Charts"
   },
   "aiLog": {
     "title": "AI log",
