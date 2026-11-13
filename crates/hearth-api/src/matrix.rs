@@ -265,6 +265,7 @@ pub const ROWS: &[Row] = &[
     ("ai.run.cancel", r#"{"runId":"missing"}"#, [A, A, A, A]),
     // Settings → AI: guardians only.
     ("ai.settings", "{}", [A, D, D, D]),
+    ("ai.log", "{}", [A, D, D, D]),
     ("ai.provider.add", r#"{"kind":"openai_compat","label":"x","baseUrl":"not a url"}"#, [A, D, D, D]),
     ("ai.provider.setKey", r#"{"id":"missing"}"#, [A, D, D, D]),
     ("ai.provider.remove", r#"{"id":"missing"}"#, [A, D, D, D]),

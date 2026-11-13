@@ -206,6 +206,140 @@ pub async fn set_cost(pool: &Pool, id: &CallId, microcents: i64) -> CoreResult<(
     Ok(())
 }
 
+/// One AI log row as Settings → AI shows it: who (a person or a plugin, by name), what for, the
+/// data class, where it went, tokens, cost and outcome. Never prompt or answer text.
+#[derive(Debug, Clone, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LogRow {
+    pub id: String,
+    pub at: String,
+    pub actor: String,
+    pub who: String,
+    pub feature_key: Option<String>,
+    pub mcp_app_id: Option<String>,
+    pub data_class: String,
+    pub provider_id: Option<String>,
+    pub provider: Option<String>,
+    pub local: Option<bool>,
+    pub model: Option<String>,
+    pub tokens_in: Option<i64>,
+    pub tokens_out: Option<i64>,
+    pub cost_cents: Option<i64>,
+    pub outcome: String,
+}
+
+/// What to show: by feature (or `plugin:<id>`), by kind of outcome, by date (household dates,
+/// inclusive), newest first, at most 1000.
+#[derive(Debug, Clone, Default, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct LogFilter {
+    pub feature: Option<String>,
+    /// `answered` (ok, repaired, fallbacks, cache hits), `refused` (denials and blocks), `failed`.
+    pub kind: Option<String>,
+    pub from: Option<String>,
+    pub to: Option<String>,
+    pub limit: Option<i64>,
+}
+
+type LogTuple = (
+    String,
+    String,
+    String,
+    Option<String>,
+    Option<String>,
+    String,
+    Option<String>,
+    Option<String>,
+    Option<i64>,
+    Option<String>,
+    Option<i64>,
+    Option<i64>,
+    Option<i64>,
+    String,
+);
+
+pub async fn list(pool: &Pool, actor: &crate::auth::Actor, f: &LogFilter) -> CoreResult<Vec<LogRow>> {
+    actor.require_guardian()?;
+    let h = &actor.household_id;
+    let tz = crate::household::get(pool, h).await?.tz();
+    let utc = |d: &str, end: bool| -> CoreResult<String> {
+        let day = crate::time::parse_date(d)?;
+        let day = if end { day + chrono::Duration::days(1) } else { day };
+        let local = day.and_hms_opt(0, 0, 0).expect("midnight");
+        Ok(crate::time::format_iso(crate::time::local_to_utc(local, tz)))
+    };
+    let from = f.from.as_deref().map(|d| utc(d, false)).transpose()?;
+    let to = f.to.as_deref().map(|d| utc(d, true)).transpose()?;
+    let kind = match f.kind.as_deref() {
+        None | Some("") | Some("all") => None,
+        Some(k @ ("answered" | "refused" | "failed")) => Some(k),
+        Some(_) => return Err(crate::CoreError::invalid("kind", "answered, refused or failed")),
+    };
+    let rows: Vec<LogTuple> = sqlx::query_as(
+        "SELECT l.id, l.at, l.actor, l.feature_key, l.mcp_app_id, l.data_class, l.provider_id, p.label, p.is_local, l.model,
+                l.tokens_in, l.tokens_out, l.cost_cents, l.outcome
+         FROM ai_call_log l LEFT JOIN ai_provider p ON p.id = l.provider_id
+         WHERE l.household_id = ?1
+           AND (?2 IS NULL OR l.feature_key = ?2)
+           AND (?3 IS NULL OR l.at >= ?3) AND (?4 IS NULL OR l.at < ?4)
+           AND (?5 IS NULL
+                OR (?5 = 'answered' AND l.outcome IN ('ok','repaired','fallback_text','fallback_schema','cache_hit'))
+                OR (?5 = 'refused' AND (l.outcome LIKE 'denied_%' OR l.outcome IN ('blocked_pii','refused')))
+                OR (?5 = 'failed' AND l.outcome NOT IN ('ok','repaired','fallback_text','fallback_schema','cache_hit','started','blocked_pii','refused')
+                                  AND l.outcome NOT LIKE 'denied_%'))
+         ORDER BY l.at DESC, l.rowid DESC LIMIT ?6",
+    )
+    .bind(h)
+    .bind(&f.feature)
+    .bind(&from)
+    .bind(&to)
+    .bind(kind)
+    .bind(f.limit.unwrap_or(500).clamp(1, 1000))
+    .fetch_all(pool)
+    .await?;
+    // Who: a person's name, or a plugin's.
+    let users: Vec<(String, String)> =
+        sqlx::query_as("SELECT id, display_name FROM app_user WHERE household_id=?").bind(h).fetch_all(pool).await?;
+    let plugins: Vec<(String, String)> =
+        sqlx::query_as("SELECT plugin_id, name FROM plugin_install WHERE household_id=?")
+            .bind(h)
+            .fetch_all(pool)
+            .await?;
+    let who = |a: &str| -> String {
+        if let Some(u) = a.strip_prefix("user:") {
+            return users
+                .iter()
+                .find(|(id, _)| id == u)
+                .map(|(_, n)| n.clone())
+                .unwrap_or_else(|| "A former member".into());
+        }
+        if let Some(p) = a.strip_prefix("plugin:") {
+            return plugins.iter().find(|(id, _)| id == p).map(|(_, n)| n.clone()).unwrap_or_else(|| p.to_string());
+        }
+        a.to_string()
+    };
+    Ok(rows
+        .into_iter()
+        .map(|r| LogRow {
+            who: who(&r.2),
+            id: r.0,
+            at: r.1,
+            actor: r.2,
+            feature_key: r.3,
+            mcp_app_id: r.4,
+            data_class: r.5,
+            provider_id: r.6,
+            provider: r.7,
+            local: r.8.map(|v| v != 0),
+            model: r.9,
+            tokens_in: r.10,
+            tokens_out: r.11,
+            cost_cents: r.12,
+            outcome: r.13,
+        })
+        .collect())
+}
+
 /// Set a started call's outcome and token counts.
 pub async fn finish(pool: &Pool, id: &CallId, outcome: &str, usage: Usage) -> CoreResult<()> {
     sqlx::query("UPDATE ai_call_log SET outcome=?, tokens_in=?, tokens_out=? WHERE id=?")
@@ -297,5 +431,52 @@ mod tests {
             hit.message(),
             "This month's AI budget for Anthropic API is used up ($0.05 of $0.05). It resets on Dec 1, or change it in Settings → AI."
         );
+    }
+
+    #[tokio::test]
+    async fn the_log_names_who_and_filters_by_kind() {
+        let pool = open_in_memory().await.unwrap();
+        let w = week(&pool).await;
+        let h = w.actor.household_id.clone();
+        let rec = |feature: &'static str| CallRecord {
+            household_id: &h,
+            actor: format!("user:{}", w.actor.user_id),
+            feature_key: Some(feature),
+            mcp_app_id: None,
+            data_class: DataClass::D1,
+            provider_id: None,
+            model: Some("m"),
+        };
+        let id = begin(&pool, &rec("rubric")).await.unwrap();
+        finish(&pool, &id, "ok", Usage { input_tokens: Some(5), output_tokens: Some(2) }).await.unwrap();
+        record(&pool, &rec("rubric"), "denied_feature_off").await.unwrap();
+        record(&pool, &rec("syllabus"), "cache_hit").await.unwrap();
+        let id = begin(&pool, &rec("syllabus")).await.unwrap();
+        finish(&pool, &id, "timeout", Usage::default()).await.unwrap();
+        let all = list(&pool, &w.actor, &LogFilter::default()).await.unwrap();
+        assert_eq!(all.len(), 4);
+        assert!(all.iter().all(|r| r.who != r.actor), "a name, not an id");
+        let kinds = |k: &str| {
+            let f = LogFilter { kind: Some(k.into()), ..Default::default() };
+            let pool = pool.clone();
+            let a = w.actor.clone();
+            async move { list(&pool, &a, &f).await.unwrap().into_iter().map(|r| r.outcome).collect::<Vec<_>>() }
+        };
+        let mut answered = kinds("answered").await;
+        answered.sort();
+        assert_eq!(answered, ["cache_hit", "ok"]);
+        assert_eq!(kinds("refused").await, ["denied_feature_off"]);
+        assert_eq!(kinds("failed").await, ["timeout"]);
+        let rubric =
+            list(&pool, &w.actor, &LogFilter { feature: Some("rubric".into()), ..Default::default() }).await.unwrap();
+        assert_eq!(rubric.len(), 2);
+        let today =
+            crate::time::today(crate::household::get(&pool, &h).await.unwrap().tz()).format("%Y-%m-%d").to_string();
+        let dated = LogFilter { from: Some(today.clone()), to: Some(today), ..Default::default() };
+        assert_eq!(list(&pool, &w.actor, &dated).await.unwrap().len(), 4);
+        let old = LogFilter { to: Some("2020-01-01".into()), ..Default::default() };
+        assert!(list(&pool, &w.actor, &old).await.unwrap().is_empty());
+        let co = crate::auth::Actor { role: crate::auth::Role::Coteacher, ..w.actor.clone() };
+        assert!(list(&pool, &co, &LogFilter::default()).await.is_err());
     }
 }

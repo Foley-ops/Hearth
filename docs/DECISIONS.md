@@ -757,3 +757,20 @@ Decision: Settings → AI follows `AISettings.dc.html`. It opens with "What leav
 
 **API:** `ai.settings`, `ai.provider.{add,setKey,remove,setBudget,refreshModels}`, `ai.model.{probe,update}`, `ai.feature.set`, `ai.student.set` and `ai.privateTerms.set` are all guardian-only (matrix rows), backed by `ai::settings`.
 Reason: S300. AI_INTEGRATION §7.
+
+## ADR-100: The drafts inbox and the AI log
+Date: 2026-11-13
+Decision: Settings → AI gains two tabs, "Drafts inbox" and "AI log".
+- **Drafts inbox:**
+  - Lists pending AI and plugin drafts (`draft.list {status: pending}`), newest first.
+  - Each card is titled by the feature or plugin that made it and carries an "AI draft" or "Plugin draft" pill and a one-line summary (title, subject or caption).
+  - Provenance is shown: on this computer or cloud, provider, model, prompt version and time.
+  - **Accept** applies the draft through its normal command (`draft.accept`). **Edit** opens the draft's fields as JSON and accepts the edited version (`draft.accept {id, data}`). **Discard** drops it.
+  - Nothing changes a record until the guardian accepts.
+- **AI log:**
+  - `ai.log` is guardian-only, backed by `ai::ledger::list`.
+  - Each row gives when, who (a person's or plugin's name, never an ID), feature or app, data class, where it went (local or cloud · provider · model), tokens in and out, cost and outcome. Never prompt or answer text.
+  - Filters: feature (including `plugin:<id>`), outcome kind and a date range in household dates (inclusive). The kinds are: answered (ok, repaired, fallbacks, cache hits); refused (policy denials, private-word blocks, model refusals); failed (everything else).
+  - At most 1000 rows; 500 by default.
+  - "Download CSV" saves the filtered rows with the same columns.
+Reason: S301. AI_INTEGRATION §7: AI never finalizes anything, and the guardian can see every call.

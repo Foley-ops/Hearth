@@ -1,0 +1,170 @@
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { expect, test, vi } from 'vitest';
+import { axeViolations } from '../../test/axe';
+import { renderAt, signedInGuardian } from '../../test/render';
+import { saveFile } from '../../lib/download';
+import { AiLog, type LogRow } from './AiLog';
+import { DraftsInbox, type DraftView } from './DraftsInbox';
+
+vi.mock('../../lib/download', async (orig) => ({
+  ...(await orig<typeof import('../../lib/download')>()),
+  saveFile: vi.fn(),
+}));
+
+const names = {
+  features: { syllabus: 'Syllabus' },
+  plugins: { 'org.example.reading': 'Reading minutes' },
+  providers: { p1: { label: 'Ollama', local: true } },
+};
+
+function draft(over: Partial<DraftView>): DraftView {
+  return {
+    id: 'd1',
+    source: 'ai',
+    featureKey: 'syllabus',
+    pluginId: null,
+    targetType: 'lesson',
+    targetId: null,
+    status: 'pending',
+    providerId: 'p1',
+    model: 'llama3.1:8b',
+    promptVersion: 'syllabus@3',
+    createdAt: '2026-11-13T15:00:00Z',
+    payload: { op: 'create', data: { title: 'Week 1: Fractions', minutes: 30 } },
+    ...over,
+  };
+}
+
+test('inbox: each draft shows what made it, and Accept, Edit and Discard act on it', async () => {
+  const calls = signedInGuardian({
+    'draft.list': [
+      draft({}),
+      draft({
+        id: 'd2',
+        source: 'plugin',
+        featureKey: 'plugin:org.example.reading',
+        pluginId: 'org.example.reading',
+        providerId: null,
+        model: null,
+        promptVersion: null,
+        payload: { op: 'create', data: { caption: 'Read 20 minutes' } },
+      }),
+    ],
+    'draft.accept': { ok: true },
+    'draft.discard': { ok: true },
+  });
+  const { container } = renderAt(<DraftsInbox names={names} />);
+  const list = await screen.findByRole('list', { name: 'Drafts inbox' });
+  const ai = await within(list).findByRole('article', { name: 'Syllabus' });
+  expect(within(ai).getByText('AI draft')).toBeInTheDocument();
+  expect(within(ai).getByText('Week 1: Fractions')).toBeInTheDocument();
+  expect(within(ai).getByText(/On this computer · Ollama · llama3\.1:8b · prompt v3/)).toBeInTheDocument();
+  const plugin = within(list).getByRole('article', { name: 'Reading minutes' });
+  expect(within(plugin).getByText('Plugin draft')).toBeInTheDocument();
+  expect(await axeViolations(container)).toEqual([]);
+
+  fireEvent.click(within(ai).getByRole('button', { name: 'Accept: Syllabus' }));
+  await waitFor(() => expect(calls.find((c) => c.command === 'draft.accept')?.payload).toEqual({ id: 'd1' }));
+  fireEvent.click(within(plugin).getByRole('button', { name: 'Discard: Reading minutes' }));
+  await waitFor(() => expect(calls.find((c) => c.command === 'draft.discard')?.payload).toEqual({ id: 'd2' }));
+
+  // Edit, then accept the edited fields.
+  fireEvent.click(within(ai).getByRole('button', { name: 'Edit: Syllabus' }));
+  const dialog = screen.getByRole('dialog', { name: 'Edit before accepting' });
+  const box = within(dialog).getByLabelText('Fields (JSON)');
+  fireEvent.change(box, { target: { value: '{ "title": "Week 1: Halves" ' } });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Accept edited' }));
+  expect(within(dialog).getByText('That is not valid JSON.')).toBeInTheDocument();
+  fireEvent.change(box, { target: { value: '{ "title": "Week 1: Halves", "minutes": 30 }' } });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Accept edited' }));
+  await waitFor(() =>
+    expect(calls.filter((c) => c.command === 'draft.accept').at(-1)?.payload).toEqual({
+      id: 'd1',
+      data: { title: 'Week 1: Halves', minutes: 30 },
+    }),
+  );
+});
+
+test('inbox: empty when nothing waits', async () => {
+  signedInGuardian({ 'draft.list': [] });
+  renderAt(<DraftsInbox names={names} />);
+  expect(await screen.findByText('Inbox clear.')).toBeInTheDocument();
+});
+
+const rows: LogRow[] = [
+  {
+    id: 'l1',
+    at: '2026-11-13T15:00:00Z',
+    actor: 'user:g1',
+    who: 'Dana',
+    featureKey: 'syllabus',
+    mcpAppId: null,
+    dataClass: 'D1',
+    providerId: 'p2',
+    provider: 'Anthropic API',
+    local: false,
+    model: 'claude-haiku-5-5',
+    tokensIn: 1200,
+    tokensOut: 300,
+    costCents: 2,
+    outcome: 'ok',
+  },
+  {
+    id: 'l2',
+    at: '2026-11-13T14:00:00Z',
+    actor: 'plugin:org.example.reading',
+    who: 'Reading minutes',
+    featureKey: 'plugin:org.example.reading',
+    mcpAppId: null,
+    dataClass: 'D2',
+    providerId: null,
+    provider: null,
+    local: null,
+    model: null,
+    tokensIn: null,
+    tokensOut: null,
+    costCents: null,
+    outcome: 'denied_cloud_not_allowed',
+  },
+];
+
+test('log: who, what, where and outcome; filters go to the command; CSV download', async () => {
+  const calls = signedInGuardian({ 'ai.log': rows });
+  const features = [
+    { key: 'syllabus', label: 'Syllabus' },
+    { key: 'plugin:org.example.reading', label: 'Reading minutes' },
+  ];
+  const { container } = renderAt(<AiLog features={features} />);
+  const table = await screen.findByRole('table', { name: 'AI log' });
+  const first = within(table).getAllByRole('row')[1];
+  expect(first).toHaveTextContent('Dana');
+  expect(first).toHaveTextContent('Cloud · Anthropic API · claude-haiku-5-5');
+  expect(first).toHaveTextContent('1200 / 300');
+  expect(first).toHaveTextContent('$0.02');
+  expect(first).toHaveTextContent('Answered');
+  const second = within(table).getAllByRole('row')[2];
+  expect(second).toHaveTextContent('Reading minutes');
+  expect(second).toHaveTextContent('Refused: cloud not allowed');
+  expect(await axeViolations(container)).toEqual([]);
+
+  fireEvent.change(screen.getByLabelText('Outcome'), { target: { value: 'refused' } });
+  fireEvent.change(screen.getByLabelText('Feature or app'), { target: { value: 'plugin:org.example.reading' } });
+  fireEvent.change(screen.getByLabelText('From'), { target: { value: '2026-11-01' } });
+  await waitFor(() =>
+    expect(calls.filter((c) => c.command === 'ai.log').at(-1)?.payload).toEqual({
+      kind: 'refused',
+      feature: 'plugin:org.example.reading',
+      from: '2026-11-01',
+    }),
+  );
+
+  const download = screen.getByRole('button', { name: 'Download CSV' });
+  await waitFor(() => expect(download).toBeEnabled());
+  fireEvent.click(download);
+  const file = vi.mocked(saveFile).mock.calls.at(-1)?.[0];
+  expect(file?.fileName).toBe('ai-log.csv');
+  const csv = atob(file!.dataBase64);
+  expect(csv.split('\n')[0]).toContain('Who');
+  expect(csv).toContain('Dana');
+  expect(csv).toContain('Refused: cloud not allowed');
+});

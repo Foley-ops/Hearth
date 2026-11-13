@@ -201,10 +201,18 @@ async fn private_terms_set(ctx: Ctx, v: Value) -> CoreResult<Value> {
     ok(json!({ "terms": settings::set_private_terms(ctx.pool(), &actor, &r.terms).await? }))
 }
 
+/// The AI log (§7): every model call and refusal, newest first, filtered; metadata only.
+async fn log(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let actor = ctx.actor()?.clone();
+    let f: hearth_core::ai::ledger::LogFilter = parse(v)?;
+    ok(hearth_core::ai::ledger::list(ctx.pool(), &actor, &f).await?)
+}
+
 pub fn register(r: &mut Registry) {
     r.add("ai.run.poll", MinRole::Member, poll);
     r.add("ai.run.cancel", MinRole::Member, cancel);
     r.add("ai.settings", MinRole::Guardian, settings_get);
+    r.add("ai.log", MinRole::Guardian, log);
     r.add("ai.provider.add", MinRole::Guardian, provider_add);
     r.add("ai.provider.setKey", MinRole::Guardian, provider_set_key);
     r.add("ai.provider.remove", MinRole::Guardian, provider_remove);

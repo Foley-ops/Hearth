@@ -1,3 +1,5 @@
+import { AiLog } from './AiLog';
+import { DraftsInbox } from './DraftsInbox';
 import { useState, type FormEvent } from 'react';
 import type { ApiError } from '../../api/call';
 import { useCommand, useMutationCommand } from '../../api/hooks';
@@ -84,7 +86,21 @@ export interface AiOverview {
 }
 
 const INVALIDATE = ['ai.', 'draft.'];
-type Tab = 'providers' | 'features' | 'students' | 'apps';
+type Tab = 'providers' | 'features' | 'students' | 'apps' | 'inbox' | 'log';
+
+/** Names the inbox shows for features, plugins and providers. */
+function names(o: AiOverview) {
+  return {
+    features: Object.fromEntries(o.features.map((f) => [f.key, f.label])),
+    plugins: Object.fromEntries(o.plugins.map((p) => [p.pluginId, p.name])),
+    providers: Object.fromEntries(o.providers.map((p) => [p.id, { label: p.label, local: p.locality === 'local' }])),
+  };
+}
+
+const logFeatures = (o: AiOverview) => [
+  ...o.features.map((f) => ({ key: f.key, label: f.label })),
+  ...o.plugins.map((p) => ({ key: `plugin:${p.pluginId}`, label: p.name })),
+];
 
 const dollars = (cents: number) => `$${(cents / 100).toFixed(2)}`;
 
@@ -117,6 +133,8 @@ export function AISettings() {
           { value: 'features', label: t('aiSettings.tab_features') },
           { value: 'students', label: t('aiSettings.tab_students') },
           { value: 'apps', label: t('aiSettings.tab_apps') },
+          { value: 'inbox', label: t('aiSettings.tab_inbox') },
+          { value: 'log', label: t('aiSettings.tab_log') },
         ]}
       />
       <TabPanel idPrefix="ai" value={tab}>
@@ -125,6 +143,8 @@ export function AISettings() {
         {o && tab === 'features' && <FeaturesTab o={o} />}
         {o && tab === 'students' && <StudentsTab o={o} />}
         {tab === 'apps' && <AppsTab />}
+        {tab === 'inbox' && <DraftsInbox names={o && names(o)} />}
+        {o && tab === 'log' && <AiLog features={logFeatures(o)} />}
       </TabPanel>
     </div>
   );
