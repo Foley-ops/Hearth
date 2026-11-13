@@ -18,6 +18,7 @@
 use serde::{Deserialize, Serialize};
 
 pub mod anthropic;
+pub mod cache;
 pub mod features;
 pub mod gateway;
 mod http;

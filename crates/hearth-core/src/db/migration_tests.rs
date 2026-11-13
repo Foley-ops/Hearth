@@ -296,3 +296,23 @@ async fn m0035_ai_gateway() {
         .unwrap();
     assert_eq!(pk, ["household_id", "input_hash"]);
 }
+
+/// S298: prices, budgets and exact costs.
+#[tokio::test]
+async fn m0036_ai_cost() {
+    let pool = assert_tables(&["ai_provider", "ai_model", "ai_call_log"]).await;
+    for (table, col) in [
+        ("ai_provider", "monthly_budget_cents"),
+        ("ai_model", "price_in_cents_per_mtok"),
+        ("ai_model", "price_out_cents_per_mtok"),
+        ("ai_call_log", "cost_microcents"),
+    ] {
+        let n: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+            "SELECT COUNT(*) FROM pragma_table_info('{table}') WHERE name='{col}'"
+        )))
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(n, 1, "{table}.{col}");
+    }
+}

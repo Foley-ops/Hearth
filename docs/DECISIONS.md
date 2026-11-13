@@ -704,3 +704,18 @@ Decision: Each feature's prompt is `packs/ai/prompts/<feature>.md` in the AI_INT
 - **In the gateway:** `PromptInput::Template { feature, input }` renders the template into the user turn, and the template sets the output schema, fallback and length. The rendered text is then masked like any other request. The version tag (`feature@N`) goes into provenance and the input hash, so raising a version never reuses an answer to the old prompt; it is also the mock provider's prompt key. A plugin may use only templates marked `plugins: true`.
 - **Shipping:** templates are compiled in (`prompts::BUILTIN`, empty until the Phase 24 features), and a test fails if a file in `packs/ai/prompts` is missing from that list.
 Reason: S297. AI_INTEGRATION §4.4 (templates are versioned content) and §9.
+
+## ADR-097: Cache by masked input, budgets reserved in one statement, exact costs
+Date: 2026-11-13
+Decision:
+- **Cache:** answers are kept by input hash: SHA-256 of everything sent (masked) with the feature, prompt version, provider and model. They are kept masked and per household (ADR-084), at most 5,000 per household, oldest out first.
+  - Only cacheable features use it: never D2 or student features, nor answers that carry tool calls.
+  - The cache is consulted per model after the policy allowed it, so a feature turned off is never answered from it.
+  - A hit is logged `cache_hit`, restored with the request's labels, and marked `cached`.
+- **Budgets:** cloud only; local models are free. A provider may have a monthly budget (migration 0036, `ai_provider.monthly_budget_cents`), and a feature has one in its setting.
+  - When either is set, the call's log row is written with its most possible cost (input at four characters a token, plus all of `max_tokens`) by one `INSERT … SELECT … WHERE spent + estimate <= budget` statement, so calls made at once can never together go over.
+  - A call that would go over is refused before anything is sent, with "This month's AI budget for <name> is used up ($x of $y). It resets on <date>, or change it in Settings → AI.", and logged `denied_budget`.
+  - Months follow the household's time zone.
+  - A cloud model under a budget with no price set is refused, asking for its price.
+- **Prices and costs:** prices are what the guardian enters (cents per million tokens, on `ai_model`); Hearth ships no price list that would go stale. When the call ends, its real cost (tokens × price, exact, in `cost_microcents`; `cost_cents` rounded up for display) replaces the estimate. A failed call costs 0.
+Reason: S298. AI_INTEGRATION §4.4: caching ("repeat requests cost nothing") and cloud cost control (monthly budget per provider, a usage meter). The Check is `budget_exceeded_is_unavailable_with_clear_message`.

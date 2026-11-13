@@ -1,3 +1,4 @@
+CREATE INDEX ai_cache_by_household ON ai_cache(household_id, created_at);
 CREATE INDEX ai_call_log_by_household ON ai_call_log(household_id, at);
 CREATE INDEX ai_draft_inbox ON ai_draft(household_id, status, created_at);
 CREATE INDEX ai_model_by_provider ON ai_model(provider_id);
@@ -31,7 +32,7 @@ CREATE TABLE ai_cache (input_hash TEXT NOT NULL, household_id TEXT NOT NULL REFE
   PRIMARY KEY (household_id, input_hash));
 CREATE TABLE ai_call_log (id TEXT PRIMARY KEY, at TEXT NOT NULL, household_id TEXT NOT NULL REFERENCES household(id),
   actor TEXT NOT NULL, feature_key TEXT, mcp_app_id TEXT, data_class TEXT NOT NULL, provider_id TEXT, model TEXT,
-  tokens_in INTEGER, tokens_out INTEGER, cost_cents INTEGER, outcome TEXT NOT NULL);
+  tokens_in INTEGER, tokens_out INTEGER, cost_cents INTEGER, outcome TEXT NOT NULL, cost_microcents INTEGER);
 CREATE TABLE ai_draft (id TEXT PRIMARY KEY, household_id TEXT NOT NULL REFERENCES household(id),
   feature_key TEXT NOT NULL, target_type TEXT, target_id TEXT, payload_json TEXT NOT NULL,
   status TEXT NOT NULL CHECK (status IN ('pending','accepted','edited','discarded')),
@@ -42,10 +43,10 @@ CREATE TABLE ai_feature_setting (feature_key TEXT NOT NULL, household_id TEXT NO
   enabled INTEGER NOT NULL DEFAULT 0, model_id TEXT, allow_cloud_class TEXT, monthly_budget_cents INTEGER,
   PRIMARY KEY (feature_key, household_id));
 CREATE TABLE ai_model (id TEXT PRIMARY KEY, provider_id TEXT NOT NULL REFERENCES ai_provider(id) ON DELETE CASCADE,
-  name TEXT NOT NULL, tier TEXT, caps_json TEXT NOT NULL, probed_at TEXT);
+  name TEXT NOT NULL, tier TEXT, caps_json TEXT NOT NULL, probed_at TEXT, price_in_cents_per_mtok INTEGER, price_out_cents_per_mtok INTEGER);
 CREATE TABLE ai_provider (id TEXT PRIMARY KEY, household_id TEXT NOT NULL REFERENCES household(id),
   kind TEXT NOT NULL CHECK (kind IN ('openai_compat','anthropic')),
-  label TEXT NOT NULL, base_url TEXT NOT NULL, is_local INTEGER NOT NULL, secret_ref TEXT, created_at TEXT NOT NULL);
+  label TEXT NOT NULL, base_url TEXT NOT NULL, is_local INTEGER NOT NULL, secret_ref TEXT, created_at TEXT NOT NULL, monthly_budget_cents INTEGER);
 CREATE TABLE ai_student_setting (student_id TEXT NOT NULL REFERENCES student(id), feature_key TEXT NOT NULL,
   enabled INTEGER NOT NULL DEFAULT 0, daily_minutes INTEGER, PRIMARY KEY (student_id, feature_key));
 CREATE TABLE answer_key (id TEXT PRIMARY KEY, household_id TEXT NOT NULL REFERENCES household(id),

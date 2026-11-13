@@ -19,6 +19,7 @@ use serde_json::{Value, json};
 use sha2::Digest;
 
 use super::DataClass;
+use super::cache;
 use super::features::FeatureRef;
 use super::ledger::{self, CallRecord};
 use super::policy::{self, Candidate, PolicyInput, Requester};
@@ -285,7 +286,8 @@ impl Gateway {
         };
         let (system, messages) = (&system, &messages);
         let source = serde_json::to_string(&(system, messages, &call.tools)).unwrap_or_default();
-        let roster = Roster::load(&self.pool, &h, time::today(household::get(&self.pool, &h).await?.tz())).await?;
+        let tz = household::get(&self.pool, &h).await?.tz();
+        let roster = Roster::load(&self.pool, &h, time::today(tz)).await?;
         let pseudo = Pseudonymizer::new(&roster, &source);
         // A structured answer's schema is checked before any call.
         let validator = match &output {
@@ -301,6 +303,10 @@ impl Gateway {
             pseudo: &pseudo,
             prompt_key: version.clone().unwrap_or_else(|| format!("{}@0", spec.key)),
             prompt_version: version.clone(),
+            cacheable: spec.cacheable,
+            feature_label: label.clone(),
+            feature_budget_cents: setting.monthly_budget_cents,
+            tz,
         };
         let stream_to = sink.filter(|_| spec.stream && call.stream && matches!(output, OutputSpec::Text));
 
@@ -317,6 +323,17 @@ impl Gateway {
                     break;
                 }
                 Sent::Done(id, result, hash) => (id, result, hash),
+                Sent::Cached(hit) => {
+                    let mut out = hit.masked_output.clone();
+                    pseudo.unmask_value(&mut out);
+                    return Ok(AiResult {
+                        output: out,
+                        tool_calls: vec![],
+                        provenance: hit.provenance,
+                        cached: true,
+                        repaired: false,
+                    });
+                }
             };
             let r = match result {
                 Ok(r) => r,
@@ -332,14 +349,13 @@ impl Gateway {
             };
             let (OutputSpec::Json { fallback, .. }, Some(v)) = (&output, &validator) else {
                 ledger::finish(&self.pool, &id, "ok", r.usage).await?;
-                let text = Value::String(pseudo.unmask_text(&r.text));
-                return Ok(c.result(route, r, text, hash, false));
+                let text = Value::String(r.text.clone());
+                return self.answer(&c, route, r, text, hash, false).await;
             };
             let errors = match judge(&r, v) {
-                Ok(mut value) => {
+                Ok(value) => {
                     ledger::finish(&self.pool, &id, "ok", r.usage).await?;
-                    pseudo.unmask_value(&mut value);
-                    return Ok(c.result(route, r, value, hash, false));
+                    return self.answer(&c, route, r, value, hash, false).await;
                 }
                 Err(errors) => errors,
             };
@@ -348,17 +364,16 @@ impl Gateway {
             let mut again = req.clone();
             again.messages.push(validate::repair_message(&r.text, &errors));
             let (id2, r2) = match self.send(&c, route, again, None, sink).await? {
-                Sent::Expired => return Err(AiError::Timeout.into()),
+                Sent::Expired | Sent::Cached(_) => return Err(AiError::Timeout.into()),
                 Sent::Done(id2, Err(e), _) => {
                     ledger::finish(&self.pool, &id2, e.outcome(), Usage::default()).await?;
                     return Err(e.into());
                 }
                 Sent::Done(id2, Ok(r2), _) => (id2, r2),
             };
-            if let Ok(mut value) = judge(&r2, v) {
+            if let Ok(value) = judge(&r2, v) {
                 ledger::finish(&self.pool, &id2, "repaired", r2.usage).await?;
-                pseudo.unmask_value(&mut value);
-                return Ok(c.result(route, r2, value, hash, true));
+                return self.answer(&c, route, r2, value, hash, true).await;
             }
             // Still wrong: the feature's fallback.
             match fallback {
@@ -368,24 +383,23 @@ impl Gateway {
                 }
                 Fallback::Text => {
                     ledger::finish(&self.pool, &id2, "fallback_text", r2.usage).await?;
-                    let value = json!({ "text": pseudo.unmask_text(&r2.text), "unstructured": true });
-                    return Ok(c.result(route, r2, value, hash, true));
+                    let value = json!({ "text": r2.text.clone(), "unstructured": true });
+                    return self.answer(&c, route, r2, value, hash, true).await;
                 }
                 Fallback::Schema(simple) => {
                     ledger::finish(&self.pool, &id2, "invalid_output", r2.usage).await?;
                     let v3 = validate::compile(simple)?;
                     let req3 = c.request(route, system, messages, &call.tools, Some(simple), max_tokens);
                     match self.send(&c, route, req3, None, sink).await? {
-                        Sent::Expired => return Err(AiError::Timeout.into()),
+                        Sent::Expired | Sent::Cached(_) => return Err(AiError::Timeout.into()),
                         Sent::Done(id3, Err(e), _) => {
                             ledger::finish(&self.pool, &id3, e.outcome(), Usage::default()).await?;
                             return Err(e.into());
                         }
                         Sent::Done(id3, Ok(r3), _) => match judge(&r3, &v3) {
-                            Ok(mut value) => {
+                            Ok(value) => {
                                 ledger::finish(&self.pool, &id3, "fallback_schema", r3.usage).await?;
-                                pseudo.unmask_value(&mut value);
-                                return Ok(c.result(route, r3, value, hash, true));
+                                return self.answer(&c, route, r3, value, hash, true).await;
                             }
                             Err(_) => {
                                 ledger::finish(&self.pool, &id3, "invalid_output", r3.usage).await?;
@@ -446,6 +460,10 @@ struct Attempt<'a> {
     pseudo: &'a Pseudonymizer,
     prompt_key: String,
     prompt_version: Option<String>,
+    cacheable: bool,
+    feature_label: String,
+    feature_budget_cents: Option<i64>,
+    tz: chrono_tz::Tz,
 }
 
 /// How an attempt went.
@@ -453,6 +471,8 @@ enum Sent {
     /// The deadline had passed; nothing was sent.
     Expired,
     Done(ledger::CallId, Result<ChatResponse, AiError>, String),
+    /// The household asked this before; the answer is still masked.
+    Cached(cache::Cached),
 }
 
 impl Attempt<'_> {
@@ -530,6 +550,26 @@ impl Attempt<'_> {
 }
 
 impl Gateway {
+    /// The answer, names restored; a cacheable feature's masked answer is kept for next time.
+    async fn answer(
+        &self,
+        c: &Attempt<'_>,
+        route: &RouteRow,
+        r: ChatResponse,
+        masked: Value,
+        hash: String,
+        repaired: bool,
+    ) -> CoreResult<AiResult> {
+        let mut out = masked.clone();
+        c.pseudo.unmask_value(&mut out);
+        let result = c.result(route, r, out, hash, repaired);
+        if c.cacheable && result.tool_calls.is_empty() {
+            let kept = cache::Cached { masked_output: masked, provenance: result.provenance.clone() };
+            cache::put(&self.pool, c.h, c.setting_key, &result.provenance.input_hash, &kept).await?;
+        }
+        Ok(result)
+    }
+
     /// Mask, scan, log and send one request to one model. The caller finishes the log row.
     async fn send(
         &self,
@@ -552,6 +592,12 @@ impl Gateway {
             ));
         }
         let hash = input_hash(c.setting_key, c.prompt_version.as_deref(), &route.provider.id, &req);
+        if c.cacheable
+            && let Some(hit) = cache::get(&self.pool, c.h, &hash).await?
+        {
+            ledger::record(&self.pool, &c.record(route), "cache_hit").await?;
+            return Ok(Sent::Cached(hit));
+        }
         // The deadline, if any, bounds the whole call.
         let now = Instant::now();
         if let Some(d) = c.deadline {
@@ -560,7 +606,43 @@ impl Gateway {
             }
             req.timeout = req.timeout.min(d - now);
         }
-        let id = ledger::begin(&self.pool, &c.record(route)).await?;
+        // A cloud call holds its most possible cost against the month's budgets.
+        let cloud = route.provider.locality == super::Locality::Cloud;
+        let budgeted = route.provider_budget_cents.is_some() || c.feature_budget_cents.is_some();
+        let prices = route.price_in.zip(route.price_out);
+        let id = match (cloud, budgeted, prices) {
+            (true, true, None) => {
+                ledger::record(&self.pool, &c.record(route), "denied_budget").await?;
+                return Err(CoreError::Unavailable(format!(
+                    "Set {}'s price in Settings → AI to use it with a budget.",
+                    route.model
+                )));
+            }
+            (true, true, Some((pi, po))) => {
+                let chars =
+                    serde_json::to_string(&(&req.system, &req.messages, &req.tools)).map(|s| s.len()).unwrap_or(0);
+                let (month_start_utc, resets_on) = ledger::month_start_utc(chrono::Utc::now(), c.tz);
+                let res = ledger::Reservation {
+                    provider_id: route.provider.id.clone(),
+                    provider_label: route.provider.label.clone(),
+                    provider_budget_cents: route.provider_budget_cents,
+                    feature_key: c.setting_key.to_string(),
+                    feature_label: c.feature_label.clone(),
+                    feature_budget_cents: c.feature_budget_cents,
+                    estimate_microcents: ledger::estimate_microcents(chars, req.max_tokens, pi, po),
+                    month_start_utc,
+                    resets_on,
+                };
+                match ledger::begin_reserved(&self.pool, &c.record(route), &res).await? {
+                    Ok(id) => id,
+                    Err(hit) => {
+                        ledger::record(&self.pool, &c.record(route), "denied_budget").await?;
+                        return Err(CoreError::Unavailable(hit.message()));
+                    }
+                }
+            }
+            _ => ledger::begin(&self.pool, &c.record(route)).await?,
+        };
         if let Some(s) = sink {
             s.set_call(Some(id.clone()));
         }
@@ -598,6 +680,14 @@ impl Gateway {
         };
         if let Some(s) = sink {
             s.set_call(None);
+        }
+        // The real cost replaces the estimate (nothing is billed for a failed call).
+        if cloud && let Some((pi, po)) = prices {
+            let cost = match &result {
+                Ok(r) => ledger::cost_microcents(r.usage, Some(pi), Some(po)).unwrap_or(0),
+                Err(_) => 0,
+            };
+            ledger::set_cost(&self.pool, &id, cost).await?;
         }
         Ok(Sent::Done(id, result, hash))
     }
@@ -1125,5 +1215,191 @@ pub(crate) mod tests {
         other.feature = FeatureRef::Spec(lookup("test_echo").unwrap());
         assert!(matches!(g.gw.call(other, None).await, Err(CoreError::Invalid { .. })));
         assert_eq!(m.requests().len(), 0);
+    }
+
+    // ---- S298: cache, budget, log
+
+    /// A cloud model with prices (cents per million tokens) and an optional provider budget.
+    async fn cloud_model(
+        g: &G,
+        price: Option<(i64, i64)>,
+        provider_budget: Option<i64>,
+        reply: MockReply,
+    ) -> (String, Arc<MockProvider>) {
+        let (p, m) = model(g, "https://api.example.com/v1", "Anthropic API", Some(caps_all())).await;
+        sqlx::query("UPDATE ai_model SET price_in_cents_per_mtok=?, price_out_cents_per_mtok=? WHERE id=?")
+            .bind(price.map(|x| x.0))
+            .bind(price.map(|x| x.1))
+            .bind(&m)
+            .execute(&g.pool)
+            .await
+            .unwrap();
+        sqlx::query("UPDATE ai_provider SET monthly_budget_cents=? WHERE id=?")
+            .bind(provider_budget)
+            .bind(&p)
+            .execute(&g.pool)
+            .await
+            .unwrap();
+        let mock = Arc::new(MockProvider::new("c", Locality::Cloud).on("test_echo@0", [reply]));
+        g.gw.set_factory(Arc::new(MockFactory::one(&p, mock.clone())));
+        turn_on(g, "test_echo", Some(DataClass::D1), None).await;
+        (p, mock)
+    }
+
+    async fn spend(g: &G, provider: &str, feature: &str, microcents: i64) {
+        sqlx::query(
+            "INSERT INTO ai_call_log (id, at, household_id, actor, feature_key, data_class, provider_id, cost_microcents, outcome)
+             VALUES (?, ?, ?, 'user:x', ?, 'D1', ?, ?, 'ok')",
+        )
+        .bind(crate::ids::new_id())
+        .bind(time::now_iso())
+        .bind(&g.actor.household_id)
+        .bind(feature)
+        .bind(provider)
+        .bind(microcents)
+        .execute(&g.pool)
+        .await
+        .unwrap();
+    }
+
+    /// S298 check: an exhausted budget is a clear "unavailable", and nothing is sent.
+    #[tokio::test]
+    async fn budget_exceeded_is_unavailable_with_clear_message() {
+        let g = setup().await;
+        let (p, mock) = cloud_model(&g, Some((300, 1500)), Some(5), MockReply::Text("hi".into())).await;
+        spend(&g, &p, "test_echo", 5_000_000).await;
+        let e = g.gw.call(call(&g, "test_echo", "Hello"), None).await.unwrap_err();
+        let CoreError::Unavailable(m) = e else { panic!("{e:?}") };
+        assert!(m.contains("Anthropic API") && m.contains("$0.05 of $0.05") && m.contains("It resets on"), "{m}");
+        assert_eq!(mock.requests().len(), 0);
+        let denied: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM ai_call_log WHERE outcome='denied_budget'")
+            .fetch_one(&g.pool)
+            .await
+            .unwrap();
+        assert_eq!(denied, 1);
+    }
+
+    #[tokio::test]
+    async fn feature_budget_same() {
+        let g = setup().await;
+        let (p, mock) = cloud_model(&g, Some((300, 1500)), None, MockReply::Text("hi".into())).await;
+        let s = FeatureSetting {
+            enabled: true,
+            allow_cloud: Some(DataClass::D1),
+            model_id: None,
+            monthly_budget_cents: Some(2),
+        };
+        save_setting(&g.pool, &g.actor, "test_echo", &s).await.unwrap();
+        spend(&g, &p, "test_echo", 2_000_000).await;
+        let e = g.gw.call(call(&g, "test_echo", "Hello"), None).await.unwrap_err();
+        assert!(matches!(e, CoreError::Unavailable(ref m) if m.contains("Test echo")), "{e:?}");
+        assert_eq!(mock.requests().len(), 0);
+    }
+
+    #[tokio::test]
+    async fn local_ignores_budget() {
+        let g = setup().await;
+        let (p, _) = model(&g, "http://localhost:1/v1", "a", Some(caps_all())).await;
+        sqlx::query("UPDATE ai_provider SET monthly_budget_cents=0 WHERE id=?")
+            .bind(&p)
+            .execute(&g.pool)
+            .await
+            .unwrap();
+        let m = Arc::new(MockProvider::new("a", Locality::Local).on("test_echo@0", [MockReply::Text("free".into())]));
+        g.gw.set_factory(Arc::new(MockFactory::one(&p, m)));
+        turn_on(&g, "test_echo", None, None).await;
+        assert_eq!(g.gw.call(call(&g, "test_echo", "x"), None).await.unwrap().output, json!("free"));
+    }
+
+    #[tokio::test]
+    async fn budget_without_price_refused() {
+        let g = setup().await;
+        let (_, mock) = cloud_model(&g, None, Some(500), MockReply::Text("hi".into())).await;
+        let e = g.gw.call(call(&g, "test_echo", "Hello"), None).await.unwrap_err();
+        assert!(matches!(e, CoreError::Unavailable(ref m) if m.contains("price")), "{e:?}");
+        assert_eq!(mock.requests().len(), 0);
+    }
+
+    /// Ten calls at once against a budget that holds three: exactly three are sent.
+    #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+    async fn ten_concurrent_calls_budget_for_three_sends_three() {
+        let g = setup().await;
+        // Each call can cost at most 256 tokens × 1200 = 307,200 microcents; the budget is 1¢.
+        let (_, mock) = cloud_model(&g, Some((0, 1200)), Some(1), MockReply::Hang).await;
+        let mut handles = vec![];
+        for _ in 0..10 {
+            let gw = g.gw.clone();
+            let mut c = call(&g, "test_echo", "Hello");
+            c.deadline = Some(Instant::now() + Duration::from_millis(500));
+            handles.push(tokio::spawn(async move { gw.call(c, None).await }));
+        }
+        for h in handles {
+            let _ = h.await.unwrap();
+        }
+        assert_eq!(mock.requests().len(), 3);
+        let denied: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM ai_call_log WHERE outcome='denied_budget'")
+            .fetch_one(&g.pool)
+            .await
+            .unwrap();
+        assert_eq!(denied, 7);
+    }
+
+    #[tokio::test]
+    async fn actual_cost_replaces_estimate() {
+        let g = setup().await;
+        let usage = Usage { input_tokens: Some(1000), output_tokens: Some(100) };
+        let (_, _) = cloud_model(
+            &g,
+            Some((300, 1500)),
+            Some(100),
+            MockReply::Usage(Box::new(MockReply::Text("hi".into())), usage),
+        )
+        .await;
+        g.gw.call(call(&g, "test_echo", "Hello"), None).await.unwrap();
+        let (cost, cents): (i64, i64) =
+            sqlx::query_as("SELECT cost_microcents, cost_cents FROM ai_call_log WHERE outcome='ok'")
+                .fetch_one(&g.pool)
+                .await
+                .unwrap();
+        assert_eq!((cost, cents), (1000 * 300 + 100 * 1500, 1));
+    }
+
+    #[tokio::test]
+    async fn cache_hit_skips_provider() {
+        let g = setup().await;
+        let (p, _) = model(&g, "http://localhost:1/v1", "a", Some(caps_all())).await;
+        let m = Arc::new(
+            MockProvider::new("a", Locality::Local).on("test_echo@0", [MockReply::Text("Student A, hello".into())]),
+        );
+        g.gw.set_factory(Arc::new(MockFactory::one(&p, m.clone())));
+        turn_on(&g, "test_echo", None, None).await;
+        let first = g.gw.call(call(&g, "test_echo", "Greet Eli"), None).await.unwrap();
+        let again = g.gw.call(call(&g, "test_echo", "Greet Eli"), None).await.unwrap();
+        assert_eq!((first.cached, again.cached), (false, true));
+        assert_eq!(again.output, json!("Eli, hello"), "names restored from the masked copy");
+        assert_eq!(m.requests().len(), 1);
+        assert_eq!(outcomes(&g.pool).await, ["ok", "cache_hit"]);
+        let kept: String = sqlx::query_scalar("SELECT output_json FROM ai_cache").fetch_one(&g.pool).await.unwrap();
+        assert!(!kept.contains("Eli"), "the cache keeps the masked answer: {kept}");
+        // Student work (D2) is never cached.
+        let m2 = Arc::new(MockProvider::new("a", Locality::Local).on("test_guardian@0", [MockReply::Text("x".into())]));
+        g.gw.set_factory(Arc::new(MockFactory::one(&p, m2)));
+        turn_on(&g, "test_guardian", None, None).await;
+        g.gw.call(call(&g, "test_guardian", "y"), None).await.unwrap();
+        let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM ai_cache").fetch_one(&g.pool).await.unwrap();
+        assert_eq!(n, 1);
+    }
+
+    #[tokio::test]
+    async fn disabled_feature_gets_no_cache() {
+        let g = setup().await;
+        let (p, _) = model(&g, "http://localhost:1/v1", "a", Some(caps_all())).await;
+        let m = Arc::new(MockProvider::new("a", Locality::Local).on("test_echo@0", [MockReply::Text("hi".into())]));
+        g.gw.set_factory(Arc::new(MockFactory::one(&p, m)));
+        turn_on(&g, "test_echo", None, None).await;
+        g.gw.call(call(&g, "test_echo", "x"), None).await.unwrap();
+        save_setting(&g.pool, &g.actor, "test_echo", &FeatureSetting::default()).await.unwrap();
+        let e = g.gw.call(call(&g, "test_echo", "x"), None).await.unwrap_err();
+        assert!(matches!(e, CoreError::Unavailable(ref s) if s.contains("turned off")), "{e:?}");
     }
 }

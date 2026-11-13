@@ -23,15 +23,20 @@ pub struct RouteRow {
     pub tier: Option<Tier>,
     /// `None` until probed.
     pub caps: Option<Caps>,
+    /// Cents per million tokens, as the guardian entered them.
+    pub price_in: Option<i64>,
+    pub price_out: Option<i64>,
+    pub provider_budget_cents: Option<i64>,
 }
 
-type ModelRow = (String, String, String, Option<String>, String, Option<String>);
+type ModelRow = (String, String, String, Option<String>, String, Option<String>, Option<i64>, Option<i64>, Option<i64>);
 
 /// Every model of the household, with its provider.
 pub async fn load_routes(pool: &Pool, household_id: &str) -> CoreResult<Vec<RouteRow>> {
     let providers = providers::rows(pool, household_id).await?;
     let models: Vec<ModelRow> = sqlx::query_as(
-        "SELECT m.id, m.provider_id, m.name, m.tier, m.caps_json, m.probed_at FROM ai_model m
+        "SELECT m.id, m.provider_id, m.name, m.tier, m.caps_json, m.probed_at, m.price_in_cents_per_mtok,
+                m.price_out_cents_per_mtok, p.monthly_budget_cents FROM ai_model m
          JOIN ai_provider p ON p.id = m.provider_id WHERE p.household_id=? ORDER BY m.name, m.id",
     )
     .bind(household_id)
@@ -39,11 +44,20 @@ pub async fn load_routes(pool: &Pool, household_id: &str) -> CoreResult<Vec<Rout
     .await?;
     Ok(models
         .into_iter()
-        .filter_map(|(id, provider_id, name, tier, caps, probed)| {
+        .filter_map(|(id, provider_id, name, tier, caps, probed, price_in, price_out, provider_budget_cents)| {
             let provider = providers.iter().find(|p| p.id == provider_id)?.clone();
             let tier = tier.and_then(|t| serde_json::from_value(serde_json::Value::String(t)).ok());
             let caps = probed.and_then(|_| serde_json::from_str::<Caps>(&caps).ok());
-            Some(RouteRow { provider, model_id: id, model: name, tier, caps })
+            Some(RouteRow {
+                provider,
+                model_id: id,
+                model: name,
+                tier,
+                caps,
+                price_in,
+                price_out,
+                provider_budget_cents,
+            })
         })
         .collect())
 }
@@ -123,6 +137,9 @@ pub(crate) mod tests {
             model: id.into(),
             tier,
             caps: probed.then(|| Caps { tools: true, json_schema: true, images: true, ..Default::default() }),
+            price_in: None,
+            price_out: None,
+            provider_budget_cents: None,
         }
     }
 

@@ -59,6 +59,153 @@ pub async fn begin(pool: &Pool, r: &CallRecord<'_>) -> CoreResult<CallId> {
     insert(pool, r, "started").await
 }
 
+/// A cloud call's budget check, made when its log row is written (AI_INTEGRATION §4.4).
+#[derive(Debug, Clone)]
+pub struct Reservation {
+    pub provider_id: String,
+    pub provider_label: String,
+    pub provider_budget_cents: Option<i64>,
+    pub feature_key: String,
+    pub feature_label: String,
+    pub feature_budget_cents: Option<i64>,
+    /// The most this call could cost; replaced by the real cost when it ends.
+    pub estimate_microcents: i64,
+    /// The start of this month in the household's time zone, as UTC.
+    pub month_start_utc: String,
+    /// The first day of next month, in the household's time zone.
+    pub resets_on: chrono::NaiveDate,
+}
+
+/// Which budget a call would go over.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BudgetHit {
+    pub label: String,
+    pub spent_cents: i64,
+    pub limit_cents: i64,
+    pub resets_on: chrono::NaiveDate,
+}
+
+impl BudgetHit {
+    pub fn message(&self) -> String {
+        let dollars = |c: i64| format!("${}.{:02}", c / 100, c % 100);
+        format!(
+            "This month's AI budget for {} is used up ({} of {}). It resets on {}, or change it in Settings → AI.",
+            self.label,
+            dollars(self.spent_cents.min(self.limit_cents)),
+            dollars(self.limit_cents),
+            self.resets_on.format("%b %-d")
+        )
+    }
+}
+
+/// Tokens × cents per million tokens = microcents (exact). `None` without prices.
+pub fn cost_microcents(u: Usage, price_in: Option<i64>, price_out: Option<i64>) -> Option<i64> {
+    let (pi, po) = (price_in?, price_out?);
+    Some(i64::from(u.input_tokens.unwrap_or(0)) * pi + i64::from(u.output_tokens.unwrap_or(0)) * po)
+}
+
+/// The most a call can cost: its input at about four characters a token, and all of `max_tokens`.
+pub fn estimate_microcents(input_chars: usize, max_tokens: u32, price_in: i64, price_out: i64) -> i64 {
+    input_chars.div_ceil(4) as i64 * price_in + i64::from(max_tokens) * price_out
+}
+
+/// The start of `now`'s month in `tz`, as a UTC timestamp, and the first day of the next month.
+pub fn month_start_utc(now: chrono::DateTime<chrono::Utc>, tz: chrono_tz::Tz) -> (String, chrono::NaiveDate) {
+    use chrono::{Datelike, TimeZone};
+    let local = now.with_timezone(&tz).date_naive();
+    let first = local.with_day(1).expect("first of the month");
+    let next = if first.month() == 12 {
+        chrono::NaiveDate::from_ymd_opt(first.year() + 1, 1, 1)
+    } else {
+        chrono::NaiveDate::from_ymd_opt(first.year(), first.month() + 1, 1)
+    }
+    .expect("next month");
+    let midnight = first.and_hms_opt(0, 0, 0).expect("midnight");
+    let start = tz
+        .from_local_datetime(&midnight)
+        .earliest()
+        .map(|t| t.with_timezone(&chrono::Utc))
+        .unwrap_or_else(|| midnight.and_utc());
+    (start.format("%Y-%m-%dT%H:%M:%SZ").to_string(), next)
+}
+
+async fn spent(pool: &Pool, household_id: &str, column: &str, value: &str, since: &str) -> CoreResult<i64> {
+    let sql = format!(
+        "SELECT COALESCE(SUM(cost_microcents), 0) FROM ai_call_log WHERE household_id=? AND {column}=? AND at >= ?"
+    );
+    Ok(sqlx::query_scalar(sqlx::AssertSqlSafe(sql)).bind(household_id).bind(value).bind(since).fetch_one(pool).await?)
+}
+
+/// Log a call about to reach a cloud provider, holding its estimated cost against the provider's
+/// and the feature's budgets in the same statement, so calls made at once cannot together go over.
+/// `Err(hit)` when either budget would be exceeded; nothing is logged then.
+pub async fn begin_reserved(
+    pool: &Pool,
+    r: &CallRecord<'_>,
+    res: &Reservation,
+) -> CoreResult<Result<CallId, BudgetHit>> {
+    let id = ids::new_id();
+    let done = sqlx::query(
+        "INSERT INTO ai_call_log (id, at, household_id, actor, feature_key, mcp_app_id, data_class, provider_id, model, cost_microcents, outcome)
+         SELECT ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, 'started'
+         WHERE (?11 IS NULL OR (SELECT COALESCE(SUM(cost_microcents), 0) FROM ai_call_log
+                                WHERE household_id = ?3 AND provider_id = ?8 AND at >= ?13) + ?10 <= ?11 * 1000000)
+           AND (?12 IS NULL OR (SELECT COALESCE(SUM(cost_microcents), 0) FROM ai_call_log
+                                WHERE household_id = ?3 AND feature_key = ?5 AND at >= ?13) + ?10 <= ?12 * 1000000)",
+    )
+    .bind(&id)
+    .bind(time::now_iso())
+    .bind(r.household_id)
+    .bind(&r.actor)
+    .bind(r.feature_key)
+    .bind(r.mcp_app_id)
+    .bind(r.data_class.as_str())
+    .bind(r.provider_id)
+    .bind(r.model)
+    .bind(res.estimate_microcents)
+    .bind(res.provider_budget_cents)
+    .bind(res.feature_budget_cents)
+    .bind(&res.month_start_utc)
+    .execute(pool)
+    .await?
+    .rows_affected();
+    if done == 1 {
+        return Ok(Ok(CallId(id)));
+    }
+    // Which budget: the provider's first.
+    let cents = |m: i64| (m + 999_999) / 1_000_000;
+    if let Some(limit) = res.provider_budget_cents {
+        let s = spent(pool, r.household_id, "provider_id", &res.provider_id, &res.month_start_utc).await?;
+        if s + res.estimate_microcents > limit * 1_000_000 {
+            return Ok(Err(BudgetHit {
+                label: res.provider_label.clone(),
+                spent_cents: cents(s),
+                limit_cents: limit,
+                resets_on: res.resets_on,
+            }));
+        }
+    }
+    let limit = res.feature_budget_cents.unwrap_or(0);
+    let s = spent(pool, r.household_id, "feature_key", &res.feature_key, &res.month_start_utc).await?;
+    Ok(Err(BudgetHit {
+        label: res.feature_label.clone(),
+        spent_cents: cents(s),
+        limit_cents: limit,
+        resets_on: res.resets_on,
+    }))
+}
+
+/// Replace a call's estimated cost with its real one (0 when it failed: nothing was billed).
+pub async fn set_cost(pool: &Pool, id: &CallId, microcents: i64) -> CoreResult<()> {
+    sqlx::query("UPDATE ai_call_log SET cost_microcents=?, cost_cents=? WHERE id=?")
+        .bind(microcents)
+        .bind((microcents + 999_999) / 1_000_000)
+        .bind(&id.0)
+        .execute(pool)
+        .await?;
+    Ok(())
+}
+
 /// Set a started call's outcome and token counts.
 pub async fn finish(pool: &Pool, id: &CallId, outcome: &str, usage: Usage) -> CoreResult<()> {
     sqlx::query("UPDATE ai_call_log SET outcome=?, tokens_in=?, tokens_out=? WHERE id=?")
@@ -112,6 +259,43 @@ mod tests {
         assert_eq!(
             rows,
             [("ok".into(), Some(10), Some(3), "D0".into()), ("denied_feature_off".into(), None, None, "D0".into())]
+        );
+    }
+
+    #[test]
+    fn costs_and_estimates_are_exact() {
+        let u = Usage { input_tokens: Some(1000), output_tokens: Some(200) };
+        // $3 / $15 per million tokens = 300 / 1500 cents per million.
+        assert_eq!(cost_microcents(u, Some(300), Some(1500)), Some(1000 * 300 + 200 * 1500));
+        assert_eq!(cost_microcents(u, None, Some(1500)), None);
+        assert_eq!(estimate_microcents(40, 100, 300, 1500), 10 * 300 + 100 * 1500);
+    }
+
+    #[test]
+    fn month_boundary_in_household_tz() {
+        use chrono::TimeZone;
+        let tz: chrono_tz::Tz = "America/Chicago".parse().unwrap();
+        // 03:00 UTC on Dec 1 is still Nov 30 in Chicago: the month is November.
+        let now = chrono::Utc.with_ymd_and_hms(2026, 12, 1, 3, 0, 0).unwrap();
+        let (start, next) = month_start_utc(now, tz);
+        assert_eq!(start, "2026-11-01T05:00:00Z");
+        assert_eq!(next, chrono::NaiveDate::from_ymd_opt(2026, 12, 1).unwrap());
+        let (start, next) = month_start_utc(chrono::Utc.with_ymd_and_hms(2026, 12, 15, 12, 0, 0).unwrap(), tz);
+        assert_eq!(start, "2026-12-01T06:00:00Z");
+        assert_eq!(next, chrono::NaiveDate::from_ymd_opt(2027, 1, 1).unwrap());
+    }
+
+    #[test]
+    fn budget_message_in_plain_words() {
+        let hit = BudgetHit {
+            label: "Anthropic API".into(),
+            spent_cents: 7,
+            limit_cents: 5,
+            resets_on: chrono::NaiveDate::from_ymd_opt(2026, 12, 1).unwrap(),
+        };
+        assert_eq!(
+            hit.message(),
+            "This month's AI budget for Anthropic API is used up ($0.05 of $0.05). It resets on Dec 1, or change it in Settings → AI."
         );
     }
 }
