@@ -141,6 +141,9 @@ CREATE TABLE lesson (id TEXT PRIMARY KEY, unit_id TEXT NOT NULL REFERENCES unit(
   position INTEGER NOT NULL, title TEXT NOT NULL, objectives TEXT, est_minutes INTEGER,
   status TEXT NOT NULL DEFAULT 'planned' CHECK (status IN ('planned','in_progress','done','skipped')),
   created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE TABLE metric_snapshot (student_id TEXT NOT NULL REFERENCES student(id), metric_key TEXT NOT NULL,
+  range_key TEXT NOT NULL, computed_at TEXT NOT NULL, json TEXT NOT NULL,
+  PRIMARY KEY (student_id, metric_key, range_key));
 CREATE TABLE note (id TEXT PRIMARY KEY, household_id TEXT NOT NULL REFERENCES household(id),
   student_id TEXT NOT NULL REFERENCES student(id), subject_id TEXT REFERENCES subject(id),
   body TEXT NOT NULL DEFAULT '', on_date TEXT NOT NULL, created_by TEXT, created_at TEXT NOT NULL);
