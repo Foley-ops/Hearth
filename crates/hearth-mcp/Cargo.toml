@@ -1,0 +1,39 @@
+[package]
+name = "hearth-mcp"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[lib]
+path = "src/lib.rs"
+
+# Launched by an AI app on this computer; connects to the running desktop app (S309).
+[[bin]]
+name = "hearth-mcp"
+path = "src/bin/hearth_mcp.rs"
+
+[dependencies]
+hearth-api = { version = "0.6.0", path = "../hearth-api" }
+hearth-core = { version = "0.6.0", path = "../hearth-core" }
+# Pinned exactly: the SDK sits behind `surface::McpSurface` (ADR-103).
+rmcp = { version = "=3.10.0", default-features = false, features = ["server", "transport-io", "transport-streamable-http-server"] }
+axum = "0.8.9"
+http = "1"
+tokio = { version = "1.54.1", features = ["rt-multi-thread", "macros", "net", "io-util", "io-std", "sync", "time"] }
+tokio-util = "0.7"
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = "1.0.154"
+tracing = "0.1.44"
+dirs = "7.0.0"
+# OAuth token introspection for hosted mode (S311).
+reqwest = { version = "0.13.5", default-features = false, features = ["json", "rustls"] }
+sha2 = "0.11.1"
+hex = "0.4.3"
+
+[dev-dependencies]
+hearth-api = { version = "0.6.0", path = "../hearth-api", features = ["testkit"] }
+rmcp = { version = "=3.10.0", default-features = false, features = ["server", "client", "transport-io", "transport-child-process", "transport-streamable-http-server", "transport-streamable-http-client-reqwest"] }
+reqwest = { version = "0.13.5", default-features = false, features = ["json", "rustls"] }

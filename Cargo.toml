@@ -11,6 +11,7 @@ members = [
   "crates/hearth-feedwatch",
   "crates/hearth-community-client",
   "crates/hearth-discovery",
+  "crates/hearth-mcp",
 ]
 
 [workspace.package]
