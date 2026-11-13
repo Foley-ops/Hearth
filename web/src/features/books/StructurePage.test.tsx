@@ -1,5 +1,5 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { expect, test } from 'vitest';
+import { expect, test, vi } from 'vitest';
 import { axeViolations } from '../../test/axe';
 import { renderRoutes, signedInGuardian } from '../../test/render';
 import { prealgebra, tree } from './BooksPage.test';
@@ -45,4 +45,31 @@ test('quick entry form and editable tree', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Delete Chapter 3' }));
   await waitFor(() => expect(calls.some((c) => c.command === 'structure.deleteNode')).toBe(true));
   expect(await axeViolations(container)).toEqual([]);
+});
+
+test('share as a self-checked .hpack, and imported packs show their review status', async () => {
+  const calls = signedInGuardian({
+    'textbook.list': [{ ...prealgebra, structurePackId: 'review:unreviewed' }],
+    'structure.get': tree,
+    'structure.exportPack': { fileName: 'prealgebra.structure.hpack', mime: 'application/zip', dataBase64: 'UEs=' },
+  });
+  const created = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:x');
+  vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+  const { container } = renderRoutes(
+    [{ path: '/books/textbooks/:id/structure', element: <StructurePage /> }],
+    '/books/textbooks/tb1/structure',
+  );
+  expect(await screen.findByText('Shared structure · unreviewed')).toBeInTheDocument();
+  fireEvent.click(screen.getByLabelText('I checked it against my copy'));
+  fireEvent.click(screen.getByRole('button', { name: 'Share as pack (.hpack)' }));
+  await waitFor(() =>
+    expect(calls).toContainEqual({
+      command: 'structure.exportPack',
+      payload: { textbookId: 'tb1', reviewStatus: 'self_checked', format: 'hpack' },
+    }),
+  );
+  await waitFor(() => expect(created).toHaveBeenCalled());
+  expect(await axeViolations(container)).toEqual([]);
+  vi.restoreAllMocks();
 });

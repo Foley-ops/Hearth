@@ -268,22 +268,57 @@ async fn structure_set_status(ctx: Ctx, v: Value) -> CoreResult<Value> {
 #[serde(rename_all = "camelCase")]
 struct ImportReq {
     textbook_id: String,
+    /// The JSON document, or…
+    #[serde(default)]
     pack: Value,
+    /// …an `.hpack` file, base64-encoded.
+    data_base64: Option<String>,
 }
 
 async fn structure_import(ctx: Ctx, v: Value) -> CoreResult<Value> {
     let actor = ctx.actor()?.clone();
     let r: ImportReq = parse(v)?;
-    ok(pack::import(ctx.pool(), &actor, &r.textbook_id, &r.pack).await?)
+    let doc = match &r.data_base64 {
+        Some(b) => {
+            use base64::Engine;
+            let bytes = base64::engine::general_purpose::STANDARD
+                .decode(b.as_bytes())
+                .map_err(|_| CoreError::invalid("file", "The file could not be read"))?;
+            pack::from_hpack(&bytes)?
+        }
+        None => r.pack,
+    };
+    ok(pack::import(ctx.pool(), &actor, &r.textbook_id, &doc).await?)
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ExportReq {
+    textbook_id: String,
+    review_status: Option<String>,
+    /// "json" (default) returns the document; "hpack" returns a shareable content-pack file.
+    format: Option<String>,
 }
 
 async fn structure_export(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    use base64::Engine;
     let actor = ctx.actor()?.clone();
-    let r: TextbookReq = parse(v)?;
+    let r: ExportReq = parse(v)?;
     if actor.is_student() {
         return Err(CoreError::forbidden("guardian only"));
     }
-    ok(pack::export(ctx.pool(), &actor, &r.textbook_id).await?)
+    let doc = pack::export(ctx.pool(), &actor, &r.textbook_id, r.review_status.as_deref()).await?;
+    if r.format.as_deref() != Some("hpack") {
+        return ok(doc);
+    }
+    let title = doc["book"]["title"].as_str().unwrap_or("textbook").to_string();
+    let bytes = pack::to_hpack(&doc, &title)?;
+    let slug: String = title.to_lowercase().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect();
+    ok(serde_json::json!({
+        "fileName": format!("{}.structure.hpack", slug.trim_matches('-')),
+        "mime": "application/zip",
+        "dataBase64": base64::engine::general_purpose::STANDARD.encode(bytes),
+    }))
 }
 
 pub fn register(r: &mut Registry) {

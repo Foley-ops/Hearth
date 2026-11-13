@@ -446,7 +446,14 @@
     "kind_problem_set": "Problem set",
     "kind_page_range": "Pages",
     "kind_lesson_step": "Step",
-    "inLabel": "in {label}"
+    "inLabel": "in {label}",
+    "selfChecked": "I checked it against my copy",
+    "share": "Share as pack (.hpack)",
+    "review_unreviewed": "Shared structure · unreviewed",
+    "review_self_checked": "Shared structure · checked by the sharer",
+    "review_community_reviewed": "Shared structure · community reviewed",
+    "review_verified": "Shared structure · verified",
+    "reviewBody": "Imported from a shared pack. Check chapter and page numbers against your copy before you build assignments."
   },
   "reading": {
     "thisTerm": "{n} books this term",

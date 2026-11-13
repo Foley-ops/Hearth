@@ -22,6 +22,8 @@ export interface Textbook {
   book: Book;
   companions: string[];
   courseTitle: string | null;
+  /** "review:<status>" once a shared structure pack was imported. */
+  structurePackId?: string | null;
 }
 
 export interface StructureNode {

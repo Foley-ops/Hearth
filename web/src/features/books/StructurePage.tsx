@@ -2,7 +2,8 @@ import { useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router';
 import { call, type ApiError } from '../../api/call';
 import { useCommand, useMutationCommand } from '../../api/hooks';
-import { Button, Card, Checkbox, EmptyState, Field, useToast } from '../../components';
+import { Button, Card, Checkbox, EmptyState, Field, Pill, useToast } from '../../components';
+import { fileToBase64, saveFile, type FilePayload } from '../../lib/download';
 import { t } from '../../i18n';
 import type { StructureNode, Textbook } from './types';
 
@@ -215,9 +216,19 @@ export function StructurePage() {
   const tree = useCommand<StructureNode[]>('structure.get', { textbookId: id });
   const book = tb.data?.find((x) => x.id === id);
   const addChapter = useMutationCommand('structure.upsertNode', ['structure.', 'textbook.']);
+  const [checked, setChecked] = useState(false);
+  const reviewStatus = checked ? 'self_checked' : 'unreviewed';
+  const review = book?.structurePackId?.startsWith('review:') ? book.structurePackId.slice(7) : null;
+  const sharePack = async () => {
+    try {
+      saveFile(await call<FilePayload>('structure.exportPack', { textbookId: id, reviewStatus, format: 'hpack' }));
+    } catch (err) {
+      toast.show((err as ApiError).message, { tone: 'error' });
+    }
+  };
   const exportPack = async () => {
     try {
-      const pack = await call('structure.exportPack', { textbookId: id });
+      const pack = await call('structure.exportPack', { textbookId: id, reviewStatus });
       const url = URL.createObjectURL(new Blob([JSON.stringify(pack, null, 2)], { type: 'application/json' }));
       const a = document.createElement('a');
       a.href = url;
@@ -230,8 +241,11 @@ export function StructurePage() {
   };
   const importPack = async (file: File) => {
     try {
-      await call('structure.importPack', { textbookId: id, pack: JSON.parse(await file.text()) });
-      await tree.refetch();
+      const payload = file.name.endsWith('.hpack')
+        ? { textbookId: id, dataBase64: await fileToBase64(file) }
+        : { textbookId: id, pack: JSON.parse(await file.text()) };
+      await call('structure.importPack', payload);
+      await Promise.all([tree.refetch(), tb.refetch()]);
       toast.show(t('structure.imported'));
     } catch (err) {
       toast.show(err instanceof SyntaxError ? t('structure.badJson') : (err as ApiError).message, { tone: 'error' });
@@ -248,20 +262,36 @@ export function StructurePage() {
           <h1>{t('structure.title', { book: book?.book.title ?? '' })}</h1>
         </div>
         <div className="row">
+          <Checkbox
+            label={t('structure.selfChecked')}
+            checked={checked}
+            onChange={(e) => setChecked(e.target.checked)}
+          />
           <Button onClick={() => void exportPack()} disabled={nodes.length === 0}>
             {t('structure.export')}
+          </Button>
+          <Button onClick={() => void sharePack()} disabled={nodes.length === 0}>
+            {t('structure.share')}
           </Button>
           <label className="btn">
             {t('structure.import')}
             <input
               className="visually-hidden"
               type="file"
-              accept="application/json,.json"
+              accept="application/json,.json,.hpack"
               onChange={(e) => e.target.files?.[0] && void importPack(e.target.files[0])}
             />
           </label>
         </div>
       </header>
+      {review && (
+        <p className="row">
+          <Pill tone={review === 'verified' || review === 'community_reviewed' ? 'success' : 'warn'}>
+            {t(`structure.review_${review}`)}
+          </Pill>
+          <span className="small muted">{t('structure.reviewBody')}</span>
+        </p>
+      )}
       <QuickEntryForm textbookId={id} hasNodes={nodes.length > 0} />
       <Card title={t('structure.treeTitle')}>
         {nodes.length === 0 ? (
