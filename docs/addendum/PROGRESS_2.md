@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, answer IDEA.md questions 1–10 and IDEA_ADDENDUM.md questions 11–15.
 
-**Current step:** S283
+**Current step:** S284
 
 ## Starting point (S233)
 
@@ -246,7 +246,7 @@ New deferrals this plan will need (logged when their steps run): the maintainers
 - [x] S280 · Student progress view — e353af5
 - [x] S281 · Today integration — d598a85
 - [x] S282 · Plugin slot — 0ed7cd3
-- [ ] S283 · Seed data for demo
+- [x] S283 · Seed data for demo — e20cbc9
 - [ ] S284 · Analytics end-to-end
 - [ ] S285 · Phase gate 21 and v0.6.0
 

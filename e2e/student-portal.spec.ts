@@ -80,7 +80,8 @@ test('student answers, adds a photo, turns in; guardian grades; student sees the
     ],
   });
   const work = await api<{ id: string; title: string }[]>(page, 'assignment.list', { studentId: eli });
-  const assignment = work.find((a) => a.title.includes('1.1'))!;
+  // The demo seed has its own Prealgebra sections; this is the one generated above.
+  const assignment = work.find((a) => a.title.includes('1.1') && !a.title.startsWith('Prealgebra'))!;
   await signOut(page);
 
   // Student on a tablet: PIN sign-in, two answers (one right, one wrong), a photo, turn in.
