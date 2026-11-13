@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, answer IDEA.md questions 1–10 and IDEA_ADDENDUM.md questions 11–15.
 
-**Current step:** S243
+**Current step:** S244
 
 ## Starting point (S233)
 
@@ -203,7 +203,7 @@ New deferrals this plan will need (logged when their steps run): the maintainers
 - [x] S240 · Namespacing — 4c0effe
 - [x] S241 · Disable, uninstall, update semantics — 78d2f6d
 - [x] S242 · Signing — db5ecc4
-- [ ] S243 · Host runtime limits
+- [x] S243 · Host runtime limits — a10df24
 - [ ] S244 · Host functions: query and draft
 - [ ] S245 · Drafts inbox (shared)
 - [ ] S246 · Host functions: storage, http, log, now
@@ -388,3 +388,4 @@ Q15: code plugins reach Hearth only through capability-checked host functions. T
 - S234/S237: Plugin API v1 has no `assessment` content kind; assessment packs keep the pre-v1 manifest. Proposal for v1.1: add `assessments` (directory of assessment packs) to `provides`.
 - S238: PLUGIN_API §5 says report layouts "read from approved data" but defines no binding; v1 layouts are static UI documents and data-driven reports come from code plugins (`run_report`). A v1.1 binding (entity, fields, filter, needing `read:` capabilities) would let content packs ship live reports.
 - S241: On a hosted Hearth, `pack.install` stays operator-only, because pack definitions are shared catalogs. Once code plugins move to `pack.*` (S243), a hosted household cannot install a code plugin itself. Allowing code-only packages (no `provides`) per household would fix that, but it is outside S241.
+- S244: `read:progress` is in the capability vocabulary but has no `hearth_query` view yet; it is added with the progress analytics (Phase 21, S259+). Until then a query for `progress` fails with "progress cannot be read".

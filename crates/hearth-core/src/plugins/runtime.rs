@@ -256,4 +256,72 @@ pub(crate) mod tests {
         let student = Actor { role: crate::auth::Role::Student, student_id: Some(w.eli.clone()), ..w.actor.clone() };
         assert!(action(&pool, &b, &student, json!({})).await.is_err(), "students never run plugins");
     }
+
+    /// The S244 check: a missing capability is denied, the call aborts, and the denial is logged.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn a_missing_capability_is_denied_and_logged() {
+        let pool = open_in_memory().await.unwrap();
+        let w = week(&pool).await;
+        let b = blobs();
+        install_probe(&pool, &b, &w.actor, &["read:schedule"], json!({})).await;
+        let e =
+            action(&pool, &b, &w.actor, json!({ "call": "query", "input": { "entity": "grades" } })).await.unwrap_err();
+        assert!(matches!(e, CoreError::Forbidden(_)), "{e:?}");
+        assert!(e.to_string().contains("read:grades"), "{e}");
+        let e = action(
+            &pool,
+            &b,
+            &w.actor,
+            json!({ "call": "draft", "input": { "entity": "schedule", "op": "create", "data": {} } }),
+        )
+        .await
+        .unwrap_err();
+        assert!(e.to_string().contains("draft:schedule"), "{e}");
+        let logged = crate::plugins::audit_log::list(&pool, &w.actor, Some(PROBE), 10).await.unwrap();
+        let denied: Vec<_> =
+            logged.iter().filter(|c| !c.allowed).map(|c| c.capability.clone().unwrap_or_default()).collect();
+        assert_eq!(denied.len(), 2);
+        assert!(denied.contains(&"read:grades".to_string()) && denied.contains(&"draft:schedule".to_string()));
+        let drafts: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM ai_draft").fetch_one(&pool).await.unwrap();
+        assert_eq!(drafts, 0);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn granted_reads_return_rows_and_drafts_wait_for_the_guardian() {
+        let pool = open_in_memory().await.unwrap();
+        let w = week(&pool).await;
+        let b = blobs();
+        install_probe(&pool, &b, &w.actor, &["read:students", "draft:schedule"], json!({})).await;
+        let out = action(
+            &pool,
+            &b,
+            &w.actor,
+            json!({ "call": "query", "input": { "entity": "students", "fields": ["displayName"] } }),
+        )
+        .await
+        .unwrap();
+        assert!(!out.output["result"]["rows"].as_array().unwrap().is_empty());
+        let blocks_before: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM schedule_block").fetch_one(&pool).await.unwrap();
+        let data = json!({ "title": "Nature walk", "startAt": "2026-11-13T09:00:00", "durationMin": 30 });
+        let out = action(
+            &pool,
+            &b,
+            &w.actor,
+            json!({ "call": "draft", "input": { "entity": "schedule", "op": "create", "data": data } }),
+        )
+        .await
+        .unwrap();
+        let id = out.output["result"]["draft_id"].as_str().unwrap().to_string();
+        let (status, source, plugin): (String, String, String) =
+            sqlx::query_as("SELECT status, source, plugin_id FROM ai_draft WHERE id=?")
+                .bind(&id)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!((status.as_str(), source.as_str(), plugin.as_str()), ("pending", "plugin", PROBE));
+        let blocks_after: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM schedule_block").fetch_one(&pool).await.unwrap();
+        assert_eq!(blocks_before, blocks_after, "plugins never write directly");
+    }
 }

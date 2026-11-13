@@ -13,6 +13,7 @@ mod host_fns;
 pub mod install;
 pub mod manifest;
 pub mod package;
+pub mod query;
 pub mod runtime;
 pub mod signing;
 

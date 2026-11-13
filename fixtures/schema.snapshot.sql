@@ -1,3 +1,4 @@
+CREATE INDEX ai_draft_inbox ON ai_draft(household_id, status, created_at);
 CREATE INDEX assessment_attempt_student ON assessment_attempt(student_id, started_at);
 CREATE INDEX audit_log_household ON audit_log(household_id);
 CREATE UNIQUE INDEX block_lane_uq ON block_lane(block_id, IFNULL(student_id, ''));
@@ -12,6 +13,12 @@ CREATE INDEX resource_source_pack ON resource(source_pack_id);
 CREATE INDEX schedule_block_source_pack ON schedule_block(source_pack_id);
 CREATE INDEX study_source_pack ON study(source_pack_id);
 CREATE INDEX transcript_entry_student ON transcript_entry(student_id, school_year);
+CREATE TABLE ai_draft (id TEXT PRIMARY KEY, household_id TEXT NOT NULL REFERENCES household(id),
+  feature_key TEXT NOT NULL, target_type TEXT, target_id TEXT, payload_json TEXT NOT NULL,
+  status TEXT NOT NULL CHECK (status IN ('pending','accepted','edited','discarded')),
+  provider_id TEXT, model TEXT, prompt_version TEXT, input_hash TEXT, created_at TEXT NOT NULL,
+  decided_at TEXT, decided_by TEXT,
+  source TEXT NOT NULL DEFAULT 'ai' CHECK (source IN ('plugin','ai')), plugin_id TEXT);
 CREATE TABLE answer_key (id TEXT PRIMARY KEY, household_id TEXT NOT NULL REFERENCES household(id),
   textbook_id TEXT NOT NULL, problem_label TEXT NOT NULL, answer TEXT NOT NULL,
   require_lowest_terms INTEGER NOT NULL DEFAULT 0, UNIQUE (textbook_id, problem_label));

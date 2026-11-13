@@ -16,6 +16,7 @@ pub mod compliance;
 pub mod config;
 pub mod courses;
 pub mod db;
+pub mod drafts;
 pub mod error;
 pub mod export;
 pub mod grading;
