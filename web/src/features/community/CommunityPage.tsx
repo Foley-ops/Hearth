@@ -1,7 +1,8 @@
 import { useState, type FormEvent } from 'react';
+import { Link } from 'react-router';
 import { call, type ApiError } from '../../api/call';
 import { useCommand, useMutationCommand } from '../../api/hooks';
-import { Button, Card, EmptyState, Field, useToast } from '../../components';
+import { Button, Card, Checkbox, EmptyState, Field, useToast } from '../../components';
 import { t } from '../../i18n';
 import { shortDate } from '../../lib/time';
 import './community.css';
@@ -43,7 +44,11 @@ function SignIn({ homeserver, onDone }: { homeserver: string; onDone: () => void
     e.preventDefault();
     const f = new FormData(e.currentTarget);
     try {
-      await call('community.signIn', { username: f.get('username'), password: f.get('password') });
+      await call('community.signIn', {
+        username: f.get('username'),
+        password: f.get('password'),
+        acceptConduct: f.get('acceptConduct') === 'on',
+      });
       onDone();
     } catch (err) {
       setError((err as ApiError).message);
@@ -61,6 +66,8 @@ function SignIn({ homeserver, onDone }: { homeserver: string; onDone: () => void
           autoComplete="current-password"
           required
         />
+        <Checkbox name="acceptConduct" required label={t('community.acceptConduct')} />
+        <Link to="/community/conduct">{t('community.readConduct')}</Link>
         {error && (
           <p className="error" role="alert">
             {error}
@@ -142,8 +149,81 @@ function SharedCard({ s }: { s: Shared }) {
   );
 }
 
+function MessageActions({
+  m,
+  roomId,
+  moderator,
+  onDone,
+}: {
+  m: Message;
+  roomId: string;
+  moderator: boolean;
+  onDone: () => void;
+}) {
+  const toast = useToast();
+  const act = async (command: string, payload: Record<string, unknown>, msg: string) => {
+    try {
+      await call(command, payload);
+      toast.show(msg);
+      onDone();
+    } catch (err) {
+      toast.show((err as ApiError).message, { tone: 'error' });
+    }
+  };
+  const who = `: ${m.sender}`;
+  return (
+    <span className="row message-actions">
+      <Button
+        size="small"
+        onClick={() => {
+          const reason = window.prompt(t('community.reportReason')) ?? '';
+          void act('community.report', { roomId, eventId: m.eventId, reason }, t('community.reported'));
+        }}
+      >
+        {t('community.report')}
+        <span className="visually-hidden">{who}</span>
+      </Button>
+      <Button
+        size="small"
+        onClick={() => void act('community.block', { userId: m.sender }, t('community.blockedMsg', { who: m.sender }))}
+      >
+        {t('community.block')}
+        <span className="visually-hidden">{who}</span>
+      </Button>
+      {moderator && (
+        <>
+          <Button
+            size="small"
+            onClick={() =>
+              void act('community.takeDown', { roomId, eventId: m.eventId, reason: '' }, t('community.takenDown'))
+            }
+          >
+            {t('community.takeDown')}
+            <span className="visually-hidden">{who}</span>
+          </Button>
+          <Button
+            size="small"
+            onClick={() =>
+              void act(
+                'community.removeMember',
+                { roomId, userId: m.sender, reason: '' },
+                t('community.removed', { who: m.sender }),
+              )
+            }
+          >
+            {t('community.remove')}
+            <span className="visually-hidden">{who}</span>
+          </Button>
+        </>
+      )}
+    </span>
+  );
+}
+
 function RoomView({ room, me }: { room: Room; me: string | null }) {
   const toast = useToast();
+  const level = useCommand<{ level: number; moderator: boolean }>('community.myLevel', { roomId: room.roomId });
+  const moderator = !!level.data?.moderator;
   const messages = useCommand<Message[]>('community.messages', { roomId: room.roomId }, { refetchInterval: 15_000 });
   const packs = useCommand<Pack[]>('pack.list', {});
   const [text, setText] = useState('');
@@ -189,6 +269,9 @@ function RoomView({ room, me }: { room: Room; me: string | null }) {
           <li key={m.eventId} className={m.sender === me ? 'mine' : ''}>
             <span className="small muted">{m.sender}</span>
             {m.hearth ? <SharedCard s={m.hearth} /> : <span>{m.body}</span>}
+            {m.sender !== me && (
+              <MessageActions m={m} roomId={room.roomId} moderator={moderator} onDone={() => void messages.refetch()} />
+            )}
           </li>
         ))}
       </ol>
@@ -226,6 +309,22 @@ function RoomView({ room, me }: { room: Room; me: string | null }) {
             </Button>
           ))}
         </div>
+      )}
+      {moderator && (
+        <form
+          className="community-form"
+          onSubmit={(e) => {
+            e.preventDefault();
+            const f = new FormData(e.currentTarget);
+            void run(() =>
+              call('community.setModerator', { roomId: room.roomId, userId: f.get('userId'), moderator: true }),
+            );
+            e.currentTarget.reset();
+          }}
+        >
+          <Field label={t('community.makeModerator')} name="userId" hint={t('community.parentIdHint')} required />
+          <Button type="submit">{t('community.addModerator')}</Button>
+        </form>
       )}
       {panel === 'event' && (
         <form className="community-form" onSubmit={postEvent}>
@@ -282,7 +381,9 @@ export function CommunityPage() {
           </Button>
         )}
       </header>
-      <p className="muted small">{t('community.body')}</p>
+      <p className="muted small">
+        {t('community.body')} <Link to="/community/conduct">{t('community.conductLink')}</Link>
+      </p>
       {s && !s.configured && <EmptyState>{t('community.notConfigured')}</EmptyState>}
       {s?.configured && !s.signedIn && <SignIn homeserver={s.homeserver ?? ''} onDone={() => void status.refetch()} />}
       {s?.signedIn && (

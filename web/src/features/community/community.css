@@ -61,3 +61,11 @@
   align-items: end;
   flex-wrap: wrap;
 }
+.message-actions {
+  gap: 4px;
+  flex-wrap: wrap;
+}
+.conduct {
+  display: grid;
+  gap: 8px;
+}

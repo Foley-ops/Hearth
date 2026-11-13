@@ -17,9 +17,21 @@ pub const TOKEN: &str = "tok-ana";
 pub struct MockRoom {
     pub name: Option<String>,
     pub topic: Option<String>,
-    pub messages: Vec<(String, String, Option<Value>)>,
+    /// (event id, sender, body, Hearth payload)
+    pub messages: Vec<(String, String, String, Option<Value>)>,
     pub invited: Vec<String>,
     pub direct: bool,
+    pub power_users: BTreeMap<String, i64>,
+    pub kicked: Vec<(String, Option<String>)>,
+}
+
+impl MockRoom {
+    /// A message from someone else (for block and moderation tests).
+    pub fn say(&mut self, sender: &str, body: &str) -> String {
+        let id = format!("$ev{}", self.messages.len() + 1);
+        self.messages.push((id.clone(), sender.into(), body.into(), None));
+        id
+    }
 }
 
 #[derive(Debug, Default)]
@@ -27,6 +39,9 @@ pub struct State {
     pub rooms: BTreeMap<String, MockRoom>,
     pub logins: usize,
     pub requests: Vec<String>,
+    pub ignored: Option<Value>,
+    /// (room, event, reason)
+    pub reports: Vec<(String, String, Option<String>)>,
 }
 
 pub type Shared = Arc<Mutex<State>>;
@@ -88,6 +103,59 @@ async fn handle(st: Shared, method: Method, uri: Uri, headers: HeaderMap, body: 
         ("GET", ["_matrix", "client", _, "joined_rooms"]) => {
             ok(json!({ "joined_rooms": s.rooms.keys().collect::<Vec<_>>() }))
         }
+        ("GET", ["_matrix", "client", _, "rooms", room, "state", "m.room.power_levels", ..]) => {
+            let Some(r) = s.rooms.get(*room) else { return err(StatusCode::FORBIDDEN, "M_FORBIDDEN", "Not joined") };
+            let mut users = json!({ USER: 100 });
+            for (u, l) in &r.power_users {
+                users[u] = json!(l);
+            }
+            ok(json!({ "users": users, "users_default": 0, "kick": 50, "redact": 50, "ban": 50 }))
+        }
+        ("PUT", ["_matrix", "client", _, "rooms", room, "state", "m.room.power_levels", ..]) => {
+            let Some(r) = s.rooms.get_mut(*room) else {
+                return err(StatusCode::FORBIDDEN, "M_FORBIDDEN", "Not joined");
+            };
+            r.power_users = body["users"]
+                .as_object()
+                .map(|m| {
+                    m.iter()
+                        .filter(|(k, _)| k.as_str() != USER)
+                        .map(|(k, v)| (k.clone(), v.as_i64().unwrap_or(0)))
+                        .collect()
+                })
+                .unwrap_or_default();
+            ok(json!({ "event_id": "$pl" }))
+        }
+        ("POST", ["_matrix", "client", _, "rooms", room, "report", event]) => {
+            let entry = (room.to_string(), event.to_string(), body["reason"].as_str().map(str::to_string));
+            s.reports.push(entry);
+            ok(json!({}))
+        }
+        ("POST", ["_matrix", "client", _, "rooms", room, "kick"]) => {
+            let Some(r) = s.rooms.get_mut(*room) else {
+                return err(StatusCode::FORBIDDEN, "M_FORBIDDEN", "Not joined");
+            };
+            r.kicked.push((
+                body["user_id"].as_str().unwrap_or("").to_string(),
+                body["reason"].as_str().map(str::to_string),
+            ));
+            ok(json!({}))
+        }
+        ("PUT", ["_matrix", "client", _, "rooms", room, "redact", event, _txn]) => {
+            let Some(r) = s.rooms.get_mut(*room) else {
+                return err(StatusCode::FORBIDDEN, "M_FORBIDDEN", "Not joined");
+            };
+            r.messages.retain(|m| m.0 != *event);
+            ok(json!({ "event_id": "$redaction" }))
+        }
+        ("GET", ["_matrix", "client", _, "user", _, "account_data", "m.ignored_user_list"]) => match &s.ignored {
+            Some(v) => ok(v.clone()),
+            None => err(StatusCode::NOT_FOUND, "M_NOT_FOUND", "No account data"),
+        },
+        ("PUT", ["_matrix", "client", _, "user", _, "account_data", "m.ignored_user_list"]) => {
+            s.ignored = Some(body);
+            ok(json!({}))
+        }
         ("GET", ["_matrix", "client", _, "rooms", room, "state", kind, ..]) => {
             let Some(r) = s.rooms.get(*room) else { return err(StatusCode::FORBIDDEN, "M_FORBIDDEN", "Not joined") };
             match (*kind, r.name.as_ref(), r.topic.as_ref()) {
@@ -103,6 +171,7 @@ async fn handle(st: Shared, method: Method, uri: Uri, headers: HeaderMap, body: 
             let id = format!("$ev{}", r.messages.len() + 1);
             r.messages.push((
                 id.clone(),
+                USER.to_string(),
                 body["body"].as_str().unwrap_or("").to_string(),
                 body.get("org.hearth").cloned(),
             ));
@@ -115,13 +184,13 @@ async fn handle(st: Shared, method: Method, uri: Uri, headers: HeaderMap, body: 
                 .iter()
                 .enumerate()
                 .rev()
-                .map(|(i, (id, b, h))| {
+                .map(|(i, (id, sender, b, h))| {
                     let mut content = json!({ "msgtype": "m.text", "body": b });
                     if let Some(h) = h {
                         content["org.hearth"] = h.clone();
                     }
                     json!({
-                        "type": "m.room.message", "event_id": id, "sender": USER, "room_id": room,
+                        "type": "m.room.message", "event_id": id, "sender": sender, "room_id": room,
                         "origin_server_ts": 1_763_000_000_000u64 + i as u64,
                         "content": content
                     })

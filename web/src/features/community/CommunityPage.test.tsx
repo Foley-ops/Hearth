@@ -3,6 +3,7 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { axeViolations } from '../../test/axe';
 import { renderRoutes, signedInGuardian } from '../../test/render';
 import { CommunityPage } from './CommunityPage';
+import { ConductPage } from './Conduct';
 
 afterEach(() => vi.restoreAllMocks());
 
@@ -29,9 +30,14 @@ test('sign in', async () => {
   const { container } = renderRoutes(routes, '/community');
   fireEvent.change(await screen.findByLabelText('Username'), { target: { value: 'ana' } });
   fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'pw' } });
+  expect(screen.getByRole('link', { name: 'Read the code of conduct' })).toHaveAttribute('href', '/community/conduct');
+  fireEvent.click(screen.getByLabelText('I agree to the community code of conduct'));
   fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
   await waitFor(() =>
-    expect(calls).toContainEqual({ command: 'community.signIn', payload: { username: 'ana', password: 'pw' } }),
+    expect(calls).toContainEqual({
+      command: 'community.signIn',
+      payload: { username: 'ana', password: 'pw', acceptConduct: true },
+    }),
   );
   expect(await axeViolations(container)).toEqual([]);
 });
@@ -67,7 +73,12 @@ test('rooms, messages, add a shared event to the calendar, install a shared pack
     'pack.install': { id: 'org.x', title: 'Nature Study' },
     'pack.list': [],
     'community.send': { eventId: '$4' },
+    'community.myLevel': { level: 100, moderator: true },
+    'community.report': { ok: true },
+    'community.block': ['@bo:hearth.test'],
+    'community.takeDown': { ok: true },
   });
+  vi.spyOn(window, 'prompt').mockReturnValue('Rude');
   const { container } = renderRoutes(routes, '/community');
   const log = await screen.findByRole('list', { name: 'Messages in Hill Country Co-op' });
   expect(await within(log).findByText('Hello!')).toBeInTheDocument();
@@ -85,6 +96,26 @@ test('rooms, messages, add a shared event to the calendar, install a shared pack
   );
   fireEvent.click(within(log).getByRole('button', { name: /Install pack ?: Nature Study/ }));
   await waitFor(() => expect(calls).toContainEqual({ command: 'pack.install', payload: { dataBase64: 'UEs=' } }));
+  const first = within(log).getAllByRole('listitem')[0];
+  fireEvent.click(within(first).getByRole('button', { name: /^Report ?: @bo:hearth.test$/ }));
+  await waitFor(() =>
+    expect(calls).toContainEqual({
+      command: 'community.report',
+      payload: { roomId: '!coop:hearth.test', eventId: '$1', reason: 'Rude' },
+    }),
+  );
+  fireEvent.click(within(first).getByRole('button', { name: /^Block ?: @bo:hearth.test$/ }));
+  await waitFor(() =>
+    expect(calls).toContainEqual({ command: 'community.block', payload: { userId: '@bo:hearth.test' } }),
+  );
+  fireEvent.click(within(first).getByRole('button', { name: /^Take down ?: @bo:hearth.test$/ }));
+  await waitFor(() =>
+    expect(calls).toContainEqual({
+      command: 'community.takeDown',
+      payload: { roomId: '!coop:hearth.test', eventId: '$1', reason: '' },
+    }),
+  );
+  expect(screen.getByLabelText('Make a parent a moderator')).toBeInTheDocument();
   fireEvent.change(screen.getByLabelText('Message'), { target: { value: 'See you there' } });
   fireEvent.click(screen.getByRole('button', { name: 'Send' }));
   await waitFor(() =>
@@ -95,5 +126,13 @@ test('rooms, messages, add a shared event to the calendar, install a shared pack
   );
   fireEvent.click(screen.getByRole('button', { name: 'Post a local event' }));
   expect(screen.getByText('A park or library name, not a home address')).toBeInTheDocument();
+  expect(await axeViolations(container)).toEqual([]);
+});
+
+test('the code of conduct page', async () => {
+  signedInGuardian({});
+  const { container } = renderRoutes([{ path: '/community/conduct', element: <ConductPage /> }], '/community/conduct');
+  expect(await screen.findByRole('heading', { name: 'Community code of conduct' })).toBeInTheDocument();
+  expect(screen.getByText(/never a home address/)).toBeInTheDocument();
   expect(await axeViolations(container)).toEqual([]);
 });

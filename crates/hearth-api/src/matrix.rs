@@ -229,6 +229,17 @@ pub const ROWS: &[Row] = &[
     ),
     ("community.sharePack", r#"{"roomId":"!coop:hearth.test","packId":"missing"}"#, [A, D, D, D]),
     ("community.shareLesson", r#"{"roomId":"!coop:hearth.test","lessonId":"$ELI_LESSON"}"#, [A, D, D, D]),
+    ("community.report", r#"{"roomId":"!coop:hearth.test","eventId":"$e1"}"#, [A, D, D, D]),
+    ("community.block", r#"{"userId":"@troll:hearth.test"}"#, [A, D, D, D]),
+    ("community.blocked", "{}", [A, D, D, D]),
+    ("community.myLevel", r#"{"roomId":"!coop:hearth.test"}"#, [A, D, D, D]),
+    (
+        "community.setModerator",
+        r#"{"roomId":"!coop:hearth.test","userId":"@bo:hearth.test","moderator":true}"#,
+        [A, D, D, D],
+    ),
+    ("community.removeMember", r#"{"roomId":"!coop:hearth.test","userId":"@bo:hearth.test"}"#, [A, D, D, D]),
+    ("community.takeDown", r#"{"roomId":"!coop:hearth.test","eventId":"$e1"}"#, [A, D, D, D]),
     // content packs
     ("pack.list", "{}", [A, D, D, D]),
     ("pack.install", r#"{"dataBase64":"bm90IGEgemlw"}"#, [A, D, D, D]),

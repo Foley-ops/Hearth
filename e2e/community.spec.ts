@@ -16,6 +16,13 @@ const COMMANDS = [
   'community.addEvent',
   'community.sharePack',
   'community.shareLesson',
+  'community.report',
+  'community.block',
+  'community.blocked',
+  'community.myLevel',
+  'community.setModerator',
+  'community.removeMember',
+  'community.takeDown',
 ];
 
 test('students are refused the community everywhere', async ({ page, server }) => {

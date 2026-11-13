@@ -11,6 +11,47 @@ use serde_json::{Value, json};
 use crate::registry::{Ctx, MinRole, Registry, ok, parse};
 
 pub const SESSION_PREFIX: &str = "community_session:";
+/// When this household first joined the community (for new-account limits).
+const FIRST_SEEN_PREFIX: &str = "community_first_seen:";
+/// The code of conduct version a guardian accepts at sign-in.
+pub const CONDUCT_VERSION: &str = "2026-11";
+/// How long an account counts as new.
+const NEW_ACCOUNT_DAYS: i64 = 7;
+
+/// (household, action) -> (window start, count)
+type Hits = std::collections::HashMap<(String, &'static str), (std::time::Instant, u32)>;
+static LIMITS: std::sync::OnceLock<std::sync::Mutex<Hits>> = std::sync::OnceLock::new();
+
+/// Per-household limits, tighter for the first week (spam and pile-ons from fresh accounts).
+async fn limit(ctx: &Ctx, action: &'static str) -> CoreResult<()> {
+    let actor = ctx.actor()?;
+    let first: Option<String> =
+        hearth_core::settings::get(ctx.pool(), &format!("{FIRST_SEEN_PREFIX}{}", actor.household_id)).await?;
+    let new = first
+        .and_then(|f| chrono::DateTime::parse_from_rfc3339(&f).ok())
+        .is_none_or(|f| (chrono::Utc::now() - f.to_utc()).num_days() < NEW_ACCOUNT_DAYS);
+    let (max, secs) = match (action, new) {
+        ("message", true) => (20, 3600),
+        ("message", false) => (200, 3600),
+        ("group", true) => (2, 86_400),
+        ("group", false) => (10, 86_400),
+        ("direct", true) => (5, 86_400),
+        (_, _) => (30, 86_400),
+    };
+    let mut hits = LIMITS.get_or_init(Default::default).lock().unwrap_or_else(|e| e.into_inner());
+    let now = std::time::Instant::now();
+    let e = hits.entry((actor.household_id.clone(), action)).or_insert((now, 0));
+    if now.duration_since(e.0).as_secs() >= secs {
+        *e = (now, 0);
+    }
+    e.1 += 1;
+    if e.1 > max {
+        let who = if new { "New community accounts" } else { "Accounts" };
+        let per = if secs == 3600 { "hour" } else { "day" };
+        return Err(CoreError::Conflict(format!("{who} can do this at most {max} times per {per}. Try again later.")));
+    }
+    Ok(())
+}
 
 fn key(household_id: &str) -> String {
     format!("{SESSION_PREFIX}{household_id}")
@@ -54,17 +95,29 @@ async fn status(ctx: Ctx, _: Value) -> CoreResult<Value> {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct SignIn {
     username: String,
     password: String,
+    /// The guardian ticked "I agree to the code of conduct".
+    #[serde(default)]
+    accept_conduct: bool,
 }
 
 async fn sign_in(ctx: Ctx, v: Value) -> CoreResult<Value> {
     let r: SignIn = parse(v)?;
     let actor = ctx.actor()?.clone();
+    if !r.accept_conduct {
+        return Err(CoreError::invalid("acceptConduct", "Agree to the community code of conduct to sign in"));
+    }
     let (_, s) = CommunityClient::login(&config(&ctx), &r.username, &r.password).await.map_err(map)?;
     hearth_core::settings::set(ctx.pool(), &key(&actor.household_id), &s).await?;
-    hearth_core::audit::record(ctx.pool(), Some(&actor), "community.signIn", s.user_id(), json!({})).await?;
+    let conduct = json!({ "conduct": CONDUCT_VERSION });
+    hearth_core::audit::record(ctx.pool(), Some(&actor), "community.signIn", s.user_id(), conduct).await?;
+    let first = format!("{FIRST_SEEN_PREFIX}{}", actor.household_id);
+    if hearth_core::settings::get::<String>(ctx.pool(), &first).await?.is_none() {
+        hearth_core::settings::set(ctx.pool(), &first, &hearth_core::time::now_iso()).await?;
+    }
     status(ctx, Value::Null).await
 }
 
@@ -86,7 +139,11 @@ struct RoomReq {
 
 async fn messages(ctx: Ctx, v: Value) -> CoreResult<Value> {
     let r: RoomReq = parse(v)?;
-    ok(client(&ctx).await?.messages(&r.room_id, 50).await.map_err(map)?)
+    let c = client(&ctx).await?;
+    let blocked = c.blocked().await.unwrap_or_default();
+    let mut list = c.messages(&r.room_id, 50).await.map_err(map)?;
+    list.retain(|m| !blocked.contains(&m.sender));
+    ok(list)
 }
 
 #[derive(Deserialize)]
@@ -98,6 +155,7 @@ struct SendReq {
 
 async fn send(ctx: Ctx, v: Value) -> CoreResult<Value> {
     let r: SendReq = parse(v)?;
+    limit(&ctx, "message").await?;
     ok(json!({ "eventId": client(&ctx).await?.send(&r.room_id, &r.body).await.map_err(map)? }))
 }
 
@@ -112,6 +170,7 @@ struct GroupReq {
 
 async fn create_group(ctx: Ctx, v: Value) -> CoreResult<Value> {
     let r: GroupReq = parse(v)?;
+    limit(&ctx, "group").await?;
     let id = client(&ctx).await?.create_group(&r.name, r.topic.as_deref(), &r.invite).await.map_err(map)?;
     ok(json!({ "roomId": id }))
 }
@@ -124,6 +183,7 @@ struct DirectReq {
 
 async fn start_direct(ctx: Ctx, v: Value) -> CoreResult<Value> {
     let r: DirectReq = parse(v)?;
+    limit(&ctx, "direct").await?;
     ok(json!({ "roomId": client(&ctx).await?.create_direct(r.user_id.trim()).await.map_err(map)? }))
 }
 
@@ -163,6 +223,7 @@ struct ShareEventReq {
 async fn share_event(ctx: Ctx, v: Value) -> CoreResult<Value> {
     let r: ShareEventReq = parse(v)?;
     check_event(&r.event)?;
+    limit(&ctx, "message").await?;
     let e = &r.event;
     let place = e.location.as_deref().map(|l| format!(" · {l}")).unwrap_or_default();
     let body = format!("📅 {} · {}{}", e.title.trim(), e.start, place);
@@ -213,6 +274,7 @@ struct SharePackReq {
 /// Share an installed content pack (data only) so another guardian can install it.
 async fn share_pack(ctx: Ctx, v: Value) -> CoreResult<Value> {
     let r: SharePackReq = parse(v)?;
+    limit(&ctx, "message").await?;
     let row: Option<(String, String, String)> =
         sqlx::query_as("SELECT title, version, manifest_json FROM pack WHERE id=? AND kind='content-pack'")
             .bind(&r.pack_id)
@@ -240,6 +302,7 @@ struct ShareLessonReq {
 async fn share_lesson(ctx: Ctx, v: Value) -> CoreResult<Value> {
     let actor = ctx.actor()?.clone();
     let r: ShareLessonReq = parse(v)?;
+    limit(&ctx, "message").await?;
     let l = hearth_core::lessons::get(ctx.pool(), &actor.household_id, &r.lesson_id).await?;
     let payload =
         json!({ "kind": "lesson", "title": l.title, "objectives": l.objectives, "estMinutes": l.est_minutes });
@@ -247,7 +310,94 @@ async fn share_lesson(ctx: Ctx, v: Value) -> CoreResult<Value> {
     ok(json!({ "eventId": client(&ctx).await?.send_hearth(&r.room_id, &body, payload).await.map_err(map)? }))
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ReportReq {
+    room_id: String,
+    event_id: String,
+    #[serde(default)]
+    reason: String,
+}
+
+async fn report(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let r: ReportReq = parse(v)?;
+    client(&ctx).await?.report(&r.room_id, &r.event_id, &r.reason).await.map_err(map)?;
+    let actor = ctx.actor()?.clone();
+    let room = json!({ "roomId": r.room_id });
+    hearth_core::audit::record(ctx.pool(), Some(&actor), "community.report", &r.event_id, room).await?;
+    ok(json!({ "ok": true }))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct BlockReq {
+    user_id: String,
+    #[serde(default = "yes")]
+    blocked: bool,
+}
+
+fn yes() -> bool {
+    true
+}
+
+async fn block(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let r: BlockReq = parse(v)?;
+    ok(client(&ctx).await?.set_blocked(&r.user_id, r.blocked).await.map_err(map)?)
+}
+
+async fn blocked(ctx: Ctx, _: Value) -> CoreResult<Value> {
+    ok(client(&ctx).await?.blocked().await.map_err(map)?)
+}
+
+async fn my_level(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let r: RoomReq = parse(v)?;
+    let level = client(&ctx).await?.my_level(&r.room_id).await.map_err(map)?;
+    ok(json!({ "level": level, "moderator": level >= hearth_community_client::MODERATOR_LEVEL }))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ModeratorReq {
+    room_id: String,
+    user_id: String,
+    moderator: bool,
+}
+
+async fn set_moderator(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let r: ModeratorReq = parse(v)?;
+    client(&ctx).await?.set_moderator(&r.room_id, &r.user_id, r.moderator).await.map_err(map)?;
+    ok(json!({ "ok": true }))
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct RemoveReq {
+    room_id: String,
+    user_id: String,
+    #[serde(default)]
+    reason: String,
+}
+
+async fn remove_member(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let r: RemoveReq = parse(v)?;
+    client(&ctx).await?.remove_member(&r.room_id, &r.user_id, &r.reason).await.map_err(map)?;
+    ok(json!({ "ok": true }))
+}
+
+async fn take_down(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let r: ReportReq = parse(v)?;
+    client(&ctx).await?.redact(&r.room_id, &r.event_id, &r.reason).await.map_err(map)?;
+    ok(json!({ "ok": true }))
+}
+
 pub fn register(r: &mut Registry) {
+    r.add("community.report", MinRole::Guardian, report);
+    r.add("community.block", MinRole::Guardian, block);
+    r.add("community.blocked", MinRole::Guardian, blocked);
+    r.add("community.myLevel", MinRole::Guardian, my_level);
+    r.add("community.setModerator", MinRole::Guardian, set_moderator);
+    r.add("community.removeMember", MinRole::Guardian, remove_member);
+    r.add("community.takeDown", MinRole::Guardian, take_down);
     r.add("community.status", MinRole::Guardian, status);
     r.add("community.signIn", MinRole::Guardian, sign_in);
     r.add("community.signOut", MinRole::Guardian, sign_out);
@@ -276,7 +426,11 @@ mod tests {
         let s = k.as_actor(&g, "community.status", json!({})).await.unwrap();
         assert_eq!((s["configured"].as_bool(), s["signedIn"].as_bool()), (Some(true), Some(false)));
         assert!(k.as_actor(&g, "community.rooms", json!({})).await.is_err(), "sign in first");
-        k.as_actor(&g, "community.signIn", json!({ "username": "ana", "password": "pw" })).await.unwrap();
+        let refused = k.as_actor(&g, "community.signIn", json!({ "username": "ana", "password": "pw" })).await;
+        assert!(refused.is_err_and(|e| e.to_string().contains("code of conduct")));
+        assert!(k.as_actor(&g, "community.rooms", json!({})).await.is_err(), "no conduct, no sign-in");
+        let ok_in = json!({ "username": "ana", "password": "pw", "acceptConduct": true });
+        k.as_actor(&g, "community.signIn", ok_in).await.unwrap();
         let rooms = k.as_actor(&g, "community.rooms", json!({})).await.unwrap();
         let room = rooms[0]["roomId"].as_str().unwrap().to_string();
         k.as_actor(&g, "community.send", json!({ "roomId": room, "body": "Hello co-op" })).await.unwrap();
@@ -302,8 +456,28 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(kept, 1);
+        // Moderation: block hides a sender, report reaches the server, moderators can take down.
+        let rude = st.lock().unwrap().rooms.get_mut(&room).unwrap().say("@troll:hearth.test", "rude");
+        let rep = json!({ "roomId": room, "eventId": rude, "reason": "Insults" });
+        k.as_actor(&g, "community.report", rep).await.unwrap();
+        assert_eq!(st.lock().unwrap().reports.len(), 1);
+        k.as_actor(&g, "community.block", json!({ "userId": "@troll:hearth.test" })).await.unwrap();
+        let msgs = k.as_actor(&g, "community.messages", json!({ "roomId": room })).await.unwrap();
+        assert!(!msgs.to_string().contains("@troll:hearth.test"), "blocked senders are hidden");
+        let lvl = k.as_actor(&g, "community.myLevel", json!({ "roomId": room })).await.unwrap();
+        assert_eq!(lvl["moderator"], true);
+        let m = json!({ "roomId": room, "userId": "@bo:hearth.test", "moderator": true });
+        k.as_actor(&g, "community.setModerator", m).await.unwrap();
+        let td = json!({ "roomId": room, "eventId": rude, "reason": "Conduct" });
+        k.as_actor(&g, "community.takeDown", td).await.unwrap();
+        let rm = json!({ "roomId": room, "userId": "@troll:hearth.test" });
+        k.as_actor(&g, "community.removeMember", rm).await.unwrap();
+        // New accounts: at most 2 groups a day (one was made above).
+        k.as_actor(&g, "community.createGroup", json!({ "name": "Second" })).await.unwrap();
+        let third = k.as_actor(&g, "community.createGroup", json!({ "name": "Third" })).await;
+        assert!(third.is_err_and(|e| e.to_string().contains("New community accounts")));
         k.as_actor(&g, "community.signOut", json!({})).await.unwrap();
-        assert_eq!(st.lock().unwrap().rooms.len(), 2);
+        assert_eq!(st.lock().unwrap().rooms.len(), 3);
     }
 
     #[tokio::test]

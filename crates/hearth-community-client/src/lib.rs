@@ -7,9 +7,11 @@
 //! client-server API request through the SDK, which keeps it simple to test against a mock.
 
 use matrix_sdk::authentication::matrix::MatrixSession;
-use matrix_sdk::ruma::api::client::{membership, message, room, state};
+use matrix_sdk::ruma::api::client::{config, membership, message, redact, room, state};
+use matrix_sdk::ruma::events::GlobalAccountDataEventType;
 use matrix_sdk::ruma::events::StateEventType;
 use matrix_sdk::ruma::events::room::message::RoomMessageEventContent;
+use matrix_sdk::ruma::{EventId, OwnedEventId};
 use matrix_sdk::ruma::{OwnedRoomId, OwnedUserId, RoomId, TransactionId, UInt, UserId};
 use serde::{Deserialize, Serialize};
 
@@ -234,6 +236,128 @@ impl CommunityClient {
         req.preset = Some(room::create_room::v3::RoomPreset::TrustedPrivateChat);
         req.invite = vec![uid];
         Ok(self.client.send(req).await.map_err(server)?.room_id.to_string())
+    }
+}
+
+/// Power level Hearth gives group moderators (Matrix convention: 50 moderator, 100 admin).
+pub const MODERATOR_LEVEL: i64 = 50;
+
+fn raw<T>(v: serde_json::Value) -> Result<matrix_sdk::ruma::serde::Raw<T>> {
+    Ok(matrix_sdk::ruma::serde::Raw::from_json(
+        serde_json::value::RawValue::from_string(v.to_string()).map_err(server)?,
+    ))
+}
+
+impl CommunityClient {
+    fn user(id: &str) -> Result<OwnedUserId> {
+        UserId::parse(id.trim()).map_err(|_| Error::Invalid(format!("{id} is not a Matrix user id")))
+    }
+
+    fn event(id: &str) -> Result<OwnedEventId> {
+        EventId::parse(id).map_err(|_| Error::Invalid("Not an event id".into()))
+    }
+
+    fn me(&self) -> Result<OwnedUserId> {
+        self.client.user_id().map(|u| u.to_owned()).ok_or_else(|| Error::Server("not signed in".into()))
+    }
+
+    /// Report a message to the homeserver's administrators.
+    pub async fn report(&self, room_id: &str, event_id: &str, reason: &str) -> Result<()> {
+        let mut req = room::report_content::v3::Request::new(Self::room_id(room_id)?, Self::event(event_id)?);
+        req.reason = Some(reason.trim().chars().take(500).collect()).filter(|r: &String| !r.is_empty());
+        self.client.send(req).await.map_err(server)?;
+        Ok(())
+    }
+
+    /// Users this account has blocked (Matrix "ignored users").
+    pub async fn blocked(&self) -> Result<Vec<String>> {
+        let req =
+            config::get_global_account_data::v3::Request::new(self.me()?, GlobalAccountDataEventType::IgnoredUserList);
+        let v: serde_json::Value = match self.client.send(req).await {
+            Ok(r) => serde_json::from_str(r.account_data.json().get()).unwrap_or_default(),
+            Err(_) => serde_json::Value::Null,
+        };
+        Ok(v["ignored_users"].as_object().map(|m| m.keys().cloned().collect()).unwrap_or_default())
+    }
+
+    /// Block or unblock a user; their messages stop showing for this account.
+    pub async fn set_blocked(&self, user: &str, blocked: bool) -> Result<Vec<String>> {
+        let uid = Self::user(user)?;
+        let mut list = self.blocked().await?;
+        list.retain(|u| u != uid.as_str());
+        if blocked {
+            list.push(uid.to_string());
+        }
+        let map: serde_json::Map<String, serde_json::Value> =
+            list.iter().map(|u| (u.clone(), serde_json::json!({}))).collect();
+        let req = config::set_global_account_data::v3::Request::new_raw(
+            self.me()?,
+            GlobalAccountDataEventType::IgnoredUserList,
+            raw(serde_json::json!({ "ignored_users": map }))?,
+        );
+        self.client.send(req).await.map_err(server)?;
+        Ok(list)
+    }
+
+    async fn power_levels(&self, room: &RoomId) -> Result<serde_json::Value> {
+        let req = state::get_state_event_for_key::v3::Request::new(
+            room.to_owned(),
+            StateEventType::RoomPowerLevels,
+            String::new(),
+        );
+        let res = self.client.send(req).await.map_err(server)?;
+        let v: serde_json::Value = serde_json::from_str(res.event_or_content.get()).map_err(server)?;
+        Ok(v.get("content").cloned().unwrap_or(v))
+    }
+
+    /// This account's power level in a room (0 when unset).
+    pub async fn my_level(&self, room_id: &str) -> Result<i64> {
+        let pl = self.power_levels(&Self::room_id(room_id)?).await?;
+        let me = self.me()?;
+        Ok(pl["users"][me.as_str()].as_i64().or(pl["users_default"].as_i64()).unwrap_or(0))
+    }
+
+    /// Make someone a group moderator (or not). Needs a higher level than theirs.
+    pub async fn set_moderator(&self, room_id: &str, user: &str, moderator: bool) -> Result<()> {
+        let room = Self::room_id(room_id)?;
+        let uid = Self::user(user)?;
+        let mut pl = self.power_levels(&room).await?;
+        if !pl["users"].is_object() {
+            pl["users"] = serde_json::json!({});
+        }
+        if moderator {
+            pl["users"][uid.as_str()] = serde_json::json!(MODERATOR_LEVEL);
+        } else if let Some(m) = pl["users"].as_object_mut() {
+            m.remove(uid.as_str());
+        }
+        let req = state::send_state_event::v3::Request::new_raw(
+            room,
+            StateEventType::RoomPowerLevels,
+            String::new(),
+            raw(pl)?,
+        );
+        self.client.send(req).await.map_err(server)?;
+        Ok(())
+    }
+
+    /// Remove a member from a group (moderators).
+    pub async fn remove_member(&self, room_id: &str, user: &str, reason: &str) -> Result<()> {
+        let mut req = membership::kick_user::v3::Request::new(Self::room_id(room_id)?, Self::user(user)?);
+        req.reason = Some(reason.trim().to_string()).filter(|r| !r.is_empty());
+        self.client.send(req).await.map_err(server)?;
+        Ok(())
+    }
+
+    /// Take down a message (its author, or a moderator).
+    pub async fn redact(&self, room_id: &str, event_id: &str, reason: &str) -> Result<()> {
+        let mut req = redact::redact_event::v3::Request::new(
+            Self::room_id(room_id)?,
+            Self::event(event_id)?,
+            TransactionId::new(),
+        );
+        req.reason = Some(reason.trim().to_string()).filter(|r| !r.is_empty());
+        self.client.send(req).await.map_err(server)?;
+        Ok(())
     }
 }
 

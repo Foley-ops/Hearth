@@ -69,7 +69,7 @@ pub async fn snapshot(pool: &Pool) -> CoreResult<Export> {
         let order = if cols.iter().any(|c| c == "id") { "ORDER BY id" } else { "ORDER BY rowid" };
         // Calendar and community sign-in tokens and app passwords stay on this machine.
         let only = if t == "setting" {
-            "WHERE key NOT LIKE 'calendar_account:%' AND key NOT LIKE 'community_session:%'"
+            "WHERE key NOT LIKE 'calendar_account:%' AND key NOT LIKE 'community_session:%' AND key NOT LIKE 'community_first_seen:%'"
         } else {
             ""
         };

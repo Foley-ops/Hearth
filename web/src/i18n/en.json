@@ -1034,6 +1034,37 @@
     "packNote": "Data-only pack shared by a parent. Review it after installing.",
     "installPack": "Install pack",
     "installed": "Installed",
-    "minutes": "About {n} minutes"
+    "minutes": "About {n} minutes",
+    "acceptConduct": "I agree to the community code of conduct",
+    "readConduct": "Read the code of conduct",
+    "conductLink": "Code of conduct",
+    "report": "Report",
+    "reportReason": "What is wrong with this message? (optional)",
+    "reported": "Reported. The community server administrators will review it.",
+    "block": "Block",
+    "blockedMsg": "Blocked {who}. You will not see their messages.",
+    "takeDown": "Take down",
+    "takenDown": "Message taken down.",
+    "remove": "Remove from group",
+    "removed": "Removed {who} from the group.",
+    "makeModerator": "Make a parent a moderator",
+    "addModerator": "Add moderator"
+  },
+  "conduct": {
+    "title": "Community code of conduct",
+    "intro": "The Hearth community is a place for homeschooling parents to help each other. Everyone who signs in agrees to these rules.",
+    "parents_title": "Parents only.",
+    "parents_body": "The community is for parents and guardians. Never bring a child into it, and never share a child's photo, full name or school.",
+    "kind_title": "Be kind.",
+    "kind_body": "Disagree about methods, not about people. No insults, harassment or pile-ons.",
+    "places_title": "Meet in public places.",
+    "places_body": "Share a park or library for meetups, never a home address.",
+    "selling_title": "Ask before selling.",
+    "selling_body": "Group moderators decide whether promotions are welcome in their group.",
+    "privacy_title": "Respect privacy.",
+    "privacy_body": "Do not repeat what someone told you in a direct message without their permission.",
+    "report_title": "Report, do not retaliate.",
+    "report_body": "Use Report on a message that breaks these rules, and Block to stop seeing someone.",
+    "enforcement": "Group moderators can take down messages and remove members who break these rules. Community server administrators review reports. New accounts can send fewer messages and start fewer groups during their first week."
   }
 }

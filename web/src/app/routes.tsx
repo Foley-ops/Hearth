@@ -7,6 +7,7 @@ import { WeekPage } from '../features/week/WeekPage';
 import { GradebookPage } from '../features/gradebook/GradebookPage';
 import { AssessmentsPage } from '../features/assessments/AssessmentsPage';
 import { CommunityPage } from '../features/community/CommunityPage';
+import { ConductPage } from '../features/community/Conduct';
 import { TranscriptPage } from '../features/portfolio/TranscriptPage';
 import { AssessmentReportPage } from '../features/assessments/Checks';
 import { LessonsPage } from '../features/lessons/LessonsPage';
@@ -51,6 +52,7 @@ export const routes: RouteObject[] = [
       { path: '/portfolio/:studentId', element: <PortfolioPage /> },
       { path: '/transcript/:studentId', element: <TranscriptPage /> },
       { path: '/settings/*', element: <SettingsPage /> },
+      { path: '/community/conduct', element: <ConductPage /> },
       { path: '/community/*', element: <CommunityPage /> },
       { path: '/plugins', element: <PluginsPage /> },
     ],
