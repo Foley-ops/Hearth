@@ -490,3 +490,18 @@ Decision: `seed --demo` now adds a term of history (`hearth-cli/src/seed_progres
 
 Records are made through the core services. Only "when it happened" timestamps (grades, events, work time) are back-dated, since the services stamp "now". The seed then refreshes flags, so the demo opens with long book, section slowdown, practice/test gap, test declines and reading pace drop; three are shown. `hearth-cli` gains `sqlx` for the back-dating.
 Reason: S283. Every Progress chart needs a history to be worth showing, and the flags should look like what a real family would see.
+
+## ADR-083: Progress numbers are judged the way a parent would read them (S285 gate review)
+Date: 2026-11-13
+Decision: The phase 21 gate review checked every flag and chart against the data a real family would produce. It changed these things:
+- **Textbook plan (B2):** "behind" compares everything done so far with the plan through the end of last week, because the current week is not over. Weeks whose school days all fall in a term break plan nothing and are left out of the recent pace. `BurnUp` carries `plannedNow` and `doneNow`, so the flag, the chart note and the table state the same numbers.
+- **Grades (C1/C2):** mastery levels mapped to percent are only plotted; they never count toward a flag. The baseline's spread has a floor of 5 points (`flags::SD_FLOOR`), so a run of 100s followed by two 95s is not a slide. The chart's band *is* the flags' baseline (`flags::grade_baseline`: the first 8 scored items of the latest term that started, mean ± `drift_sigma` × sd). Between terms, the last term that started is used. The slow-slide flag states the running total of drops, its limit, and the latest grades.
+- **Regrades:** a correction keeps the grade's first `graded_at` and does not record a second "graded" event or `assignment.graded` plugin event.
+- **Reading (A1/A2):** pace is in chapters only when every session that logged an amount logged chapters; otherwise it is in pages, so chapters are never added to pages. `Pace.recent` (mean of the last 4 whole weeks) is the number the A2 title states. The A1 title states the latest running median the chart draws. The pace-drop rule reads one window that ends last week.
+- **Ranges:** "4 weeks" is this week plus the three whole weeks before it.
+- **Active time:** heartbeats count only while work is a draft or returned for revision, in both the server and the portal.
+- **Textbook status:** editing a node with a new status records the history and emits `textbook.section_done`, the same as `set_status`.
+- **Settings:** `progress.settings.set` refuses thresholds a rule cannot use: zero counts, `carryWeeks` < 2, fewer than 3 slowdown sections, a percentile outside 0–100, NaN.
+- **Plugins:** `read:progress` gets the view ADR-051 promised: the household's flags in words, without their numbers. Progress is guardian-only in Hearth, so the view is guardian-only too, and a plugin granted `read:progress` or `events:progress.flag_raised` runs and shows only for guardians, like compliance (ADR-064).
+- **Wording:** a chart title never claims "steady" or "within the usual range" unless a flag says otherwise. Chart tables include band edges, the textbook total and projected finish dates. The habits chart uses a flag's sentence only when that flag's subject is selected. Reading dialogs default to today in the household's time zone.
+Reason: IDEA_ADDENDUM drift question 14 ("every chart, trend and flag is computed in code and explainable"). A flag that fires every Monday, or a title that disagrees with its own chart, cannot be explained to a parent.

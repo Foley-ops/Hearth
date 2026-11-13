@@ -232,6 +232,12 @@ The install screen shows each in plain words and lets the guardian untick any of
 that read children's work (`read:submissions`, `read:grades`, `read:progress`, `read:portfolio`)
 are highlighted. Ask only for what the plugin needs.
 
+`read:progress` reads the household's Progress flags in words (`id`, `studentId`, `rule`, `metric`,
+`subject`, `title`, `detail`, `ruleText`, `fromDate`, `toDate`, `status`, `raisedAt`). Like
+`read:compliance`, it is guardian-only. A plugin granted `read:progress`, `read:compliance`,
+`events:progress.flag_raised` or `events:compliance.task_due` is run and shown only for guardians,
+never for co-teachers.
+
 ## 8. Events
 
 | Event | Payload |

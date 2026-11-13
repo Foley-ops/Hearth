@@ -29,7 +29,7 @@ export function emptySummary(studentId = 'eli', range: Summary['scope']['range']
     scope: { studentId, range, from: '2026-08-17', to: '2026-11-12', term: 'Fall term' },
     flags: { shown: [], waiting: [] },
     a1: { books: [], median: null },
-    a2: { unit: 'chapters', weeks: [] },
+    a2: { unit: 'chapters', weeks: [], recent: 0 },
     a3: [],
     textbooks: [],
     courses: [],

@@ -1,5 +1,17 @@
 # Release notes
 
+## v0.6.0
+
+**Progress.** A new **Progress** page shows, for one child at a time and by range (4 weeks, term, year), how long books take, how long textbook sections take, how a textbook is tracking against its plan, first-try mastery by section, grades over time with their usual range, practice against tests, and planned vs done school hours. Every number is computed on your computer from your own records, every chart can show its numbers as a table and download them as CSV, and selected charts can go into the portfolio PDF.
+
+**Early warnings.** Hearth looks for the patterns a parent would want to know about early: a section that took twice as long as usual, falling behind a textbook plan, reading slowing down, an unusually long book, grades drifting or slowly sliding, test scores dropping in a row, tests lagging practice, and unfinished work piling up. Each flag says what it found, shows the numbers and the rule, links to its chart, and can be dismissed or snoozed for two weeks; at most three show at a time, and each child's top flag appears in Today. Thresholds are settings. A child is only ever compared with their own history.
+
+**Children's progress pages.** Guardians can turn on a progress page for each child (Settings → Students): a bookshelf of finished books, reading streak, personal bests and textbook progress, with optional class trend arrows. It never shows warnings, percentiles or brothers and sisters. Younger children can get a shelf-and-stickers page.
+
+**Plugin API v1.** Plugins are now one signed `.hpack` format for content and code. The install screen shows who signed a package and every permission in plain words, with the ones that read children's work highlighted; you can untick any of them. Code plugins run sealed off with time, memory and output limits, can read only what you allowed, and never change anything themselves: everything they propose waits in a drafts inbox for you to accept. Settings → Plugins has a kill switch, per-plugin pause, and a log of every call a plugin made. Plugins that can read Progress flags or compliance records run only for guardians. Plugins can add a sidebar page, a Today card, a Progress report or a section on a child's page, react to events (an assignment graded, a section done, a new week), and offer actions. The developer kit (`hearth-cli plugin new | validate | test | pack | sign`) and `docs/PLUGIN_DEVELOPERS.md` cover building one. Examples: a faith studies content pack, a reading-minutes report, and a spaced-review plugin that suggests review work after a section is done.
+
+**Changes.** Code plugins built for v0.4–v0.5 (`.hplugin`) no longer run; their records are kept, and their authors can rebuild them for Plugin API v1. The bundled example packs are re-signed.
+
 ## v0.5.0
 
 **Hosted mode.** One Hearth server can host many households (`HEARTH_SERVER_HOSTED=true`). Parents sign up and create their own household; children never sign up. Each household's records and files are kept apart: an isolation suite runs every command as another household and fails on any leak or change. Each family gets its own student sign-in link, so a shared server never lists one family's children to another. Whole-server features (backups, imports, installing content packs, calendar accounts) are left to the server operator there.

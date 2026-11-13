@@ -13,12 +13,13 @@ use crate::{CoreError, CoreResult};
 pub const DEFAULT_LIMIT: i64 = 100;
 pub const MAX_LIMIT: i64 = 1000;
 
-/// Entities only a guardian may read (co-teachers do not see compliance in Hearth either).
-pub const GUARDIAN_ONLY: [&str; 1] = ["compliance"];
+/// Entities only a guardian may read (co-teachers see neither compliance nor Progress in Hearth).
+pub const GUARDIAN_ONLY: [&str; 2] = ["compliance", "progress"];
 
 /// Grants through which a plugin can learn guardian-only data. A plugin holding one is opened and run
 /// only by guardians, so it cannot pass that data to a co-teacher through its views, storage or actions.
-pub const GUARDIAN_ONLY_GRANTS: [&str; 2] = ["read:compliance", "events:compliance.task_due"];
+pub const GUARDIAN_ONLY_GRANTS: [&str; 4] =
+    ["read:compliance", "events:compliance.task_due", "read:progress", "events:progress.flag_raised"];
 
 pub fn guardian_only_plugin(granted: &[String]) -> bool {
     granted.iter().any(|g| GUARDIAN_ONLY_GRANTS.contains(&g.as_str()))
@@ -100,6 +101,21 @@ const ENTITIES: &[Entity] = &[
                      t.started_on AS startedOn, t.finished_on AS finishedOn, t.pace_units_per_week AS paceUnitsPerWeek
               FROM textbook t JOIN book b ON b.id = t.book_id JOIN student s ON s.id = t.student_id WHERE s.household_id = ?1",
         fields: &["id", "bookId", "title", "studentId", "courseId", "status", "startedOn", "finishedOn", "paceUnitsPerWeek"],
+    },
+    Entity {
+        // Progress flags (PROGRESS_ANALYTICS §4): what each rule found, in words, and where the
+        // guardian left it. The numbers behind a flag stay in Hearth's own Progress page.
+        name: "progress",
+        sql: "SELECT f.id, f.student_id AS studentId, f.rule, json_extract(f.flag_json, '$.metric') AS metric,
+                     json_extract(f.flag_json, '$.subject') AS subject, json_extract(f.flag_json, '$.title') AS title,
+                     json_extract(f.flag_json, '$.detail') AS detail, json_extract(f.flag_json, '$.ruleText') AS ruleText,
+                     json_extract(f.flag_json, '$.from') AS fromDate, json_extract(f.flag_json, '$.to') AS toDate,
+                     f.status, f.raised_at AS raisedAt
+              FROM progress_flag f WHERE f.household_id = ?1",
+        fields: &[
+            "id", "studentId", "rule", "metric", "subject", "title", "detail", "ruleText", "fromDate", "toDate", "status",
+            "raisedAt",
+        ],
     },
     Entity {
         name: "compliance",
@@ -239,6 +255,32 @@ mod tests {
         assert_eq!(mine["rows"][0].as_object().unwrap().len(), 1, "only the asked-for fields");
         let other = run(&pool, "someone-else", &json!({ "entity": "students" })).await.unwrap();
         assert_eq!(other["rows"], json!([]));
+    }
+
+    /// Phase 21 gate: `read:progress` reads the household's flags in words.
+    #[tokio::test]
+    async fn progress_reads_flags() {
+        let pool = open_in_memory().await.unwrap();
+        let w = week(&pool).await;
+        let flag = json!({ "rule": "long_book", "metric": "A1", "subject": "e1", "title": "Book e took 40 days",
+            "detail": "d", "ruleText": "r", "severity": 1, "numbers": {}, "thresholds": {}, "from": "2026-09-11", "to": "2026-10-20" });
+        sqlx::query("INSERT INTO progress_flag (id, household_id, student_id, rule, fingerprint, flag_json, status, raised_at, updated_at)
+                     VALUES ('f1', ?, ?, 'long_book', 'x', ?, 'active', '2026-11-12T00:00:00Z', '2026-11-12T00:00:00Z')")
+            .bind(&w.actor.household_id)
+            .bind(&w.eli)
+            .bind(flag.to_string())
+            .execute(&pool)
+            .await
+            .unwrap();
+        let got = run(&pool, &w.actor.household_id, &json!({ "entity": "progress", "filter": { "studentId": w.eli } }))
+            .await
+            .unwrap();
+        let row = &got["rows"][0];
+        assert_eq!(
+            (row["title"].as_str(), row["metric"].as_str(), row["toDate"].as_str()),
+            (Some("Book e took 40 days"), Some("A1"), Some("2026-10-20"))
+        );
+        assert!(GUARDIAN_ONLY.contains(&"progress") && guardian_only_plugin(&["read:progress".into()]));
     }
 
     #[tokio::test]

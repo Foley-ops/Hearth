@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, answer IDEA.md questions 1–10 and IDEA_ADDENDUM.md questions 11–15.
 
-**Current step:** S284
+**Current step:** S285
 
 ## Starting point (S233)
 
@@ -247,7 +247,7 @@ New deferrals this plan will need (logged when their steps run): the maintainers
 - [x] S281 · Today integration — d598a85
 - [x] S282 · Plugin slot — 0ed7cd3
 - [x] S283 · Seed data for demo — e20cbc9
-- [ ] S284 · Analytics end-to-end
+- [x] S284 · Analytics end-to-end — 2f50562
 - [ ] S285 · Phase gate 21 and v0.6.0
 
 ### Phase 22 — Model gateway
@@ -413,15 +413,62 @@ Q13: no AI provider exists, so no student data goes to a model. Q14: the reading
 Q15 (with care): plugins reach Hearth only through the documented host functions, exports, slots, actions and events, each checked against the granted capabilities, logged, time-limited and stoppable by pause and the kill switch (see the review above and ADR-050–ADR-064).
 ```
 
+```
+Gate: S285  Date: 2026-11-13
+1 offline ok: yes
+2 data local unless guardian enabled sync: yes
+3 students blocked from siblings/guardian data: yes
+4 every student feature works in browser + tablet, no phone: yes
+5 schedule changes by drag and drop, undoable: yes
+6 program dates from feed/pack with source + last checked: yes
+7 no textbook text or problems stored or shipped: yes
+8 screens match mockups: yes
+9 every feature traces to R1–R27 / non-negotiables: yes
+10 everything exportable: yes
+11 works with all AI off: yes
+12 every AI/plugin output goes through guardian approval: yes
+13 student data to cloud only where enabled, visible in AI log: yes
+14 charts/trends/flags computed in code, reproducible, with evidence: yes
+15 plug-ins only through the documented API and approved capabilities: yes
+Notes:
+Phase 21 gate (progress analytics, S259–S284). CHECK passes with this commit (scripts/check.sh, with CHECK_E2E=1).
+Before answering, Q14 was reviewed "with care" by an independent multi-agent pass, with each finding adversarially verified. It confirmed 27 findings, which come down to 17 distinct problems. 16 are fixed (ADR-083):
+- B2 "behind" counted the unfinished current week, so it fired every Monday; now it uses the plan through last week, and break weeks plan nothing.
+- Mapped mastery levels counted toward grade flags; a 1-point sd floor let two 95s after eight 100s fire. Now the floor is 5 points.
+- The C1 band and the flags used different baselines; now they are one (`flags::grade_baseline`).
+- The baseline term was lost between terms; now the last term that started is used.
+- Regrades moved a grade's date and re-emitted assignment.graded.
+- Reading pace added chapters to pages; titles stated numbers the charts did not draw.
+- Unvalidated thresholds (zero counts, NaN) were accepted.
+- "4 weeks" began mid-week.
+- Heartbeats counted on turned-in work.
+- Slow slide gave no numbers; chart tables left out band edges and projections; the habits title used another subject's flag; titles claimed "steady".
+- Node edits skipped section history and events; slowdown dates could be NaiveDate::MIN.
+- Reading dialogs defaulted to the UTC date.
+- The demo seed's graded events were stamped "now".
+One is logged in DEFERRED.md: the history of deleted schedule blocks.
+The gate also found that the `read:progress` plugin view promised for Phase 21 (ADR-051) was never added. It is added now, guardian-only like compliance.
+Q1: Progress is computed on this computer from local records; nothing needs the network. Q2: the new tables (assignment_event, work_time, item_attempt, structure_event, block_status_event, metric_snapshot, progress_flag) are household data, in the household export, and never sent anywhere.
+Q3: progress.summary/metric/flags are guardian-only (matrix rows). progress.studentView answers a student only about themselves, and only when the guardian turned it on. It never shows flags, percentiles or siblings. The heartbeat counts only the student's own assignment.
+Q4: the student progress page and the active-time heartbeat work in a desktop or tablet browser; no phone is needed. Q5: unchanged; block status history is recorded without changing how the week is edited. Q6: unchanged; no program dates are in Progress.
+Q7: textbook charts use structure (section labels, positions) and the guardian's answer-key checks only; no book text. Q8: the Progress page, flag cards, chart cards, Settings → Students options and student progress page follow Progress.dc.html (flags included) and StudentProgress.dc.html (e2e progress.spec.ts, a11y.spec.ts).
+Q9: everything traces to R26 (progress graphs and early trends) and R27 (the student view), IDEA_ADDENDUM, and PROGRESS_ANALYTICS §1–7. Q10: every chart table downloads as CSV; metric snapshots and flags are in the household export.
+Q11: every chart and flag works with AI off (no AI exists yet; "Explain (AI)" is hidden until Phase 24). Q12: Progress writes nothing on its own: flags are findings shown to the guardian, who dismisses or snoozes them. The plugin progress.report slot goes through the Plugin API v1 boundary.
+Q13: no student data goes to any model; there is no provider. Q14 (with care): every number is computed in Rust from stored records by pure functions with unit tests. Each flag carries its numbers, thresholds and rule in words, is reproducible from them, and links to its chart. Every chart has a data table with the numbers it draws. A child is compared only with their own history.
+Q15: plugins read Progress only through the documented `read:progress` view (flags in words), with the guardian's grant. Plugins holding it run only for guardians. Their reports appear in the `progress.report` slot through the S258 boundary.
+```
+
 ## Noticed (not in the current step)
 
 - S234/S237: Plugin API v1 has no `assessment` content kind; assessment packs keep the pre-v1 manifest. Proposal for v1.1: add `assessments` (directory of assessment packs) to `provides`.
 - S238: PLUGIN_API §5 says report layouts "read from approved data" but defines no binding; v1 layouts are static UI documents and data-driven reports come from code plugins (`run_report`). A v1.1 binding (entity, fields, filter, needing `read:` capabilities) would let content packs ship live reports.
 - S241: On a hosted Hearth, `pack.install` stays operator-only, because pack definitions are shared catalogs. Once code plugins move to `pack.*` (S243), a hosted household cannot install a code plugin itself. Allowing code-only packages (no `provides`) per household would fix that, but it is outside S241.
-- S244: `read:progress` is in the capability vocabulary but has no `hearth_query` view yet; it is added with the progress analytics (Phase 21, S259+). Until then a query for `progress` fails with "progress cannot be read".
+- S244: `read:progress` is in the capability vocabulary but has no `hearth_query` view yet; it is added with the progress analytics (Phase 21, S259+). Until then a query for `progress` fails with "progress cannot be read". Added at the S285 gate (guardian-only, ADR-083).
 - S247: `hearth_http` checks the URL's host name against `net:<host>` but does not check where it resolves; a listed public name that resolves to a private address would be reached. Consider refusing private and loopback addresses outside tests (v1.1 hardening).
 - S253: `books::pack` round-trip test was flaky (it looked for "42" in an export whose random ids can contain "42"); the planted answer is now distinctive.
 - S255: Pre-v1 `.hplugin` code plugins a household installed (table `code_plugin`) stay in the database and exports but no longer run (ADR-062). The v0.6.0 release notes should say so.
 - S257: §6 says `hearth_init` runs at install, enable and config change, but install and `set_enabled` did not call it, and there is no config UI for `config_schema`. Fixed at the S258 gate (init at install, update, approval, enable and resume, with `config_schema` defaults); the config screen is in DEFERRED.md.
 - S258: Residual plugin network notes (not defects in the boundary, policy calls for later): `hearth_http` honours the system proxy environment variables (an extra hop; HTTPS still goes to the checked host); manifests may grant IP literals such as `net:10.0.0.5`, and no address is checked against private ranges. Database host calls are bounded by the SQLite busy timeout (5 s), not by the plugin's deadline.
 - S272: Every D3 module (d3-scale 4.0.3, d3-shape 3.2.1, d3-array 3.2.5, d3-format 3.1.3, d3-interpolate 3.0.2, d3-time 3.1.1, d3-time-format 4.1.1, d3-path 3.1.1, d3-color 3.1.1) got a new patch release on 2026-11-03 within ~3 hours, after years without one. Not adopted; Hearth pins the long-standing versions with `overrides` (ADR-078). A maintainer should check those releases before upgrading.
+- S285: `block_status_event` rows go with their block when a block is deleted (ON DELETE CASCADE), so the D1 adherence history for deleted blocks is lost. Snapshotting deleted blocks' history is in DEFERRED.md.
+- S285: The builder's start date and the gradebook's "today" still default to the UTC date (`toISOString`), which is tomorrow in the evening in the Americas. The reading dialogs now use `useHouseholdToday()`; the other two should too.

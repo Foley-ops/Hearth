@@ -136,10 +136,11 @@ pub async fn summary(
     ids.sort();
     ids.dedup();
     let c3 = grades::assisted(&tries);
+    let band = lifecycle::grade_baselines(pool, &actor.household_id, &items, to).await?;
     let mut courses = Vec::new();
     for (id, title) in course_titles(pool, &ids).await? {
         courses.push(CourseCharts {
-            c1: grades::course_grades(&id, &in_range),
+            c1: grades::course_grades(&id, &in_range, band(&id)),
             c2: grades::category_gap(&items, &id, to),
             c3: c3.iter().find(|a| a.course_id == id).cloned(),
             course_id: id,
@@ -210,9 +211,11 @@ pub async fn metric(
             let (items, tries) = grades::load(pool, student_id, tz).await?;
             match key {
                 "C1" => {
+                    let band = lifecycle::grade_baselines(pool, &actor.household_id, &items, to).await?;
                     let in_range: Vec<grades::GradedItem> =
                         items.into_iter().filter(|i| i.on >= from && i.on <= to).collect();
-                    json!(grades::course_grades(need()?, &in_range))
+                    let id = need()?;
+                    json!(grades::course_grades(id, &in_range, band(id)))
                 }
                 "C2" => json!(grades::category_gap(&items, need()?, to)),
                 _ => json!(grades::assisted(&tries)),

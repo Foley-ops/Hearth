@@ -31,7 +31,8 @@ function summary(): Summary {
 
 test('D1: all subjects summed, planned vs done with carry-overs; one subject at a time', async () => {
   const { container } = render(<HabitsChart s={summary()} student={eli} />);
-  const fig = screen.getByRole('figure', { name: 'Unfinished Math is piling up' });
+  // All subjects: the plain numbers (a flag is about one subject).
+  const fig = screen.getByRole('figure', { name: '17 of 24 planned school hours done' });
   const rows = within(within(fig).getByRole('table')).getAllByRole('row');
   // Header, then three weeks: planned 8, done 7, carry-overs 1 in the first.
   expect(
@@ -40,6 +41,8 @@ test('D1: all subjects summed, planned vs done with carry-overs; one subject at 
       .map((c) => c.textContent),
   ).toEqual(['8', '7', '1']);
   expect(await axeViolations(container)).toEqual([]);
+  fireEvent.change(screen.getByLabelText('Subject'), { target: { value: 'Math' } });
+  expect(screen.getByRole('figure', { name: 'Unfinished Math is piling up' })).toBeInTheDocument();
   fireEvent.change(screen.getByLabelText('Subject'), { target: { value: 'Reading' } });
   const reading = screen.getByRole('figure', { name: '8 of 9 planned school hours done' });
   expect(within(within(reading).getByRole('table')).getAllByRole('row')).toHaveLength(4);

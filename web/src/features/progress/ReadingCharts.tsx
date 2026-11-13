@@ -13,13 +13,6 @@ export function toneOf(s: Student): Tone {
   return STUDENT_TONES.find((x) => x === s.color) ?? 'blue';
 }
 
-const median = (xs: number[]) => {
-  if (!xs.length) return null;
-  const a = [...xs].sort((p, q) => p - q);
-  const m = Math.floor(a.length / 2);
-  return a.length % 2 ? a[m] : (a[m - 1] + a[m]) / 2;
-};
-
 /** A1 days to finish each book (with the running median) and A2 reading pace. */
 export function ReadingCharts({ s, student }: { s: Summary; student: Student }) {
   const tone = toneOf(student);
@@ -29,9 +22,11 @@ export function ReadingCharts({ s, student }: { s: Summary; student: Student }) 
     .filter((f) => f.rule === 'long_book')
     .map((f) => books.findIndex((b) => b.entryId === f.subject))
     .filter((i) => i >= 0);
-  const recent = median(books.slice(-5).map((b) => b.days));
+  // The titles state the same numbers the charts draw: the latest running median, and the average
+  // of the last 4 whole weeks.
+  const recent = books.at(-1)?.rollingMedian;
   const weeks = s.a2.weeks;
-  const lastFour = median(weeks.slice(-4).map((w) => w.value));
+  const lastFour = s.a2.recent;
   const unit = t(`progress.unit_${s.a2.unit}`);
   return (
     <div className="chart-grid">

@@ -65,11 +65,13 @@ pub async fn set(pool: &Pool, actor: &Actor, g: GradeInput) -> CoreResult<Option
         return Ok(None);
     }
     let max = g.max_score.or(a.row.points_possible);
+    // A correction keeps the grade's date (charts plot when it was graded) and is not a new grading.
+    let first_grading = a.row.status != "graded";
     sqlx::query(
         "INSERT INTO grade (id,assignment_id,student_id,score,max_score,mastery_level,complete,feedback,graded_by,graded_at) VALUES (?,?,?,?,?,?,?,?,?,?)
          ON CONFLICT(assignment_id, student_id) DO UPDATE SET score=excluded.score, max_score=excluded.max_score,
            mastery_level=excluded.mastery_level, complete=excluded.complete, feedback=excluded.feedback,
-           graded_by=excluded.graded_by, graded_at=excluded.graded_at",
+           graded_by=excluded.graded_by, graded_at=COALESCE(grade.graded_at, excluded.graded_at)",
     )
     .bind(new_id())
     .bind(&a.row.id)
@@ -90,9 +92,11 @@ pub async fn set(pool: &Pool, actor: &Actor, g: GradeInput) -> CoreResult<Option
         .execute(pool)
         .await?;
     audit::record(pool, Some(actor), "grade.set", &a.row.id, json!({ "score": g.score })).await?;
-    assignments::events::record(pool, &a.row.id, &a.row.student_id, assignments::events::Kind::Graded).await?;
-    let ev = json!({ "assignment_id": a.row.id, "student_id": a.row.student_id, "score": g.score, "max": max });
-    crate::plugins::events::emit(pool, &actor.household_id, "assignment.graded", ev).await;
+    if first_grading {
+        assignments::events::record(pool, &a.row.id, &a.row.student_id, assignments::events::Kind::Graded).await?;
+        let ev = json!({ "assignment_id": a.row.id, "student_id": a.row.student_id, "score": g.score, "max": max });
+        crate::plugins::events::emit(pool, &actor.household_id, "assignment.graded", ev).await;
+    }
     get(pool, &a.row.id).await
 }
 
@@ -209,5 +213,25 @@ mod tests {
             .await
             .is_err()
         );
+        // Correcting a grade keeps its date and is not a second grading.
+        let first = get(&pool, &t1.row.id).await.unwrap().unwrap().graded_at;
+        sqlx::query("UPDATE grade SET graded_at='2026-10-01T12:00:00Z' WHERE assignment_id=?")
+            .bind(&t1.row.id)
+            .execute(&pool)
+            .await
+            .unwrap();
+        set(&pool, &w.actor, GradeInput { assignment_id: t1.row.id.clone(), score: Some(47.0), ..Default::default() })
+            .await
+            .unwrap();
+        let g = get(&pool, &t1.row.id).await.unwrap().unwrap();
+        assert!(first.is_some());
+        assert_eq!((g.score, g.graded_at.as_deref()), (Some(47.0), Some("2026-10-01T12:00:00Z")));
+        let (graded,): (i64,) =
+            sqlx::query_as("SELECT COUNT(*) FROM assignment_event WHERE assignment_id=? AND kind='graded'")
+                .bind(&t1.row.id)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(graded, 1);
     }
 }

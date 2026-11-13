@@ -74,7 +74,9 @@ pub async fn run(
     actor.require_adult()?;
     let p = load(pool, blobs, actor, plugin_id).await?;
     if !actor.is_guardian() && super::query::guardian_only_plugin(&p.granted) {
-        return Err(CoreError::forbidden("This plugin can see compliance records, so only a guardian can open it"));
+        return Err(CoreError::forbidden(
+            "This plugin can see compliance records or progress flags, so only a guardian can open it",
+        ));
     }
     let code = p.manifest.code.clone().unwrap_or_else(|| unreachable!());
     if !code.exports.iter().any(|e| e == export) {

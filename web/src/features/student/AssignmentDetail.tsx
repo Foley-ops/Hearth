@@ -49,8 +49,8 @@ export function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
   const toast = useToast();
   const draft = useCommand<SubmissionDetail>('submission.getOrCreateDraft', { assignmentId: id });
   const sub = draft.data;
-  // About how long the student actively worked (PROGRESS_ANALYTICS §2); stops once graded.
-  useActiveTime(sub && sub.status !== 'graded' ? id : undefined);
+  // About how long the student actively worked (PROGRESS_ANALYTICS §2); only while it is a draft or returned for revision.
+  useActiveTime(sub && (sub.status === 'draft' || sub.status === 'returned') ? id : undefined);
   const files = useCommand<Attachment[]>(
     'attachment.list',
     { ownerType: 'submission', ownerId: sub?.id },

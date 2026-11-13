@@ -196,7 +196,8 @@ pub async fn view(pool: &Pool, actor: &Actor, student_id: &str, now: DateTime<Ut
         ids.sort();
         ids.dedup();
         for id in ids {
-            let c = grades::course_grades(&id, &items.iter().filter(|i| i.on >= from).cloned().collect::<Vec<_>>());
+            let c =
+                grades::course_grades(&id, &items.iter().filter(|i| i.on >= from).cloned().collect::<Vec<_>>(), None);
             let pts: Vec<(f64, f64)> = c.items.iter().enumerate().map(|(i, g)| (i as f64, g.percent)).collect();
             if let Some(t) = stats::theil_sen(&pts, 6, 1) {
                 let title: Option<String> =

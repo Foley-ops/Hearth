@@ -81,6 +81,8 @@ export interface TextbookCharts {
     weeks: string[];
     planned: number[];
     done: number[];
+    plannedNow: number;
+    doneNow: number;
     behindBy: number;
     behindWeeks: number;
     projection: { likely: string; early: string; late: string | null; pace: number } | null;
@@ -106,7 +108,7 @@ export interface CourseCharts {
     courseId: string;
     items: GradedItem[];
     ewma: number[];
-    baseline: { mean: number; sd: number; low: number; high: number } | null;
+    baseline: { mean: number; sd: number; low: number; high: number; items: number } | null;
   };
   c2: { weekStart: string; practice: number | null; test: number | null }[];
   c3: {
@@ -129,7 +131,7 @@ export interface Summary {
   scope: Scope;
   flags: FlagList;
   a1: { books: FinishedBook[]; median: number | null };
-  a2: { unit: 'chapters' | 'pages'; weeks: WeekValue[] };
+  a2: { unit: 'chapters' | 'pages'; weeks: WeekValue[]; recent: number };
   a3: MinutesWeek[];
   textbooks: TextbookCharts[];
   courses: CourseCharts[];

@@ -45,6 +45,16 @@ pub struct Book {
     pub pace_per_week: i64,
     pub unit_kind: String,
     pub sections: Vec<Section>,
+    /// The household's term breaks: a week whose school days all fall in one plans nothing.
+    pub breaks: Vec<(NaiveDate, NaiveDate)>,
+}
+
+/// Monday to Friday of the week starting `w` are all in a break.
+pub fn no_school_week(w: NaiveDate, breaks: &[(NaiveDate, NaiveDate)]) -> bool {
+    (0..5).all(|i| {
+        let d = w + Duration::days(i);
+        breaks.iter().any(|(a, b)| *a <= d && d <= *b)
+    })
 }
 
 /// B1: one section's time.
@@ -131,7 +141,11 @@ pub struct BurnUp {
     pub planned: Vec<i64>,
     /// Cumulative done units at the end of each week.
     pub done: Vec<i64>,
-    /// Planned minus done now (positive means behind).
+    /// Planned through the last whole week (the current week is not over yet).
+    pub planned_now: i64,
+    /// Done so far, this week included.
+    pub done_now: i64,
+    /// `planned_now` minus `done_now` (positive means behind).
     pub behind_by: i64,
     /// Weeks of planned pace the student is behind (behind_by / pace).
     pub behind_weeks: f64,
@@ -157,7 +171,15 @@ pub fn burn_up(book: &Book, today: NaiveDate) -> BurnUp {
         w += Duration::weeks(1);
     }
     let pace = book.pace_per_week.max(1);
-    let planned: Vec<i64> = (0..weeks.len()).map(|k| (pace * (k as i64 + 1)).min(total)).collect();
+    // The plan adds `pace` units for every school week; break weeks add nothing.
+    let mut planned = Vec::with_capacity(weeks.len());
+    let mut school_weeks = 0;
+    for w in &weeks {
+        if !no_school_week(*w, &book.breaks) {
+            school_weeks += 1;
+        }
+        planned.push((pace * school_weeks).min(total));
+    }
     // A unit marked done before events were kept has no date: it counts from the first week.
     let done: Vec<i64> = weeks
         .iter()
@@ -167,12 +189,15 @@ pub fn burn_up(book: &Book, today: NaiveDate) -> BurnUp {
         })
         .collect();
     let done_now = book.sections.iter().filter(|s| s.done).count() as i64;
-    let planned_now = *planned.last().unwrap_or(&0);
+    // The current week is not over: hold the student to the plan through last week, and count
+    // everything done so far (working ahead counts).
+    let planned_now = planned.len().checked_sub(2).map_or(0, |i| planned[i]);
     let behind_by = planned_now - done_now;
     // Units done in each of the recent full-or-current weeks (dated ones only).
     let recent: Vec<f64> = weeks
         .iter()
         .rev()
+        .filter(|w| !no_school_week(**w, &book.breaks))
         .take(RECENT_WEEKS)
         .map(|w| {
             let end = *w + Duration::days(6);
@@ -201,6 +226,8 @@ pub fn burn_up(book: &Book, today: NaiveDate) -> BurnUp {
         weeks,
         planned,
         done,
+        planned_now,
+        done_now,
         behind_by,
         behind_weeks: behind_by as f64 / pace as f64,
         projection,
@@ -344,7 +371,16 @@ pub async fn load(pool: &Pool, textbook_id: &str, tz: Tz) -> CoreResult<Book> {
         })
         .collect();
     let started_on = started.as_deref().and_then(|s| NaiveDate::parse_from_str(s, "%Y-%m-%d").ok());
-    Ok(Book { textbook_id: textbook_id.into(), title, started_on, pace_per_week: pace, unit_kind, sections })
+    let breaks: Vec<(String, String)> = sqlx::query_as(
+        "SELECT tb.start_date, tb.end_date FROM term_break tb JOIN term t ON t.id = tb.term_id
+         JOIN student s ON s.household_id = t.household_id JOIN textbook x ON x.student_id = s.id WHERE x.id = ?",
+    )
+    .bind(textbook_id)
+    .fetch_all(pool)
+    .await?;
+    let day = |s: &str| NaiveDate::parse_from_str(s, "%Y-%m-%d").ok();
+    let breaks = breaks.iter().filter_map(|(a, b)| Some((day(a)?, day(b)?))).collect();
+    Ok(Book { textbook_id: textbook_id.into(), title, started_on, pace_per_week: pace, unit_kind, sections, breaks })
 }
 
 /// Units done per Monday-start week (dated ones only); used by the flags.
@@ -388,6 +424,7 @@ mod tests {
             pace_per_week: 2,
             unit_kind: "section".into(),
             sections,
+            breaks: vec![],
         }
     }
 
@@ -436,6 +473,43 @@ mod tests {
         assert_eq!(p.early, d("2026-11-24")); // 3 / 1.75 weeks = 12 days
         assert_eq!(p.late, Some(d("2026-12-03")));
         assert!(!b.finished);
+    }
+
+    /// Two done in each of five weeks at 2 a week (`skip` weeks excepted), nothing yet this week.
+    fn on_pace(skip: &[&str]) -> Book {
+        let mut s: Vec<Section> = (1..=20).map(|n| section(n, None, None)).collect();
+        let mut i = 0;
+        for w in ["2026-10-06", "2026-10-13", "2026-10-20", "2026-10-27", "2026-11-03"] {
+            if skip.contains(&w) {
+                continue;
+            }
+            for _ in 0..2 {
+                s[i].done = true;
+                s[i].done_on = Some(d(w));
+                i += 1;
+            }
+        }
+        book(s)
+    }
+
+    #[test]
+    fn b2_an_on_pace_student_is_not_behind_on_monday() {
+        let b = burn_up(&on_pace(&[]), d("2026-11-09"));
+        assert_eq!(b.planned, [2, 4, 6, 8, 10, 12]);
+        assert_eq!(b.behind_by, 0);
+    }
+
+    #[test]
+    fn b2_a_break_week_plans_nothing() {
+        // Fall break Mon Oct 26 – Fri Oct 30: no work that week, and the plan pauses with it.
+        let mut bk = on_pace(&["2026-10-27"]);
+        bk.breaks = vec![(d("2026-10-26"), d("2026-10-30"))];
+        let b = burn_up(&bk, d("2026-11-09"));
+        assert_eq!(b.planned, [2, 4, 6, 6, 8, 10]);
+        assert_eq!(b.behind_by, 0);
+        // A partial break (Thu–Fri only) still plans the week.
+        bk.breaks = vec![(d("2026-10-29"), d("2026-10-30"))];
+        assert_eq!(burn_up(&bk, d("2026-11-09")).behind_by, 2);
     }
 
     #[test]

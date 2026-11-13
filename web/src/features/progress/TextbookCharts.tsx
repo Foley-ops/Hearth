@@ -26,8 +26,9 @@ export function TextbookCharts({ s, student }: { s: Summary; student: Student })
   const flagged = sections.map((x, i) => (flaggedLabels.includes(x.label) ? i : -1)).filter((i) => i >= 0);
   const b2 = book.b2;
   const unit = t(`progress.unitKind_${b2.unitKind}`);
-  const doneNow = b2.done.at(-1) ?? 0;
-  const plannedNow = b2.planned.at(-1) ?? 0;
+  // The plan is counted through last week (this week is not over); done counts everything so far.
+  const doneNow = b2.doneNow;
+  const plannedNow = b2.plannedNow;
   const b2Title = b2.finished
     ? t('progress.b2Finished')
     : b2.behindBy <= 0

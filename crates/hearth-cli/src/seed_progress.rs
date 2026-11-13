@@ -241,7 +241,7 @@ async fn textbook_history(pool: &Pool, actor: &Actor, eli: &str, math5: &str, no
                 category: Some("Practice".into()),
                 points_possible: Some(10.0),
                 answer_mode: Some("answer".into()),
-                grading_mode: Some("parent".into()),
+                grading_mode: Some("auto".into()),
                 due_date: Some(format_date(done_on)),
                 items: (1..=4)
                     .map(|k| ItemInput {
@@ -293,6 +293,13 @@ async fn textbook_history(pool: &Pool, actor: &Actor, eli: &str, math5: &str, no
         )
         .await?;
         backdate(pool, "UPDATE grade SET graded_at=? WHERE assignment_id=?", &at(done_on, 18), &a.row.id).await?;
+        backdate(
+            pool,
+            "UPDATE assignment_event SET at=? WHERE assignment_id=? AND kind='graded'",
+            &at(done_on, 18),
+            &a.row.id,
+        )
+        .await?;
         sqlx::query("UPDATE structure_node SET status='done' WHERE id=?").bind(node).execute(pool).await?;
         sqlx::query("INSERT INTO structure_event (id, node_id, student_id, kind, at) VALUES (?,?,?,'done',?)")
             .bind(ids::new_id())
@@ -339,6 +346,13 @@ async fn test_history(pool: &Pool, actor: &Actor, eli: &str, math5: &str, now: N
         )
         .await?;
         backdate(pool, "UPDATE grade SET graded_at=? WHERE assignment_id=?", &at(on, 18), &a.row.id).await?;
+        backdate(
+            pool,
+            "UPDATE assignment_event SET at=? WHERE assignment_id=? AND kind='graded'",
+            &at(on, 18),
+            &a.row.id,
+        )
+        .await?;
     }
     Ok(())
 }

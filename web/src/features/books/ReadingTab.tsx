@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { useCommand, useMutationCommand } from '../../api/hooks';
+import { useCommand, useHouseholdToday, useMutationCommand } from '../../api/hooks';
 import type { Student } from '../../api/types';
 import { Button, Dialog, Field, Pill, studentColors } from '../../components';
 import { t } from '../../i18n';
@@ -21,7 +21,7 @@ function LogDialog({ entry, onClose }: { entry: Entry; onClose: () => void }) {
   const [minutes, setMinutes] = useState('20');
   const [pages, setPages] = useState('');
   const [chapters, setChapters] = useState('');
-  const [onDate, setOnDate] = useState(new Date().toISOString().slice(0, 10));
+  const [onDate, setOnDate] = useState(useHouseholdToday());
   const num = (s: string) => (s === '' ? null : Number(s));
   const submit = (e: FormEvent) => {
     e.preventDefault();
@@ -75,7 +75,7 @@ function LogDialog({ entry, onClose }: { entry: Entry; onClose: () => void }) {
 
 function FinishDialog({ entry, onClose }: { entry: Entry; onClose: () => void }) {
   const finish = useMutationCommand('reading.finish', ['reading.', 'today.']);
-  const [on, setOn] = useState(new Date().toISOString().slice(0, 10));
+  const [on, setOn] = useState(useHouseholdToday());
   const [rating, setRating] = useState('');
   return (
     <Dialog open title={t('reading.finishTitle', { title: entry.book.title })} onClose={onClose}>

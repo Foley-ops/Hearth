@@ -315,7 +315,7 @@ async fn progress_section(
                 ids.sort();
                 ids.dedup();
                 for id in ids {
-                    let c = g::course_grades(&id, &in_range);
+                    let c = g::course_grades(&id, &in_range, None);
                     let title: Option<String> = sqlx::query_scalar("SELECT title FROM course WHERE id=?")
                         .bind(&id)
                         .fetch_optional(pool)

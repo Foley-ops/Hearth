@@ -105,6 +105,13 @@ function Frame({
 }
 
 /** The chart's numbers as CSV (the same table the chart shows). */
+type Band = { low: number; high: number; name: string } | undefined;
+
+/** A shaded band's edges as table columns, so the table carries everything the chart draws. */
+const bandColumns = (band: Band) =>
+  band ? [t('charts.bandLow', { name: band.name }), t('charts.bandHigh', { name: band.name })] : [];
+const bandCells = (band: Band) => (band ? [fmt(band.low), fmt(band.high)] : []);
+
 export function toCsv(columns: string[], rows: (string | number | null)[][]): string {
   const cell = (v: string | number | null) => {
     const s = v == null ? '' : String(v);
@@ -219,8 +226,8 @@ export function LineChart({
         ...series.map((s) => ({ name: s.name, tone: s.tone, mark: (s.dashed ? 'dash' : 'line') as 'dash' | 'line' })),
         ...(band ? [{ name: band.name, tone: 'muted' as const, mark: 'band' as const }] : []),
       ]}
-      columns={['', ...series.map((s) => (unit ? `${s.name} (${unit})` : s.name))]}
-      rows={x.map((l, i) => [l, ...series.map((s) => fmt(s.values[i]))])}
+      columns={['', ...series.map((s) => (unit ? `${s.name} (${unit})` : s.name)), ...bandColumns(band)]}
+      rows={x.map((l, i) => [l, ...series.map((s) => fmt(s.values[i])), ...bandCells(band)])}
     >
       <YAxis y={y} />
       {band && (
@@ -311,12 +318,14 @@ export function BarChart({
         ...series.map((s) => (unit ? `${s.name} (${unit})` : s.name)),
         ...(overlay ? [overlay.name] : []),
         ...(dots ? [dots.name] : []),
+        ...bandColumns(band),
       ]}
       rows={categories.map((c, i) => [
         flagged.includes(i) ? `${c} (${t('charts.flagged').toLowerCase()})` : c,
         ...series.map((s) => fmt(s.values[i])),
         ...(overlay ? [fmt(overlay.values[i])] : []),
         ...(dots ? [fmt(dots.values[i])] : []),
+        ...bandCells(band),
       ])}
     >
       <YAxis y={y} />
@@ -436,12 +445,14 @@ export function DotTimeline({
         t('charts.kind'),
         unit ? `${t('charts.value')} (${unit})` : t('charts.value'),
         ...(trend ? [trend.name] : []),
+        ...bandColumns(band),
       ]}
       rows={points.map((p, i) => [
         `${p.on} · ${p.label}${p.flagged ? ` (${t('charts.flagged').toLowerCase()})` : ''}`,
         p.group,
         fmt(p.value),
         ...(trend ? [fmt(trend.values[i] ?? null)] : []),
+        ...bandCells(band),
       ])}
     >
       <YAxis y={y} />
@@ -579,8 +590,17 @@ export function BurnUp({
         { name: t('charts.planned'), tone: 'muted', mark: 'dash' },
         { name: t('charts.done'), tone, mark: 'line' },
       ]}
-      columns={['', t('charts.planned'), t('charts.done')]}
-      rows={weeks.map((w, i) => [w, planned[i] ?? null, done[i] ?? null])}
+      columns={['', t('charts.planned'), t('charts.done'), t('charts.total')]}
+      rows={[
+        ...weeks.map((w, i) => [w, planned[i] ?? null, done[i] ?? null, total]),
+        ...(projection
+          ? [
+              [t('charts.finishLikely'), projection.likely, null, null],
+              [t('charts.finishEarly'), projection.early, null, null],
+              ...(projection.late ? [[t('charts.finishLate'), projection.late, null, null]] : []),
+            ]
+          : []),
+      ]}
     >
       <YAxis y={y} />
       <line x1={M.left} x2={W - M.right} y1={y(total)} y2={y(total)} className="total" />

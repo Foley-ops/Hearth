@@ -121,8 +121,15 @@ test('BurnUp: planned and done with the projected finish', async () => {
     within(last)
       .getAllByRole('cell')
       .map((c) => c.textContent),
-  ).toEqual(['6', '4']);
+  ).toEqual(['6', '4', '10']);
   expect(screen.getByText(/Likely finish Dec 3 \(between Nov 24 and Dec 10\)/)).toBeInTheDocument();
+  // The table carries the projection too, so it holds everything the chart draws.
+  const rows = within(table).getAllByRole('row');
+  expect(rows.slice(4).map((r) => r.textContent)).toEqual([
+    'Likely finishDec 3——',
+    'Earliest finishNov 24——',
+    'Latest finishDec 10——',
+  ]);
 });
 
 test('every chart downloads its numbers as CSV', async () => {

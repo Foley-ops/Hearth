@@ -26,7 +26,7 @@ pub mod textbooks;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Range {
-    /// The last four weeks, ending today.
+    /// This week and the three whole weeks before it (so the first week on a chart is whole).
     Weeks4,
     /// The current term, or the last 12 weeks when there is none.
     Term,
@@ -55,7 +55,7 @@ impl Range {
     /// The first and last day (inclusive) the range covers on `today`, given the current term.
     pub fn bounds(self, today: NaiveDate, term: Option<(NaiveDate, NaiveDate)>) -> (NaiveDate, NaiveDate) {
         match self {
-            Range::Weeks4 => (today - Duration::days(27), today),
+            Range::Weeks4 => (week_start(today) - Duration::weeks(3), today),
             Range::Term => match term {
                 Some((start, _)) if start <= today => (start, today),
                 _ => (today - Duration::weeks(12) + Duration::days(1), today),
@@ -84,7 +84,7 @@ mod tests {
     #[test]
     fn ranges_cover_the_expected_days() {
         let today = d("2026-11-12");
-        assert_eq!(Range::Weeks4.bounds(today, None), (d("2026-10-16"), today));
+        assert_eq!(Range::Weeks4.bounds(today, None), (d("2026-10-19"), today));
         assert_eq!(Range::Term.bounds(today, Some((d("2026-08-17"), d("2026-12-18")))), (d("2026-08-17"), today));
         assert_eq!(Range::Term.bounds(today, None), (d("2026-08-21"), today));
         assert_eq!(Range::Year.bounds(today, None), (d("2026-07-01"), today));

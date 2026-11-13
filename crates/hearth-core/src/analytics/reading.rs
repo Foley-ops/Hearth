@@ -98,10 +98,15 @@ pub struct WeekValue {
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Pace {
-    /// `chapters`, or `pages` when no chapters were logged in these weeks.
+    /// `chapters` when every session that logged an amount logged chapters, otherwise `pages`.
     pub unit: String,
     pub weeks: Vec<WeekValue>,
+    /// The average of the last 4 whole weeks (the current week is not over).
+    pub recent: f64,
 }
+
+/// Whole weeks the "lately" figure averages.
+pub const RECENT_WEEKS: usize = 4;
 
 pub const PACE_WEEKS: i64 = 12;
 
@@ -116,16 +121,20 @@ pub fn pace(sessions: &[Session], today: NaiveDate, weeks: i64) -> Pace {
     let ws = weeks_ending(today, weeks);
     let first = ws[0];
     let inside: Vec<&Session> = sessions.iter().filter(|s| s.on >= first && s.on <= today).collect();
-    let chapters = inside.iter().any(|s| s.chapters.unwrap_or(0) > 0);
+    // Mixing units would add chapters to pages: use chapters only when every session that logged an
+    // amount logged chapters.
+    let logged: Vec<&&Session> =
+        inside.iter().filter(|s| s.chapters.unwrap_or(0) > 0 || s.pages.unwrap_or(0) > 0).collect();
+    let chapters = !logged.is_empty() && logged.iter().all(|s| s.chapters.unwrap_or(0) > 0);
     let mut by: BTreeMap<NaiveDate, i64> = ws.iter().map(|w| (*w, 0)).collect();
     for s in inside {
         let v = if chapters { s.chapters } else { s.pages }.unwrap_or(0);
         *by.entry(week_start(s.on)).or_insert(0) += v;
     }
-    Pace {
-        unit: if chapters { "chapters" } else { "pages" }.into(),
-        weeks: by.into_iter().map(|(w, v)| WeekValue { week_start: w, value: v as f64 }).collect(),
-    }
+    let weeks: Vec<WeekValue> = by.into_iter().map(|(w, v)| WeekValue { week_start: w, value: v as f64 }).collect();
+    let whole = &weeks[..weeks.len().saturating_sub(1)];
+    let last4: Vec<f64> = whole[whole.len().saturating_sub(RECENT_WEEKS)..].iter().map(|w| w.value).collect();
+    Pace { unit: if chapters { "chapters" } else { "pages" }.into(), recent: stats::mean(&last4).unwrap_or(0.0), weeks }
 }
 
 /// A3: one week's minutes.
@@ -260,15 +269,19 @@ mod tests {
             session("2026-11-03", 25, Some(20), None, false),
             session("2026-08-01", 30, Some(40), Some(3), false), // older than 12 weeks
         ];
-        let p = pace(&s, today, 12);
+        // Every session logged chapters: chapters.
+        let p = pace(&s[..2], today, 12);
         assert_eq!(p.unit, "chapters");
         assert_eq!(p.weeks.len(), 12);
         assert_eq!(p.weeks[0].week_start, d("2026-08-24"));
         assert_eq!((p.weeks[11].week_start, p.weeks[11].value), (d("2026-11-09"), 3.0));
-        assert_eq!(p.weeks[10].value, 0.0, "no chapters logged that week");
-        // No chapters at all in the window: pages instead.
-        let pages = pace(&s[2..3], today, 12);
-        assert_eq!((pages.unit.as_str(), pages.weeks[10].value), ("pages", 20.0));
+        assert_eq!(p.recent, 0.0, "the current week is not in the recent average");
+        // One session logged only pages: pages throughout, never chapters added to pages.
+        let p = pace(&s, today, 12);
+        assert_eq!(p.unit, "pages");
+        assert_eq!((p.weeks[10].value, p.weeks[11].value), (20.0, 40.0));
+        // Last 4 whole weeks: Oct 12, 19, 26 (nothing) and Nov 2 (20 pages).
+        assert_eq!(p.recent, 5.0);
     }
 
     #[test]

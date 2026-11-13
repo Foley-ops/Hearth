@@ -29,7 +29,8 @@ export function HabitsChart({ s, student }: { s: Summary; student: Student }) {
   const chosen = s.d1.find((d) => d.subject === subject);
   const weeks = chosen ? chosen.weeks : total(s.d1);
   const flags = s.flags.shown.concat(s.flags.waiting).filter((f) => f.rule === 'carry_over_buildup');
-  const flag = chosen ? flags.find((f) => f.subject === chosen.subject) : flags[0];
+  // A flag is about one subject: its sentence titles the chart only when that subject is on screen.
+  const flag = chosen ? flags.find((f) => f.subject === chosen.subject) : undefined;
   const planned = weeks.reduce((a, w) => a + w.plannedHours, 0);
   const done = weeks.reduce((a, w) => a + w.doneHours, 0);
   return (

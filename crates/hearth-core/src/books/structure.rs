@@ -180,7 +180,11 @@ pub async fn upsert(pool: &Pool, actor: &Actor, n: NodeInput) -> CoreResult<Node
             .bind(&cur.id)
             .execute(pool)
             .await?;
-            sqlx::query_as("SELECT * FROM structure_node WHERE id=?").bind(&cur.id).fetch_one(pool).await?
+            let node: Node =
+                sqlx::query_as("SELECT * FROM structure_node WHERE id=?").bind(&cur.id).fetch_one(pool).await?;
+            // An edit that changes the status counts like `set_status` (history and the event).
+            status_changed(pool, actor, &cur, &node.status).await?;
+            node
         }
     };
     audit::record(pool, Some(actor), "structure.upsertNode", &node.id, json!({})).await?;
@@ -199,18 +203,26 @@ pub async fn set_status(pool: &Pool, actor: &Actor, id: &str, status: &str) -> C
     }
     let before = get_node(pool, actor, id).await?;
     sqlx::query("UPDATE structure_node SET status=? WHERE id=?").bind(status).bind(id).execute(pool).await?;
-    if before.status != status {
-        record_event(pool, id, status).await?;
+    status_changed(pool, actor, &before, status).await?;
+    get_node(pool, actor, id).await
+}
+
+/// After a node's status changed from `before.status` to `status`: keep its history, and tell
+/// plugins when a section is done.
+async fn status_changed(pool: &Pool, actor: &Actor, before: &Node, status: &str) -> CoreResult<()> {
+    if before.status == status {
+        return Ok(());
     }
-    if status == "done" && before.status != "done" {
+    record_event(pool, &before.id, status).await?;
+    if status == "done" {
         let student: Option<String> = sqlx::query_scalar("SELECT student_id FROM textbook WHERE id=?")
             .bind(&before.textbook_id)
             .fetch_optional(pool)
             .await?;
-        let ev = json!({ "textbook_id": before.textbook_id, "node_id": id, "student_id": student });
+        let ev = json!({ "textbook_id": before.textbook_id, "node_id": before.id, "student_id": student });
         crate::plugins::events::emit(pool, &actor.household_id, "textbook.section_done", ev).await;
     }
-    get_node(pool, actor, id).await
+    Ok(())
 }
 
 /// Record that a section moved to `status` (PROGRESS_ANALYTICS §2), for the textbook's student.
@@ -406,5 +418,25 @@ pub(crate) mod tests {
         let kinds: Vec<&str> = rows.iter().map(|(_, k)| k.as_str()).collect();
         assert_eq!(kinds, ["in_progress", "done", "todo"]);
         assert!(rows.iter().all(|(s, _)| *s == fx.w.eli));
+        // Editing the node with a new status counts the same way; an edit that keeps it adds nothing.
+        let cur = get_node(&pool, &fx.w.actor, &node).await.unwrap();
+        let edit = |status: &str| NodeInput {
+            id: Some(cur.id.clone()),
+            textbook_id: cur.textbook_id.clone(),
+            parent_id: cur.parent_id.clone(),
+            kind: cur.kind.clone(),
+            number: cur.number.clone(),
+            title: cur.title.clone(),
+            status: Some(status.into()),
+            ..Default::default()
+        };
+        upsert(&pool, &fx.w.actor, edit("done")).await.unwrap();
+        upsert(&pool, &fx.w.actor, edit("done")).await.unwrap();
+        let (n,): (i64,) = sqlx::query_as("SELECT COUNT(*) FROM structure_event WHERE node_id=? AND kind='done'")
+            .bind(&node)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(n, 2);
     }
 }

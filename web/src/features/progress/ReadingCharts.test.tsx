@@ -26,6 +26,7 @@ function withReading(): Summary {
       { weekStart: '2026-11-02', value: 2 },
       { weekStart: '2026-11-09', value: 3 },
     ],
+    recent: 3,
   };
   s.flags.shown = [flag({ rule: 'long_book', metric: 'A1', subject: 'e3', title: 'Hatchet took 40 days' })];
   return s;

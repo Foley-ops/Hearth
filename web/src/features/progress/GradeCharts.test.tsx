@@ -24,7 +24,12 @@ function course(id: string, title: string, items: GradedItem[]): CourseCharts {
   return {
     courseId: id,
     title,
-    c1: { courseId: id, items, ewma: items.map((i) => i.percent), baseline: { mean: 88, sd: 3, low: 82, high: 94 } },
+    c1: {
+      courseId: id,
+      items,
+      ewma: items.map((i) => i.percent),
+      baseline: { mean: 88, sd: 5, low: 78, high: 98, items: 8 },
+    },
     c2: [
       { weekStart: '2026-10-26', practice: 90, test: 70 },
       { weekStart: '2026-11-02', practice: 92, test: null },
@@ -67,7 +72,7 @@ test('C1: marks by kind with the trend and the usual range; the declines flagged
   expect(
     within(table).getByRole('rowheader', { name: /Item 6 \(mastery level, shown as percent\)/ }),
   ).toBeInTheDocument();
-  expect(within(fig).getByText(/mastery levels shown as percent/)).toBeInTheDocument();
+  expect(within(fig).getByText(/mastery levels are shown as percent/)).toBeInTheDocument();
   expect(container.querySelector('rect.dot')).not.toBeNull(); // tests are squares
   expect(container.querySelector('path.dot')).not.toBeNull(); // projects are triangles
   expect(container.querySelector('rect.band')).not.toBeNull();
@@ -88,7 +93,7 @@ test('C2: practice and tests per week; C3 hidden until the tutor has been used',
 test('the course picker switches C1 and C2', () => {
   render(<GradeCharts s={summary()} student={eli} />);
   fireEvent.change(screen.getByLabelText('Course'), { target: { value: 'sci' } });
-  expect(screen.getByRole('figure', { name: 'Science grades are within the usual range' })).toBeInTheDocument();
+  expect(screen.getByRole('figure', { name: 'Science grades over time' })).toBeInTheDocument();
   expect(screen.getByRole('figure', { name: 'Practice and tests in Science' })).toBeInTheDocument();
 });
 

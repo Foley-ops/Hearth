@@ -32,9 +32,11 @@ function book(id: string, title: string, minutes: (number | null)[]): Book {
       textbookId: id,
       unitKind: 'section',
       total: 20,
-      weeks: ['2026-10-19', '2026-10-26', '2026-11-02'],
-      planned: [3, 6, 9],
-      done: [3, 5, 7],
+      weeks: ['2026-10-19', '2026-10-26', '2026-11-02', '2026-11-09'],
+      planned: [3, 6, 9, 12],
+      done: [3, 5, 7, 7],
+      plannedNow: 9,
+      doneNow: 7,
       behindBy: 2,
       behindWeeks: 0.7,
       projection: { likely: '2026-12-21', early: '2026-12-10', late: null, pace: 2 },
@@ -79,7 +81,7 @@ test('B1: sections in book order with the middle-half band and calendar days; th
 test('B2: plan vs actual with the projection, not flagged under the threshold', () => {
   render(<TextbookCharts s={summary()} student={eli} />);
   const fig = screen.getByRole('figure', { name: 'Slightly behind plan' });
-  expect(within(fig).getByText(/2 behind plan \(7 done, 9 planned\)\. Not flagged/)).toBeInTheDocument();
+  expect(within(fig).getByText(/2 behind the plan through last week \(7 done so far, 9 planned\)/)).toBeInTheDocument();
   expect(within(fig).getByText(/Likely finish Dec 21 \(no earlier than Dec 10\)\./)).toBeInTheDocument();
 });
 
@@ -88,7 +90,7 @@ test('B3: first-try mastery, gray with no data; the picker switches books', () =
   const fig = screen.getByRole('figure', { name: 'Right on the first try, by section (Prealgebra)' });
   expect(within(within(fig).getByRole('table')).getByText('No data yet')).toBeInTheDocument();
   fireEvent.change(screen.getByLabelText('Book'), { target: { value: 'tb2' } });
-  expect(screen.getByRole('figure', { name: 'Section times are steady in Beast Academy 5A' })).toBeInTheDocument();
+  expect(screen.getByRole('figure', { name: 'Section times in Beast Academy 5A' })).toBeInTheDocument();
   expect(
     screen.getByRole('figure', { name: 'Right on the first try, by section (Beast Academy 5A)' }),
   ).toBeInTheDocument();

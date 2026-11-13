@@ -24,7 +24,8 @@ pub async fn heartbeat(pool: &Pool, actor: &Actor, assignment_id: &str, now: Dat
     }
     let a = assignments::get(pool, &actor.household_id, assignment_id).await?;
     actor.require_student_scope(&a.row.student_id)?;
-    if matches!(a.row.status.as_str(), "graded") {
+    // Work that is turned in or graded is being looked at, not worked on.
+    if matches!(a.row.status.as_str(), "submitted" | "graded") {
         return Ok(false);
     }
     let tz = household::get(pool, &actor.household_id).await?.tz();
@@ -139,5 +140,9 @@ mod tests {
         assert_eq!(by_day, [("2026-11-10", 150), ("2026-11-11", 30)]);
         assert_eq!(total(&pool, &a).await.unwrap(), 180);
         assert!(days(&pool, &june, &w.eli).await.is_err(), "a sibling never sees it");
+        // Turned in: looking at it again adds nothing.
+        crate::assignments::set_status(&pool, &a, "submitted").await.unwrap();
+        assert!(!heartbeat(&pool, &eli, &a, t("2026-11-12T21:00:00Z")).await.unwrap());
+        assert_eq!(total(&pool, &a).await.unwrap(), 180);
     }
 }

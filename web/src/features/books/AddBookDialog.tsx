@@ -1,7 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { call, type ApiError } from '../../api/call';
-import { useCommand } from '../../api/hooks';
+import { useCommand, useHouseholdToday } from '../../api/hooks';
 import type { Student } from '../../api/types';
 import { Button, Dialog, Field, SegmentedControl, SelectField } from '../../components';
 import { t } from '../../i18n';
@@ -94,7 +94,7 @@ export function AddBookDialog({
   const [lookupMsg, setLookupMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const today = new Date().toISOString().slice(0, 10);
+  const today = useHouseholdToday();
   const course = courses.data?.find((c) => c.id === courseId);
   const [d, setD] = useState<Draft>({
     isbn: '',

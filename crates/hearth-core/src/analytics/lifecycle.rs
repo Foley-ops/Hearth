@@ -71,22 +71,14 @@ pub async fn evaluate(pool: &Pool, household_id: &str, student_id: &str, now: Da
         .await?;
     for tb in tbs {
         let book = textbooks::load(pool, &tb, tz).await?;
-        out.push(flags::section_slowdown(&book, &name, &s));
+        out.push(flags::section_slowdown(&book, &name, &s, today));
         if book.started_on.is_some() {
             out.push(flags::behind_plan(&textbooks::burn_up(&book, today), &book.title, &s, today));
         }
     }
 
     // Grades this term (the baseline restarts each term).
-    let all_terms = terms::list(pool, household_id).await?;
-    let term_start = all_terms
-        .iter()
-        .filter_map(|t| {
-            let a = NaiveDate::parse_from_str(&t.term.start_date, "%Y-%m-%d").ok()?;
-            let b = NaiveDate::parse_from_str(&t.term.end_date, "%Y-%m-%d").ok()?;
-            (a <= today && today <= b).then_some(a)
-        })
-        .next();
+    let term_start = term_start(pool, household_id, today).await?;
     let (items, tries) = grades::load(pool, student_id, tz).await?;
     let items: Vec<grades::GradedItem> = items.into_iter().filter(|i| term_start.is_none_or(|t| i.on >= t)).collect();
     let mut courses: Vec<String> =
@@ -305,6 +297,31 @@ pub async fn nightly(pool: &Pool, now: DateTime<Utc>) -> CoreResult<usize> {
         crate::settings::set(pool, &key, &today).await?;
     }
     Ok(n)
+}
+
+/// Where the grade baseline starts: the most recent term that has started (between terms, the
+/// last one), or `None` without terms.
+pub async fn term_start(pool: &Pool, household_id: &str, today: NaiveDate) -> CoreResult<Option<NaiveDate>> {
+    Ok(terms::list(pool, household_id)
+        .await?
+        .iter()
+        .filter_map(|t| NaiveDate::parse_from_str(&t.term.start_date, "%Y-%m-%d").ok())
+        .filter(|a| *a <= today)
+        .max())
+}
+
+/// The C1 band for each course: the flags' baseline over this term's items.
+pub async fn grade_baselines(
+    pool: &Pool,
+    household_id: &str,
+    items: &[grades::GradedItem],
+    today: NaiveDate,
+) -> CoreResult<impl Fn(&str) -> Option<grades::Baseline> + use<>> {
+    let s = flags::load_settings(pool, household_id).await?;
+    let start = term_start(pool, household_id, today).await?;
+    let term: Vec<grades::GradedItem> =
+        items.iter().filter(|i| start.is_none_or(|t| i.on >= t) && i.on <= today).cloned().collect();
+    Ok(move |course_id: &str| flags::grade_baseline(&term, course_id, &s))
 }
 
 #[cfg(test)]

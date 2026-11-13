@@ -11,7 +11,7 @@ use chrono::{Duration, NaiveDate};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use super::grades::{FirstTry, GradedItem, Kind};
+use super::grades::{Baseline, FirstTry, GradedItem, Kind};
 use super::habits::Adherence;
 use super::reading::{Book as ReadingBook, Session};
 use super::textbooks::{Book as Textbook, BurnUp};
@@ -88,7 +88,63 @@ pub async fn load_settings(pool: &Pool, household_id: &str) -> CoreResult<Settin
 }
 
 pub async fn save_settings(pool: &Pool, household_id: &str, s: &Settings) -> CoreResult<()> {
+    s.validate()?;
     settings::set(pool, &settings_key(household_id), s).await
+}
+
+impl Settings {
+    /// Refuse thresholds a rule cannot work with (a zero count, a percentile over 100, NaN).
+    pub fn validate(&self) -> CoreResult<()> {
+        let bad = |field: &str, why: &str| Err(crate::CoreError::invalid(field, why));
+        let positive = [
+            ("slowdownFactor", self.slowdown_factor),
+            ("behindWeeks", self.behind_weeks),
+            ("longBookFactor", self.long_book_factor),
+            ("driftSigma", self.drift_sigma),
+            ("cusumH", self.cusum_h),
+        ];
+        for (f, v) in positive {
+            if !v.is_finite() || v <= 0.0 {
+                return bad(f, "Must be a number above 0");
+            }
+        }
+        for (f, v) in [("cusumK", self.cusum_k), ("gapPoints", self.gap_points), ("crutchPoints", self.crutch_points)] {
+            if !v.is_finite() || v < 0.0 {
+                return bad(f, "Must be a number, 0 or more");
+            }
+        }
+        for (f, v) in [("paceDropRatio", self.pace_drop_ratio), ("driftLambda", self.drift_lambda)] {
+            if !v.is_finite() || v <= 0.0 || v > 1.0 {
+                return bad(f, "Must be above 0 and at most 1");
+            }
+        }
+        if !self.slowdown_percentile.is_finite() || !(0.0..=100.0).contains(&self.slowdown_percentile) {
+            return bad("slowdownPercentile", "Must be a percentile from 0 to 100");
+        }
+        let counts = [
+            ("behindSections", self.behind_sections.max(0) as usize, 1),
+            ("slowdownMinSections", self.slowdown_min_sections, 3),
+            ("paceMinWeeks", self.pace_min_weeks, 1),
+            ("longBookMinBooks", self.long_book_min_books, 2),
+            ("baselineItems", self.baseline_items, 2),
+            ("cusumMinItems", self.cusum_min_items, 1),
+            ("declinesInARow", self.declines_in_a_row, 1),
+            ("gapWeeks", self.gap_weeks.max(0) as usize, 1),
+            ("gapMinTests", self.gap_min_tests, 1),
+            ("gapMinPractice", self.gap_min_practice, 1),
+            ("crutchMinEach", self.crutch_min_each, 1),
+            ("carryWeeks", self.carry_weeks, 2),
+        ];
+        for (f, v, min) in counts {
+            if v < min {
+                return bad(f, &format!("Must be at least {min}"));
+            }
+        }
+        if self.pace_min_weeks > 12 {
+            return bad("paceMinWeeks", "The pace rule looks at 12 weeks");
+        }
+        Ok(())
+    }
 }
 
 /// The rules (§4).
@@ -184,7 +240,7 @@ fn fires(
 
 /// Section slowdown (B1): the latest done section took more than `factor` × the student's median
 /// for the book, or the latest 3 were all above the 75th percentile. Needs 5 done sections.
-pub fn section_slowdown(book: &Textbook, name: &str, s: &Settings) -> Outcome {
+pub fn section_slowdown(book: &Textbook, name: &str, s: &Settings, today: NaiveDate) -> Outcome {
     let done: Vec<(&super::textbooks::Section, f64)> =
         book.sections.iter().filter(|x| x.done).filter_map(|x| x.active_minutes.map(|m| (x, m))).collect();
     if done.len() < s.slowdown_min_sections {
@@ -199,7 +255,8 @@ pub fn section_slowdown(book: &Textbook, name: &str, s: &Settings) -> Outcome {
     let (last, last_min) = done[done.len() - 1];
     let latest3 = &done[done.len() - 3..];
     let dates = |xs: &[(&super::textbooks::Section, f64)]| {
-        let ds: Vec<NaiveDate> = xs.iter().filter_map(|(x, _)| x.done_on.or(x.last_submitted)).collect();
+        let ds: Vec<NaiveDate> =
+            xs.iter().filter_map(|(x, _)| x.done_on.or(x.last_submitted).or(x.first_opened)).collect();
         (ds.iter().min().copied(), ds.iter().max().copied())
     };
     let thresholds = json!({ "factor": s.slowdown_factor, "percentile": s.slowdown_percentile, "minSections": s.slowdown_min_sections });
@@ -209,7 +266,7 @@ pub fn section_slowdown(book: &Textbook, name: &str, s: &Settings) -> Outcome {
     );
     if median > 0.0 && last_min > s.slowdown_factor * median {
         let (from, to) = dates(&done[done.len() - 1..]);
-        let to = to.unwrap_or(NaiveDate::MIN);
+        let to = to.unwrap_or(today);
         return fires(
             "section_slowdown",
             "B1",
@@ -231,7 +288,7 @@ pub fn section_slowdown(book: &Textbook, name: &str, s: &Settings) -> Outcome {
     }
     if latest3.iter().all(|(_, m)| *m > p75) {
         let (from, to) = dates(latest3);
-        let to = to.unwrap_or(NaiveDate::MIN);
+        let to = to.unwrap_or(today);
         let labels: Vec<&str> = latest3.iter().map(|(x, _)| x.label.as_str()).collect();
         return fires(
             "section_slowdown",
@@ -270,15 +327,20 @@ pub fn behind_plan(b: &BurnUp, title: &str, s: &Settings, today: NaiveDate) -> O
         &b.textbook_id,
         format!("{} {}s behind plan in {title}", b.behind_by, unit),
         format!(
-            "{} done and {} planned by this week. That is about {} week{} of the planned pace.",
-            b.done.last().unwrap_or(&0),
-            b.planned.last().unwrap_or(&0),
+            "{} done so far and {} planned by the end of last week. That is about {} week{} of the planned pace.",
+            b.done_now,
+            b.planned_now,
             round1(b.behind_weeks),
             if round1(b.behind_weeks) == 1.0 { "" } else { "s" }
         ),
-        format!("{} or more behind, or a week or more of pace", s.behind_sections),
+        format!(
+            "{} or more behind the plan through last week, or {} week{} of pace; break weeks plan nothing",
+            s.behind_sections,
+            s.behind_weeks,
+            if s.behind_weeks == 1.0 { "" } else { "s" }
+        ),
         if b.behind_weeks >= 2.0 { 3 } else { 2 },
-        json!({ "done": b.done.last(), "planned": b.planned.last(), "behindBy": b.behind_by, "behindWeeks": round1(b.behind_weeks) }),
+        json!({ "done": b.done_now, "planned": b.planned_now, "behindBy": b.behind_by, "behindWeeks": round1(b.behind_weeks) }),
         json!({ "sections": s.behind_sections, "weeks": s.behind_weeks }),
         *b.weeks.first().unwrap_or(&today),
         today,
@@ -288,13 +350,9 @@ pub fn behind_plan(b: &BurnUp, title: &str, s: &Settings, today: NaiveDate) -> O
 /// Reading pace drop (A2): the last 4 weeks' average chapters (or pages) per week is under
 /// `ratio` × the median of the 8 weeks before. Needs sessions in `pace_min_weeks` of those 12 weeks.
 pub fn reading_pace_drop(sessions: &[Session], today: NaiveDate, s: &Settings) -> Outcome {
-    let p = super::reading::pace(sessions, today, 12);
-    // The current week is not over: compare whole weeks only.
-    let weeks: Vec<(NaiveDate, f64)> = super::reading::pace(sessions, today - Duration::weeks(1), 12)
-        .weeks
-        .into_iter()
-        .map(|w| (w.week_start, w.value))
-        .collect();
+    // The current week is not over: compare whole weeks only (12 ending last week, in one unit).
+    let p = super::reading::pace(sessions, today - Duration::weeks(1), 12);
+    let weeks: Vec<(NaiveDate, f64)> = p.weeks.iter().map(|w| (w.week_start, w.value)).collect();
     let first = weeks[0].0;
     let with_sessions: std::collections::BTreeSet<NaiveDate> =
         sessions.iter().filter(|x| x.on >= first && x.on < week_start(today)).map(|x| week_start(x.on)).collect();
@@ -368,21 +426,43 @@ pub fn long_book(books: &[ReadingBook], name: &str, s: &Settings) -> Outcome {
     )
 }
 
-/// One course's items in date order.
+/// The smallest spread (percentage points) a baseline is given, so that a run of near-identical
+/// grades cannot turn a few points' dip into a flag.
+pub const SD_FLOOR: f64 = 5.0;
+
+/// One course's scored items in date order (mastery levels mapped to percent are for plotting only).
 fn course_items<'a>(items: &'a [GradedItem], course_id: &str) -> Vec<&'a GradedItem> {
-    let mut v: Vec<&GradedItem> = items.iter().filter(|i| i.course_id == course_id).collect();
+    let mut v: Vec<&GradedItem> = items.iter().filter(|i| i.course_id == course_id && !i.mapped).collect();
     v.sort_by(|a, b| (a.on, &a.assignment_id).cmp(&(b.on, &b.assignment_id)));
     v
 }
 
-/// z-scores against the first `baseline_items` (`None` when there are too few or no spread).
-fn course_z(items: &[&GradedItem], s: &Settings) -> Option<Vec<f64>> {
+/// The baseline the grade rules judge against, and the C1 chart shades: the first
+/// `baseline_items` scored items of the course among `items` (this term's), mean ± `drift_sigma`
+/// × sd, the sd raised to `SD_FLOOR`. `None` with too few items.
+pub fn grade_baseline(items: &[GradedItem], course_id: &str, s: &Settings) -> Option<Baseline> {
+    baseline_of(&course_items(items, course_id), s)
+}
+
+fn baseline_of(items: &[&GradedItem], s: &Settings) -> Option<Baseline> {
     if items.len() < s.baseline_items {
         return None;
     }
     let base: Vec<f64> = items[..s.baseline_items].iter().map(|i| i.percent).collect();
-    let (m, sd) = (stats::mean(&base)?, stats::std_dev(&base)?);
-    Some(stats::z_scores(&items.iter().map(|i| i.percent).collect::<Vec<_>>(), m, sd.max(1.0)))
+    let (mean, sd) = (stats::mean(&base)?, stats::std_dev(&base)?.max(SD_FLOOR));
+    Some(Baseline {
+        mean,
+        sd,
+        low: (mean - s.drift_sigma * sd).max(0.0),
+        high: (mean + s.drift_sigma * sd).min(100.0),
+        items: s.baseline_items,
+    })
+}
+
+/// z-scores against the baseline (`None` when there are too few items).
+fn course_z(items: &[&GradedItem], s: &Settings) -> Option<Vec<f64>> {
+    let b = baseline_of(items, s)?;
+    Some(stats::z_scores(&items.iter().map(|i| i.percent).collect::<Vec<_>>(), b.mean, b.sd))
 }
 
 /// Grade drift (C1): the EWMA (λ = 0.3) of z-scored grades, starting at the baseline, is below
@@ -435,15 +515,21 @@ pub fn slow_slide(items: &[GradedItem], course_id: &str, course: &str, s: &Setti
     if last <= s.cusum_h {
         return Outcome::Quiet;
     }
+    let recent: Vec<f64> = mine[mine.len().saturating_sub(4)..].iter().map(|i| round1(i.percent)).collect();
     fires(
         "slow_slide",
         "C1",
         course_id,
         format!("Grades in {course} are slowly sliding"),
-        "No single grade stands out, but small drops have kept adding up.".into(),
+        format!(
+            "No single grade stands out, but small drops have kept adding up: the running total of drops is {}, past the limit of {}. Latest: {}.",
+            round1(last),
+            s.cusum_h,
+            recent.iter().map(|p| format!("{p}%")).collect::<Vec<_>>().join(", ")
+        ),
         format!("one-sided CUSUM on z-scores > {} (k = {}); {}+ items", s.cusum_h, s.cusum_k, s.cusum_min_items),
         3,
-        json!({ "cusum": round1(last) }),
+        json!({ "cusum": round1(last), "limit": s.cusum_h, "recent": recent }),
         json!({ "h": s.cusum_h, "k": s.cusum_k, "minItems": s.cusum_min_items }),
         mine[0].on,
         mine[mine.len() - 1].on,
@@ -502,7 +588,7 @@ pub fn practice_test_gap(
 ) -> Outcome {
     let from = today - Duration::weeks(s.gap_weeks) + Duration::days(1);
     let recent: Vec<&GradedItem> =
-        items.iter().filter(|i| i.course_id == course_id && i.on >= from && i.on <= today).collect();
+        items.iter().filter(|i| i.course_id == course_id && !i.mapped && i.on >= from && i.on <= today).collect();
     let pct = |k: Kind| recent.iter().filter(|i| i.kind == k).map(|i| i.percent).collect::<Vec<_>>();
     let (practice, tests) = (pct(Kind::Practice), pct(Kind::Test));
     if tests.len() < s.gap_min_tests || practice.len() < s.gap_min_practice {
@@ -677,23 +763,24 @@ mod tests {
                     first_try_total: 0,
                 })
                 .collect(),
+            breaks: vec![],
         }
     }
 
     #[test]
     fn section_slowdown_fires_quiet_and_insufficient() {
         // Median of 40, 42, 38, 41, 96 is 41; 96 > 2 × 41.
-        let f = section_slowdown(&tb(&[40.0, 42.0, 38.0, 41.0, 96.0]), "Eli", &s()).flag().unwrap();
+        let f = section_slowdown(&tb(&[40.0, 42.0, 38.0, 41.0, 96.0]), "Eli", &s(), d("2026-11-12")).flag().unwrap();
         assert_eq!(f.title, "Section 4.5 took about 2.3 times as long as usual");
         assert!(f.detail.contains("Eli's typical section in Prealgebra takes 41 minutes"), "{}", f.detail);
         assert_eq!(f.numbers["median"], 41.0);
         assert_eq!(f.thresholds["factor"], 2.0);
         // The latest three above the 75th percentile (but none twice the median).
         let usual = [30.0, 31.0, 29.0, 30.0, 30.0, 32.0, 31.0, 29.0, 30.0, 50.0, 52.0, 54.0];
-        let f = section_slowdown(&tb(&usual), "Eli", &s()).flag().unwrap();
+        let f = section_slowdown(&tb(&usual), "Eli", &s(), d("2026-11-12")).flag().unwrap();
         assert_eq!(f.title, "Sections are taking longer in Prealgebra");
-        assert!(!fired(&section_slowdown(&tb(&[40.0, 42.0, 38.0, 41.0, 45.0]), "Eli", &s())));
-        assert!(insufficient(&section_slowdown(&tb(&[40.0, 42.0, 38.0, 90.0]), "Eli", &s())));
+        assert!(!fired(&section_slowdown(&tb(&[40.0, 42.0, 38.0, 41.0, 45.0]), "Eli", &s(), d("2026-11-12"))));
+        assert!(insufficient(&section_slowdown(&tb(&[40.0, 42.0, 38.0, 90.0]), "Eli", &s(), d("2026-11-12"))));
     }
 
     // ---- behind plan
@@ -705,6 +792,8 @@ mod tests {
             weeks: vec![d("2026-10-05"), d("2026-10-12")],
             planned: vec![3, 6],
             done: vec![2, 6 - behind_by],
+            planned_now: 3,
+            done_now: 3 - behind_by,
             behind_by,
             behind_weeks,
             projection: None,
@@ -815,17 +904,78 @@ mod tests {
 
     #[test]
     fn slow_slide_fires_quiet_and_insufficient() {
-        // Each grade a little under the baseline mean (87.5, sd ≈ 2.4): z ≈ −1.5 each, so CUSUM
-        // grows by about 1 a step and passes 4.
+        // Baseline mean 87.5; its sd (≈ 2.4) is raised to the 5-point floor. 78 is z = −1.9, so the
+        // CUSUM grows by 1.4 a step and passes 4 on the third.
         let mut slide = BASE.to_vec();
-        slide.extend([84.0, 84.0, 84.0, 84.0, 84.0]);
-        assert!(fired(&slow_slide(&series(&slide), "math", "Math 5", &s())));
+        slide.extend([78.0, 78.0, 78.0, 78.0, 78.0]);
+        let f = slow_slide(&series(&slide), "math", "Math 5", &s()).flag().unwrap();
+        assert!(f.detail.contains("past the limit of 4") && f.detail.contains("Latest: 78%"), "{}", f.detail);
+        assert_eq!(f.numbers["limit"], 4.0);
         let mut steady = BASE.to_vec();
         steady.extend([87.0, 88.0]);
         assert!(!fired(&slow_slide(&series(&steady), "math", "Math 5", &s())));
         let mut nine = BASE.to_vec();
         nine.push(87.0);
         assert!(insufficient(&slow_slide(&series(&nine), "math", "Math 5", &s())));
+    }
+
+    #[test]
+    fn the_chart_band_is_the_baseline_the_rules_use() {
+        // 80, 90 alternating: mean 85, sample sd = sqrt(200/7) ≈ 5.35 (above the floor); ±2σ.
+        let mut items: Vec<GradedItem> =
+            (0..8).map(|n| g(n, if n % 2 == 0 { 80.0 } else { 90.0 }, Kind::Practice)).collect();
+        items.push(GradedItem { mapped: true, ..g(8, 25.0, Kind::Practice) });
+        let b = grade_baseline(&items, "math", &s()).unwrap();
+        let sd = (200.0_f64 / 7.0).sqrt();
+        assert!((b.mean - 85.0).abs() < 1e-9 && (b.sd - sd).abs() < 1e-9);
+        assert!((b.low - (85.0 - 2.0 * sd)).abs() < 1e-9 && (b.high - (85.0 + 2.0 * sd)).abs() < 1e-9);
+        assert_eq!(b.items, 8);
+        // No spread: the floor.
+        let flat: Vec<GradedItem> = (0..8).map(|n| g(n, 100.0, Kind::Practice)).collect();
+        let b = grade_baseline(&flat, "math", &s()).unwrap();
+        assert_eq!((b.sd, b.low, b.high), (SD_FLOOR, 90.0, 100.0));
+        assert_eq!(grade_baseline(&items[..7], "math", &s()), None, "8 scored items needed");
+    }
+
+    #[test]
+    fn settings_refuse_thresholds_a_rule_cannot_use() {
+        assert!(Settings::default().validate().is_ok());
+        let bad = [
+            Settings { carry_weeks: 0, ..Settings::default() },
+            Settings { carry_weeks: 1, ..Settings::default() },
+            Settings { slowdown_min_sections: 2, ..Settings::default() },
+            Settings { slowdown_percentile: 150.0, ..Settings::default() },
+            Settings { drift_sigma: f64::NAN, ..Settings::default() },
+            Settings { baseline_items: 0, ..Settings::default() },
+            Settings { pace_min_weeks: 13, ..Settings::default() },
+            Settings { gap_weeks: 0, ..Settings::default() },
+            Settings { pace_drop_ratio: 0.0, ..Settings::default() },
+        ];
+        for s in bad {
+            assert!(s.validate().is_err(), "{s:?}");
+        }
+    }
+
+    #[test]
+    fn a_few_points_off_a_perfect_run_stays_quiet() {
+        // Eight 100s have no spread; the 5-point floor keeps two 95s from looking like a slide.
+        let mut perfect = vec![100.0; 8];
+        perfect.extend([95.0, 95.0]);
+        assert!(!fired(&grade_drift(&series(&perfect), "math", "Math 5", &s())));
+        assert!(!fired(&slow_slide(&series(&perfect), "math", "Math 5", &s())));
+    }
+
+    #[test]
+    fn mastery_levels_are_not_scored() {
+        // Mapped mastery levels (25/50/75/100) are for plotting; they never count toward a flag.
+        let mut drop = BASE.to_vec();
+        drop.extend([60.0, 58.0, 55.0, 57.0]);
+        let items: Vec<GradedItem> = series(&drop).into_iter().map(|i| GradedItem { mapped: true, ..i }).collect();
+        assert!(insufficient(&grade_drift(&items, "math", "Math 5", &s())));
+        let mut gap: Vec<GradedItem> =
+            (0..6).map(|n| GradedItem { mapped: true, ..g(n, 100.0, Kind::Practice) }).collect();
+        gap.extend((6..9).map(|n| g(n, 70.0, Kind::Test)));
+        assert!(insufficient(&practice_test_gap(&gap, "math", "Math 5", d("2026-09-20"), &s())));
     }
 
     #[test]

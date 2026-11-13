@@ -1,8 +1,8 @@
 //! Grade metrics C1–C3 (PROGRESS_ANALYTICS §3).
 //!
 //! - C1 grades over time per course: one mark per graded item, shaped by kind (test, practice,
-//!   project), an EWMA line (λ = 0.3), and the normal band (baseline mean ± 2σ from the first 8
-//!   graded items in the range);
+//!   project), an EWMA line (λ = 0.3), and the normal band: the same baseline the grade flags
+//!   judge against (`flags::grade_baseline`: the first 8 scored items this term, mean ± 2σ);
 //! - C2 category gap: mean practice vs test percent per week, last 8 weeks;
 //! - C3 assisted vs unassisted first-try accuracy per course.
 //!
@@ -73,7 +73,7 @@ pub struct CourseGrades {
     pub items: Vec<GradedItem>,
     /// EWMA of the items' percents, in order.
     pub ewma: Vec<f64>,
-    /// Baseline from the first `BASELINE` items: mean and standard deviation.
+    /// The flags' baseline for this course this term (`flags::grade_baseline`).
     pub baseline: Option<Baseline>,
 }
 
@@ -81,30 +81,23 @@ pub struct CourseGrades {
 #[serde(rename_all = "camelCase")]
 pub struct Baseline {
     pub mean: f64,
+    /// At least `flags::SD_FLOOR`.
     pub sd: f64,
-    /// The shaded band: mean ± 2σ (clamped to 0–100).
+    /// The shaded band: mean ± σ × sd (clamped to 0–100).
     pub low: f64,
     pub high: f64,
+    /// How many items it was taken from.
+    pub items: usize,
 }
 
 pub const LAMBDA: f64 = 0.3;
-pub const BASELINE: usize = 8;
 
-pub fn baseline(items: &[GradedItem]) -> Option<Baseline> {
-    if items.len() < BASELINE {
-        return None;
-    }
-    let first: Vec<f64> = items[..BASELINE].iter().map(|i| i.percent).collect();
-    let (mean, sd) = (stats::mean(&first)?, stats::std_dev(&first)?);
-    Some(Baseline { mean, sd, low: (mean - 2.0 * sd).max(0.0), high: (mean + 2.0 * sd).min(100.0) })
-}
-
-/// C1: the course's items in date order with their EWMA and baseline band.
-pub fn course_grades(course_id: &str, items: &[GradedItem]) -> CourseGrades {
+/// C1: the course's items in date order with their EWMA, and `baseline` (from
+/// `flags::grade_baseline` over this term's items) as the band.
+pub fn course_grades(course_id: &str, items: &[GradedItem], baseline: Option<Baseline>) -> CourseGrades {
     let mut mine: Vec<GradedItem> = items.iter().filter(|i| i.course_id == course_id).cloned().collect();
     mine.sort_by(|a, b| (a.on, &a.assignment_id).cmp(&(b.on, &b.assignment_id)));
     let ewma = stats::ewma(&mine.iter().map(|i| i.percent).collect::<Vec<_>>(), LAMBDA, None);
-    let baseline = baseline(&mine);
     CourseGrades { course_id: course_id.into(), items: mine, ewma, baseline }
 }
 
@@ -256,24 +249,19 @@ mod tests {
     }
 
     #[test]
-    fn c1_ewma_and_baseline_band() {
-        // Eight items: 80, 90 alternating → mean 85, sample sd = sqrt(8·25/7).
+    fn c1_ewma() {
+        // Eight items: 80, 90 alternating (the band is tested with the flags' baseline).
         let mut items: Vec<GradedItem> = (0..8)
             .map(|n| item(n, &format!("2026-09-{:02}", n + 1), Kind::Practice, if n % 2 == 0 { 80.0 } else { 90.0 }))
             .collect();
         items.push(item(8, "2026-09-10", Kind::Test, 60.0));
         items.push(GradedItem { course_id: "reading".into(), ..item(9, "2026-09-11", Kind::Test, 10.0) });
-        let c = course_grades("math", &items);
+        let c = course_grades("math", &items, None);
         assert_eq!(c.items.len(), 9, "only this course");
-        let b = c.baseline.unwrap();
-        let sd = (200.0_f64 / 7.0).sqrt();
-        assert!((b.mean - 85.0).abs() < 1e-9 && (b.sd - sd).abs() < 1e-9);
-        assert!((b.low - (85.0 - 2.0 * sd)).abs() < 1e-9 && (b.high - (85.0 + 2.0 * sd)).abs() < 1e-9);
         // EWMA starts at the first value and moves 30% toward each new one.
         assert_eq!(c.ewma[0], 80.0);
         assert!((c.ewma[1] - 83.0).abs() < 1e-9);
         assert!(c.ewma[8] < c.ewma[7], "the 60 pulls it down");
-        assert_eq!(course_grades("math", &items[..7]).baseline, None, "8 items needed");
     }
 
     #[test]

@@ -78,7 +78,7 @@ export function GradeCharts({ s, student }: { s: Summary; student: Student }) {
               }
               tone={tone}
               unit="%"
-              note={mapped ? t('progress.c1NoteMapped') : t('progress.c1Note')}
+              note={t(mapped ? 'progress.c1NoteMapped' : 'progress.c1Note', { n: course.c1.baseline?.items ?? 8 })}
             />
           )}
         </ChartCard>
