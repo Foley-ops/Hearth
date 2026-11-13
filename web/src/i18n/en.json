@@ -942,6 +942,7 @@
     "removes_compliance": "{n} compliance drafts",
     "removes_definitions": "{n} structures, report layouts or AI prompts",
     "removes_categories": "{n} unused block categories",
+    "removes_storage": "{n} items the plugin stored for itself",
     "keeps_courses": "Courses you have been using",
     "keeps_categories": "Block categories on your calendar",
     "keeps_assessments": "Assessments your children took",

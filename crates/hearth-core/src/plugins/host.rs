@@ -104,6 +104,8 @@ pub struct HostCtx {
     pub calls: Arc<Mutex<Vec<HostCall>>>,
     /// The first capability the plugin was denied during this call.
     pub denied: Arc<Mutex<Option<String>>>,
+    /// The first host-function failure during this call (its message is lost inside the wasm trap).
+    pub failed: Arc<Mutex<Option<String>>>,
 }
 
 impl HostCtx {
@@ -114,11 +116,12 @@ impl HostCtx {
             plugin_id: plugin_id.to_string(),
             granted: Arc::new(granted),
             rt: tokio::runtime::Handle::current(),
-            http: reqwest::Client::new(),
+            http: super::host_fns::http_client(),
             allow_local_http: false,
             now: None,
             calls: Arc::default(),
             denied: Arc::default(),
+            failed: Arc::default(),
         }
     }
 
@@ -193,7 +196,10 @@ fn serve(
             }
             (false, Err(extism::Error::msg(m)))
         }
-        Err(HostError::Failed(m)) => (true, Err(extism::Error::msg(m))),
+        Err(HostError::Failed(m)) => {
+            ctx.failed.lock().unwrap().get_or_insert_with(|| m.clone());
+            (true, Err(extism::Error::msg(m)))
+        }
     };
     ctx.calls.lock().unwrap().push(HostCall {
         function: name.to_string(),
@@ -242,6 +248,7 @@ pub fn compile(wasm: &[u8]) -> CoreResult<()> {
 /// Run one export with JSON input in a fresh instance (blocking: call from `spawn_blocking`).
 pub fn call(wasm: &[u8], ctx: HostCtx, export: &str, input: &Value, limits: Limits) -> CoreResult<Value> {
     let denied = ctx.denied.clone();
+    let failed = ctx.failed.clone();
     let mut plugin = builder(wasm, limits, ctx)
         .build()
         .map_err(|e| CoreError::invalid("plugin", format!("The plugin cannot be loaded: {e}")))?;
@@ -254,6 +261,9 @@ pub fn call(wasm: &[u8], ctx: HostCtx, export: &str, input: &Value, limits: Limi
         Err(e) => {
             if let Some(cap) = denied.lock().unwrap().clone() {
                 return Err(CoreError::forbidden(format!("capability denied: {cap}")));
+            }
+            if let Some(m) = failed.lock().unwrap().clone() {
+                return Err(CoreError::invalid("plugin", format!("The plugin failed: {m}")));
             }
             let msg = e.to_string();
             let why = if msg.contains("timeout") || msg.contains("interrupt") {

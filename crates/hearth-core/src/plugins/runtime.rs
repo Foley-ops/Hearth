@@ -324,4 +324,102 @@ pub(crate) mod tests {
             sqlx::query_scalar("SELECT COUNT(*) FROM schedule_block").fetch_one(&pool).await.unwrap();
         assert_eq!(blocks_before, blocks_after, "plugins never write directly");
     }
+
+    /// A one-route local server: every request gets `200 ok`; returns its port and a hit counter.
+    fn local_server() -> (u16, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
+        use std::io::{Read, Write};
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let hits = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let h = hits.clone();
+        std::thread::spawn(move || {
+            for mut s in listener.incoming().flatten() {
+                let mut buf = [0u8; 4096];
+                let _ = s.read(&mut buf);
+                h.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                let _ =
+                    s.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nX-Probe: yes\r\nConnection: close\r\n\r\nok");
+            }
+        });
+        (port, hits)
+    }
+
+    async fn call_with(
+        pool: &Pool,
+        b: &BlobStore,
+        actor: &Actor,
+        call: &str,
+        input: Value,
+        local: bool,
+    ) -> CoreResult<Value> {
+        let input = json!({ "action": "probe", "params": { "call": call, "input": input } });
+        let opts = RunOptions { allow_local_http: local, ..Default::default() };
+        run(pool, b, actor, PROBE, "run_action", input, &opts).await.map(|o| o.output["result"].clone())
+    }
+
+    /// The S246 check: `net:` reaches only the listed hosts.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn net_reaches_only_listed_hosts() {
+        let pool = open_in_memory().await.unwrap();
+        let w = week(&pool).await;
+        let b = blobs();
+        install_probe(&pool, &b, &w.actor, &["net:127.0.0.1"], json!({})).await;
+        let (port, hits) = local_server();
+        let ok = call_with(&pool, &b, &w.actor, "http", json!({ "url": format!("http://127.0.0.1:{port}/ok") }), true)
+            .await
+            .unwrap();
+        assert_eq!((ok["status"].as_u64(), ok["body"].as_str()), (Some(200), Some("ok")));
+        assert_eq!(ok["headers"]["x-probe"], "yes");
+        assert_eq!(hits.load(std::sync::atomic::Ordering::SeqCst), 1);
+        // Same server, a host name that is not listed: denied before any request is made.
+        let e = call_with(&pool, &b, &w.actor, "http", json!({ "url": format!("http://localhost:{port}/ok") }), true)
+            .await
+            .unwrap_err();
+        assert!(matches!(e, CoreError::Forbidden(_)) && e.to_string().contains("net:localhost"), "{e}");
+        // Outside tests only https is allowed, even to a listed host.
+        let e = call_with(&pool, &b, &w.actor, "http", json!({ "url": format!("http://127.0.0.1:{port}/ok") }), false)
+            .await
+            .unwrap_err();
+        assert!(e.to_string().contains("only https"), "{e}");
+        assert_eq!(hits.load(std::sync::atomic::Ordering::SeqCst), 1);
+        let logged = crate::plugins::audit_log::list(&pool, &w.actor, Some(PROBE), 10).await.unwrap();
+        assert!(logged.iter().any(|c| !c.allowed && c.capability.as_deref() == Some("net:localhost")));
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn storage_is_private_capped_and_needs_the_capability() {
+        let pool = open_in_memory().await.unwrap();
+        let w = week(&pool).await;
+        let b = blobs();
+        install_probe(&pool, &b, &w.actor, &["storage"], json!({ "memory_mb": 128 })).await;
+        let a = &w.actor;
+        call_with(&pool, &b, a, "kv_set", json!({ "key": "streak", "value": { "days": 3 } }), false).await.unwrap();
+        let got = call_with(&pool, &b, a, "kv_get", json!({ "key": "streak" }), false).await.unwrap();
+        assert_eq!(got["value"]["days"], 3);
+        let big = "x".repeat(super::super::host_fns::KV_QUOTA as usize);
+        assert!(call_with(&pool, &b, a, "kv_set", json!({ "key": "big", "value": big }), false).await.is_err());
+        let del = call_with(&pool, &b, a, "kv_delete", json!({ "key": "streak" }), false).await.unwrap();
+        assert_eq!(del["deleted"], true);
+        assert_eq!(
+            call_with(&pool, &b, a, "kv_get", json!({ "key": "streak" }), false).await.unwrap()["value"],
+            Value::Null
+        );
+        // Uninstall removes the plugin's storage and says so first.
+        call_with(&pool, &b, a, "kv_set", json!({ "key": "k", "value": 1 }), false).await.unwrap();
+        let preview = crate::plugins::uninstall_preview(&pool, a, PROBE).await.unwrap();
+        assert_eq!(preview.removes.get("storage"), Some(&1));
+        crate::plugins::uninstall(&pool, a, PROBE, true).await.unwrap();
+        let left: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM plugin_kv").fetch_one(&pool).await.unwrap();
+        assert_eq!(left, 0);
+    }
+
+    #[tokio::test(flavor = "multi_thread")]
+    async fn storage_without_the_capability_is_denied() {
+        let pool = open_in_memory().await.unwrap();
+        let w = week(&pool).await;
+        let b = blobs();
+        install_probe(&pool, &b, &w.actor, &[], json!({})).await;
+        let e = call_with(&pool, &b, &w.actor, "kv_get", json!({ "key": "x" }), false).await.unwrap_err();
+        assert!(e.to_string().contains("storage"), "{e}");
+    }
 }

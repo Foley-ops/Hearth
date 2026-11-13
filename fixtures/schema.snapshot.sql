@@ -138,6 +138,9 @@ CREATE TABLE plugin_install (household_id TEXT NOT NULL REFERENCES household(id)
   manifest_json TEXT NOT NULL, package_blob TEXT NOT NULL, granted_json TEXT NOT NULL DEFAULT '[]', pending_json TEXT,
   enabled INTEGER NOT NULL DEFAULT 1, paused INTEGER NOT NULL DEFAULT 0, signature_json TEXT NOT NULL DEFAULT '{}',
   installed_at TEXT NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY (household_id, plugin_id));
+CREATE TABLE plugin_kv (household_id TEXT NOT NULL REFERENCES household(id), plugin_id TEXT NOT NULL,
+  key TEXT NOT NULL, value_json TEXT NOT NULL, size INTEGER NOT NULL, updated_at TEXT NOT NULL,
+  PRIMARY KEY (household_id, plugin_id, key));
 CREATE TABLE portfolio_item (id TEXT PRIMARY KEY, student_id TEXT NOT NULL REFERENCES student(id),
   term_id TEXT REFERENCES term(id), subject_id TEXT REFERENCES subject(id), on_date TEXT NOT NULL,
   source_type TEXT NOT NULL CHECK (source_type IN ('submission','attachment','note')),

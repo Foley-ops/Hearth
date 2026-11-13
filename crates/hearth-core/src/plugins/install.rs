@@ -723,6 +723,12 @@ pub async fn uninstall_preview(pool: &Pool, actor: &Actor, id: &str) -> CoreResu
     removes.insert("calendarDates".into(), count("SELECT COUNT(*) FROM schedule_block WHERE source_pack_id=?").await?);
     removes.insert("compliance".into(), count("SELECT COUNT(*) FROM jurisdiction WHERE source_pack_id=?").await?);
     removes.insert("definitions".into(), count("SELECT COUNT(*) FROM plugin_definition WHERE plugin_id=?").await?);
+    let stored: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM plugin_kv WHERE household_id=? AND plugin_id=?")
+        .bind(h)
+        .bind(id)
+        .fetch_one(pool)
+        .await?;
+    removes.insert("storage".into(), stored);
     let unused_cats: i64 = sqlx::query_scalar(
         "SELECT COUNT(*) FROM block_category c WHERE c.household_id=? AND c.source_pack_id=?
          AND NOT EXISTS (SELECT 1 FROM schedule_block b WHERE b.category_id=c.id)",
@@ -776,6 +782,11 @@ pub async fn uninstall(pool: &Pool, actor: &Actor, id: &str, confirm: bool) -> C
         .execute(pool)
         .await?;
     crate::assessment::engine::remove_from_source(pool, &actor.household_id, id).await?;
+    sqlx::query("DELETE FROM plugin_kv WHERE household_id=? AND plugin_id=?")
+        .bind(&actor.household_id)
+        .bind(id)
+        .execute(pool)
+        .await?;
     sqlx::query("DELETE FROM plugin_install WHERE household_id=? AND plugin_id=?")
         .bind(&actor.household_id)
         .bind(id)

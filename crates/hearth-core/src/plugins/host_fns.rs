@@ -51,20 +51,157 @@ pub fn draft(ctx: &HostCtx, input: Value) -> Result<Value, HostError> {
     Ok(json!({ "draft_id": id }))
 }
 
-pub fn kv_get(_ctx: &HostCtx, _input: Value) -> Result<Value, HostError> {
-    later("hearth_kv_get")
+/// Plugin-private storage per plugin per household (§6).
+pub const KV_QUOTA: i64 = 10 * 1024 * 1024;
+const KV_MAX_KEY: usize = 256;
+/// Request and response bodies for `hearth_http` (§6).
+pub const HTTP_MAX_BODY: usize = 5 * 1024 * 1024;
+const HTTP_TIMEOUT_SECS: u64 = 10;
+
+fn kv_key(ctx: &HostCtx, input: &Value) -> Result<String, HostError> {
+    ctx.require("storage")?;
+    let key = input["key"].as_str().unwrap_or("");
+    if key.is_empty() || key.len() > KV_MAX_KEY {
+        return Err(HostError::Failed(format!("key is 1 to {KV_MAX_KEY} characters")));
+    }
+    Ok(key.to_string())
 }
 
-pub fn kv_set(_ctx: &HostCtx, _input: Value) -> Result<Value, HostError> {
-    later("hearth_kv_set")
+/// `{ key }` → `{ value }` (`null` when unset), with `storage`.
+pub fn kv_get(ctx: &HostCtx, input: Value) -> Result<Value, HostError> {
+    let key = kv_key(ctx, &input)?;
+    let v: Option<String> = ctx
+        .rt
+        .block_on(
+            sqlx::query_scalar("SELECT value_json FROM plugin_kv WHERE household_id=? AND plugin_id=? AND key=?")
+                .bind(&ctx.actor.household_id)
+                .bind(&ctx.plugin_id)
+                .bind(&key)
+                .fetch_optional(&ctx.pool),
+        )
+        .map_err(|e| HostError::Failed(e.to_string()))?;
+    Ok(json!({ "value": v.and_then(|s| serde_json::from_str::<Value>(&s).ok()) }))
 }
 
-pub fn kv_delete(_ctx: &HostCtx, _input: Value) -> Result<Value, HostError> {
-    later("hearth_kv_delete")
+/// `{ key, value }` → `{ ok }`, with `storage`; refuses past the 10 MB quota.
+pub fn kv_set(ctx: &HostCtx, input: Value) -> Result<Value, HostError> {
+    let key = kv_key(ctx, &input)?;
+    let value = input["value"].to_string();
+    let size = (key.len() + value.len()) as i64;
+    let used: i64 = ctx
+        .rt
+        .block_on(
+            sqlx::query_scalar(
+                "SELECT COALESCE(SUM(size), 0) FROM plugin_kv WHERE household_id=? AND plugin_id=? AND key<>?",
+            )
+            .bind(&ctx.actor.household_id)
+            .bind(&ctx.plugin_id)
+            .bind(&key)
+            .fetch_one(&ctx.pool),
+        )
+        .map_err(|e| HostError::Failed(e.to_string()))?;
+    if used + size > KV_QUOTA {
+        return Err(HostError::Failed("storage is full (10 MB per plugin)".into()));
+    }
+    ctx.rt
+        .block_on(
+            sqlx::query(
+                "INSERT INTO plugin_kv (household_id, plugin_id, key, value_json, size, updated_at) VALUES (?,?,?,?,?,?)
+                 ON CONFLICT (household_id, plugin_id, key) DO UPDATE SET value_json=excluded.value_json,
+                 size=excluded.size, updated_at=excluded.updated_at",
+            )
+            .bind(&ctx.actor.household_id)
+            .bind(&ctx.plugin_id)
+            .bind(&key)
+            .bind(&value)
+            .bind(size)
+            .bind(crate::time::now_iso())
+            .execute(&ctx.pool),
+        )
+        .map_err(|e| HostError::Failed(e.to_string()))?;
+    Ok(json!({ "ok": true }))
 }
 
-pub fn http(_ctx: &HostCtx, _input: Value) -> Result<Value, HostError> {
-    later("hearth_http")
+/// `{ key }` → `{ ok, deleted }`, with `storage`.
+pub fn kv_delete(ctx: &HostCtx, input: Value) -> Result<Value, HostError> {
+    let key = kv_key(ctx, &input)?;
+    let n = ctx
+        .rt
+        .block_on(
+            sqlx::query("DELETE FROM plugin_kv WHERE household_id=? AND plugin_id=? AND key=?")
+                .bind(&ctx.actor.household_id)
+                .bind(&ctx.plugin_id)
+                .bind(&key)
+                .execute(&ctx.pool),
+        )
+        .map_err(|e| HostError::Failed(e.to_string()))?
+        .rows_affected();
+    Ok(json!({ "ok": true, "deleted": n > 0 }))
+}
+
+/// `{ method, url, headers, body }` → `{ status, headers, body }`, with `net:<host>` for the URL's
+/// host. HTTPS only (tests may reach http://127.0.0.1), no redirects (a redirect could leave the
+/// listed host), 5 MB each way.
+pub fn http(ctx: &HostCtx, input: Value) -> Result<Value, HostError> {
+    let raw = input["url"].as_str().unwrap_or("");
+    let url = reqwest::Url::parse(raw).map_err(|_| HostError::Failed("url is not a valid URL".into()))?;
+    let host = url.host_str().unwrap_or("").to_ascii_lowercase();
+    ctx.require(&format!("net:{host}"))?;
+    let local = matches!(host.as_str(), "127.0.0.1" | "localhost");
+    match url.scheme() {
+        "https" => {}
+        "http" if ctx.allow_local_http && local => {}
+        _ => return Err(HostError::Failed("only https URLs can be reached".into())),
+    }
+    let method = input["method"].as_str().unwrap_or("GET").to_ascii_uppercase();
+    let method = match method.as_str() {
+        "GET" | "POST" | "PUT" | "PATCH" | "DELETE" | "HEAD" => reqwest::Method::from_bytes(method.as_bytes()).unwrap(),
+        _ => return Err(HostError::Failed("method is GET, POST, PUT, PATCH, DELETE or HEAD".into())),
+    };
+    let body = match &input["body"] {
+        Value::Null => String::new(),
+        Value::String(s) => s.clone(),
+        other => other.to_string(),
+    };
+    if body.len() > HTTP_MAX_BODY {
+        return Err(HostError::Failed("the request body is over 5 MB".into()));
+    }
+    let mut req = ctx.http.request(method, url);
+    if let Some(h) = input["headers"].as_object() {
+        for (k, v) in h {
+            let v = v.as_str().ok_or_else(|| HostError::Failed("header values are strings".into()))?;
+            req = req.header(k.as_str(), v);
+        }
+    }
+    if !body.is_empty() {
+        req = req.body(body);
+    }
+    ctx.rt.block_on(async {
+        let mut res = req.send().await.map_err(|e| HostError::Failed(format!("the request failed: {e}")))?;
+        let status = res.status().as_u16();
+        let headers: serde_json::Map<String, Value> = res
+            .headers()
+            .iter()
+            .filter_map(|(k, v)| v.to_str().ok().map(|v| (k.as_str().to_string(), json!(v))))
+            .collect();
+        let mut buf = Vec::new();
+        while let Some(chunk) = res.chunk().await.map_err(|e| HostError::Failed(format!("the response failed: {e}")))? {
+            buf.extend_from_slice(&chunk);
+            if buf.len() > HTTP_MAX_BODY {
+                return Err(HostError::Failed("the response is over 5 MB".into()));
+            }
+        }
+        Ok(json!({ "status": status, "headers": headers, "body": String::from_utf8_lossy(&buf) }))
+    })
+}
+
+/// The client `hearth_http` uses: no redirects, a bounded wait.
+pub fn http_client() -> reqwest::Client {
+    reqwest::Client::builder()
+        .redirect(reqwest::redirect::Policy::none())
+        .timeout(std::time::Duration::from_secs(HTTP_TIMEOUT_SECS))
+        .build()
+        .unwrap_or_default()
 }
 
 pub fn ai_complete(_ctx: &HostCtx, _input: Value) -> Result<Value, HostError> {
