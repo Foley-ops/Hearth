@@ -30,6 +30,7 @@ pub mod policy;
 pub mod probe;
 pub mod provider;
 pub mod providers;
+pub mod pseudo;
 pub mod secrets;
 mod sse;
 #[cfg(test)]

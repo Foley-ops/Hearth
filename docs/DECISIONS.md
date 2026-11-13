@@ -596,3 +596,19 @@ Registering a feature does not build it; every feature is off until a guardian t
 
 A call's class can raise the feature's class, never lower it. `save_setting` refuses D3 and non-guardians. A "D3" written by hand still reads as local only. Each denial has a call-log outcome (`denied_…`) and a plain-words message; who-may-ask denials are Forbidden, the rest Unavailable.
 Reason: S293. AI_INTEGRATION §2 (data classes, cloud per feature "never globally by accident") and non-negotiables 11–14. The hosted consent flow is a human and legal item in DEFERRED.md.
+
+## ADR-092: Names never leave Hearth, local models included
+Date: 2026-11-13
+Decision: `ai::pseudo` masks every request before any provider sees it, local providers included. That keeps one code path and stable cache keys, and a "local" model on another computer on the network gets no names either.
+- **Inputs:** a `Roster` loads the household's name, students (name, date of birth), guardians and co-teachers (name, login), and the guardian's private terms (setting `ai:private_terms:<household>`, for an address or a town; the screen for it comes in S300).
+- **What is replaced:**
+  - Full names and first words become "Student A", "Parent A" or "Teacher A".
+  - Logins become the person's label. Other name words of three or more letters become `[name]`.
+  - The household's name becomes "the household".
+  - Emails become `[email]`, private terms `[private]`, and a student's date of birth (ISO, US and long forms) `[date of birth]`. A `birthdate` field in JSON becomes `age`.
+- **Matching:** case-insensitive and Unicode word-bounded, longest first ("June Carter" before "June"; "Eli's" matches). A first name two people share becomes `[name]`, because it cannot be restored to one person.
+- **Coverage:** the system prompt, text parts, tool specs, tool calls and results, and the output schema. Images are not scanned (vision features are D2 and default to local).
+- **Letters:** kept per household (`ai:aliases:<household>`), separately for students and adults, append-only. A child keeps the same letter after a sibling is deleted, and a new child never reuses a letter, so cached answers still mean the same child. If the text already uses "Student A"-style labels, the prefixes switch to Learner, Guardian and Tutor.
+- **Restoring answers:** labels are restored to first names and "the household" to its name. `[name]`, `[email]` and `[private]` stay masked. A streamed answer is restored piece by piece, holding back a trailing piece that may be the start of a label, so "Stu" is never shown.
+- **Leak scanner:** reports only the kind of term it found (name, login, date of birth, email, private term). The gateway (S295) blocks a request if the scanner still finds anything after masking.
+Reason: S294. AI_INTEGRATION §2: "Before anything leaves the machine, names are pseudonymized, dates of birth become ages, and free-text fields are scanned for the household's known names and addresses."
