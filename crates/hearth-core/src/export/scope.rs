@@ -2,10 +2,11 @@
 //! these rules; a test fails if a table exists without one, so a new table can never leak.
 
 /// Catalog tables shared by every household on this Hearth (no household data in them).
-pub const SHARED: [&str; 9] = [
+pub const SHARED: [&str; 10] = [
     "assignment_template",
     "jurisdiction",
     "pack",
+    "plugin_definition",
     "program_window",
     "program_window_history",
     "program_window_source",

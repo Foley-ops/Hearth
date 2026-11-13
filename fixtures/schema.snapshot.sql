@@ -6,6 +6,7 @@ CREATE INDEX course_source_pack ON course(source_pack_id);
 CREATE INDEX external_result_student ON external_result(student_id, taken_on);
 CREATE UNIQUE INDEX household_signin_code ON household(signin_code);
 CREATE INDEX note_student ON note(student_id, on_date);
+CREATE INDEX plugin_definition_plugin ON plugin_definition(plugin_id, kind);
 CREATE INDEX resource_source_pack ON resource(source_pack_id);
 CREATE INDEX schedule_block_source_pack ON schedule_block(source_pack_id);
 CREATE INDEX study_source_pack ON study(source_pack_id);
@@ -119,6 +120,13 @@ CREATE TABLE note (id TEXT PRIMARY KEY, household_id TEXT NOT NULL REFERENCES ho
   body TEXT NOT NULL DEFAULT '', on_date TEXT NOT NULL, created_by TEXT, created_at TEXT NOT NULL);
 CREATE TABLE pack (id TEXT PRIMARY KEY, kind TEXT NOT NULL, version TEXT NOT NULL, title TEXT NOT NULL,
   manifest_json TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 1, installed_at TEXT NOT NULL);
+CREATE TABLE plugin_definition (id TEXT PRIMARY KEY, plugin_id TEXT NOT NULL, kind TEXT NOT NULL,
+  key TEXT NOT NULL, body_json TEXT NOT NULL);
+CREATE TABLE plugin_install (household_id TEXT NOT NULL REFERENCES household(id), plugin_id TEXT NOT NULL,
+  api TEXT NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('content','code')), version TEXT NOT NULL, name TEXT NOT NULL,
+  manifest_json TEXT NOT NULL, package_blob TEXT NOT NULL, granted_json TEXT NOT NULL DEFAULT '[]', pending_json TEXT,
+  enabled INTEGER NOT NULL DEFAULT 1, paused INTEGER NOT NULL DEFAULT 0, signature_json TEXT NOT NULL DEFAULT '{}',
+  installed_at TEXT NOT NULL, updated_at TEXT NOT NULL, PRIMARY KEY (household_id, plugin_id));
 CREATE TABLE portfolio_item (id TEXT PRIMARY KEY, student_id TEXT NOT NULL REFERENCES student(id),
   term_id TEXT REFERENCES term(id), subject_id TEXT REFERENCES subject(id), on_date TEXT NOT NULL,
   source_type TEXT NOT NULL CHECK (source_type IN ('submission','attachment','note')),
@@ -206,3 +214,4 @@ CREATE TABLE transcript_entry (id TEXT PRIMARY KEY, household_id TEXT NOT NULL R
   credits REAL NOT NULL DEFAULT 0 CHECK (credits >= 0), notes TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL, UNIQUE (student_id, course_id, school_year));
 CREATE TABLE unit (id TEXT PRIMARY KEY, course_id TEXT NOT NULL REFERENCES course(id), position INTEGER NOT NULL, title TEXT NOT NULL);
+CREATE VIEW active_plugin AS SELECT DISTINCT plugin_id FROM plugin_install WHERE enabled = 1 AND paused = 0;

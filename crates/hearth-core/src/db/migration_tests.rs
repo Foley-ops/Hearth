@@ -220,6 +220,31 @@ async fn m0021_plugin_namespacing_on_a_v05_database() {
     let demo: Option<String> =
         sqlx::query_scalar("SELECT source_pack_id FROM assessment").fetch_one(&pool).await.unwrap();
     assert_eq!(demo.as_deref(), Some("org.hearth.demo.math-check"));
+    // 0022: the v0.5 content packs became install records; their dates are no longer program dates.
+    let installs: Vec<(String, String, bool)> =
+        sqlx::query_as("SELECT plugin_id, api, enabled FROM plugin_install ORDER BY plugin_id")
+            .fetch_all(&pool)
+            .await
+            .unwrap();
+    let ids: Vec<&str> = installs.iter().map(|i| i.0.as_str()).collect();
+    assert_eq!(ids, ["org.hearth.demo.math-check", "org.hearth.example.faith-studies"]);
+    assert!(installs.iter().all(|i| i.1 == "0" && i.2));
+    let legacy: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM pack WHERE kind='content-pack'").fetch_one(&pool).await.unwrap();
+    assert_eq!(legacy, 0);
+    let program: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM schedule_block WHERE source_pack_id IS NOT NULL AND source='program'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(program, 0, "pack dates are an overlay, not program-feed dates");
+    let blob: String = sqlx::query_scalar(
+        "SELECT package_blob FROM plugin_install WHERE plugin_id='org.hearth.example.faith-studies'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(blob.len(), 64, "the package file is still known");
     let fk: Vec<(String, i64, String, i64)> =
         sqlx::query_as("PRAGMA foreign_key_check").fetch_all(&pool).await.unwrap();
     assert!(fk.is_empty(), "foreign keys still hold: {fk:?}");

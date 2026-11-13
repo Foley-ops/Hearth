@@ -1,12 +1,30 @@
-//! Content-pack plugins (`.hpack`, PROJECT §B8): data only, no code. A pack can provide courses,
-//! assignment templates, library resources and studies, a calendar overlay, a compliance pack
-//! (always installed as an unverified, hidden draft) and textbook structures.
+//! Plugins (Plugin API v1, `docs/addendum/PLUGIN_API.md`). Content packs carry data only
+//! (courses, templates, resources, studies, calendar overlays, compliance drafts, structures,
+//! block categories, report layouts, AI prompt templates); code plugins (Phase 20) add a sandboxed
+//! WebAssembly module. Installing, disabling, updating and uninstalling follow §4 (`install`).
 //!
-//! The pack file is kept in the blob store so it can be re-applied when enabled again. Disabling
-//! takes back what it added (templates, resources, studies, overlay dates); courses it created are
-//! the household's own once made and are only removed on uninstall if nothing uses them.
+//! This file also reads pre-v1 content packs (v0.2–v0.5 `manifest.json` without `api`), which
+//! Hearth keeps supporting as the previous API major (assessment packs use it).
 
 pub mod content;
+pub mod install;
+pub mod manifest;
+pub mod package;
+pub mod signing;
+
+pub use install::{
+    InstallOptions, Keep, Pending, PluginView, UninstallSummary, approve_update, install, list, set_enabled, uninstall,
+    uninstall_preview, view,
+};
+
+use std::io::{Cursor, Read};
+
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+
+use crate::auth::Actor;
+use crate::db::Pool;
+use crate::{CoreError, CoreResult, library, templates};
 
 /// The id a pack-provided definition gets (Plugin API v1 §4): `<plugin id>/<kind>/<key>`, e.g.
 /// `org.example.faith/course/catechism-6-12`. Two packs can never collide with each other or
@@ -20,24 +38,16 @@ pub fn slug(title: &str) -> String {
     let s: String = title.to_lowercase().chars().map(|c| if c.is_alphanumeric() { c } else { '-' }).collect();
     s.split('-').filter(|p| !p.is_empty()).collect::<Vec<_>>().join("-")
 }
-pub mod manifest;
-pub mod package;
 
-use std::io::{Cursor, Read};
+/// The SQL condition that hides definitions of disabled, paused or uninstalled packs (§4).
+pub const ACTIVE: &str = "(source_pack_id IS NULL OR source_pack_id IN (SELECT plugin_id FROM active_plugin))";
 
-use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
-
-use crate::auth::Actor;
-use crate::blobs::BlobStore;
-use crate::db::Pool;
-use crate::time::now_iso;
-use crate::{CoreError, CoreResult, audit, courses, lessons, library, templates};
-
-pub const PROVIDES: [&str; 8] =
+/// Pre-v1 `provides` kinds.
+pub const LEGACY_PROVIDES: [&str; 8] =
     ["courses", "templates", "resources", "studies", "calendar-overlay", "compliance", "structure", "assessment"];
 const MAX_PACK_BYTES: usize = 25 * 1024 * 1024;
 
+/// A pre-v1 content-pack manifest.
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 pub struct Manifest {
     pub id: String,
@@ -53,28 +63,6 @@ pub struct Manifest {
     pub files: std::collections::BTreeMap<String, String>,
 }
 
-/// What we keep in `pack.manifest_json` for an installed content pack.
-#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct Installed {
-    pub manifest: Option<Manifest>,
-    pub blob: String,
-    #[serde(default)]
-    pub created_courses: Vec<String>,
-}
-
-#[derive(Debug, Clone, Serialize, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct PackView {
-    pub id: String,
-    pub title: String,
-    pub version: String,
-    pub enabled: bool,
-    pub provides: Vec<String>,
-    pub license: Option<String>,
-    pub installed_at: String,
-}
-
 fn bad(m: impl Into<String>) -> CoreError {
     CoreError::invalid("pack", m)
 }
@@ -84,18 +72,23 @@ fn version_tuple(v: &str) -> (u64, u64, u64) {
     (it.next().unwrap_or(0), it.next().unwrap_or(0), it.next().unwrap_or(0))
 }
 
-struct Pack {
-    manifest: Manifest,
+/// A pre-v1 content pack, read.
+pub struct Pack {
+    pub manifest: Manifest,
     files: std::collections::BTreeMap<String, String>,
 }
 
-fn open(bytes: &[u8]) -> CoreResult<Pack> {
+/// Read a pre-v1 content pack.
+pub fn open(bytes: &[u8]) -> CoreResult<Pack> {
     if bytes.len() > MAX_PACK_BYTES {
         return Err(bad("That pack is too large"));
     }
     let mut zip =
         zip::ZipArchive::new(Cursor::new(bytes)).map_err(|_| bad("Not a Hearth pack (.hpack is a zip file)"))?;
     let names: Vec<String> = zip.file_names().filter_map(|n| n.ok().map(|n| n.to_string())).collect();
+    if let Some(n) = names.iter().find(|n| !package::safe_path(n)) {
+        return Err(bad(format!("The pack contains an unsafe path: {n}")));
+    }
     let mut read = |name: &str| -> CoreResult<String> {
         let mut f = zip.by_name(name).map_err(|_| bad(format!("{name} is missing from the pack")))?;
         let mut s = String::new();
@@ -105,14 +98,14 @@ fn open(bytes: &[u8]) -> CoreResult<Pack> {
     let manifest: Manifest =
         serde_json::from_str(&read("manifest.json")?).map_err(|e| bad(format!("manifest.json is not valid: {e}")))?;
     if manifest.kind != "content-pack" {
-        return Err(bad("Only content packs can be installed"));
+        return Err(bad("Only content packs can be installed here"));
     }
     let id_ok = manifest.id.split('.').count() >= 2
         && manifest.id.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '.' || c == '-');
     if !id_ok {
         return Err(bad("Pack ids look like org.example.name"));
     }
-    if let Some(p) = manifest.provides.iter().find(|p| !PROVIDES.contains(&p.as_str())) {
+    if let Some(p) = manifest.provides.iter().find(|p| !LEGACY_PROVIDES.contains(&p.as_str())) {
         return Err(bad(format!("Unknown kind of content: {p}")));
     }
     if let Some(min) = &manifest.min_hearth
@@ -125,7 +118,7 @@ fn open(bytes: &[u8]) -> CoreResult<Pack> {
         if !manifest.provides.contains(what) {
             return Err(bad(format!("{name} is listed for {what}, which the pack does not provide")));
         }
-        if name.contains("..") || name.starts_with('/') {
+        if !package::safe_path(name.trim_end_matches('/')) {
             return Err(bad(format!("Bad file name {name}")));
         }
         if let Some(prefix) = name.strip_suffix('/') {
@@ -148,7 +141,7 @@ fn open(bytes: &[u8]) -> CoreResult<Pack> {
     Ok(Pack { manifest, files })
 }
 
-/// Lines of an ICS overlay as (uid, title, start date) for all-day or timed events.
+/// Events of an overlay file: (uid, title, start, minutes).
 fn overlay_events(ics: &str) -> Vec<(String, String, String, i64)> {
     let mut out = Vec::new();
     for block in ics.split("BEGIN:VEVENT").skip(1) {
@@ -162,9 +155,74 @@ fn overlay_events(ics: &str) -> Vec<(String, String, String, i64)> {
     out
 }
 
-async fn apply(pool: &Pool, actor: &Actor, p: &Pack, first_install: bool) -> CoreResult<Vec<String>> {
-    let id = &p.manifest.id;
-    let mut created = Vec::new();
+/// Show a pack's calendar dates as a read-only overlay: blocks tagged with the pack, never
+/// program-feed dates. They are re-read from the package each time the pack is applied.
+pub(crate) async fn apply_overlay(pool: &Pool, actor: &Actor, id: &str, pack_name: &str, ics: &str) -> CoreResult<()> {
+    remove_overlay(pool, &actor.household_id, id).await?;
+    let cat: Option<String> =
+        sqlx::query_scalar("SELECT id FROM block_category WHERE household_id=? AND kind='appointment' LIMIT 1")
+            .bind(&actor.household_id)
+            .fetch_optional(pool)
+            .await?;
+    let Some(cat) = cat else { return Ok(()) };
+    for (uid, title, start, minutes) in overlay_events(ics) {
+        let b = crate::scheduler::blocks::insert(
+            pool,
+            &actor.household_id,
+            &crate::scheduler::blocks::NewBlock {
+                title,
+                category_id: cat.clone(),
+                start_at: start,
+                duration_min: minutes,
+                together: true,
+                pinned: true,
+                notes: Some(format!("From the {pack_name} pack")),
+                ..Default::default()
+            },
+        )
+        .await?;
+        sqlx::query("UPDATE schedule_block SET external_event_id=?, source_pack_id=? WHERE id=?")
+            .bind(namespaced(id, "overlay", &uid))
+            .bind(id)
+            .bind(&b.row.id)
+            .execute(pool)
+            .await?;
+    }
+    Ok(())
+}
+
+pub(crate) async fn remove_overlay(pool: &Pool, household: &str, id: &str) -> CoreResult<()> {
+    for sql in [
+        "DELETE FROM block_lane WHERE block_id IN (SELECT id FROM schedule_block WHERE household_id=?1 AND source_pack_id=?2)",
+        "DELETE FROM block_exception WHERE block_id IN (SELECT id FROM schedule_block WHERE household_id=?1 AND source_pack_id=?2)",
+        "DELETE FROM schedule_block WHERE household_id=?1 AND source_pack_id=?2",
+    ] {
+        sqlx::query(sql).bind(household).bind(id).execute(pool).await?;
+    }
+    Ok(())
+}
+
+/// Install a pack's compliance file as an unverified, hidden draft under the pack's namespace.
+/// Returns the namespaced jurisdiction id.
+pub(crate) async fn apply_compliance(pool: &Pool, id: &str, yaml: &str) -> CoreResult<String> {
+    let mut c = crate::compliance::packs::parse(yaml)?;
+    // Plugin packs are drafts until a maintainer verifies them (§5), and live under the plugin's
+    // own id so they can never replace a built-in jurisdiction (§4).
+    c.verified = false;
+    c.jurisdiction = namespaced(id, "compliance", &c.jurisdiction);
+    crate::compliance::packs::upsert(pool, &c).await?;
+    sqlx::query("UPDATE jurisdiction SET source_pack_id=? WHERE id=?")
+        .bind(id)
+        .bind(&c.jurisdiction)
+        .execute(pool)
+        .await?;
+    Ok(c.jurisdiction)
+}
+
+/// Apply a pre-v1 pack's definitions (namespaced, tagged with the pack).
+pub(crate) async fn apply(pool: &Pool, actor: &Actor, p: &Pack) -> CoreResult<Keep> {
+    let id = p.manifest.id.as_str();
+    let mut keep = Keep::default();
     for (what, text) in &p.files {
         match what.as_str() {
             "templates" => {
@@ -173,12 +231,14 @@ async fn apply(pool: &Pool, actor: &Actor, p: &Pack, first_install: bool) -> Cor
                     let mut t = templates::parse(&t.to_string())?;
                     t.key = namespaced(id, "template", &t.key);
                     templates::upsert(pool, &t, Some(id)).await?;
+                    keep.templates.insert(t.key);
                 }
             }
             "resources" => {
                 let mut r = library::parse_resources(text)?;
                 r.id = format!("{id}#resources");
                 library::load_resources(pool, &r).await?;
+                keep.resources.extend(r.resources.iter().map(|x| namespaced(id, "resource", &x.id)));
             }
             "studies" => {
                 let mut r = library::research::parse(text)?;
@@ -193,247 +253,41 @@ async fn apply(pool: &Pool, actor: &Actor, p: &Pack, first_install: bool) -> Cor
                 crate::assessment::engine::install(pool, actor, &a, Some(id)).await?;
             }
             "compliance" => {
-                let mut c = crate::compliance::packs::parse(text)?;
-                // Community packs are drafts until a maintainer verifies them, and live under the
-                // plugin's own id so they can never replace a built-in jurisdiction.
-                c.verified = false;
-                c.jurisdiction = namespaced(id, "compliance", &c.jurisdiction);
-                crate::compliance::packs::upsert(pool, &c).await?;
-                sqlx::query("UPDATE jurisdiction SET source_pack_id=? WHERE id=?")
-                    .bind(id)
-                    .bind(&c.jurisdiction)
-                    .execute(pool)
-                    .await?;
+                keep.jurisdictions.insert(apply_compliance(pool, id, text).await?);
             }
             "structure" => {
                 let doc: Value = serde_json::from_str(text).map_err(|e| bad(format!("structure: {e}")))?;
                 crate::books::pack::validate(&doc)?;
-            }
-            "calendar-overlay" => {
-                let cat: Option<String> = sqlx::query_scalar(
-                    "SELECT id FROM block_category WHERE household_id=? AND kind='appointment' LIMIT 1",
+                let did = namespaced(id, "structure", "structure");
+                sqlx::query(
+                    "INSERT INTO plugin_definition (id, plugin_id, kind, key, body_json) VALUES (?,?,'structure','structure',?)
+                     ON CONFLICT(id) DO UPDATE SET body_json=excluded.body_json",
                 )
-                .bind(&actor.household_id)
-                .fetch_optional(pool)
+                .bind(&did)
+                .bind(id)
+                .bind(doc.to_string())
+                .execute(pool)
                 .await?;
-                let Some(cat) = cat else { continue };
-                for (uid, title, start, minutes) in overlay_events(text) {
-                    let b = crate::scheduler::blocks::insert(
-                        pool,
-                        &actor.household_id,
-                        &crate::scheduler::blocks::NewBlock {
-                            title,
-                            category_id: cat.clone(),
-                            start_at: start,
-                            duration_min: minutes,
-                            together: true,
-                            pinned: true,
-                            notes: Some(format!("From the {} pack", p.manifest.title)),
-                            source: Some("program".into()),
-                            ..Default::default()
-                        },
-                    )
-                    .await?;
-                    sqlx::query("UPDATE schedule_block SET external_event_id=?, source_pack_id=? WHERE id=?")
-                        .bind(namespaced(id, "overlay", &uid))
-                        .bind(id)
-                        .bind(&b.row.id)
-                        .execute(pool)
-                        .await?;
-                }
+                keep.definitions.insert(did);
             }
-            "courses" if first_install => {
+            "calendar-overlay" => apply_overlay(pool, actor, id, &p.manifest.title, text).await?,
+            "courses" => {
                 let v: Value = serde_json::from_str(text).map_err(|e| bad(format!("courses: {e}")))?;
                 for c in v.get("courses").and_then(Value::as_array).into_iter().flatten() {
-                    let course = courses::create(
-                        pool,
-                        actor,
-                        courses::CourseInput {
-                            title: c.get("title").and_then(Value::as_str).unwrap_or("Course").into(),
-                            grading_scheme: c
-                                .get("grading_scheme")
-                                .and_then(Value::as_str)
-                                .unwrap_or("complete")
-                                .into(),
-                            ..Default::default()
-                        },
-                    )
-                    .await?;
-                    for u in c.get("units").and_then(Value::as_array).into_iter().flatten() {
-                        let unit = lessons::create_unit(
-                            pool,
-                            actor,
-                            &course.row.id,
-                            u.get("title").and_then(Value::as_str).unwrap_or("Unit"),
-                        )
-                        .await?;
-                        for l in u.get("lessons").and_then(Value::as_array).into_iter().flatten() {
-                            lessons::create(
-                                pool,
-                                actor,
-                                lessons::LessonInput {
-                                    unit_id: unit.id.clone(),
-                                    title: l.get("title").and_then(Value::as_str).unwrap_or("Lesson").into(),
-                                    est_minutes: l.get("est_minutes").and_then(Value::as_i64),
-                                    student_id: None,
-                                    objectives: None,
-                                },
-                            )
-                            .await?;
-                        }
-                    }
-                    let key = c
-                        .get("key")
-                        .and_then(Value::as_str)
+                    let key = c["key"]
+                        .as_str()
                         .map(str::to_string)
-                        .unwrap_or_else(|| slug(&course.row.title));
-                    sqlx::query("UPDATE course SET source_pack_id=?, pack_key=? WHERE id=?")
-                        .bind(id)
-                        .bind(namespaced(id, "course", &key))
-                        .bind(&course.row.id)
-                        .execute(pool)
-                        .await?;
-                    created.push(course.row.id);
+                        .unwrap_or_else(|| slug(c["title"].as_str().unwrap_or("course")));
+                    install::create_course(pool, actor, id, &namespaced(id, "course", &key), c).await?;
                 }
             }
             _ => {}
         }
     }
-    Ok(created)
+    Ok(keep)
 }
 
-/// Take back what an enabled pack adds (not the courses it created).
-async fn retract(pool: &Pool, household_id: &str, id: &str) -> CoreResult<()> {
-    sqlx::query("DELETE FROM assignment_template WHERE source_pack_id=?").bind(id).execute(pool).await?;
-    for sub in ["resources", "research"] {
-        let pid = format!("{id}#{sub}");
-        sqlx::query("DELETE FROM resource WHERE pack_id=?").bind(&pid).execute(pool).await?;
-        sqlx::query("DELETE FROM study WHERE pack_id=?").bind(&pid).execute(pool).await?;
-        sqlx::query("DELETE FROM pack WHERE id=?").bind(&pid).execute(pool).await?;
-    }
-    sqlx::query("DELETE FROM schedule_block WHERE household_id=? AND source_pack_id=?")
-        .bind(household_id)
-        .bind(id)
-        .execute(pool)
-        .await?;
-    Ok(())
-}
-
-async fn installed(pool: &Pool, id: &str) -> CoreResult<(Installed, bool)> {
-    let row: (String, bool) =
-        sqlx::query_as("SELECT manifest_json, enabled FROM pack WHERE id=? AND kind='content-pack'")
-            .bind(id)
-            .fetch_optional(pool)
-            .await?
-            .ok_or_else(|| CoreError::not_found("pack"))?;
-    Ok((serde_json::from_str(&row.0).unwrap_or_default(), row.1))
-}
-
-pub async fn install(pool: &Pool, blobs: &BlobStore, actor: &Actor, bytes: &[u8]) -> CoreResult<PackView> {
-    actor.require_guardian()?;
-    let p = open(bytes)?;
-    let id = p.manifest.id.clone();
-    if let Ok((_, _)) = installed(pool, &id).await {
-        retract(pool, &actor.household_id, &id).await?;
-        sqlx::query("DELETE FROM pack WHERE id=?").bind(&id).execute(pool).await?;
-    }
-    let blob = blobs.put(bytes)?;
-    let created = apply(pool, actor, &p, true).await?;
-    let rec = Installed { manifest: Some(p.manifest.clone()), blob, created_courses: created };
-    sqlx::query(
-        "INSERT INTO pack (id, kind, version, title, manifest_json, enabled, installed_at) VALUES (?,?,?,?,?,1,?)",
-    )
-    .bind(&id)
-    .bind("content-pack")
-    .bind(&p.manifest.version)
-    .bind(&p.manifest.title)
-    .bind(serde_json::to_string(&rec).map_err(CoreError::internal)?)
-    .bind(now_iso())
-    .execute(pool)
-    .await?;
-    audit::record(pool, Some(actor), "plugin.install", &id, json!({ "version": p.manifest.version })).await?;
-    view(pool, &id).await
-}
-
-pub async fn set_enabled(
-    pool: &Pool,
-    blobs: &BlobStore,
-    actor: &Actor,
-    id: &str,
-    enabled: bool,
-) -> CoreResult<PackView> {
-    actor.require_guardian()?;
-    let (rec, was) = installed(pool, id).await?;
-    if was != enabled {
-        if enabled {
-            let p = open(&blobs.get(&rec.blob)?)?;
-            apply(pool, actor, &p, false).await?;
-        } else {
-            retract(pool, &actor.household_id, id).await?;
-        }
-        sqlx::query("UPDATE pack SET enabled=? WHERE id=?").bind(enabled).bind(id).execute(pool).await?;
-        audit::record(pool, Some(actor), if enabled { "plugin.enable" } else { "plugin.disable" }, id, json!({}))
-            .await?;
-    }
-    view(pool, id).await
-}
-
-pub async fn uninstall(pool: &Pool, actor: &Actor, id: &str) -> CoreResult<()> {
-    actor.require_guardian()?;
-    let (rec, _) = installed(pool, id).await?;
-    retract(pool, &actor.household_id, id).await?;
-    for c in &rec.created_courses {
-        let used: i64 =
-            sqlx::query_scalar("SELECT COUNT(*) FROM assignment WHERE course_id=?").bind(c).fetch_one(pool).await?;
-        if used == 0 {
-            sqlx::query("DELETE FROM lesson WHERE unit_id IN (SELECT id FROM unit WHERE course_id=?)")
-                .bind(c)
-                .execute(pool)
-                .await?;
-            sqlx::query("DELETE FROM unit WHERE course_id=?").bind(c).execute(pool).await?;
-            sqlx::query("DELETE FROM enrollment WHERE course_id=?").bind(c).execute(pool).await?;
-            sqlx::query("DELETE FROM course WHERE id=? AND household_id=?")
-                .bind(c)
-                .bind(&actor.household_id)
-                .execute(pool)
-                .await?;
-        }
-    }
-    crate::assessment::engine::remove_from_source(pool, &actor.household_id, id).await?;
-    sqlx::query("DELETE FROM pack WHERE id=?").bind(id).execute(pool).await?;
-    audit::record(pool, Some(actor), "plugin.uninstall", id, json!({})).await
-}
-
-async fn view(pool: &Pool, id: &str) -> CoreResult<PackView> {
-    list(pool).await?.into_iter().find(|p| p.id == id).ok_or_else(|| CoreError::not_found("pack"))
-}
-
-pub async fn list(pool: &Pool) -> CoreResult<Vec<PackView>> {
-    let rows: Vec<(String, String, String, String, bool, String)> = sqlx::query_as(
-        "SELECT id, title, version, manifest_json, enabled, installed_at FROM pack WHERE kind='content-pack' ORDER BY title",
-    )
-    .fetch_all(pool)
-    .await?;
-    Ok(rows
-        .into_iter()
-        .map(|(id, title, version, m, enabled, installed_at)| {
-            let rec: Installed = serde_json::from_str(&m).unwrap_or_default();
-            let man = rec.manifest.unwrap_or(Manifest {
-                id: id.clone(),
-                version: version.clone(),
-                kind: "content-pack".into(),
-                title: title.clone(),
-                provides: vec![],
-                min_hearth: None,
-                license: None,
-                files: Default::default(),
-            });
-            PackView { id, title, version, enabled, provides: man.provides, license: man.license, installed_at }
-        })
-        .collect())
-}
-
-/// Build an `.hpack` from (name, contents) pairs; used by tests and the example pack.
+/// Build a pre-v1 `.hpack` from (name, contents) pairs; used by tests and the example packs.
 pub fn build(files: &[(&str, &str)]) -> Vec<u8> {
     use std::io::Write;
     let mut z = zip::ZipWriter::new(Cursor::new(Vec::new()));
@@ -448,9 +302,11 @@ pub fn build(files: &[(&str, &str)]) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::blobs::BlobStore;
     use crate::db::open_in_memory;
     use crate::ids::new_id;
     use crate::scheduler::testkit::week;
+    use serde_json::json;
 
     pub(crate) fn fixture() -> Vec<u8> {
         let manifest = json!({
@@ -484,104 +340,243 @@ mod tests {
         sqlx::query_scalar(sqlx::AssertSqlSafe(sql.to_string())).fetch_one(pool).await.unwrap()
     }
 
+    fn blobs() -> BlobStore {
+        BlobStore::new(&std::env::temp_dir().join(format!("hearth-plugins-{}", new_id())))
+    }
+
+    const TEMPLATE: &str =
+        "SELECT COUNT(*) FROM assignment_template WHERE key='org.example.test-pack/template/nature-journal'";
+
+    async fn overlay_blocks(pool: &Pool, household: &str) -> usize {
+        crate::scheduler::blocks::list(pool, household)
+            .await
+            .unwrap()
+            .iter()
+            .filter(|b| b.row.source_pack_id.is_some())
+            .count()
+    }
+
+    /// §4 disable: definitions hidden, nothing deleted; enable shows the same rows again.
     #[tokio::test]
-    async fn install_disable_enable_uninstall() {
+    async fn disable_hides_and_deletes_nothing() {
         let pool = open_in_memory().await.unwrap();
         let w = week(&pool).await;
-        let dir = std::env::temp_dir().join(format!("hearth-plugins-{}", new_id()));
-        let blobs = BlobStore::new(&dir);
-        let v = install(&pool, &blobs, &w.actor, &fixture()).await.unwrap();
-        assert_eq!((v.title.as_str(), v.enabled), ("Test pack", true));
-        assert_eq!(count(&pool, "SELECT COUNT(*) FROM course WHERE title='Nature Study'").await, 1);
-        assert_eq!(count(&pool, "SELECT COUNT(*) FROM lesson WHERE title='Leaf walk'").await, 1);
-        // Everything the pack added is namespaced under its id and tagged with it (Plugin API v1 §4).
-        let ns = "org.example.test-pack";
-        assert_eq!(count(&pool, "SELECT COUNT(*) FROM assignment_template WHERE key='org.example.test-pack/template/nature-journal' AND source_pack_id='org.example.test-pack'").await, 1);
-        assert_eq!(count(&pool, "SELECT COUNT(*) FROM assignment_template WHERE key='nature-journal'").await, 0);
-        assert_eq!(count(&pool, "SELECT COUNT(*) FROM course WHERE title='Nature Study' AND source_pack_id='org.example.test-pack' AND pack_key='org.example.test-pack/course/nature-study'").await, 1);
-        assert_eq!(count(&pool, "SELECT COUNT(*) FROM resource WHERE id LIKE 'org.example.test-pack/resource/%' AND source_pack_id='org.example.test-pack'").await, 1);
-        assert_eq!(count(&pool, "SELECT COUNT(*) FROM jurisdiction WHERE id='org.example.test-pack/compliance/US-ZZ' AND source_pack_id='org.example.test-pack'").await, 1);
-        assert_eq!(
-            count(
-                &pool,
-                "SELECT COUNT(*) FROM schedule_block WHERE external_event_id LIKE 'org.example.test-pack/overlay/%'"
-            )
-            .await,
-            1
-        );
-        let _ = ns;
+        let b = blobs();
+        let v = install(&pool, &b, &w.actor, &fixture(), &InstallOptions::default()).await.unwrap();
+        assert_eq!((v.name.as_str(), v.enabled, v.api.as_str()), ("Test pack", true, "0"));
+        let tid: String =
+            sqlx::query_scalar("SELECT id FROM assignment_template WHERE source_pack_id='org.example.test-pack'")
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert!(templates::list(&pool).await.unwrap().iter().any(|t| t.key.ends_with("/nature-journal")));
         assert!(library::resources(&pool).await.unwrap().iter().any(|r| r.name == "Field guide"));
-        assert_eq!(count(&pool, "SELECT COUNT(*) FROM schedule_block WHERE source_pack_id IS NOT NULL").await, 1);
-        // The compliance pack stays hidden even though it claims to be verified.
+        assert_eq!(overlay_blocks(&pool, &w.actor.household_id).await, 1);
         let picker = crate::compliance::selectable_jurisdictions(&pool).await.unwrap();
-        assert!(picker.iter().all(|j| !j.id.contains("US-ZZ")));
+        assert!(picker.iter().all(|j| !j.id.contains("US-ZZ")), "plugin compliance packs stay hidden");
 
-        let v = set_enabled(&pool, &blobs, &w.actor, &v.id, false).await.unwrap();
-        assert!(!v.enabled);
-        assert_eq!(
-            count(
-                &pool,
-                "SELECT COUNT(*) FROM assignment_template WHERE key='org.example.test-pack/template/nature-journal'"
-            )
-            .await,
-            0
-        );
+        set_enabled(&pool, &b, &w.actor, &v.id, false).await.unwrap();
+        assert!(!templates::list(&pool).await.unwrap().iter().any(|t| t.key.ends_with("/nature-journal")));
         assert!(!library::resources(&pool).await.unwrap().iter().any(|r| r.name == "Field guide"));
-        assert_eq!(count(&pool, "SELECT COUNT(*) FROM schedule_block WHERE source_pack_id IS NOT NULL").await, 0);
-        assert_eq!(count(&pool, "SELECT COUNT(*) FROM course WHERE title='Nature Study'").await, 1, "courses stay");
+        assert_eq!(overlay_blocks(&pool, &w.actor.household_id).await, 0);
+        assert_eq!(count(&pool, TEMPLATE).await, 1, "hidden, not deleted");
+        assert_eq!(count(&pool, "SELECT COUNT(*) FROM schedule_block WHERE source_pack_id IS NOT NULL").await, 1);
 
-        set_enabled(&pool, &blobs, &w.actor, &v.id, true).await.unwrap();
-        assert_eq!(
-            count(
-                &pool,
-                "SELECT COUNT(*) FROM assignment_template WHERE key='org.example.test-pack/template/nature-journal'"
-            )
-            .await,
-            1
-        );
+        set_enabled(&pool, &b, &w.actor, &v.id, true).await.unwrap();
+        assert!(templates::list(&pool).await.unwrap().iter().any(|t| t.key.ends_with("/nature-journal")));
+        let again: String =
+            sqlx::query_scalar("SELECT id FROM assignment_template WHERE source_pack_id='org.example.test-pack'")
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(again, tid, "the same rows come back");
         assert_eq!(count(&pool, "SELECT COUNT(*) FROM course WHERE title='Nature Study'").await, 1, "not duplicated");
+    }
 
-        uninstall(&pool, &w.actor, &v.id).await.unwrap();
-        assert!(list(&pool).await.unwrap().is_empty());
-        assert_eq!(count(&pool, "SELECT COUNT(*) FROM course WHERE title='Nature Study'").await, 0);
+    /// Overlay dates are a read-only overlay, never program-feed dates.
+    #[tokio::test]
+    async fn overlay_dates_are_read_only() {
+        let pool = open_in_memory().await.unwrap();
+        let w = week(&pool).await;
+        install(&pool, &blobs(), &w.actor, &fixture(), &InstallOptions::default()).await.unwrap();
+        let (bid, source): (String, String) =
+            sqlx::query_as("SELECT id, source FROM schedule_block WHERE source_pack_id IS NOT NULL")
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(source, "local");
+        let patch = crate::scheduler::blocks::BlockPatch { title: Some("Mine now".into()), ..Default::default() };
+        assert!(crate::scheduler::blocks::update(&pool, &w.actor, &bid, patch).await.is_err());
+        assert!(crate::scheduler::blocks::delete(&pool, &w.actor, &bid).await.is_err());
+    }
+
+    /// §4 uninstall: a summary first; on confirm, definitions go and the household's data stays.
+    #[tokio::test]
+    async fn uninstall_summarizes_then_keeps_user_data() {
+        let pool = open_in_memory().await.unwrap();
+        let w = week(&pool).await;
+        let v = install(&pool, &blobs(), &w.actor, &fixture(), &InstallOptions::default()).await.unwrap();
+        // The guardian starts using the pack's course: Eli is enrolled.
+        let course: String =
+            sqlx::query_scalar("SELECT id FROM course WHERE title='Nature Study'").fetch_one(&pool).await.unwrap();
+        sqlx::query("INSERT INTO enrollment (course_id, student_id) VALUES (?, ?)")
+            .bind(&course)
+            .bind(&w.eli)
+            .execute(&pool)
+            .await
+            .unwrap();
+        let s = uninstall_preview(&pool, &w.actor, &v.id).await.unwrap();
+        assert_eq!(s.removes.get("templates"), Some(&1));
+        assert_eq!(s.removes.get("resources"), Some(&1));
+        assert_eq!(s.removes.get("calendarDates"), Some(&1));
+        assert_eq!(s.removes.get("compliance"), Some(&1));
+        assert_eq!(s.keeps.get("courses"), Some(&vec!["Nature Study".to_string()]));
+        assert!(uninstall(&pool, &w.actor, &v.id, false).await.is_err(), "needs the confirm");
+        assert_eq!(count(&pool, TEMPLATE).await, 1, "nothing removed before confirm");
+        uninstall(&pool, &w.actor, &v.id, true).await.unwrap();
+        assert!(list(&pool, &w.actor).await.unwrap().is_empty());
+        assert_eq!(count(&pool, TEMPLATE).await, 0);
+        assert_eq!(count(&pool, "SELECT COUNT(*) FROM resource WHERE source_pack_id IS NOT NULL").await, 0);
+        assert_eq!(count(&pool, "SELECT COUNT(*) FROM schedule_block WHERE source_pack_id IS NOT NULL").await, 0);
+        assert_eq!(count(&pool, "SELECT COUNT(*) FROM jurisdiction WHERE id LIKE 'org.example.test-pack/%'").await, 0);
+        // User data survives, detached.
+        let (title, src): (String, Option<String>) =
+            sqlx::query_as("SELECT title, source_pack_id FROM course WHERE id=?")
+                .bind(&course)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!((title.as_str(), src), ("Nature Study", None));
+        assert_eq!(count(&pool, "SELECT COUNT(*) FROM lesson WHERE title='Leaf walk'").await, 1);
+        assert_eq!(count(&pool, "SELECT COUNT(*) FROM enrollment").await, 1);
+    }
+
+    fn v1(version: &str, kind: &str, caps: &[&str], templates: &[&str]) -> Vec<u8> {
+        let mut provides = serde_json::Map::new();
+        if !templates.is_empty() {
+            provides.insert("templates".into(), json!("content/templates/"));
+        }
+        provides.insert("courses".into(), json!("content/courses.json"));
+        let mut m = json!({ "api": "1", "id": "org.example.v1", "name": "V1 pack", "version": version, "kind": kind,
+            "authors": [{ "name": "Example" }], "license": "CC0-1.0", "description": "Test.", "provides": provides,
+            "capabilities": caps });
+        let mut files: Vec<(String, Vec<u8>)> = vec![(
+            "content/courses.json".into(),
+            json!({ "courses": [{ "key": "garden", "title": "Garden Science",
+                "units": [{ "title": "Soil", "lessons": [{ "title": "Dig", "objectives": "Find worms" }] }] }] })
+            .to_string()
+            .into_bytes(),
+        )];
+        for t in templates {
+            let body = json!({ "key": t, "name": format!("Template {t}"), "applies_to": ["section"],
+                "steps": [{ "id": "do", "label": format!("Do {t} ({version})") }], "answer_modes": ["typed"] });
+            files.push((format!("content/templates/{t}.json"), body.to_string().into_bytes()));
+        }
+        if kind == "code" {
+            m["code"] = json!({ "module": "plugin.wasm", "exports": ["hearth_init"] });
+            let wasm =
+                std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../fixtures/plugins/probe.wasm")).unwrap();
+            files.push(("plugin.wasm".into(), wasm));
+        }
+        files.push(("manifest.json".into(), m.to_string().into_bytes()));
+        let refs: Vec<(&str, &[u8])> = files.iter().map(|(a, b)| (a.as_str(), b.as_slice())).collect();
+        package::build(&refs)
+    }
+
+    /// §4 update: definitions replaced in place, removed ones go, user data untouched, no downgrades.
+    #[tokio::test]
+    async fn update_replaces_definitions_in_place() {
+        let pool = open_in_memory().await.unwrap();
+        let w = week(&pool).await;
+        let b = blobs();
+        let o = InstallOptions::default();
+        install(&pool, &b, &w.actor, &v1("1.0.0", "content", &[], &["alpha", "beta"]), &o).await.unwrap();
+        let alpha: String =
+            sqlx::query_scalar("SELECT id FROM assignment_template WHERE key='org.example.v1/template/alpha'")
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!(count(&pool, "SELECT COUNT(*) FROM lesson WHERE objectives='Find worms'").await, 1);
+        let v = install(&pool, &b, &w.actor, &v1("1.1.0", "content", &[], &["alpha"]), &o).await.unwrap();
+        assert_eq!(v.version, "1.1.0");
+        let (id2, def): (String, String) = sqlx::query_as(
+            "SELECT id, definition_json FROM assignment_template WHERE key='org.example.v1/template/alpha'",
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(id2, alpha, "updated in place");
+        assert!(def.contains("(1.1.0)"));
         assert_eq!(
-            count(
-                &pool,
-                "SELECT COUNT(*) FROM assignment_template WHERE key='org.example.test-pack/template/nature-journal'"
-            )
-            .await,
-            0
+            count(&pool, "SELECT COUNT(*) FROM assignment_template WHERE key='org.example.v1/template/beta'").await,
+            0,
+            "dropped by the new version"
         );
-        let _ = std::fs::remove_dir_all(dir);
+        assert_eq!(count(&pool, "SELECT COUNT(*) FROM course WHERE title='Garden Science'").await, 1, "not duplicated");
+        let e = install(&pool, &b, &w.actor, &v1("1.0.0", "content", &[], &["alpha"]), &o).await.unwrap_err();
+        assert!(e.to_string().contains("older"), "{e}");
+    }
+
+    /// §4 update: new capabilities wait for the guardian before the update activates.
+    #[tokio::test]
+    async fn update_asking_for_more_waits_for_approval() {
+        let pool = open_in_memory().await.unwrap();
+        let w = week(&pool).await;
+        let b = blobs();
+        let opts = InstallOptions { approved: vec!["read:students".into()], ..Default::default() };
+        install(&pool, &b, &w.actor, &v1("1.0.0", "code", &["read:students"], &[]), &opts).await.unwrap();
+        let more = v1("1.1.0", "code", &["read:students", "read:grades"], &[]);
+        let v = install(&pool, &b, &w.actor, &more, &InstallOptions::default()).await.unwrap();
+        assert_eq!(v.version, "1.0.0", "still the old version");
+        assert_eq!(v.granted, ["read:students"]);
+        let p = v.pending.unwrap();
+        assert_eq!((p.version.as_str(), p.added.clone()), ("1.1.0", vec!["read:grades".to_string()]));
+        assert!(approve_update(&pool, &b, &w.actor, "org.example.v1", &["read:everything".into()]).await.is_err());
+        let both = ["read:students".to_string(), "read:grades".to_string()];
+        let v = approve_update(&pool, &b, &w.actor, "org.example.v1", &both).await.unwrap();
+        assert_eq!((v.version.as_str(), v.granted.len(), v.pending.is_none()), ("1.1.0", 2, true));
+        // An update that asks for nothing new activates at once.
+        let same = v1("1.2.0", "code", &["read:students"], &[]);
+        let v = install(&pool, &b, &w.actor, &same, &InstallOptions::default()).await.unwrap();
+        assert_eq!(v.version, "1.2.0");
     }
 
     #[tokio::test]
     async fn bad_packs_are_refused() {
         let pool = open_in_memory().await.unwrap();
         let w = week(&pool).await;
-        let blobs = BlobStore::new(&std::env::temp_dir().join(format!("hearth-plugins-{}", new_id())));
-        assert!(install(&pool, &blobs, &w.actor, b"not a zip").await.is_err());
-        let m = |v: Value| build(&[("manifest.json", &v.to_string())]);
+        let b = blobs();
+        let o = InstallOptions::default();
+        assert!(install(&pool, &b, &w.actor, b"not a zip", &o).await.is_err());
+        let m = |v: serde_json::Value| build(&[("manifest.json", &v.to_string())]);
         let base = json!({ "id": "org.example.x", "version": "1.0.0", "kind": "content-pack", "title": "X", "provides": [], "files": {} });
         let mut code = base.clone();
         code["kind"] = json!("plugin");
-        assert!(install(&pool, &blobs, &w.actor, &m(code)).await.is_err());
+        assert!(install(&pool, &b, &w.actor, &m(code), &o).await.is_err());
         let mut future = base.clone();
         future["min_hearth"] = json!("9.0.0");
-        assert!(install(&pool, &blobs, &w.actor, &m(future)).await.unwrap_err().to_string().contains("9.0.0"));
+        assert!(install(&pool, &b, &w.actor, &m(future), &o).await.unwrap_err().to_string().contains("9.0.0"));
         let mut missing = base.clone();
         missing["provides"] = json!(["courses"]);
-        assert!(install(&pool, &blobs, &w.actor, &m(missing)).await.is_err());
+        assert!(install(&pool, &b, &w.actor, &m(missing), &o).await.is_err());
         let student = Actor { role: crate::auth::Role::Student, student_id: Some(w.eli.clone()), ..w.actor.clone() };
-        assert!(install(&pool, &blobs, &student, &m(base)).await.is_err());
+        assert!(install(&pool, &b, &student, &m(base.clone()), &o).await.is_err());
+        let unasked = InstallOptions { approved: vec!["read:grades".into()], ..Default::default() };
+        assert!(install(&pool, &b, &w.actor, &m(base), &unasked).await.is_err());
+        let y = json!({ "id": "org.example.y", "version": "1.0.0", "kind": "content-pack", "title": "Y", "provides": [], "files": {} });
+        let traversal = build(&[("manifest.json", &y.to_string()), ("../evil", "x")]);
+        assert!(install(&pool, &b, &w.actor, &traversal, &o).await.unwrap_err().to_string().contains("unsafe path"));
     }
 }
 
 #[cfg(test)]
 mod example_pack {
     use super::*;
+    use crate::blobs::BlobStore;
+    use crate::courses;
     use crate::db::open_in_memory;
     use crate::scheduler::testkit::week;
+    use serde_json::json;
 
     fn dir() -> std::path::PathBuf {
         std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/packs")
@@ -610,7 +605,7 @@ mod example_pack {
         let pool = open_in_memory().await.unwrap();
         let w = week(&pool).await;
         let blobs = BlobStore::new(&std::env::temp_dir().join(format!("hearth-demo-{}", crate::ids::new_id())));
-        let v = install(&pool, &blobs, &w.actor, &bytes).await.unwrap();
+        let v = install(&pool, &blobs, &w.actor, &bytes, &InstallOptions::default()).await.unwrap();
         assert_eq!(v.provides, ["assessment"]);
         let list = engine::list(&pool, &w.actor).await.unwrap();
         assert_eq!(list.len(), 1);
@@ -636,7 +631,7 @@ mod example_pack {
         // Disabling hides it from the picker; uninstalling keeps the taken attempt.
         set_enabled(&pool, &blobs, &w.actor, &v.id, false).await.unwrap();
         assert!(engine::list(&pool, &w.actor).await.unwrap().is_empty());
-        uninstall(&pool, &w.actor, &v.id).await.unwrap();
+        uninstall(&pool, &w.actor, &v.id, true).await.unwrap();
         assert_eq!(engine::attempts(&pool, &w.actor, Some(&w.eli)).await.unwrap().len(), 1);
         assert!(report::report(&pool, &w.actor, &at.id).await.is_ok());
     }
@@ -655,8 +650,8 @@ mod example_pack {
         let pool = open_in_memory().await.unwrap();
         let w = week(&pool).await;
         let blobs = BlobStore::new(&std::env::temp_dir().join(format!("hearth-example-{}", crate::ids::new_id())));
-        let v = install(&pool, &blobs, &w.actor, &bytes).await.unwrap();
-        assert_eq!(v.title, "Example Faith Studies (example pack)");
+        let v = install(&pool, &blobs, &w.actor, &bytes, &InstallOptions::default()).await.unwrap();
+        assert_eq!(v.name, "Example Faith Studies (example pack)");
         let list = courses::list(&pool, &w.actor.household_id, None).await.unwrap();
         assert!(list.iter().any(|c| c.row.title == "Faith Studies (example)"));
         let lessons: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM lesson WHERE title LIKE 'Placeholder lesson %'")

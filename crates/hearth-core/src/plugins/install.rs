@@ -1,0 +1,789 @@
+//! Installing plugins per Plugin API v1 §4 (`docs/addendum/PLUGIN_API.md`).
+//!
+//! - **Install** records the package per household (`plugin_install`) and applies its definitions,
+//!   every one namespaced `<plugin id>/<kind>/<key>` and tagged `source_pack_id`.
+//! - **Disable** hides the pack's definitions; nothing is deleted (`active_plugin` view).
+//! - **Uninstall** first returns a summary; on confirm it removes the pack's definitions and keeps
+//!   the household's data made from them (courses, categories in use, taken assessments), detached.
+//! - **Update** replaces the pack's definitions in place. A version that asks for capabilities the
+//!   guardian has not granted waits as a pending update until the guardian approves it again.
+//!
+//! Pre-v1 content packs (no `api` key) are read by the legacy loader as the previous API major.
+
+use std::collections::{BTreeMap, BTreeSet};
+
+use serde::{Deserialize, Serialize};
+use serde_json::{Value, json};
+
+use super::manifest::{Kind, semver};
+use super::{namespaced, package, slug};
+use crate::auth::Actor;
+use crate::blobs::BlobStore;
+use crate::db::Pool;
+use crate::time::now_iso;
+use crate::{CoreError, CoreResult, audit, courses, lessons, library, templates};
+
+fn bad(m: impl Into<String>) -> CoreError {
+    CoreError::invalid("pack", m)
+}
+
+/// A pending update that needs the guardian's approval (it asks for new capabilities).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Pending {
+    pub version: String,
+    pub blob: String,
+    pub requested: Vec<String>,
+    pub added: Vec<String>,
+}
+
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct PluginView {
+    pub id: String,
+    pub name: String,
+    pub version: String,
+    pub api: String,
+    pub kind: String,
+    pub enabled: bool,
+    pub paused: bool,
+    pub description: String,
+    pub authors: Vec<String>,
+    pub license: Option<String>,
+    pub provides: Vec<String>,
+    pub granted: Vec<String>,
+    pub requested: Vec<String>,
+    pub events: Vec<String>,
+    pub pending: Option<Pending>,
+    pub signature: Value,
+    pub installed_at: String,
+    pub updated_at: String,
+}
+
+#[derive(sqlx::FromRow)]
+struct Row {
+    plugin_id: String,
+    api: String,
+    kind: String,
+    version: String,
+    name: String,
+    manifest_json: String,
+    package_blob: String,
+    granted_json: String,
+    pending_json: Option<String>,
+    enabled: bool,
+    paused: bool,
+    signature_json: String,
+    installed_at: String,
+    updated_at: String,
+}
+
+impl Row {
+    fn view(&self) -> PluginView {
+        let m: Value = serde_json::from_str(&self.manifest_json).unwrap_or(Value::Null);
+        let strings = |v: &Value| -> Vec<String> {
+            v.as_array().map(|a| a.iter().filter_map(|x| x.as_str().map(str::to_string)).collect()).unwrap_or_default()
+        };
+        let provides = match &m["provides"] {
+            Value::Object(o) => o.keys().cloned().collect(),
+            other => strings(other),
+        };
+        PluginView {
+            id: self.plugin_id.clone(),
+            name: self.name.clone(),
+            version: self.version.clone(),
+            api: self.api.clone(),
+            kind: self.kind.clone(),
+            enabled: self.enabled,
+            paused: self.paused,
+            description: m["description"].as_str().unwrap_or_default().to_string(),
+            authors: m["authors"]
+                .as_array()
+                .map(|a| a.iter().filter_map(|x| x["name"].as_str().map(str::to_string)).collect())
+                .unwrap_or_default(),
+            license: m["license"].as_str().map(str::to_string),
+            provides,
+            granted: serde_json::from_str(&self.granted_json).unwrap_or_default(),
+            requested: strings(&m["capabilities"]),
+            events: strings(&m["events"]),
+            pending: self.pending_json.as_deref().and_then(|p| serde_json::from_str(p).ok()),
+            signature: serde_json::from_str(&self.signature_json).unwrap_or(json!({})),
+            installed_at: self.installed_at.clone(),
+            updated_at: self.updated_at.clone(),
+        }
+    }
+}
+
+const COLS: &str = "plugin_id, api, kind, version, name, manifest_json, package_blob, granted_json, pending_json, enabled, paused, signature_json, installed_at, updated_at";
+
+async fn row(pool: &Pool, household: &str, id: &str) -> CoreResult<Option<Row>> {
+    Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT {COLS} FROM plugin_install WHERE household_id=? AND plugin_id=?"
+    )))
+    .bind(household)
+    .bind(id)
+    .fetch_optional(pool)
+    .await?)
+}
+
+pub async fn view(pool: &Pool, actor: &Actor, id: &str) -> CoreResult<PluginView> {
+    Ok(row(pool, &actor.household_id, id).await?.ok_or_else(|| CoreError::not_found("plugin"))?.view())
+}
+
+pub async fn list(pool: &Pool, actor: &Actor) -> CoreResult<Vec<PluginView>> {
+    actor.require_adult()?;
+    let rows: Vec<Row> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT {COLS} FROM plugin_install WHERE household_id=? ORDER BY name"
+    )))
+    .bind(&actor.household_id)
+    .fetch_all(pool)
+    .await?;
+    Ok(rows.iter().map(Row::view).collect())
+}
+
+/// What a package is, read without installing anything.
+pub enum Loaded {
+    V1(Box<package::Package>),
+    Legacy(Box<super::Pack>),
+}
+
+impl Loaded {
+    pub fn id(&self) -> &str {
+        match self {
+            Loaded::V1(p) => &p.manifest.id,
+            Loaded::Legacy(p) => &p.manifest.id,
+        }
+    }
+    pub fn version(&self) -> &str {
+        match self {
+            Loaded::V1(p) => &p.manifest.version,
+            Loaded::Legacy(p) => &p.manifest.version,
+        }
+    }
+    fn name(&self) -> &str {
+        match self {
+            Loaded::V1(p) => &p.manifest.name,
+            Loaded::Legacy(p) => &p.manifest.title,
+        }
+    }
+    fn api(&self) -> &'static str {
+        match self {
+            Loaded::V1(_) => "1",
+            Loaded::Legacy(_) => "0",
+        }
+    }
+    fn kind(&self) -> &'static str {
+        match self {
+            Loaded::V1(p) if p.manifest.kind == Kind::Code => "code",
+            _ => "content",
+        }
+    }
+    pub fn requested(&self) -> Vec<String> {
+        match self {
+            Loaded::V1(p) => p.manifest.capabilities.clone(),
+            Loaded::Legacy(_) => vec![],
+        }
+    }
+    fn manifest_json(&self) -> CoreResult<String> {
+        match self {
+            Loaded::V1(p) => serde_json::to_string(&p.manifest),
+            Loaded::Legacy(p) => serde_json::to_string(&p.manifest),
+        }
+        .map_err(CoreError::internal)
+    }
+}
+
+/// Read a package of either API major.
+pub fn load(bytes: &[u8]) -> CoreResult<Loaded> {
+    let files = package::unzip(bytes)?;
+    let m: Value = files
+        .get("manifest.json")
+        .and_then(|b| serde_json::from_slice(b).ok())
+        .ok_or_else(|| bad("manifest.json is missing or not JSON"))?;
+    if m.get("api").is_some() {
+        Ok(Loaded::V1(Box::new(package::read(bytes, env!("CARGO_PKG_VERSION"))?)))
+    } else {
+        Ok(Loaded::Legacy(Box::new(super::open(bytes)?)))
+    }
+}
+
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct InstallOptions {
+    /// Capabilities the guardian approved on the install screen (a subset of those requested).
+    #[serde(default)]
+    pub approved: Vec<String>,
+    /// The guardian chose to install an unsigned package anyway (S242).
+    #[serde(default)]
+    pub allow_unsigned: bool,
+}
+
+/// Install a new plugin, or update an installed one (§4).
+pub async fn install(
+    pool: &Pool,
+    blobs: &BlobStore,
+    actor: &Actor,
+    bytes: &[u8],
+    opts: &InstallOptions,
+) -> CoreResult<PluginView> {
+    actor.require_guardian()?;
+    let loaded = load(bytes)?;
+    let requested = loaded.requested();
+    if let Some(c) = opts.approved.iter().find(|c| !requested.contains(c)) {
+        return Err(bad(format!("{c} was not requested by this plugin")));
+    }
+    let signature = super::signing::check(&loaded, bytes, opts.allow_unsigned)?;
+    let id = loaded.id().to_string();
+    let existing = row(pool, &actor.household_id, &id).await?;
+    let blob = blobs.put(bytes)?;
+    let now = now_iso();
+    if let Some(cur) = &existing {
+        let (new, old) = (semver(loaded.version()), semver(&cur.version));
+        if new < old {
+            return Err(bad(format!(
+                "{} {} is older than the installed {}",
+                loaded.name(),
+                loaded.version(),
+                cur.version
+            )));
+        }
+        let granted: Vec<String> = serde_json::from_str(&cur.granted_json).unwrap_or_default();
+        let added: Vec<String> = requested.iter().filter(|c| !granted.contains(c)).cloned().collect();
+        if !added.is_empty() {
+            // The update waits until the guardian approves the new capabilities (§4).
+            let pending = Pending { version: loaded.version().into(), blob, requested: requested.clone(), added };
+            sqlx::query("UPDATE plugin_install SET pending_json=?, updated_at=? WHERE household_id=? AND plugin_id=?")
+                .bind(serde_json::to_string(&pending).map_err(CoreError::internal)?)
+                .bind(&now)
+                .bind(&actor.household_id)
+                .bind(&id)
+                .execute(pool)
+                .await?;
+            audit::record(
+                pool,
+                Some(actor),
+                "plugin.updatePending",
+                &id,
+                json!({ "version": pending.version, "added": pending.added }),
+            )
+            .await?;
+            return view(pool, actor, &id).await;
+        }
+        activate(pool, actor, &loaded, &blob, &granted, &signature, Some(cur)).await?;
+        audit::record(pool, Some(actor), "plugin.update", &id, json!({ "from": cur.version, "to": loaded.version() }))
+            .await?;
+    } else {
+        activate(pool, actor, &loaded, &blob, &opts.approved, &signature, None).await?;
+        audit::record(
+            pool,
+            Some(actor),
+            "plugin.install",
+            &id,
+            json!({ "version": loaded.version(), "granted": opts.approved }),
+        )
+        .await?;
+    }
+    view(pool, actor, &id).await
+}
+
+/// The guardian approves (or narrows) the capabilities a pending update asked for; it activates.
+pub async fn approve_update(
+    pool: &Pool,
+    blobs: &BlobStore,
+    actor: &Actor,
+    id: &str,
+    approved: &[String],
+) -> CoreResult<PluginView> {
+    actor.require_guardian()?;
+    let cur = row(pool, &actor.household_id, id).await?.ok_or_else(|| CoreError::not_found("plugin"))?;
+    let pending: Pending = cur
+        .pending_json
+        .as_deref()
+        .and_then(|p| serde_json::from_str(p).ok())
+        .ok_or_else(|| bad("There is no update waiting for approval"))?;
+    if let Some(c) = approved.iter().find(|c| !pending.requested.contains(c)) {
+        return Err(bad(format!("{c} was not requested by this plugin")));
+    }
+    let bytes = blobs.get(&pending.blob)?;
+    let loaded = load(&bytes)?;
+    let signature = super::signing::check(&loaded, &bytes, true)?;
+    activate(pool, actor, &loaded, &pending.blob, approved, &signature, Some(&cur)).await?;
+    audit::record(
+        pool,
+        Some(actor),
+        "plugin.update",
+        id,
+        json!({ "from": cur.version, "to": pending.version, "granted": approved }),
+    )
+    .await?;
+    view(pool, actor, id).await
+}
+
+/// Write the install record and (re)apply definitions. On update, definitions the new version no
+/// longer has are removed; the household's own data is never touched.
+async fn activate(
+    pool: &Pool,
+    actor: &Actor,
+    loaded: &Loaded,
+    blob: &str,
+    granted: &[String],
+    signature: &Value,
+    previous: Option<&Row>,
+) -> CoreResult<()> {
+    let id = loaded.id();
+    let keep = apply(pool, actor, loaded).await?;
+    if previous.is_some() {
+        remove_definitions(pool, &actor.household_id, id, Some(&keep)).await?;
+    }
+    let now = now_iso();
+    sqlx::query(
+        "INSERT INTO plugin_install (household_id, plugin_id, api, kind, version, name, manifest_json, package_blob, granted_json,
+           pending_json, enabled, paused, signature_json, installed_at, updated_at)
+         VALUES (?,?,?,?,?,?,?,?,?,NULL,1,0,?,?,?)
+         ON CONFLICT(household_id, plugin_id) DO UPDATE SET api=excluded.api, kind=excluded.kind, version=excluded.version,
+           name=excluded.name, manifest_json=excluded.manifest_json, package_blob=excluded.package_blob,
+           granted_json=excluded.granted_json, pending_json=NULL, signature_json=excluded.signature_json,
+           updated_at=excluded.updated_at",
+    )
+    .bind(&actor.household_id)
+    .bind(id)
+    .bind(loaded.api())
+    .bind(loaded.kind())
+    .bind(loaded.version())
+    .bind(loaded.name())
+    .bind(loaded.manifest_json()?)
+    .bind(blob)
+    .bind(serde_json::to_string(granted).map_err(CoreError::internal)?)
+    .bind(signature.to_string())
+    .bind(previous.map(|p| p.installed_at.clone()).unwrap_or_else(|| now.clone()))
+    .bind(&now)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+/// The ids of the definitions one version provides, so an update can remove the rest.
+#[derive(Debug, Default)]
+pub struct Keep {
+    pub templates: BTreeSet<String>,
+    pub resources: BTreeSet<String>,
+    pub categories: BTreeSet<String>,
+    pub jurisdictions: BTreeSet<String>,
+    pub definitions: BTreeSet<String>,
+}
+
+async fn apply(pool: &Pool, actor: &Actor, loaded: &Loaded) -> CoreResult<Keep> {
+    match loaded {
+        Loaded::Legacy(p) => super::apply(pool, actor, p).await,
+        Loaded::V1(p) => apply_v1(pool, actor, p).await,
+    }
+}
+
+fn texts<'a>(p: &'a package::Package, kind: &str) -> CoreResult<Vec<(&'a String, &'a str)>> {
+    let Some(path) = p.manifest.provides.get(kind) else { return Ok(vec![]) };
+    package::provided_files(&p.files, kind, path)
+        .into_iter()
+        .map(|(n, b)| std::str::from_utf8(b).map(|t| (n, t)).map_err(|_| bad(format!("{n} is not UTF-8"))))
+        .collect()
+}
+
+fn stem(name: &str) -> String {
+    let file = name.rsplit('/').next().unwrap_or(name);
+    file.split('.').next().unwrap_or(file).to_string()
+}
+
+const EVIDENCE: [(&str, &str); 5] = [
+    ("peer_reviewed_journal", "Peer-reviewed journal"),
+    ("peer_reviewed_conference", "Peer-reviewed conference"),
+    ("government_report", "Government report"),
+    ("working_paper", "Working paper"),
+    ("advocacy_organization", "Advocacy organization"),
+];
+
+async fn apply_v1(pool: &Pool, actor: &Actor, p: &package::Package) -> CoreResult<Keep> {
+    let id = p.manifest.id.as_str();
+    let mut keep = Keep::default();
+    for (_, text) in texts(p, "courses")? {
+        let v: Value = serde_json::from_str(text).map_err(|e| bad(format!("courses: {e}")))?;
+        for c in v["courses"].as_array().into_iter().flatten() {
+            let key = namespaced(id, "course", c["key"].as_str().unwrap_or_default());
+            create_course(pool, actor, id, &key, c).await?;
+        }
+    }
+    for (_, text) in texts(p, "templates")? {
+        let mut t = templates::parse(text)?;
+        t.key = namespaced(id, "template", &t.key);
+        templates::upsert(pool, &t, Some(id)).await?;
+        keep.templates.insert(t.key);
+    }
+    for (_, text) in texts(p, "resources")? {
+        let v: Value = serde_json::from_str(text).map_err(|e| bad(format!("resources: {e}")))?;
+        let list: Vec<library::ResourceInput> = v["resources"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|r| library::ResourceInput {
+                id: r["key"]
+                    .as_str()
+                    .map(str::to_string)
+                    .unwrap_or_else(|| slug(r["name"].as_str().unwrap_or_default())),
+                name: r["name"].as_str().unwrap_or_default().into(),
+                url: r["url"].as_str().unwrap_or_default().into(),
+                cost: r["cost"].as_str().unwrap_or("Unknown").into(),
+                grades: r["grades"].as_str().map(str::to_string),
+                subjects: serde_json::from_value(r["subjects"].clone()).unwrap_or_default(),
+                tags: serde_json::from_value(r["formats"].clone()).unwrap_or_default(),
+                approaches: serde_json::from_value(r["approaches"].clone()).unwrap_or_default(),
+                license: r["license"].as_str().map(str::to_string),
+                description: r["description"].as_str().unwrap_or_default().into(),
+            })
+            .collect();
+        let pack = library::ResourcePack {
+            format: "hearth-resources/1".into(),
+            id: format!("{id}#resources"),
+            version: p.manifest.version.clone(),
+            title: p.manifest.name.clone(),
+            resources: list,
+        };
+        library::load_resources(pool, &pack).await?;
+        keep.resources.extend(pack.resources.iter().map(|r| namespaced(id, "resource", &r.id)));
+    }
+    for (_, text) in texts(p, "studies")? {
+        let v: Value = serde_json::from_str(text).map_err(|e| bad(format!("studies: {e}")))?;
+        let mut cats = BTreeSet::new();
+        let mut studies = Vec::new();
+        for s in v["studies"].as_array().into_iter().flatten() {
+            let label = s["evidence_label"].as_str().unwrap_or_default();
+            let evidence = EVIDENCE.iter().find(|(k, _)| *k == label).map(|(_, l)| l.to_string()).unwrap_or_default();
+            let categories: Vec<String> = serde_json::from_value(s["categories"].clone()).unwrap_or_default();
+            cats.extend(categories.iter().cloned());
+            studies.push(library::research::StudyInput {
+                id: s["key"]
+                    .as_str()
+                    .map(str::to_string)
+                    .unwrap_or_else(|| slug(s["title"].as_str().unwrap_or_default())),
+                title: s["title"].as_str().unwrap_or_default().into(),
+                authors: s["authors"].as_str().unwrap_or_default().into(),
+                venue: s["venue"].as_str().map(str::to_string),
+                year: s["year"].as_i64(),
+                evidence,
+                design: s["design"].as_str().map(str::to_string),
+                categories,
+                summary: s["summary"].as_str().unwrap_or_default().into(),
+                url: s["url"].as_str().map(str::to_string),
+                doi: s["doi"].as_str().map(str::to_string),
+            });
+        }
+        let pack = library::research::ResearchPack {
+            format: library::research::FORMAT.into(),
+            id: format!("{id}#research"),
+            version: p.manifest.version.clone(),
+            title: p.manifest.name.clone(),
+            categories: cats.into_iter().collect(),
+            studies,
+        };
+        library::research::load(pool, &pack).await?;
+    }
+    for (_, text) in texts(p, "calendar_overlay")? {
+        super::apply_overlay(pool, actor, id, &p.manifest.name, text).await?;
+    }
+    for (_, text) in texts(p, "compliance")? {
+        keep.jurisdictions.insert(super::apply_compliance(pool, id, text).await?);
+    }
+    for (_, text) in texts(p, "block_categories")? {
+        let v: Value = serde_json::from_str(text).map_err(|e| bad(format!("categories: {e}")))?;
+        for c in v["categories"].as_array().into_iter().flatten() {
+            let key = namespaced(id, "category", c["key"].as_str().unwrap_or_default());
+            upsert_category(pool, actor, id, &key, c).await?;
+            keep.categories.insert(key);
+        }
+    }
+    for (kind, def) in [("structure", "structure"), ("report_layouts", "report_layout"), ("ai_prompts", "ai_prompt")] {
+        for (name, text) in texts(p, kind)? {
+            let key = if def == "ai_prompt" {
+                super::content::prompt_front_matter(text)
+                    .ok()
+                    .and_then(|f| f["feature"].as_str().map(str::to_string))
+                    .unwrap_or_else(|| stem(name))
+            } else {
+                stem(name)
+            };
+            let did = namespaced(id, def, &key);
+            let body = if def == "ai_prompt" {
+                json!({ "markdown": text })
+            } else {
+                serde_json::from_str(text).map_err(|e| bad(format!("{name}: {e}")))?
+            };
+            sqlx::query(
+                "INSERT INTO plugin_definition (id, plugin_id, kind, key, body_json) VALUES (?,?,?,?,?)
+                 ON CONFLICT(id) DO UPDATE SET body_json=excluded.body_json",
+            )
+            .bind(&did)
+            .bind(id)
+            .bind(def)
+            .bind(&key)
+            .bind(body.to_string())
+            .execute(pool)
+            .await?;
+            keep.definitions.insert(did);
+        }
+    }
+    Ok(keep)
+}
+
+/// Create a pack course (with units and lessons) unless this household already has it: once
+/// created, a course is the household's own data and an update never changes it.
+pub(crate) async fn create_course(pool: &Pool, actor: &Actor, plugin: &str, key: &str, c: &Value) -> CoreResult<()> {
+    let have: Option<String> = sqlx::query_scalar("SELECT id FROM course WHERE household_id=? AND pack_key=?")
+        .bind(&actor.household_id)
+        .bind(key)
+        .fetch_optional(pool)
+        .await?;
+    if have.is_some() {
+        return Ok(());
+    }
+    let course = courses::create(
+        pool,
+        actor,
+        courses::CourseInput {
+            title: c["title"].as_str().unwrap_or("Course").into(),
+            grade_band: c["grade_band"].as_str().map(str::to_string),
+            grading_scheme: c["grading_scheme"].as_str().unwrap_or("complete").into(),
+            ..Default::default()
+        },
+    )
+    .await?;
+    for u in c["units"].as_array().into_iter().flatten() {
+        let unit = lessons::create_unit(pool, actor, &course.row.id, u["title"].as_str().unwrap_or("Unit")).await?;
+        for l in u["lessons"].as_array().into_iter().flatten() {
+            lessons::create(
+                pool,
+                actor,
+                lessons::LessonInput {
+                    unit_id: unit.id.clone(),
+                    title: l["title"].as_str().unwrap_or("Lesson").into(),
+                    est_minutes: l["est_minutes"].as_i64(),
+                    student_id: None,
+                    objectives: l["objectives"].as_str().map(str::to_string),
+                },
+            )
+            .await?;
+        }
+    }
+    sqlx::query("UPDATE course SET source_pack_id=?, pack_key=? WHERE id=?")
+        .bind(plugin)
+        .bind(key)
+        .bind(&course.row.id)
+        .execute(pool)
+        .await?;
+    Ok(())
+}
+
+async fn upsert_category(pool: &Pool, actor: &Actor, plugin: &str, key: &str, c: &Value) -> CoreResult<()> {
+    let bg = c["color_bg"].as_str().unwrap_or("#eef2f7");
+    let fg = c["color_fg"].as_str().unwrap_or("#334155");
+    let subjects = c["compliance_subjects"].clone();
+    let subjects = if subjects.is_array() { subjects.to_string() } else { "[]".into() };
+    sqlx::query(
+        "INSERT INTO block_category (id, household_id, key, label, kind, color_bg, color_fg, compliance_subjects_json, source_pack_id)
+         VALUES (?,?,?,?,?,?,?,?,?)
+         ON CONFLICT(household_id, key) DO UPDATE SET label=excluded.label, kind=excluded.kind, color_bg=excluded.color_bg,
+           color_fg=excluded.color_fg, compliance_subjects_json=excluded.compliance_subjects_json, source_pack_id=excluded.source_pack_id",
+    )
+    .bind(crate::ids::new_id())
+    .bind(&actor.household_id)
+    .bind(key)
+    .bind(c["label"].as_str().unwrap_or("Category"))
+    .bind(c["kind"].as_str().unwrap_or("academic"))
+    .bind(bg)
+    .bind(fg)
+    .bind(subjects)
+    .bind(plugin)
+    .execute(pool)
+    .await?;
+    Ok(())
+}
+
+/// Remove a pack's definitions (all of them, or those not in `keep`). Household data made from
+/// them stays: courses are kept on update and detached on uninstall; categories in use stay.
+async fn remove_definitions(pool: &Pool, household: &str, id: &str, keep: Option<&Keep>) -> CoreResult<()> {
+    let not_in = |set: Option<&BTreeSet<String>>, v: &str| set.is_none_or(|s| !s.contains(v));
+    let templates: Vec<String> = sqlx::query_scalar("SELECT key FROM assignment_template WHERE source_pack_id=?")
+        .bind(id)
+        .fetch_all(pool)
+        .await?;
+    for k in templates.iter().filter(|k| not_in(keep.map(|k| &k.templates), k)) {
+        sqlx::query("DELETE FROM assignment_template WHERE key=?").bind(k).execute(pool).await?;
+    }
+    let resources: Vec<String> =
+        sqlx::query_scalar("SELECT id FROM resource WHERE source_pack_id=?").bind(id).fetch_all(pool).await?;
+    for r in resources.iter().filter(|r| not_in(keep.map(|k| &k.resources), r)) {
+        sqlx::query("DELETE FROM resource WHERE id=?").bind(r).execute(pool).await?;
+    }
+    if keep.is_none() {
+        for sub in ["resources", "research"] {
+            let pid = format!("{id}#{sub}");
+            sqlx::query("DELETE FROM study WHERE pack_id=?").bind(&pid).execute(pool).await?;
+            sqlx::query("DELETE FROM resource WHERE pack_id=?").bind(&pid).execute(pool).await?;
+            sqlx::query("DELETE FROM pack WHERE id=?").bind(&pid).execute(pool).await?;
+        }
+    }
+    // Overlay dates are re-read from the package on every apply; on removal they all go.
+    if keep.is_none() {
+        super::remove_overlay(pool, household, id).await?;
+    }
+    let juris: Vec<String> =
+        sqlx::query_scalar("SELECT id FROM jurisdiction WHERE source_pack_id=?").bind(id).fetch_all(pool).await?;
+    for j in juris.iter().filter(|j| not_in(keep.map(|k| &k.jurisdictions), j)) {
+        sqlx::query("DELETE FROM requirement WHERE jurisdiction_id=?").bind(j).execute(pool).await?;
+        sqlx::query("DELETE FROM jurisdiction WHERE id=?").bind(j).execute(pool).await?;
+    }
+    let cats: Vec<(String, String)> =
+        sqlx::query_as("SELECT id, key FROM block_category WHERE household_id=? AND source_pack_id=?")
+            .bind(household)
+            .bind(id)
+            .fetch_all(pool)
+            .await?;
+    for (cid, key) in cats.iter().filter(|(_, k)| not_in(keep.map(|k| &k.categories), k)) {
+        let used: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM schedule_block WHERE category_id=?")
+            .bind(cid)
+            .fetch_one(pool)
+            .await?;
+        if used > 0 {
+            sqlx::query("UPDATE block_category SET source_pack_id=NULL WHERE id=?").bind(cid).execute(pool).await?;
+        } else {
+            sqlx::query("DELETE FROM block_category WHERE id=?").bind(cid).execute(pool).await?;
+        }
+        let _ = key;
+    }
+    let defs: Vec<String> =
+        sqlx::query_scalar("SELECT id FROM plugin_definition WHERE plugin_id=?").bind(id).fetch_all(pool).await?;
+    for d in defs.iter().filter(|d| not_in(keep.map(|k| &k.definitions), d)) {
+        sqlx::query("DELETE FROM plugin_definition WHERE id=?").bind(d).execute(pool).await?;
+    }
+    Ok(())
+}
+
+/// Disable hides the pack's definitions and deletes nothing (§4). Enabling shows them again; it
+/// also re-applies the package, so packs disabled under v0.5 (which deleted definitions) come back.
+pub async fn set_enabled(
+    pool: &Pool,
+    blobs: &BlobStore,
+    actor: &Actor,
+    id: &str,
+    enabled: bool,
+) -> CoreResult<PluginView> {
+    actor.require_guardian()?;
+    let r = row(pool, &actor.household_id, id).await?.ok_or_else(|| CoreError::not_found("plugin"))?;
+    if enabled && !r.enabled && !r.package_blob.is_empty() {
+        apply(pool, actor, &load(&blobs.get(&r.package_blob)?)?).await?;
+    }
+    sqlx::query("UPDATE plugin_install SET enabled=?, updated_at=? WHERE household_id=? AND plugin_id=?")
+        .bind(enabled)
+        .bind(now_iso())
+        .bind(&actor.household_id)
+        .bind(id)
+        .execute(pool)
+        .await?;
+    audit::record(pool, Some(actor), if enabled { "plugin.enable" } else { "plugin.disable" }, id, json!({})).await?;
+    view(pool, actor, id).await
+}
+
+/// What uninstalling would remove and what it would keep (the guardian sees this first).
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct UninstallSummary {
+    pub plugin_id: String,
+    pub name: String,
+    /// Definitions that go: kind → count.
+    pub removes: BTreeMap<String, i64>,
+    /// Household data made from the pack that stays, detached: kind → titles.
+    pub keeps: BTreeMap<String, Vec<String>>,
+}
+
+pub async fn uninstall_preview(pool: &Pool, actor: &Actor, id: &str) -> CoreResult<UninstallSummary> {
+    actor.require_guardian()?;
+    let v = view(pool, actor, id).await?;
+    let h = &actor.household_id;
+    let count = |sql: &'static str| async move {
+        sqlx::query_scalar::<_, i64>(sql).bind(id).fetch_one(pool).await.map_err(CoreError::from)
+    };
+    let mut removes = BTreeMap::new();
+    removes.insert("templates".into(), count("SELECT COUNT(*) FROM assignment_template WHERE source_pack_id=?").await?);
+    removes.insert("resources".into(), count("SELECT COUNT(*) FROM resource WHERE source_pack_id=?").await?);
+    removes.insert("studies".into(), count("SELECT COUNT(*) FROM study WHERE source_pack_id=?").await?);
+    removes.insert("calendarDates".into(), count("SELECT COUNT(*) FROM schedule_block WHERE source_pack_id=?").await?);
+    removes.insert("compliance".into(), count("SELECT COUNT(*) FROM jurisdiction WHERE source_pack_id=?").await?);
+    removes.insert("definitions".into(), count("SELECT COUNT(*) FROM plugin_definition WHERE plugin_id=?").await?);
+    let unused_cats: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM block_category c WHERE c.household_id=? AND c.source_pack_id=?
+         AND NOT EXISTS (SELECT 1 FROM schedule_block b WHERE b.category_id=c.id)",
+    )
+    .bind(h)
+    .bind(id)
+    .fetch_one(pool)
+    .await?;
+    removes.insert("categories".into(), unused_cats);
+    removes.retain(|_, n| *n > 0);
+    let mut keeps = BTreeMap::new();
+    let courses: Vec<String> =
+        sqlx::query_scalar("SELECT title FROM course WHERE household_id=? AND source_pack_id=? ORDER BY title")
+            .bind(h)
+            .bind(id)
+            .fetch_all(pool)
+            .await?;
+    keeps.insert("courses".to_string(), courses);
+    let cats: Vec<String> = sqlx::query_scalar(
+        "SELECT c.label FROM block_category c WHERE c.household_id=? AND c.source_pack_id=?
+         AND EXISTS (SELECT 1 FROM schedule_block b WHERE b.category_id=c.id) ORDER BY c.label",
+    )
+    .bind(h)
+    .bind(id)
+    .fetch_all(pool)
+    .await?;
+    keeps.insert("categories".to_string(), cats);
+    let taken: Vec<String> = sqlx::query_scalar(
+        "SELECT a.title FROM assessment a WHERE a.household_id=? AND a.source_pack_id=?
+         AND EXISTS (SELECT 1 FROM assessment_attempt t WHERE t.assessment_id=a.id) ORDER BY a.title",
+    )
+    .bind(h)
+    .bind(id)
+    .fetch_all(pool)
+    .await?;
+    keeps.insert("assessments".to_string(), taken);
+    keeps.retain(|_, v| !v.is_empty());
+    Ok(UninstallSummary { plugin_id: id.into(), name: v.name, removes, keeps })
+}
+
+/// Uninstall after the guardian has seen the summary (`confirm`).
+pub async fn uninstall(pool: &Pool, actor: &Actor, id: &str, confirm: bool) -> CoreResult<UninstallSummary> {
+    let summary = uninstall_preview(pool, actor, id).await?;
+    if !confirm {
+        return Err(bad("Review what uninstalling removes, then confirm"));
+    }
+    remove_definitions(pool, &actor.household_id, id, None).await?;
+    sqlx::query("UPDATE course SET source_pack_id=NULL WHERE household_id=? AND source_pack_id=?")
+        .bind(&actor.household_id)
+        .bind(id)
+        .execute(pool)
+        .await?;
+    crate::assessment::engine::remove_from_source(pool, &actor.household_id, id).await?;
+    sqlx::query("DELETE FROM plugin_install WHERE household_id=? AND plugin_id=?")
+        .bind(&actor.household_id)
+        .bind(id)
+        .execute(pool)
+        .await?;
+    audit::record(pool, Some(actor), "plugin.uninstall", id, json!({ "kept": summary.keeps })).await?;
+    Ok(summary)
+}
+
+/// The package file of an installed plugin (for sharing it with another parent).
+pub async fn package_bytes(
+    pool: &Pool,
+    blobs: &BlobStore,
+    actor: &Actor,
+    id: &str,
+) -> CoreResult<(PluginView, Vec<u8>)> {
+    let r = row(pool, &actor.household_id, id).await?.ok_or_else(|| CoreError::not_found("plugin"))?;
+    Ok((r.view(), blobs.get(&r.package_blob)?))
+}

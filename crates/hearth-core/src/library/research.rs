@@ -144,7 +144,10 @@ pub async fn studies(pool: &Pool) -> CoreResult<(Vec<String>, Vec<Study>)> {
         }
     }
     let list =
-        sqlx::query_as("SELECT s.* FROM study s JOIN pack p ON p.id = s.pack_id WHERE p.enabled = 1 ORDER BY s.rowid")
+        sqlx::query_as(
+            "SELECT s.* FROM study s JOIN pack p ON p.id = s.pack_id WHERE p.enabled = 1
+             AND (s.source_pack_id IS NULL OR s.source_pack_id IN (SELECT plugin_id FROM active_plugin)) ORDER BY s.rowid",
+        )
             .fetch_all(pool)
             .await?;
     Ok((cats, list))

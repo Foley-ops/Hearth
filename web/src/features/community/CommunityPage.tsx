@@ -35,7 +35,8 @@ interface Message {
 
 interface Pack {
   id: string;
-  title: string;
+  name: string;
+  kind: string;
 }
 
 function SignIn({ homeserver, onDone }: { homeserver: string; onDone: () => void }) {
@@ -340,16 +341,20 @@ function RoomView({ room, me }: { room: Room; me: string | null }) {
       )}
       {panel === 'pack' && (
         <div className="community-form">
-          {(packs.data ?? []).length === 0 && <EmptyState>{t('community.noPacks')}</EmptyState>}
-          {(packs.data ?? []).map((p) => (
-            <Button
-              key={p.id}
-              size="small"
-              onClick={() => void run(() => call('community.sharePack', { roomId: room.roomId, packId: p.id }))}
-            >
-              {t('community.shareThis', { title: p.title })}
-            </Button>
-          ))}
+          {(packs.data ?? []).filter((p) => p.kind === 'content').length === 0 && (
+            <EmptyState>{t('community.noPacks')}</EmptyState>
+          )}
+          {(packs.data ?? [])
+            .filter((p) => p.kind === 'content')
+            .map((p) => (
+              <Button
+                key={p.id}
+                size="small"
+                onClick={() => void run(() => call('community.sharePack', { roomId: room.roomId, packId: p.id }))}
+              >
+                {t('community.shareThis', { title: p.name })}
+              </Button>
+            ))}
         </div>
       )}
     </Card>

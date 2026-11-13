@@ -43,7 +43,11 @@ pub struct Template {
     pub steps: Vec<Step>,
     pub range: Option<RangeDef>,
     pub answer_modes: Vec<String>,
+    /// Defaults to the first answer mode.
+    #[serde(default)]
     pub default_answer_mode: String,
+    /// Defaults to parent grading.
+    #[serde(default)]
     pub default_grading_mode: String,
 }
 
@@ -59,7 +63,13 @@ pub const BUILTIN: [(&str, &str); 7] = [
 
 /// Parse and validate a template document.
 pub fn parse(text: &str) -> CoreResult<Template> {
-    let t: Template = serde_json::from_str(text).map_err(|e| CoreError::invalid("template", e.to_string()))?;
+    let mut t: Template = serde_json::from_str(text).map_err(|e| CoreError::invalid("template", e.to_string()))?;
+    if t.default_answer_mode.is_empty() {
+        t.default_answer_mode = t.answer_modes.first().cloned().unwrap_or_default();
+    }
+    if t.default_grading_mode.is_empty() {
+        t.default_grading_mode = "parent".into();
+    }
     validate(&t)?;
     Ok(t)
 }
@@ -122,7 +132,9 @@ pub async fn ensure_builtin(pool: &Pool) -> CoreResult<()> {
 
 pub async fn list(pool: &Pool) -> CoreResult<Vec<Template>> {
     let rows: Vec<(String,)> =
-        sqlx::query_as("SELECT definition_json FROM assignment_template ORDER BY rowid").fetch_all(pool).await?;
+        sqlx::query_as("SELECT definition_json FROM assignment_template WHERE (source_pack_id IS NULL OR source_pack_id IN (SELECT plugin_id FROM active_plugin)) ORDER BY rowid")
+            .fetch_all(pool)
+            .await?;
     rows.into_iter().map(|(j,)| serde_json::from_str(&j).map_err(CoreError::internal)).collect()
 }
 

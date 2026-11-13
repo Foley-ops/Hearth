@@ -249,7 +249,7 @@ mod tests {
         // The same file installs as a content pack too.
         let blobs =
             crate::blobs::BlobStore::new(&std::env::temp_dir().join(format!("hearth-sp-{}", crate::ids::new_id())));
-        let v = crate::plugins::install(&pool, &blobs, &w.actor, &bytes).await.unwrap();
+        let v = crate::plugins::install(&pool, &blobs, &w.actor, &bytes, &Default::default()).await.unwrap();
         assert_eq!(v.provides, ["structure"]);
         // Answer keys smuggled into a pack are refused.
         let mut evil = doc.clone();

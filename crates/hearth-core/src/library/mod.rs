@@ -126,7 +126,8 @@ pub async fn load_resources(pool: &Pool, p: &ResourcePack) -> CoreResult<()> {
 /// Resources from enabled packs, in pack order.
 pub async fn resources(pool: &Pool) -> CoreResult<Vec<Resource>> {
     Ok(sqlx::query_as(
-        "SELECT r.* FROM resource r JOIN pack p ON p.id = r.pack_id WHERE p.enabled = 1 ORDER BY r.rowid",
+        "SELECT r.* FROM resource r JOIN pack p ON p.id = r.pack_id WHERE p.enabled = 1
+         AND (r.source_pack_id IS NULL OR r.source_pack_id IN (SELECT plugin_id FROM active_plugin)) ORDER BY r.rowid",
     )
     .fetch_all(pool)
     .await?)

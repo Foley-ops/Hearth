@@ -4,27 +4,37 @@ import { axeViolations } from '../../test/axe';
 import { renderAt, signedInGuardian } from '../../test/render';
 import { PluginsPage, type PackView } from './PluginsPage';
 
-const pack: PackView = {
+export const pack: PackView = {
   id: 'org.hearth.example.faith-studies',
-  title: 'Example Faith Studies (example pack)',
+  name: 'Example Faith Studies (example pack)',
   version: '0.1.0',
+  api: '0',
+  kind: 'content',
   enabled: true,
-  provides: ['courses', 'calendar-overlay'],
+  paused: false,
+  description: '',
+  authors: [],
   license: 'CC0-1.0',
+  provides: ['courses', 'calendar-overlay'],
+  granted: [],
+  requested: [],
+  events: [],
+  pending: null,
+  signature: { status: 'unsigned' },
   installedAt: '2026-11-12T15:00:00Z',
+  updatedAt: '2026-11-12T15:00:00Z',
 };
 
-test('installed packs, what they provide, enable toggle, install from file, uninstall', async () => {
+test('installed packs, what they provide, enable toggle, install from file', async () => {
   let list = [pack];
   const calls = signedInGuardian({
     'pack.list': () => list,
     'pack.setEnabled': (p: { enabled: boolean }) => ({ ...pack, enabled: p.enabled }),
     'pack.install': () => {
-      const next = { ...pack, id: 'org.example.nature', title: 'Nature Study', provides: ['resources'] };
+      const next = { ...pack, id: 'org.example.nature', name: 'Nature Study', provides: ['resources'] };
       list = [...list, next];
       return next;
     },
-    'pack.uninstall': { ok: true },
   });
   const { container } = renderAt(<PluginsPage />);
   const card = await screen.findByRole('region', { name: 'Example Faith Studies (example pack)' });
@@ -43,7 +53,49 @@ test('installed packs, what they provide, enable toggle, install from file, unin
   });
   expect(await screen.findByRole('region', { name: 'Nature Study' })).toBeInTheDocument();
   expect(calls.find((c) => c.command === 'pack.install')?.payload).toEqual({ dataBase64: 'UEs=' });
+});
 
+test('uninstall shows what goes and what stays, then needs a confirm', async () => {
+  const calls = signedInGuardian({
+    'pack.list': [pack],
+    'pack.uninstallPreview': {
+      pluginId: pack.id,
+      name: pack.name,
+      removes: { templates: 2, calendarDates: 3 },
+      keeps: { courses: ['Faith Studies (example)'] },
+    },
+    'pack.uninstall': {},
+  });
+  const { container } = renderAt(<PluginsPage />);
+  const card = await screen.findByRole('region', { name: pack.name });
   fireEvent.click(within(card).getByRole('button', { name: /Uninstall/ }));
-  await waitFor(() => expect(calls.find((c) => c.command === 'pack.uninstall')?.payload).toEqual({ id: pack.id }));
+  const dialog = await screen.findByRole('dialog', { name: `Uninstall ${pack.name}?` });
+  expect(within(dialog).getByText('2 assignment templates')).toBeInTheDocument();
+  expect(within(dialog).getByText('3 calendar dates')).toBeInTheDocument();
+  expect(within(dialog).getByText(/Courses you have been using: Faith Studies \(example\)/)).toBeInTheDocument();
+  expect(calls.some((c) => c.command === 'pack.uninstall')).toBe(false);
+  expect(await axeViolations(container)).toEqual([]);
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Uninstall and keep my data' }));
+  await waitFor(() =>
+    expect(calls.find((c) => c.command === 'pack.uninstall')?.payload).toEqual({ id: pack.id, confirm: true }),
+  );
+});
+
+test('an update asking for new permissions waits for approval', async () => {
+  const waiting = {
+    ...pack,
+    kind: 'code' as const,
+    granted: ['read:students'],
+    pending: { version: '1.1.0', blob: 'b', requested: ['read:students', 'read:grades'], added: ['read:grades'] },
+  };
+  const calls = signedInGuardian({ 'pack.list': [waiting], 'pack.approveUpdate': waiting });
+  renderAt(<PluginsPage />);
+  expect(await screen.findByText(/Version 1\.1\.0 is waiting: it also asks for read:grades/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Approve version 1.1.0' }));
+  await waitFor(() =>
+    expect(calls.find((c) => c.command === 'pack.approveUpdate')?.payload).toEqual({
+      id: pack.id,
+      approved: ['read:students', 'read:grades'],
+    }),
+  );
 });

@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, answer IDEA.md questions 1–10 and IDEA_ADDENDUM.md questions 11–15.
 
-**Current step:** S240
+**Current step:** S241
 
 ## Starting point (S233)
 
@@ -200,7 +200,7 @@ New deferrals this plan will need (logged when their steps run): the maintainers
 - [x] S237 · Manifest schema — a141208
 - [x] S238 · Content file schemas — 02da323
 - [x] S239 · Package reader — e35a002
-- [ ] S240 · Namespacing
+- [x] S240 · Namespacing — 4c0effe
 - [ ] S241 · Disable, uninstall, update semantics
 - [ ] S242 · Signing
 - [ ] S243 · Host runtime limits
@@ -387,3 +387,4 @@ Q15: code plugins reach Hearth only through capability-checked host functions. T
 
 - S234/S237: Plugin API v1 has no `assessment` content kind; assessment packs keep the pre-v1 manifest. Proposal for v1.1: add `assessments` (directory of assessment packs) to `provides`.
 - S238: PLUGIN_API §5 says report layouts "read from approved data" but defines no binding; v1 layouts are static UI documents and data-driven reports come from code plugins (`run_report`). A v1.1 binding (entity, fields, filter, needing `read:` capabilities) would let content packs ship live reports.
+- S241: On a hosted Hearth, `pack.install` stays operator-only, because pack definitions are shared catalogs. Once code plugins move to `pack.*` (S243), a hosted household cannot install a code plugin itself. Allowing code-only packages (no `provides`) per household would fix that, but it is outside S241.

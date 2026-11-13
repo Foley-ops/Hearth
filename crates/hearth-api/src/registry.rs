@@ -136,12 +136,14 @@ impl Registry {
 /// Whole-database or shared-catalog features a household may not run on a hosted Hearth
 /// (prefixes). Backups and imports cover every household; content packs and calendar accounts
 /// are not yet per household (see DEFERRED.md).
-pub const HOSTED_OPERATOR_ONLY: [&str; 12] = [
+pub const HOSTED_OPERATOR_ONLY: [&str; 14] = [
     "backup.",
     "import.",
     "pack.install",
     "pack.setEnabled",
     "pack.uninstall",
+    "pack.uninstallPreview",
+    "pack.approveUpdate",
     "calendar.connect",
     "calendar.disconnect",
     "calendar.remoteCalendars",

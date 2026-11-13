@@ -255,7 +255,9 @@ pub const ROWS: &[Row] = &[
     ("pack.list", "{}", [A, D, D, D]),
     ("pack.install", r#"{"dataBase64":"bm90IGEgemlw"}"#, [A, D, D, D]),
     ("pack.setEnabled", r#"{"id":"missing","enabled":false}"#, [A, D, D, D]),
-    ("pack.uninstall", r#"{"id":"missing"}"#, [A, D, D, D]),
+    ("pack.uninstallPreview", r#"{"id":"missing"}"#, [A, D, D, D]),
+    ("pack.uninstall", r#"{"id":"missing","confirm":true}"#, [A, D, D, D]),
+    ("pack.approveUpdate", r#"{"id":"missing","approved":[]}"#, [A, D, D, D]),
     // library
     ("library.resources", "{}", [A, A, D, D]),
     ("library.studies", "{}", [A, A, D, D]),

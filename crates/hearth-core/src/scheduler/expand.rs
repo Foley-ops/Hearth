@@ -102,7 +102,8 @@ fn make(b: &Block, occ_start: UtcTime, start: UtcTime, duration: i64, status: &s
         student_ids: b.student_ids.clone(),
         together: b.together,
         status: status.to_string(),
-        source: b.row.source.clone(),
+        // A pack's calendar dates are a read-only overlay, never program-feed dates.
+        source: if b.row.source_pack_id.is_some() { "overlay".into() } else { b.row.source.clone() },
         pinned: b.row.pinned,
         recurring: b.row.rrule.is_some(),
         lesson_id: b.row.lesson_id.clone(),

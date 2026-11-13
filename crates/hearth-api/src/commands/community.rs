@@ -277,14 +277,13 @@ struct SharePackReq {
 async fn share_pack(ctx: Ctx, v: Value) -> CoreResult<Value> {
     let r: SharePackReq = parse(v)?;
     limit(&ctx, "message").await?;
-    let row: Option<(String, String, String)> =
-        sqlx::query_as("SELECT title, version, manifest_json FROM pack WHERE id=? AND kind='content-pack'")
-            .bind(&r.pack_id)
-            .fetch_optional(ctx.pool())
-            .await?;
-    let (title, version, manifest) = row.ok_or_else(|| CoreError::not_found("pack"))?;
-    let rec: hearth_core::plugins::Installed = serde_json::from_str(&manifest).map_err(CoreError::internal)?;
-    let bytes = ctx.blobs()?.get(&rec.blob)?;
+    let actor = ctx.actor()?.clone();
+    let (view, bytes) =
+        hearth_core::plugins::install::package_bytes(ctx.pool(), &ctx.blobs()?, &actor, &r.pack_id).await?;
+    if view.kind != "content" {
+        return Err(CoreError::invalid("packId", "Only data-only packs can be shared in a message"));
+    }
+    let (title, version) = (view.name, view.version);
     let payload = json!({
         "kind": "pack", "packId": r.pack_id, "title": title, "version": version,
         "dataBase64": base64::engine::general_purpose::STANDARD.encode(bytes),

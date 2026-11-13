@@ -134,7 +134,7 @@ pub async fn get(pool: &Pool, household_id: &str, id: &str) -> CoreResult<BlockC
 
 pub async fn list(pool: &Pool, household_id: &str) -> CoreResult<Vec<BlockCategory>> {
     Ok(sqlx::query_as(
-        "SELECT * FROM block_category WHERE household_id=?
+        "SELECT * FROM block_category WHERE household_id=? AND (source_pack_id IS NULL OR source_pack_id IN (SELECT plugin_id FROM active_plugin))
          ORDER BY CASE kind WHEN 'academic' THEN 0 ELSE 1 END, rowid",
     )
     .bind(household_id)

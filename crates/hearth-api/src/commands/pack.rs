@@ -1,30 +1,34 @@
-//! pack.* commands: content-pack plugins (guardian).
+//! pack.* commands: plugins (Plugin API v1 §4), guardian only.
 
 use base64::Engine;
 use hearth_core::{CoreError, CoreResult, plugins};
 use serde::Deserialize;
-use serde_json::{Value, json};
+use serde_json::Value;
 
 use crate::registry::{Ctx, MinRole, Registry, ok, parse};
 
 async fn list(ctx: Ctx, _: Value) -> CoreResult<Value> {
-    ctx.actor()?.require_guardian()?;
-    ok(plugins::list(ctx.pool()).await?)
+    let actor = ctx.actor()?.clone();
+    actor.require_guardian()?;
+    ok(plugins::list(ctx.pool(), &actor).await?)
 }
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct InstallReq {
     data_base64: String,
+    #[serde(flatten)]
+    options: plugins::InstallOptions,
 }
 
+/// Install a new plugin or update an installed one.
 async fn install(ctx: Ctx, v: Value) -> CoreResult<Value> {
     let actor = ctx.actor()?.clone();
     let r: InstallReq = parse(v)?;
     let bytes = base64::engine::general_purpose::STANDARD
         .decode(r.data_base64.trim())
         .map_err(|_| CoreError::invalid("file", "The file could not be read"))?;
-    ok(plugins::install(ctx.pool(), &ctx.app.blobs, &actor, &bytes).await?)
+    ok(plugins::install(ctx.pool(), &ctx.blobs()?, &actor, &bytes, &r.options).await?)
 }
 
 #[derive(Deserialize)]
@@ -36,7 +40,7 @@ struct EnabledReq {
 async fn set_enabled(ctx: Ctx, v: Value) -> CoreResult<Value> {
     let actor = ctx.actor()?.clone();
     let r: EnabledReq = parse(v)?;
-    ok(plugins::set_enabled(ctx.pool(), &ctx.app.blobs, &actor, &r.id, r.enabled).await?)
+    ok(plugins::set_enabled(ctx.pool(), &ctx.blobs()?, &actor, &r.id, r.enabled).await?)
 }
 
 #[derive(Deserialize)]
@@ -44,15 +48,44 @@ struct IdReq {
     id: String,
 }
 
+/// What uninstalling would remove and keep (shown before the guardian confirms).
+async fn uninstall_preview(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let actor = ctx.actor()?.clone();
+    ok(plugins::uninstall_preview(ctx.pool(), &actor, &parse::<IdReq>(v)?.id).await?)
+}
+
+#[derive(Deserialize)]
+struct UninstallReq {
+    id: String,
+    #[serde(default)]
+    confirm: bool,
+}
+
 async fn uninstall(ctx: Ctx, v: Value) -> CoreResult<Value> {
     let actor = ctx.actor()?.clone();
-    plugins::uninstall(ctx.pool(), &actor, &parse::<IdReq>(v)?.id).await?;
-    ok(json!({ "ok": true }))
+    let r: UninstallReq = parse(v)?;
+    ok(plugins::uninstall(ctx.pool(), &actor, &r.id, r.confirm).await?)
+}
+
+#[derive(Deserialize)]
+struct ApproveReq {
+    id: String,
+    #[serde(default)]
+    approved: Vec<String>,
+}
+
+/// Approve the capabilities a pending update asks for; the update then activates.
+async fn approve_update(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let actor = ctx.actor()?.clone();
+    let r: ApproveReq = parse(v)?;
+    ok(plugins::approve_update(ctx.pool(), &ctx.blobs()?, &actor, &r.id, &r.approved).await?)
 }
 
 pub fn register(r: &mut Registry) {
     r.add("pack.list", MinRole::Guardian, list);
     r.add("pack.install", MinRole::Guardian, install);
     r.add("pack.setEnabled", MinRole::Guardian, set_enabled);
+    r.add("pack.uninstallPreview", MinRole::Guardian, uninstall_preview);
     r.add("pack.uninstall", MinRole::Guardian, uninstall);
+    r.add("pack.approveUpdate", MinRole::Guardian, approve_update);
 }

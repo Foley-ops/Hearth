@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { call, type ApiError } from '../../api/call';
 import { useCommand, useMutationCommand } from '../../api/hooks';
-import { Button, Card, EmptyState, useToast } from '../../components';
+import { Button, Card, Dialog, EmptyState, useToast } from '../../components';
 import { t } from '../../i18n';
 import { fileToBase64 } from '../../lib/download';
 import { CodePlugins } from './CodePlugins';
@@ -9,44 +9,122 @@ import './plugins.css';
 
 export interface PackView {
   id: string;
-  title: string;
+  name: string;
   version: string;
+  api: string;
+  kind: 'content' | 'code';
   enabled: boolean;
-  provides: string[];
+  paused: boolean;
+  description: string;
+  authors: string[];
   license: string | null;
+  provides: string[];
+  granted: string[];
+  requested: string[];
+  events: string[];
+  pending: { version: string; blob: string; requested: string[]; added: string[] } | null;
+  signature: { status?: string };
   installedAt: string;
+  updatedAt: string;
 }
 
-/** `/plugins`: content packs (data only: courses, templates, resources, studies, calendar overlays…). */
+export interface UninstallSummary {
+  pluginId: string;
+  name: string;
+  removes: Record<string, number>;
+  keeps: Record<string, string[]>;
+}
+
+const INVALIDATE = ['pack.', 'library.', 'schedule.', 'course.', 'template.', 'assessment.', 'category.'];
+
+function UninstallDialog({
+  summary,
+  onClose,
+  onDone,
+}: {
+  summary: UninstallSummary;
+  onClose: () => void;
+  onDone: () => void;
+}) {
+  const toast = useToast();
+  const uninstall = useMutationCommand('pack.uninstall', INVALIDATE);
+  const removes = Object.entries(summary.removes);
+  const keeps = Object.entries(summary.keeps);
+  return (
+    <Dialog open title={t('plugins.uninstallTitle', { title: summary.name })} onClose={onClose}>
+      {removes.length > 0 ? (
+        <>
+          <p>{t('plugins.uninstallRemoves')}</p>
+          <ul>
+            {removes.map(([k, n]) => (
+              <li key={k}>{t(`plugins.removes_${k}`, { n })}</li>
+            ))}
+          </ul>
+        </>
+      ) : (
+        <p>{t('plugins.uninstallNothing')}</p>
+      )}
+      {keeps.length > 0 && (
+        <>
+          <p>{t('plugins.uninstallKeeps')}</p>
+          <ul>
+            {keeps.map(([k, names]) => (
+              <li key={k}>
+                {t(`plugins.keeps_${k}`)}: {names.join(', ')}
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+      <div className="row">
+        <Button
+          variant="danger"
+          onClick={() =>
+            uninstall.mutate(
+              { id: summary.pluginId, confirm: true },
+              {
+                onSuccess: () => {
+                  toast.show(t('plugins.uninstalled', { title: summary.name }));
+                  onDone();
+                },
+                onError: (e) => toast.show(e.message, { tone: 'error' }),
+              },
+            )
+          }
+        >
+          {t('plugins.uninstallConfirm')}
+        </Button>
+        <Button onClick={onClose}>{t('codeplugins.cancel')}</Button>
+      </div>
+    </Dialog>
+  );
+}
+
+/** `/plugins`: installed plugins (Plugin API v1): enable, update approval, uninstall with a summary. */
 export function PluginsPage() {
   const toast = useToast();
   const packs = useCommand<PackView[]>('pack.list', {});
-  const setEnabled = useMutationCommand('pack.setEnabled', [
-    'pack.',
-    'library.',
-    'schedule.',
-    'template.',
-    'assessment.',
-  ]);
-  const uninstall = useMutationCommand('pack.uninstall', [
-    'pack.',
-    'library.',
-    'schedule.',
-    'course.',
-    'template.',
-    'assessment.',
-  ]);
+  const setEnabled = useMutationCommand('pack.setEnabled', INVALIDATE);
+  const approve = useMutationCommand('pack.approveUpdate', INVALIDATE);
   const [busy, setBusy] = useState(false);
+  const [summary, setSummary] = useState<UninstallSummary | null>(null);
   const install = async (file: File) => {
     setBusy(true);
     try {
       const v = await call<PackView>('pack.install', { dataBase64: await fileToBase64(file) });
-      toast.show(t('plugins.installed', { title: v.title }));
+      toast.show(v.pending ? t('plugins.updateWaiting', { title: v.name }) : t('plugins.installed', { title: v.name }));
       await packs.refetch();
     } catch (err) {
       toast.show((err as ApiError).message, { tone: 'error' });
     } finally {
       setBusy(false);
+    }
+  };
+  const askUninstall = async (id: string) => {
+    try {
+      setSummary(await call<UninstallSummary>('pack.uninstallPreview', { id }));
+    } catch (err) {
+      toast.show((err as ApiError).message, { tone: 'error' });
     }
   };
   return (
@@ -77,7 +155,7 @@ export function PluginsPage() {
       {(packs.data ?? []).map((p) => (
         <Card
           key={p.id}
-          title={p.title}
+          title={p.name}
           actions={
             <label className="row">
               <input
@@ -87,11 +165,12 @@ export function PluginsPage() {
                 onChange={(e) => setEnabled.mutate({ id: p.id, enabled: e.target.checked })}
               />
               {t('plugins.enabled')}
-              <span className="visually-hidden">{`: ${p.title}`}</span>
+              <span className="visually-hidden">{`: ${p.name}`}</span>
             </label>
           }
         >
           <p className="small muted">{[p.id, `v${p.version}`, p.license].filter(Boolean).join(' · ')}</p>
+          {!p.enabled && <p className="small">{t('plugins.hiddenNote')}</p>}
           <div className="row wrap">
             <span className="small strong">{t('plugins.provides')}</span>
             {p.provides.map((x) => (
@@ -100,14 +179,38 @@ export function PluginsPage() {
               </span>
             ))}
           </div>
+          {p.pending && (
+            <div className="pending-update" role="status">
+              <p className="small">
+                {t('plugins.pendingUpdate', { version: p.pending.version, caps: p.pending.added.join(', ') })}
+              </p>
+              <Button
+                size="small"
+                variant="primary"
+                onClick={() => approve.mutate({ id: p.id, approved: p.pending?.requested ?? [] })}
+              >
+                {t('plugins.approveUpdate', { version: p.pending.version })}
+              </Button>
+            </div>
+          )}
           <div className="row">
-            <Button size="small" onClick={() => uninstall.mutate({ id: p.id })}>
+            <Button size="small" onClick={() => void askUninstall(p.id)}>
               {t('plugins.uninstall')}
-              <span className="visually-hidden">{`: ${p.title}`}</span>
+              <span className="visually-hidden">{`: ${p.name}`}</span>
             </Button>
           </div>
         </Card>
       ))}
+      {summary && (
+        <UninstallDialog
+          summary={summary}
+          onClose={() => setSummary(null)}
+          onDone={() => {
+            setSummary(null);
+            void packs.refetch();
+          }}
+        />
+      )}
     </main>
   );
 }

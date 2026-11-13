@@ -6,7 +6,8 @@
     "key",
     "name",
     "applies_to",
-    "steps"
+    "steps",
+    "answer_modes"
   ],
   "additionalProperties": false,
   "properties": {

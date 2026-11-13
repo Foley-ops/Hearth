@@ -31,6 +31,9 @@ pub struct BlockRow {
     pub rhythm_apply_key: Option<String>,
     pub created_at: String,
     pub updated_at: String,
+    /// Set on a pack's overlay dates (read-only).
+    #[sqlx(default)]
+    pub source_pack_id: Option<String>,
 }
 
 /// A block plus its lanes.
@@ -206,7 +209,8 @@ pub async fn get(pool: &Pool, household_id: &str, id: &str) -> CoreResult<Block>
 /// All blocks of a household that could produce occurrences (non-external sources).
 pub async fn list(pool: &Pool, household_id: &str) -> CoreResult<Vec<Block>> {
     let ids: Vec<String> =
-        sqlx::query_scalar("SELECT id FROM schedule_block WHERE household_id=? ORDER BY start_at, id")
+        // Pack overlay dates show only while their pack is enabled (Plugin API v1 §4).
+        sqlx::query_scalar("SELECT id FROM schedule_block WHERE household_id=? AND (source_pack_id IS NULL OR source_pack_id IN (SELECT plugin_id FROM active_plugin)) ORDER BY start_at, id")
             .bind(household_id)
             .fetch_all(pool)
             .await?;
@@ -261,13 +265,29 @@ pub async fn apply_patch(pool: &Pool, household_id: &str, id: &str, p: BlockPatc
     get(pool, household_id, id).await
 }
 
+/// Pack overlay dates are read-only: they belong to the pack, not the household (§5 overlay.ics).
+async fn ensure_editable(pool: &Pool, household_id: &str, id: &str) -> CoreResult<()> {
+    let src: Option<Option<String>> =
+        sqlx::query_scalar("SELECT source_pack_id FROM schedule_block WHERE id=? AND household_id=?")
+            .bind(id)
+            .bind(household_id)
+            .fetch_optional(pool)
+            .await?;
+    if let Some(Some(pack)) = src {
+        return Err(CoreError::invalid("block", format!("This date comes from the {pack} pack and cannot be changed")));
+    }
+    Ok(())
+}
+
 pub async fn update(pool: &Pool, actor: &Actor, id: &str, p: BlockPatch) -> CoreResult<Block> {
+    ensure_editable(pool, &actor.household_id, id).await?;
     let b = apply_patch(pool, &actor.household_id, id, p).await?;
     audit::record(pool, Some(actor), "schedule.updateBlock", id, json!({})).await?;
     Ok(b)
 }
 
 pub async fn delete(pool: &Pool, actor: &Actor, id: &str) -> CoreResult<()> {
+    ensure_editable(pool, &actor.household_id, id).await?;
     get(pool, &actor.household_id, id).await?;
     sqlx::query("DELETE FROM schedule_block WHERE id=?").bind(id).execute(pool).await?;
     audit::record(pool, Some(actor), "schedule.deleteBlock", id, json!({})).await
