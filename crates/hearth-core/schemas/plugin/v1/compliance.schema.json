@@ -1,0 +1,131 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Plugin compliance pack (compliance/*.yaml, PROJECT.md §8.12)",
+  "type": "object",
+  "required": [
+    "jurisdiction",
+    "version",
+    "last_verified",
+    "requirements"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "jurisdiction": {
+      "type": "string",
+      "pattern": "^[A-Z]{2}(-[A-Z0-9]{1,3})?$"
+    },
+    "name": {
+      "type": "string",
+      "maxLength": 80
+    },
+    "version": {
+      "type": "string",
+      "maxLength": 40
+    },
+    "last_verified": {
+      "type": "string",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+    },
+    "verified": {
+      "type": "boolean"
+    },
+    "summary": {
+      "type": "string",
+      "maxLength": 500
+    },
+    "sources": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^https?://",
+        "maxLength": 2000
+      }
+    },
+    "requirements": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "kind",
+          "level"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]*$",
+            "maxLength": 64
+          },
+          "kind": {
+            "enum": [
+              "one_time",
+              "annual",
+              "periodic",
+              "continuous"
+            ]
+          },
+          "level": {
+            "enum": [
+              "required",
+              "optional",
+              "recommended"
+            ]
+          },
+          "task": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "rule": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "trigger": {
+            "type": "object"
+          },
+          "template": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "evidence": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            }
+          },
+          "subjects": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            }
+          },
+          "window": {
+            "type": "object",
+            "required": [
+              "feed"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "feed": {
+                "type": "string",
+                "pattern": "^[a-z0-9-]+/[a-z0-9-]+$"
+              }
+            }
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^https?://",
+              "maxLength": 2000
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,125 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Plugin assignment template (templates/*.json, PROJECT.md §B8)",
+  "type": "object",
+  "required": [
+    "key",
+    "name",
+    "applies_to",
+    "steps"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "key": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]*$",
+      "maxLength": 64
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80
+    },
+    "applies_to": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "enum": [
+          "part",
+          "chapter",
+          "section",
+          "problem_set",
+          "page_range",
+          "lesson_step"
+        ]
+      }
+    },
+    "steps": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "id",
+          "label"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]*$",
+            "maxLength": 64
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 200
+          },
+          "default": {
+            "type": "boolean"
+          },
+          "generates_items": {
+            "type": "boolean"
+          }
+        }
+      }
+    },
+    "range": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "type": "object",
+          "required": [
+            "type"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "type": {
+              "enum": [
+                "problem_numbers",
+                "pages",
+                "chapters"
+              ]
+            },
+            "label_pattern": {
+              "type": "string",
+              "maxLength": 80
+            }
+          }
+        }
+      ]
+    },
+    "answer_modes": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "answer_photo",
+          "answer",
+          "photo",
+          "typed",
+          "audio",
+          "checkoff"
+        ]
+      }
+    },
+    "default_answer_mode": {
+      "enum": [
+        "answer_photo",
+        "answer",
+        "photo",
+        "typed",
+        "audio",
+        "checkoff"
+      ]
+    },
+    "default_grading_mode": {
+      "enum": [
+        "auto",
+        "parent",
+        "self"
+      ]
+    }
+  }
+}

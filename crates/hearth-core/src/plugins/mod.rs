@@ -6,6 +6,7 @@
 //! takes back what it added (templates, resources, studies, overlay dates); courses it created are
 //! the household's own once made and are only removed on uninstall if nothing uses them.
 
+pub mod content;
 pub mod manifest;
 
 use std::io::{Cursor, Read};

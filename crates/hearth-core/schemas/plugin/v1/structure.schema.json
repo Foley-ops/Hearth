@@ -1,0 +1,133 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Plugin textbook structure (structure/*.structure.json, PROJECT.md §B8): structure only, never book text",
+  "type": "object",
+  "required": [
+    "format",
+    "nodes"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "format": {
+      "const": "hearth-structure/1"
+    },
+    "review_status": {
+      "enum": [
+        "unreviewed",
+        "self_checked",
+        "community_reviewed",
+        "verified"
+      ]
+    },
+    "exported_at": {
+      "type": "string",
+      "maxLength": 40
+    },
+    "made_with": {
+      "type": "string",
+      "maxLength": 80
+    },
+    "book": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "title": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "publisher": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 120
+        },
+        "isbn": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 20
+        }
+      }
+    },
+    "nodes": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/node"
+      }
+    }
+  },
+  "$defs": {
+    "node": {
+      "type": "object",
+      "required": [
+        "kind"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "part",
+            "chapter",
+            "section",
+            "problem_set",
+            "page_range",
+            "lesson_step"
+          ]
+        },
+        "number": {
+          "type": [
+            "string",
+            "number"
+          ]
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 200
+        },
+        "numbering": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "problem_count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000
+        },
+        "page_from": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "page_to": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "children": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/node"
+          }
+        },
+        "problem_sets": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/node"
+          }
+        },
+        "page_ranges": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/node"
+          }
+        },
+        "steps": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/node"
+          }
+        }
+      }
+    }
+  }
+}

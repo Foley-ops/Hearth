@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Plugin studies (studies.json)",
+  "type": "object",
+  "required": [
+    "studies"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "studies": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "title",
+          "authors",
+          "year",
+          "evidence_label",
+          "summary"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "key": {
+            "type": "string",
+            "pattern": "^[a-z0-9][a-z0-9-]*$",
+            "maxLength": 64
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          },
+          "authors": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          },
+          "venue": {
+            "type": "string",
+            "maxLength": 200
+          },
+          "year": {
+            "type": "integer",
+            "minimum": 1900,
+            "maximum": 2100
+          },
+          "evidence_label": {
+            "enum": [
+              "peer_reviewed_journal",
+              "peer_reviewed_conference",
+              "government_report",
+              "working_paper",
+              "advocacy_organization"
+            ]
+          },
+          "design": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "categories": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 80
+            }
+          },
+          "summary": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 2000
+          },
+          "url": {
+            "type": "string",
+            "pattern": "^https?://",
+            "maxLength": 2000
+          },
+          "doi": {
+            "type": "string",
+            "pattern": "^10\\.\\d{4,9}/\\S+$"
+          }
+        }
+      }
+    }
+  }
+}
