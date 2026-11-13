@@ -1224,5 +1224,22 @@
     "allowed": "Allowed",
     "denied": "Denied",
     "bytes": "{in} B / {out} B"
+  },
+  "charts": {
+    "showNumbers": "Show the numbers",
+    "flagged": "Flagged",
+    "kind": "Kind",
+    "value": "Value",
+    "firstTry": "Right on the first try",
+    "band": "Band",
+    "band_strong": "Strong",
+    "band_solid": "Solid",
+    "band_shaky": "Shaky",
+    "band_weak": "Needs work",
+    "band_none": "No data yet",
+    "planned": "Planned",
+    "done": "Done",
+    "projected": "Likely finish {likely} (between {early} and {late}).",
+    "projectedOpen": "Likely finish {likely} (no earlier than {early})."
   }
 }

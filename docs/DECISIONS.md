@@ -447,3 +447,12 @@ Decision: Guardians only:
 `progress.studentView` (any member) gives a student only their own view. The view is empty until a guardian enables it, and it carries no flags, percentiles or sibling data. Adults may preview it for a student of their household.
 Range defaults to the term. The authorization matrix covers all ten commands.
 Reason: PROGRESS_ANALYTICS §6–§7. One summary call keeps the page fast and consistent. The single-metric call serves the pickers without recomputing everything.
+
+## ADR-078: Charts use D3's scale and shape modules, pinned, inside Hearth's own components
+Date: 2026-11-12
+Decision: The chart library is D3's `d3-scale` 4.0.2 and `d3-shape` 3.2.0, pinned exactly. They are small, render nothing themselves, and Hearth draws plain SVG with them, so charts work in jsdom tests and pass axe.
+
+New patch releases of every D3 module were published within a few hours on 2026-11-03, after years without releases: d3-scale 4.0.3, d3-shape 3.2.1, and d3-array, d3-format, d3-interpolate, d3-time, d3-time-format, d3-path and d3-color. They are not adopted until someone reviews them. `package.json` `overrides` hold every transitive D3 module at its long-standing version.
+
+`web/src/components/charts/charts.tsx` wraps the library in `LineChart`, `BarChart` (grouped or stacked, with an overlay line, dots on a second scale, a band and flagged bars), `DotTimeline` (shapes per kind, a trend line, a band), `Heatmap` and `BurnUp` (with the projected-finish interval). They take color tokens from the student palette, use the danger color only for flagged marks, and always render a labelled data table ("Show the numbers"). Recharts and Chart.js were not chosen: the first is large, and the second draws on canvas, which tests and screen readers cannot read.
+Reason: PROGRESS_ANALYTICS §7, S272. A small, well-maintained library that leaves the markup to Hearth keeps every chart accessible and its numbers inspectable. Pinning keeps an unreviewed release out of the build.

@@ -1,0 +1,153 @@
+/* Hearth chart kit: colors only from tokens; the danger color only for flagged marks. */
+.hchart {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.hchart-title {
+  font-weight: 600;
+  color: var(--color-ink-strong);
+}
+
+.hchart svg[role='img'] {
+  width: 100%;
+  height: auto;
+  max-height: 260px;
+}
+
+.hchart .grid {
+  stroke: var(--color-divider);
+}
+
+.hchart .tick {
+  font-size: 11px;
+  fill: var(--color-muted);
+}
+
+.hchart .line {
+  fill: none;
+  stroke-width: 2;
+  stroke: currentColor;
+}
+
+.hchart .bar,
+.hchart .dot {
+  fill: currentColor;
+}
+
+.hchart .area {
+  fill: currentColor;
+  opacity: 0.15;
+}
+
+.hchart .band {
+  fill: var(--color-surface-subtle);
+  stroke: var(--color-border);
+  stroke-dasharray: 2 2;
+}
+
+.hchart .total {
+  stroke: var(--color-border);
+  stroke-dasharray: 2 4;
+}
+
+.hchart .tone-blue {
+  color: var(--student-blue-solid);
+}
+
+.hchart .tone-amber {
+  color: var(--student-amber-solid);
+}
+
+.hchart .tone-plum {
+  color: var(--student-plum-solid);
+}
+
+.hchart .tone-teal {
+  color: var(--student-teal-solid);
+}
+
+.hchart .tone-muted {
+  color: var(--color-muted);
+}
+
+.hchart .tone-danger {
+  color: var(--status-danger-fg);
+}
+
+.hchart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.hchart-legend .legend {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.hchart-legend svg rect,
+.hchart-legend svg circle {
+  fill: currentColor;
+}
+
+.hchart-legend svg line {
+  stroke: currentColor;
+  stroke-width: 2;
+}
+
+.hchart-legend svg rect.band {
+  fill: var(--color-surface-subtle);
+  stroke: var(--color-border);
+}
+
+.hchart .cell {
+  stroke: var(--color-border);
+}
+
+.hchart .band-strong {
+  fill: var(--status-success-bg);
+}
+
+.hchart .band-solid {
+  fill: var(--student-teal-tint, var(--status-success-bg));
+}
+
+.hchart .band-shaky {
+  fill: var(--status-warn-bg);
+}
+
+.hchart .band-weak {
+  fill: var(--status-danger-bg);
+}
+
+.hchart .band-none {
+  fill: var(--status-neutral-bg);
+}
+
+.hchart .cell-label {
+  font-size: 11px;
+  fill: var(--color-ink);
+}
+
+.hchart-data table {
+  border-collapse: collapse;
+  margin-top: 6px;
+}
+
+.hchart-data th,
+.hchart-data td {
+  text-align: left;
+  padding: 2px 10px 2px 0;
+  border-bottom: 1px solid var(--color-divider);
+  font-size: 0.875rem;
+}
+
+.hchart-data summary {
+  cursor: pointer;
+  font-size: 0.875rem;
+  color: var(--color-primary-ink);
+}

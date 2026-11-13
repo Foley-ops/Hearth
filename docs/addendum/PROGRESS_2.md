@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, answer IDEA.md questions 1–10 and IDEA_ADDENDUM.md questions 11–15.
 
-**Current step:** S271
+**Current step:** S272
 
 ## Starting point (S233)
 
@@ -234,7 +234,7 @@ New deferrals this plan will need (logged when their steps run): the maintainers
 - [x] S268 · Metrics D1–D2 and E1 — 7e32c18
 - [x] S269 · Flag rules — 1360247
 - [x] S270 · Flag lifecycle — 85f9949
-- [ ] S271 · Progress commands
+- [x] S271 · Progress commands — b3c9573
 - [ ] S272 · Chart library choice
 - [ ] S273 · Progress page shell
 - [ ] S274 · Flag cards
@@ -424,3 +424,4 @@ Q15 (with care): plugins reach Hearth only through the documented host functions
 - S255: Pre-v1 `.hplugin` code plugins a household installed (table `code_plugin`) stay in the database and exports but no longer run (ADR-062). The v0.6.0 release notes should say so.
 - S257: §6 says `hearth_init` runs at install, enable and config change, but install and `set_enabled` did not call it, and there is no config UI for `config_schema`. Fixed at the S258 gate (init at install, update, approval, enable and resume, with `config_schema` defaults); the config screen is in DEFERRED.md.
 - S258: Residual plugin network notes (not defects in the boundary, policy calls for later): `hearth_http` honours the system proxy environment variables (an extra hop; HTTPS still goes to the checked host); manifests may grant IP literals such as `net:10.0.0.5`, and no address is checked against private ranges. Database host calls are bounded by the SQLite busy timeout (5 s), not by the plugin's deadline.
+- S272: Every D3 module (d3-scale 4.0.3, d3-shape 3.2.1, d3-array 3.2.5, d3-format 3.1.3, d3-interpolate 3.0.2, d3-time 3.1.1, d3-time-format 4.1.1, d3-path 3.1.1, d3-color 3.1.1) got a new patch release on 2026-11-03 within ~3 hours, after years without one. Not adopted; Hearth pins the long-standing versions with `overrides` (ADR-078). A maintainer should check those releases before upgrading.
