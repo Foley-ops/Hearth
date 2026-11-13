@@ -190,6 +190,12 @@ pub const ROWS: &[Row] = &[
     ("assessment.respond", r#"{"attemptId":"$ELI_ATTEMPT","itemId":"s1-q1","response":{"choice":1}}"#, [A, A, A, D]),
     ("assessment.score", r#"{"attemptId":"$ELI_ATTEMPT","itemId":"s2-q3","points":1}"#, [A, A, D, D]),
     ("assessment.report", r#"{"attemptId":"$ELI_ATTEMPT"}"#, [A, A, D, D]),
+    // transcript
+    ("transcript.list", r#"{"studentId":"$ELI"}"#, [A, A, D, D]),
+    ("transcript.upsert", r#"{"studentId":"$ELI","schoolYear":"2026–27","title":"Prealgebra"}"#, [A, D, D, D]),
+    ("transcript.delete", r#"{"id":"missing"}"#, [A, D, D, D]),
+    ("transcript.fill", r#"{"studentId":"$ELI"}"#, [A, D, D, D]),
+    ("transcript.pdf", r#"{"studentId":"$ELI"}"#, [A, A, D, D]),
     // calendar feeds
     ("calendar.icsUrl", r#"{"scope":"household"}"#, [A, D, D, D]),
     ("calendar.rotateIcsToken", r#"{"scope":"student","studentId":"$ELI"}"#, [A, D, D, D]),

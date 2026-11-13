@@ -17,6 +17,7 @@ pub mod portfolio;
 pub mod schedule;
 pub mod terms;
 pub mod today;
+pub mod transcript;
 pub mod work;
 
 use crate::Registry;
@@ -29,6 +30,7 @@ pub fn register_all(r: &mut Registry) {
     portfolio::register(r);
     terms::register(r);
     today::register(r);
+    transcript::register(r);
     categories::register(r);
     compliance::register(r);
     schedule::register(r);

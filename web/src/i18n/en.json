@@ -964,5 +964,25 @@
     "skill_not_reached": "Not reached",
     "pointsEarned": "{earned} of {possible} points",
     "toScore": "Needs your scoring"
+  },
+  "transcript": {
+    "link": "Transcript",
+    "eyebrow": "Portfolio",
+    "title": "{name}’s transcript",
+    "body": "Courses, final grades and credits by school year. Fill from the gradebook, then set each final grade and the credits you award. Hearth never assigns credits on its own.",
+    "fill": "Add this year’s courses ({year})",
+    "buildPdf": "Build transcript PDF",
+    "none": "No courses on the transcript yet.",
+    "yearTable": "Courses for {year}",
+    "course": "Course",
+    "finalGrade": "Final grade",
+    "credits": "Credits",
+    "remove": "Remove",
+    "gradeFor": "Final grade for {course}",
+    "creditsFor": "Credits for {course}",
+    "yearTotal": "Credits this year: {credits}",
+    "addTitle": "Add a course",
+    "schoolYear": "School year",
+    "add": "Add to transcript"
   }
 }

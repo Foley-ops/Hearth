@@ -2,6 +2,7 @@ CREATE INDEX assessment_attempt_student ON assessment_attempt(student_id, starte
 CREATE UNIQUE INDEX block_lane_uq ON block_lane(block_id, IFNULL(student_id, ''));
 CREATE INDEX external_result_student ON external_result(student_id, taken_on);
 CREATE INDEX note_student ON note(student_id, on_date);
+CREATE INDEX transcript_entry_student ON transcript_entry(student_id, school_year);
 CREATE TABLE answer_key (id TEXT PRIMARY KEY, household_id TEXT NOT NULL REFERENCES household(id),
   textbook_id TEXT NOT NULL, problem_label TEXT NOT NULL, answer TEXT NOT NULL,
   require_lowest_terms INTEGER NOT NULL DEFAULT 0, UNIQUE (textbook_id, problem_label));
@@ -186,4 +187,9 @@ CREATE TABLE textbook (id TEXT PRIMARY KEY, book_id TEXT NOT NULL REFERENCES boo
   started_on TEXT, finished_on TEXT, pace_units_per_week INTEGER NOT NULL DEFAULT 4,
   companions_json TEXT NOT NULL DEFAULT '[]', structure_pack_id TEXT,
   created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE TABLE transcript_entry (id TEXT PRIMARY KEY, household_id TEXT NOT NULL REFERENCES household(id),
+  student_id TEXT NOT NULL REFERENCES student(id), course_id TEXT REFERENCES course(id),
+  school_year TEXT NOT NULL, grade_label TEXT, title TEXT NOT NULL, final_grade TEXT NOT NULL DEFAULT '',
+  credits REAL NOT NULL DEFAULT 0 CHECK (credits >= 0), notes TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL, UNIQUE (student_id, course_id, school_year));
 CREATE TABLE unit (id TEXT PRIMARY KEY, course_id TEXT NOT NULL REFERENCES course(id), position INTEGER NOT NULL, title TEXT NOT NULL);

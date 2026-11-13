@@ -147,6 +147,9 @@ export function PortfolioPage() {
         <Button variant="primary" disabled={building || !studentId} onClick={() => void build()}>
           {building ? t('portfolio.building') : t('portfolio.buildPdf')}
         </Button>
+        <Link className="btn" to={`/transcript/${studentId}`}>
+          {t('transcript.link')}
+        </Link>
       </div>
       {mine.length > 0 && (
         <Card title={t('portfolio.thin')}>
