@@ -8,9 +8,12 @@
 //!   (S309, ADR-108).
 //! - [`http`] is `POST /mcp`, the Streamable HTTP endpoint behind an Origin and bearer guard
 //!   (S310, ADR-109).
+//! - [`oauth`] is hosted sign-in for AI apps: protected-resource metadata and token introspection
+//!   (S311, ADR-110).
 
 pub mod http;
 pub mod local;
+pub mod oauth;
 pub mod prompts;
 pub mod surface;
 pub mod uri;

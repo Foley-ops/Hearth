@@ -2963,6 +2963,7 @@ name = "hearth-mcp"
 version = "0.6.0"
 dependencies = [
  "axum",
+ "chrono",
  "dirs",
  "hearth-api",
  "hearth-core",

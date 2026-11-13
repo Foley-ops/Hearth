@@ -5,10 +5,16 @@
 //!    any authentication (a web page can never drive the endpoint);
 //! 2. no `Authorization: Bearer <token>` gets 401 with a `WWW-Authenticate` challenge;
 //! 3. the token must authenticate as an HTTP connection (`hm1_…`), checked on every request, or
-//!    the answer is 401 `invalid_token` (a refused known connection is in the AI log).
+//!    the answer is 401 `invalid_token` (a refused known connection is in the AI log);
+//! 4. with hosted sign-in configured (`[mcp.oauth]`, S311, ADR-110), any other token is an OAuth
+//!    access token, checked by introspection ([`OAuth::verify`]); a valid token whose login is not
+//!    a guardian gets 403.
 //!
 //! Cookies are never read: a guardian's signed-in browser session is not an MCP credential. The
 //! SDK then serves the request statelessly (no sessions), answering in JSON.
+//!
+//! `/.well-known/oauth-protected-resource` and `…/mcp` (RFC 9728) sit outside the guard: the
+//! metadata when sign-in is configured, else a 404 JSON answer (never the web app).
 
 use std::sync::Arc;
 
@@ -16,12 +22,16 @@ use axum::Router;
 use axum::extract::{Request, State};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
+use axum::routing::get;
 use hearth_api::{App, Registry};
 use hearth_core::CoreError;
 use hearth_core::config::Mcp;
+use hearth_core::mcp::connections::{AuthFailure, TOKEN_PREFIX};
+use hearth_core::mcp::log_denial;
 use http::{HeaderMap, HeaderValue, StatusCode, header};
 use serde_json::json;
 
+use crate::oauth::{OAuth, OAuthFailure};
 use crate::surface::{McpSurface, Transport};
 use crate::{RegistrySurface, RmcpServer};
 
@@ -29,9 +39,10 @@ use crate::{RegistrySurface, RmcpServer};
 const CHALLENGE: &str = r#"Bearer realm="Hearth""#;
 const CHALLENGE_INVALID: &str = r#"Bearer realm="Hearth", error="invalid_token""#;
 
-/// The `/mcp` route for `app`, behind the Origin and bearer guard. A `Router<()>`: merge it into a
-/// router that already has its state.
+/// The `/mcp` route for `app`, behind the Origin and bearer guard, and the protected-resource
+/// metadata routes outside it. A `Router<()>`: merge it into a router that already has its state.
 pub fn router(app: Arc<App>, registry: Arc<Registry>) -> Router {
+    let oauth = OAuth::from_config(&app.config).map(Arc::new);
     let cfg = &app.config.mcp;
     let origins: Vec<AllowedOrigin> = Mcp::list(&cfg.allowed_origins)
         .iter()
@@ -48,16 +59,49 @@ pub fn router(app: Arc<App>, registry: Arc<Registry>) -> Router {
         })
         .collect();
     let hosts = Mcp::list(&cfg.allowed_hosts);
-    let surface = RegistrySurface::new(app, registry);
+    let surface = RegistrySurface::new(app.clone(), registry);
     let mcp = RmcpServer::http_service(surface.clone(), origins.iter().map(AllowedOrigin::to_rmcp).collect(), hosts);
-    let g = Guard { surface, origins: Arc::new(origins) };
-    Router::new().route("/mcp", mcp).route_layer(middleware::from_fn_with_state(g, guard))
+    let g = Guard { app, surface, origins: Arc::new(origins), oauth: oauth.clone() };
+    let well_known = Router::new()
+        .route("/.well-known/oauth-protected-resource", get(protected_resource))
+        .route("/.well-known/oauth-protected-resource/mcp", get(protected_resource))
+        .with_state(oauth);
+    // `route_layer` guards only `/mcp`; the metadata is merged after it, outside the guard.
+    Router::new().route("/mcp", mcp).route_layer(middleware::from_fn_with_state(g, guard)).merge(well_known)
+}
+
+/// RFC 9728 metadata, or 404 JSON while sign-in is off.
+async fn protected_resource(State(oauth): State<Option<Arc<OAuth>>>) -> Response {
+    match oauth {
+        Some(o) => axum::Json(o.metadata()).into_response(),
+        None => {
+            let body = json!({ "error": {
+                "code": "not_found",
+                "message": "Sign-in for AI apps is not set up on this Hearth",
+                "details": {},
+            } });
+            (StatusCode::NOT_FOUND, axum::Json(body)).into_response()
+        }
+    }
 }
 
 #[derive(Clone)]
 struct Guard {
+    app: Arc<App>,
     surface: RegistrySurface,
     origins: Arc<Vec<AllowedOrigin>>,
+    oauth: Option<Arc<OAuth>>,
+}
+
+impl Guard {
+    /// The 401 challenge: with sign-in on, it points at the protected-resource metadata.
+    fn challenge(&self, error: Option<&str>) -> HeaderValue {
+        match (&self.oauth, error) {
+            (Some(o), e) => o.challenge(e),
+            (None, None) => HeaderValue::from_static(CHALLENGE),
+            (None, Some(_)) => HeaderValue::from_static(CHALLENGE_INVALID),
+        }
+    }
 }
 
 async fn guard(State(g): State<Guard>, mut req: Request, next: Next) -> Response {
@@ -68,21 +112,54 @@ async fn guard(State(g): State<Guard>, mut req: Request, next: Next) -> Response
         return (StatusCode::FORBIDDEN, axum::Json(e.to_json())).into_response();
     }
     let Some(token) = bearer(req.headers()).map(str::to_owned) else {
-        return unauthorized(CHALLENGE, "Connect with the token Hearth gave this app");
+        let message = if g.oauth.is_some() {
+            "Sign in to Hearth from this app"
+        } else {
+            "Connect with the token Hearth gave this app"
+        };
+        return unauthorized(g.challenge(None), message);
     };
-    match g.surface.authenticate(&token, Transport::Http).await {
-        Ok(caller) => {
-            req.extensions_mut().insert(caller);
-            next.run(req).await
+    let caller = match &g.oauth {
+        // Sign-in is configured and this is not a Hearth connection token: an OAuth access token.
+        Some(oauth) if !token.starts_with(TOKEN_PREFIX) => {
+            match oauth.verify(&g.app.pool, &token, hearth_core::time::now_utc()).await {
+                Ok(caller) => caller,
+                Err(OAuthFailure::Invalid) => {
+                    return unauthorized(g.challenge(Some("invalid_token")), "This sign-in is not valid for Hearth");
+                }
+                Err(OAuthFailure::Revoked { household_id, id }) => {
+                    // The guardian revoked this app: the refusal is in the AI log (ADR-107).
+                    if let Err(e) = log_denial(&g.app.pool, &AuthFailure::Revoked { household_id, id }).await {
+                        tracing::warn!("MCP: could not log a refused sign-in: {e}");
+                    }
+                    return unauthorized(g.challenge(Some("invalid_token")), "A guardian revoked this app's access");
+                }
+                Err(OAuthFailure::NotGuardian) => {
+                    let e = CoreError::forbidden("This sign-in isn't a Hearth guardian");
+                    return (StatusCode::FORBIDDEN, axum::Json(e.to_json())).into_response();
+                }
+                Err(OAuthFailure::Internal(detail)) => {
+                    tracing::warn!("MCP sign-in: {detail}");
+                    let e = CoreError::internal("sign-in check failed");
+                    return (StatusCode::INTERNAL_SERVER_ERROR, axum::Json(e.to_json())).into_response();
+                }
+            }
         }
-        Err(_) => unauthorized(CHALLENGE_INVALID, "This connection was revoked or expired"),
-    }
+        // A Hearth connection token, or sign-in is off: the connection checks (ADR-109).
+        _ => match g.surface.authenticate(&token, Transport::Http).await {
+            Ok(caller) => caller,
+            Err(_) => {
+                return unauthorized(g.challenge(Some("invalid_token")), "This connection was revoked or expired");
+            }
+        },
+    };
+    req.extensions_mut().insert(caller);
+    next.run(req).await
 }
 
-fn unauthorized(challenge: &'static str, message: &str) -> Response {
+fn unauthorized(challenge: HeaderValue, message: &str) -> Response {
     let body = json!({ "error": { "code": "unauthenticated", "message": message, "details": {} } });
-    (StatusCode::UNAUTHORIZED, [(header::WWW_AUTHENTICATE, HeaderValue::from_static(challenge))], axum::Json(body))
-        .into_response()
+    (StatusCode::UNAUTHORIZED, [(header::WWW_AUTHENTICATE, challenge)], axum::Json(body)).into_response()
 }
 
 /// The token of an `Authorization: Bearer <token>` header (the scheme is case-insensitive).

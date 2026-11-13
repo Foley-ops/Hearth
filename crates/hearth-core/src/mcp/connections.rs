@@ -276,6 +276,164 @@ pub async fn authenticate_at(
     Ok(Caller { connection_id: c.id, app_name: c.app_name, scope, transport, actor })
 }
 
+/// The most a signed-in (OAuth) app is given, whatever its token says (D16): the admin tool needs
+/// the guardian's "I understand" in Hearth, which sign-in at an authorization server can't give.
+pub const OAUTH_MAX_SCOPE: Scope = Scope::Draft;
+
+/// A signed-in app's access, as the authorization server vouched for it by introspection (S311,
+/// ADR-110). Only Hearth-side checks remain.
+#[derive(Debug, Clone)]
+pub struct OAuthGrant {
+    /// The Hearth login the token was issued to.
+    pub login: String,
+    /// The app's OAuth client id.
+    pub client_id: String,
+    /// What the connected-apps screen calls the app.
+    pub app_name: String,
+    /// The highest `hearth:*` scope the token carries.
+    pub scope: Scope,
+    /// When the token was issued (`iat`), if the authorization server said.
+    pub issued_at: Option<UtcTime>,
+}
+
+/// Why a signed-in app with a valid token is refused.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum OAuthRefusal {
+    /// The login is not a guardian: a student, a co-teacher, or no Hearth user at all.
+    NotGuardian,
+    /// The guardian revoked this app, and the token was issued no later than that (or doesn't say
+    /// when it was issued). `id` is the revoked connection, so the refusal can be logged.
+    Revoked { household_id: String, id: String },
+    /// The database could not be read.
+    Internal(String),
+}
+
+/// Authorize a signed-in app at `now`, on every request (nothing here is cached): the login must
+/// be a guardian's, the guardian must not have revoked this app since the token was issued, and the
+/// app gets one connection row per `(household, guardian, client id)`, created on first use, so it
+/// shows in the connected-apps screen and the AI log like any other. The scope is the token's,
+/// capped at [`OAUTH_MAX_SCOPE`] and at the row's own.
+pub async fn authorize_oauth_at(pool: &Pool, g: &OAuthGrant, now: UtcTime) -> Result<Caller, OAuthRefusal> {
+    let internal = |e: CoreError| OAuthRefusal::Internal(e.to_string());
+    let login = g.login.trim().to_lowercase();
+    if login.is_empty() {
+        return Err(OAuthRefusal::NotGuardian);
+    }
+    let user: Option<users::User> = sqlx::query_as("SELECT * FROM app_user WHERE login=? AND role='guardian'")
+        .bind(&login)
+        .fetch_optional(pool)
+        .await
+        .map_err(|e| internal(e.into()))?;
+    let Some(actor) = user.and_then(|u| u.actor().ok()).filter(|a| a.role == Role::Guardian) else {
+        return Err(OAuthRefusal::NotGuardian);
+    };
+
+    // The latest revocation of this app by this guardian blocks every token issued up to then.
+    let revoked: Option<(String, String)> = sqlx::query_as(
+        "SELECT id, revoked_at FROM mcp_connection
+         WHERE household_id=? AND created_by=? AND oauth_client_id=? AND transport='oauth' AND revoked_at IS NOT NULL
+         ORDER BY revoked_at DESC, id DESC LIMIT 1",
+    )
+    .bind(&actor.household_id)
+    .bind(&actor.user_id)
+    .bind(&g.client_id)
+    .fetch_optional(pool)
+    .await
+    .map_err(|e| internal(e.into()))?;
+    if let Some((id, at)) = revoked {
+        // No `iat`, or an unreadable revocation time: fail closed (Critique C10).
+        let blocked = match (g.issued_at, parse_iso(&at)) {
+            (Some(iat), Ok(at)) => iat <= at,
+            _ => true,
+        };
+        if blocked {
+            return Err(OAuthRefusal::Revoked { household_id: actor.household_id, id });
+        }
+    }
+
+    let granted = g.scope.min(OAUTH_MAX_SCOPE);
+    let mut usable = usable_oauth_row(pool, &actor, &g.client_id, now).await.map_err(internal)?;
+    if usable.is_none() {
+        let id = ids::new_id();
+        let app_name: String = match g.app_name.trim() {
+            "" => g.client_id.trim().chars().take(MAX_APP_NAME).collect(),
+            name => name.chars().take(MAX_APP_NAME).collect(),
+        };
+        let at = format_iso(now);
+        // One statement, so two first requests at the same moment still make one row.
+        let made = sqlx::query(
+            "INSERT INTO mcp_connection (id, household_id, created_by, app_name, scope, transport, token_hash,
+               oauth_client_id, created_at, expires_at, last_used_at)
+             SELECT ?1, ?2, ?3, ?4, ?5, 'oauth', NULL, ?6, ?7, ?8, ?7
+             WHERE NOT EXISTS (SELECT 1 FROM mcp_connection
+               WHERE household_id=?2 AND created_by=?3 AND oauth_client_id=?6 AND transport='oauth'
+                 AND revoked_at IS NULL AND expires_at > ?7)",
+        )
+        .bind(&id)
+        .bind(&actor.household_id)
+        .bind(&actor.user_id)
+        .bind(&app_name)
+        .bind(granted.as_str())
+        .bind(&g.client_id)
+        .bind(&at)
+        .bind(format_iso(now + Duration::days(LIFETIME_DAYS)))
+        .execute(pool)
+        .await
+        .map_err(|e| internal(e.into()))?
+        .rows_affected();
+        if made == 1 {
+            audit::record(
+                pool,
+                Some(&actor),
+                "mcp.connection.create",
+                &id,
+                json!({ "appName": app_name, "scope": granted.as_str(), "transport": "oauth" }),
+            )
+            .await
+            .map_err(internal)?;
+            return Ok(Caller { connection_id: id, app_name, scope: granted, transport: Transport::Oauth, actor });
+        }
+        // Another request made the row in the meantime: use it.
+        usable = usable_oauth_row(pool, &actor, &g.client_id, now).await.map_err(internal)?;
+    }
+    let Some((id, app_name, scope)) = usable else {
+        return Err(OAuthRefusal::Internal("the sign-in connection could not be made".into()));
+    };
+    let row_scope = Scope::parse(&scope).ok_or_else(|| OAuthRefusal::Internal(format!("bad scope {scope}")))?;
+    sqlx::query(
+        "UPDATE mcp_connection SET last_used_at=?1 WHERE id=?2 AND (last_used_at IS NULL OR last_used_at < ?3)",
+    )
+    .bind(format_iso(now))
+    .bind(&id)
+    .bind(format_iso(now - Duration::seconds(TOUCH_EVERY_SECS)))
+    .execute(pool)
+    .await
+    .map_err(|e| internal(e.into()))?;
+    Ok(Caller { connection_id: id, app_name, scope: granted.min(row_scope), transport: Transport::Oauth, actor })
+}
+
+/// The guardian's unrevoked, unexpired sign-in connection for `client_id` at `now`, newest first:
+/// `(id, app_name, scope)`.
+async fn usable_oauth_row(
+    pool: &Pool,
+    actor: &Actor,
+    client_id: &str,
+    now: UtcTime,
+) -> CoreResult<Option<(String, String, String)>> {
+    Ok(sqlx::query_as(
+        "SELECT id, app_name, scope FROM mcp_connection
+         WHERE household_id=? AND created_by=? AND oauth_client_id=? AND transport='oauth'
+           AND revoked_at IS NULL AND expires_at > ?
+         ORDER BY created_at DESC, id DESC LIMIT 1",
+    )
+    .bind(&actor.household_id)
+    .bind(&actor.user_id)
+    .bind(client_id)
+    .bind(format_iso(now))
+    .fetch_optional(pool)
+    .await?)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -640,5 +798,138 @@ mod tests {
         assert_eq!(stdio_household_at(&pool, later).await.unwrap(), None, "expired");
         revoke_at(&pool, &g, &c.connection.id, t0()).await.unwrap();
         assert_eq!(stdio_household_at(&pool, t0()).await.unwrap(), None, "revoked");
+    }
+
+    fn grant(login: &str, scope: Scope, issued_at: Option<UtcTime>) -> OAuthGrant {
+        OAuthGrant {
+            login: login.into(),
+            client_id: "https://claude.example/app".into(),
+            app_name: "claude.example".into(),
+            scope,
+            issued_at,
+        }
+    }
+
+    async fn oauth_rows(pool: &Pool) -> Vec<(String, String, Option<String>, Option<String>, Option<String>)> {
+        sqlx::query_as(
+            "SELECT id, scope, token_hash, oauth_client_id, revoked_at FROM mcp_connection
+             WHERE transport='oauth' ORDER BY created_at, id",
+        )
+        .fetch_all(pool)
+        .await
+        .unwrap()
+    }
+
+    /// A signed-in guardian's app gets one connection row, reused on every request; the scope is
+    /// capped at draft and at the row's own.
+    #[tokio::test]
+    async fn oauth_creates_one_connection_per_guardian_and_app() {
+        let pool = open_in_memory().await.unwrap();
+        let g = guardian(&pool, "sam").await;
+        let c = authorize_oauth_at(&pool, &grant(" Sam ", Scope::Admin, Some(t0())), t0()).await.unwrap();
+        assert_eq!(c.actor, g, "the app acts as the signed-in guardian (logins are matched like sign-in)");
+        assert_eq!((c.transport, c.scope, c.app_name.as_str()), (Transport::Oauth, Scope::Draft, "claude.example"));
+        let rows = oauth_rows(&pool).await;
+        assert_eq!(rows.len(), 1);
+        assert_eq!(rows[0].1, "draft", "admin is capped at draft");
+        assert_eq!((rows[0].2.as_deref(), rows[0].3.as_deref()), (None, Some("https://claude.example/app")));
+        let again = authorize_oauth_at(&pool, &grant("sam", Scope::Read, Some(t0())), t0()).await.unwrap();
+        assert_eq!(again.connection_id, c.connection_id, "the same row");
+        assert_eq!(again.scope, Scope::Read, "never more than the token says");
+        assert_eq!(oauth_rows(&pool).await.len(), 1);
+        // It is listed and revocable like any other connection.
+        let listed = list(&pool, &g).await.unwrap();
+        assert_eq!(
+            (listed[0].transport.as_str(), listed[0].last_used_at.as_deref()),
+            ("oauth", Some("2026-11-13T15:00:00Z"))
+        );
+        // Another app of the same guardian is another row; an expired row is replaced.
+        let other =
+            OAuthGrant { client_id: "other-app".into(), app_name: String::new(), ..grant("sam", Scope::Read, None) };
+        let o = authorize_oauth_at(&pool, &other, t0()).await.unwrap();
+        assert_eq!(o.app_name, "other-app", "the client id names an app with no name");
+        let later = t0() + Duration::days(LIFETIME_DAYS);
+        let renewed = authorize_oauth_at(&pool, &grant("sam", Scope::Draft, Some(later)), later).await.unwrap();
+        assert_ne!(renewed.connection_id, c.connection_id);
+        assert_eq!(oauth_rows(&pool).await.len(), 3);
+    }
+
+    /// First requests that arrive together still make one row (and one audit entry).
+    #[tokio::test]
+    async fn oauth_first_requests_at_once_make_one_connection() {
+        let pool = open_in_memory().await.unwrap();
+        guardian(&pool, "sam").await;
+        let gr = grant("sam", Scope::Draft, Some(t0()));
+        let (a, b, c) = tokio::join!(
+            authorize_oauth_at(&pool, &gr, t0()),
+            authorize_oauth_at(&pool, &gr, t0()),
+            authorize_oauth_at(&pool, &gr, t0())
+        );
+        let ids = [a.unwrap().connection_id, b.unwrap().connection_id, c.unwrap().connection_id];
+        assert!(ids.iter().all(|id| *id == ids[0]), "{ids:?}");
+        assert_eq!(oauth_rows(&pool).await.len(), 1);
+        let audit: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM audit_log WHERE action='mcp.connection.create'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(audit, 1);
+    }
+
+    #[tokio::test]
+    async fn oauth_needs_a_guardian_login() {
+        let pool = open_in_memory().await.unwrap();
+        let g = guardian(&pool, "sam").await;
+        let eli = students::create(
+            &pool,
+            &g,
+            NewStudent { display_name: "Eli".into(), birthdate: "2015-09-01".into(), ..Default::default() },
+        )
+        .await
+        .unwrap();
+        users::set_student_pin(&pool, &g, &eli.id, "1234").await.unwrap();
+        let student = users::student_user(&pool, &eli.id).await.unwrap().unwrap();
+        sqlx::query("UPDATE app_user SET login='eli' WHERE id=?").bind(&student.id).execute(&pool).await.unwrap();
+        sqlx::query("INSERT INTO app_user (id,household_id,role,display_name,login,created_at,updated_at) VALUES ('co',?,'coteacher','Co','co','x','x')")
+            .bind(&g.household_id)
+            .execute(&pool)
+            .await
+            .unwrap();
+        for login in ["eli", "co", "nobody", "", "  "] {
+            let r = authorize_oauth_at(&pool, &grant(login, Scope::Read, Some(t0())), t0()).await;
+            assert_eq!(r.unwrap_err(), OAuthRefusal::NotGuardian, "{login:?}");
+        }
+        assert!(oauth_rows(&pool).await.is_empty(), "no row for a refused login");
+    }
+
+    /// Revoking blocks every token issued up to the revocation (and any token that doesn't say when
+    /// it was issued); a token issued afterwards is a new consent and gets a new row.
+    #[tokio::test]
+    async fn oauth_revocation_sticks_until_a_newer_token() {
+        let pool = open_in_memory().await.unwrap();
+        let g = guardian(&pool, "sam").await;
+        let c = authorize_oauth_at(&pool, &grant("sam", Scope::Draft, Some(t0())), t0()).await.unwrap();
+        let revoked_at = t0() + Duration::minutes(5);
+        revoke_at(&pool, &g, &c.connection_id, revoked_at).await.unwrap();
+        let blocked = OAuthRefusal::Revoked { household_id: g.household_id.clone(), id: c.connection_id.clone() };
+        for iat in [Some(t0()), Some(revoked_at), None] {
+            let r =
+                authorize_oauth_at(&pool, &grant("sam", Scope::Draft, iat), revoked_at + Duration::minutes(1)).await;
+            assert_eq!(r.unwrap_err(), blocked, "{iat:?}");
+        }
+        let fresh = Some(revoked_at + Duration::seconds(1));
+        let n = authorize_oauth_at(&pool, &grant("sam", Scope::Draft, fresh), revoked_at + Duration::minutes(1))
+            .await
+            .unwrap();
+        assert_ne!(n.connection_id, c.connection_id);
+        // The old token stays blocked even now that a newer row exists.
+        let r =
+            authorize_oauth_at(&pool, &grant("sam", Scope::Draft, Some(t0())), revoked_at + Duration::minutes(2)).await;
+        assert_eq!(r.unwrap_err(), blocked);
+        assert_eq!(oauth_rows(&pool).await.len(), 2);
+        let audit: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM audit_log WHERE action='mcp.connection.create'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(audit, 2, "each sign-in connection is in the audit log");
     }
 }

@@ -102,6 +102,12 @@ async fn mcp_is_mounted_before_the_spa_fallback() {
     assert_eq!(r.status(), 401);
     let r = c.post(format!("{base}/mcp")).header("Origin", "https://evil.example").send().await.unwrap();
     assert_eq!(r.status(), 403);
+    // The OAuth protected-resource metadata (S311) is never the web app either: off by default.
+    for path in ["/.well-known/oauth-protected-resource", "/.well-known/oauth-protected-resource/mcp"] {
+        let r = c.get(format!("{base}{path}")).send().await.unwrap();
+        assert_eq!(r.status(), 404, "{path}");
+        assert!(r.headers()["content-type"].to_str().unwrap().starts_with("application/json"), "{path}");
+    }
     let _ = std::fs::remove_dir_all(dir);
 }
 

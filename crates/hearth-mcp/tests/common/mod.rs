@@ -5,6 +5,8 @@
 
 #![allow(dead_code)]
 
+pub mod test_as;
+
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -57,7 +59,11 @@ impl Local {
     /// Serve `hearth_mcp::http::router` for this household on `127.0.0.1:<free port>`; returns
     /// `http://127.0.0.1:<port>`.
     pub async fn serve_http(&self) -> String {
-        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        self.serve_http_on(tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap())
+    }
+
+    /// The same on a listener bound beforehand (so the configuration can name its address).
+    pub fn serve_http_on(&self, listener: tokio::net::TcpListener) -> String {
         let addr = listener.local_addr().unwrap();
         let router = hearth_mcp::http::router(self.kit.app.clone(), Arc::new(self.kit.registry.clone()));
         tokio::spawn(async move { axum::serve(listener, router).await.unwrap() });

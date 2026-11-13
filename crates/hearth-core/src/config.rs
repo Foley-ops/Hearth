@@ -44,6 +44,41 @@ pub struct Mcp {
     pub allowed_hosts: String,
     /// Public base URL of a hosted Hearth (`https://hearth.example.com`), for hosted sign-in (S311).
     pub public_url: String,
+    /// Sign-in (OAuth 2.1) for AI apps, through an operator's authorization server (S311, ADR-110).
+    pub oauth: McpOAuth,
+}
+
+/// `[mcp.oauth]`: AI apps sign in through an OAuth 2.1 authorization server the operator runs, and
+/// Hearth checks each access token by RFC 7662 introspection (ADR-110). Off while `issuer` is empty.
+#[derive(Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct McpOAuth {
+    /// The authorization server's issuer URL. Empty: sign-in is off.
+    pub issuer: String,
+    /// The authorization server's RFC 7662 token introspection endpoint.
+    pub introspection_url: String,
+    /// Hearth's client id at the authorization server (for introspection).
+    pub client_id: String,
+    /// Hearth's client secret there. Set it with `HEARTH_MCP_OAUTH_CLIENT_SECRET`; never commit it.
+    pub client_secret: String,
+    /// The audience a token must carry (RFC 8707). Empty: `<public_url>/mcp`.
+    pub audience: String,
+    /// The introspection field that holds the Hearth login. Empty: `username`, falling back to `sub`.
+    pub login_claim: String,
+}
+
+impl std::fmt::Debug for McpOAuth {
+    /// The secret is never printed.
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("McpOAuth")
+            .field("issuer", &self.issuer)
+            .field("introspection_url", &self.introspection_url)
+            .field("client_id", &self.client_id)
+            .field("client_secret", &if self.client_secret.is_empty() { "<empty>" } else { "<set>" })
+            .field("audience", &self.audience)
+            .field("login_claim", &self.login_claim)
+            .finish()
+    }
 }
 
 impl Mcp {
@@ -206,6 +241,7 @@ mod tests {
             "HEARTH_CALENDAR_GOOGLE_CLIENT_ID" => Some("abc".to_string()),
             "HEARTH_COMMUNITY_HOMESERVER" => Some("https://matrix.example.org".to_string()),
             "HEARTH_MCP_ALLOWED_ORIGINS" => Some("https://a.example, http://localhost:*".to_string()),
+            "HEARTH_MCP_OAUTH_CLIENT_SECRET" => Some("from-env".to_string()),
             _ => None,
         };
         let c = Config::from_toml_with_env(text, &env).unwrap();
@@ -217,6 +253,8 @@ mod tests {
         assert_eq!(c.backup.keep_daily, 14);
         assert_eq!(Mcp::list(&c.mcp.allowed_origins), ["https://a.example", "http://localhost:*"]);
         assert!(Mcp::list(&c.mcp.allowed_hosts).is_empty());
+        assert_eq!(c.mcp.oauth.client_secret, "from-env");
+        assert!(!format!("{c:?}").contains("from-env"), "the secret is never printed");
         let bad = Config::from_toml_with_env("", &|k| (k == "HEARTH_SERVER_PORT").then(|| "lots".to_string()));
         assert!(bad.is_err());
     }
