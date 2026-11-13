@@ -1,6 +1,7 @@
 //! Assignments (manual or generated from a textbook) and their per-problem items.
 
 pub mod events;
+pub mod work_time;
 
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};

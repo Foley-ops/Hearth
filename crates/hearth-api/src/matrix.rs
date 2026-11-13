@@ -147,6 +147,7 @@ pub const ROWS: &[Row] = &[
     // student work, attachments, comments
     ("submission.getOrCreateDraft", r#"{"assignmentId":"$ELI_ASSIGNMENT"}"#, [A, A, A, D]),
     ("submission.saveDraft", r#"{"id":"$ELI_SUBMISSION","textBody":"hi"}"#, [A, A, A, D]),
+    ("work.heartbeat", r#"{"assignmentId":"$ELI_ASSIGNMENT"}"#, [A, A, A, D]),
     ("submission.submit", r#"{"id":"$ELI_SUBMISSION"}"#, [A, A, A, D]),
     ("submission.list", "{}", [A, A, A, A]),
     ("submission.list", r#"{"studentId":"$ELI"}"#, [A, A, A, A]),

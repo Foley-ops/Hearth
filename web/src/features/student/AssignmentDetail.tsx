@@ -11,6 +11,7 @@ import { useStudent } from './StudentShell';
 import { TypedEditor } from './TypedEditor';
 import { PhotoButton, Thumbs, uploadPhoto } from './Uploads';
 import { Recorder } from './Recorder';
+import { useActiveTime } from './useActiveTime';
 
 export interface SubmissionDetail {
   id: string;
@@ -48,6 +49,8 @@ export function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
   const toast = useToast();
   const draft = useCommand<SubmissionDetail>('submission.getOrCreateDraft', { assignmentId: id });
   const sub = draft.data;
+  // About how long the student actively worked (PROGRESS_ANALYTICS §2); stops once graded.
+  useActiveTime(sub && sub.status !== 'graded' ? id : undefined);
   const files = useCommand<Attachment[]>(
     'attachment.list',
     { ownerType: 'submission', ownerId: sub?.id },

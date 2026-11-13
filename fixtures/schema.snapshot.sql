@@ -242,4 +242,8 @@ CREATE TABLE transcript_entry (id TEXT PRIMARY KEY, household_id TEXT NOT NULL R
   credits REAL NOT NULL DEFAULT 0 CHECK (credits >= 0), notes TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL, UNIQUE (student_id, course_id, school_year));
 CREATE TABLE unit (id TEXT PRIMARY KEY, course_id TEXT NOT NULL REFERENCES course(id), position INTEGER NOT NULL, title TEXT NOT NULL);
+CREATE TABLE work_time (assignment_id TEXT NOT NULL REFERENCES assignment(id) ON DELETE CASCADE,
+  student_id TEXT NOT NULL REFERENCES student(id), on_date TEXT NOT NULL,
+  active_seconds INTEGER NOT NULL DEFAULT 0, last_beat_at TEXT,
+  PRIMARY KEY (assignment_id, student_id, on_date));
 CREATE VIEW active_plugin AS SELECT DISTINCT plugin_id FROM plugin_install WHERE enabled = 1 AND paused = 0;

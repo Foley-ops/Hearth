@@ -26,6 +26,16 @@ async fn draft(ctx: Ctx, v: Value) -> CoreResult<Value> {
     ok(submissions::get_or_create_draft(ctx.pool(), &actor, &r.assignment_id).await?)
 }
 
+/// The student portal's 30-second heartbeat while an assignment is on screen and in use.
+async fn heartbeat(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let actor = ctx.actor()?.clone();
+    let r: AssignmentReq = parse(v)?;
+    let counted =
+        hearth_core::assignments::work_time::heartbeat(ctx.pool(), &actor, &r.assignment_id, chrono::Utc::now())
+            .await?;
+    ok(json!({ "counted": counted }))
+}
+
 async fn save(ctx: Ctx, v: Value) -> CoreResult<Value> {
     let actor = ctx.actor()?.clone();
     ok(submissions::save_draft(ctx.pool(), &actor, parse::<DraftInput>(v)?).await?)
@@ -197,6 +207,7 @@ async fn comment_add(ctx: Ctx, v: Value) -> CoreResult<Value> {
 pub fn register(r: &mut Registry) {
     r.add("submission.getOrCreateDraft", MinRole::Member, draft);
     r.add("submission.saveDraft", MinRole::Member, save);
+    r.add("work.heartbeat", MinRole::Member, heartbeat);
     r.add("submission.submit", MinRole::Member, submit);
     r.add("submission.list", MinRole::Member, list);
     r.add("submission.get", MinRole::Member, get);
