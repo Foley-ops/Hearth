@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, answer IDEA.md questions 1–10 and IDEA_ADDENDUM.md questions 11–15.
 
-**Current step:** S249
+**Current step:** S250
 
 ## Starting point (S233)
 
@@ -209,7 +209,7 @@ New deferrals this plan will need (logged when their steps run): the maintainers
 - [x] S246 · Host functions: storage, http, log, now — e51e9ab
 - [x] S247 · Events bus — 837a775
 - [x] S248 · Declarative UI renderer — a1b2206
-- [ ] S249 · UI slots
+- [x] S249 · UI slots — 4d4ccbd
 - [ ] S250 · Actions
 - [ ] S251 · Install screen
 - [ ] S252 · Audit log and kill switch

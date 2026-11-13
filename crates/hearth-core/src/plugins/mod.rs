@@ -6,6 +6,7 @@
 //! This file also reads pre-v1 content packs (v0.2–v0.5 `manifest.json` without `api`), which
 //! Hearth keeps supporting as the previous API major (assessment packs use it).
 
+pub mod actions;
 pub mod audit_log;
 pub mod content;
 pub mod events;

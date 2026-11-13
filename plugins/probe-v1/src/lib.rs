@@ -79,7 +79,14 @@ pub fn run_action(input: String) -> FnResult<String> {
         Some(name) => host(name, &p["input"])?,
         None => Value::Null,
     };
-    Ok(json!({ "ok": true, "message": format!("did {}", i["action"].as_str().unwrap_or("")), "result": result }).to_string())
+    let mut out = json!({ "ok": true, "message": format!("did {}", i["action"].as_str().unwrap_or("")), "result": result });
+    // `params.output`: fields copied into the result (drafts, download, message, ok).
+    if let Some(extra) = p["output"].as_object() {
+        for (k, v) in extra {
+            out[k] = v.clone();
+        }
+    }
+    Ok(out.to_string())
 }
 
 #[plugin_fn]

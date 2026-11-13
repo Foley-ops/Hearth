@@ -25,6 +25,8 @@ pub struct Contribution {
     pub slot: String,
     pub view: String,
     pub title: String,
+    /// The plugin's declared actions, so the view's buttons can ask for confirmation.
+    pub actions: Vec<super::manifest::Action>,
 }
 
 fn bad(msg: impl Into<String>) -> CoreError {
@@ -62,6 +64,7 @@ pub async fn contributions(pool: &Pool, actor: &Actor, slot: &str) -> CoreResult
                 slot: slot.into(),
                 view: u.view.clone(),
                 title: u.title.clone().unwrap_or_else(|| name.clone()),
+                actions: m.actions.clone(),
             });
         }
     }

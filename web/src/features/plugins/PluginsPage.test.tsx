@@ -20,6 +20,7 @@ export const pack: PackView = {
   granted: [],
   requested: [],
   events: [],
+  actions: [],
   pending: null,
   signature: { status: 'unsigned' },
   installedAt: '2026-11-12T15:00:00Z',

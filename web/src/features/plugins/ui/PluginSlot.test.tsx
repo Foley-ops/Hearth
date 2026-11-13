@@ -13,6 +13,7 @@ const at = (slot: Contribution['slot'], view: string, title = 'Reading minutes')
   slot,
   view,
   title,
+  actions: [],
 });
 const slots: Record<string, Contribution[]> = {
   sidebar: [at('sidebar', 'overview', 'Reading overview')],

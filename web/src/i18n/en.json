@@ -953,7 +953,8 @@
     "kind_report_layouts": "Report layouts",
     "kind_ai_prompts": "AI prompt templates",
     "unsignedTitle": "This package is not signed",
-    "installAnyway": "Install anyway"
+    "installAnyway": "Install anyway",
+    "actions": "Actions of {name}"
   },
   "assessments": {
     "title": "Assessments",
@@ -1151,6 +1152,9 @@
     "from": "From {name}",
     "page": "Plugin page",
     "missing": "This plugin page is not available. The plugin may be off, paused or uninstalled.",
-    "failed": "{name} could not show this view: {why}"
+    "failed": "{name} could not show this view: {why}",
+    "actionDone": "{label}: done.",
+    "draftsWaiting": "{n} drafts are waiting for your approval.",
+    "draftsRefused": "Dropped proposals the plugin may not make: {n}."
   }
 }

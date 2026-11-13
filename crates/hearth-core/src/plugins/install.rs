@@ -54,6 +54,8 @@ pub struct PluginView {
     pub granted: Vec<String>,
     pub requested: Vec<String>,
     pub events: Vec<String>,
+    /// Declared actions (`{ id, label, confirm }`), shown as buttons.
+    pub actions: Vec<Value>,
     pub pending: Option<Pending>,
     pub signature: Value,
     pub installed_at: String,
@@ -104,8 +106,18 @@ impl Row {
             license: m["license"].as_str().map(str::to_string),
             provides,
             granted: serde_json::from_str(&self.granted_json).unwrap_or_default(),
-            requested: strings(&m["capabilities"]),
+            requested: {
+                let mut caps = strings(&m["capabilities"]);
+                for e in strings(&m["events"]) {
+                    let c = format!("events:{e}");
+                    if !caps.contains(&c) {
+                        caps.push(c);
+                    }
+                }
+                caps
+            },
             events: strings(&m["events"]),
+            actions: m["actions"].as_array().cloned().unwrap_or_default(),
             pending: self.pending_json.as_deref().and_then(|p| serde_json::from_str(p).ok()),
             signature: serde_json::from_str(&self.signature_json).unwrap_or(json!({})),
             installed_at: self.installed_at.clone(),

@@ -3,7 +3,8 @@ import type { ApiError } from '../../../api/call';
 import { useCommand } from '../../../api/hooks';
 import { Card, EmptyState } from '../../../components';
 import { t } from '../../../i18n';
-import { PluginDocument, type ActionHandler } from './PluginDocument';
+import { PluginDocument } from './PluginDocument';
+import { findAction, usePluginAction, type PluginAction } from './usePluginAction';
 
 /** A view a plugin contributes to a slot (Plugin API v1 §8). */
 export interface Contribution {
@@ -12,23 +13,20 @@ export interface Contribution {
   slot: 'sidebar' | 'today_card' | 'progress.report' | 'student_tab';
   view: string;
   title: string;
+  actions: PluginAction[];
 }
 
-/** Actions run in S250; until a handler is given, buttons do nothing. */
-const noAction: ActionHandler = () => undefined;
-
-/** One contributed view: rendered by Hearth from the plugin's UI document. */
+/** One contributed view: rendered by Hearth from the plugin's UI document; its buttons and forms run the plugin's actions. */
 export function PluginView({
   c,
   params = {},
-  onAction = noAction,
   headingLevel = 3,
 }: {
   c: Contribution;
   params?: Record<string, unknown>;
-  onAction?: ActionHandler;
   headingLevel?: 2 | 3;
 }) {
+  const action = usePluginAction();
   const doc = useCommand<unknown>(
     'plugin.render',
     { pluginId: c.pluginId, slot: c.slot, view: c.view, params },
@@ -42,19 +40,20 @@ export function PluginView({
       </div>
     );
   }
-  return <PluginDocument doc={doc.data} onAction={onAction} headingLevel={headingLevel} />;
+  return (
+    <>
+      <PluginDocument
+        doc={doc.data}
+        headingLevel={headingLevel}
+        onAction={(id, p) => action.run(c.pluginId, findAction(c.actions, id), { ...params, ...p })}
+      />
+      {action.dialog}
+    </>
+  );
 }
 
 /** Every view plugins contribute to `slot`, each in its own card with the plugin named. */
-export function PluginSlot({
-  slot,
-  params,
-  onAction,
-}: {
-  slot: Contribution['slot'];
-  params?: Record<string, unknown>;
-  onAction?: (c: Contribution) => ActionHandler;
-}) {
+export function PluginSlot({ slot, params }: { slot: Contribution['slot']; params?: Record<string, unknown> }) {
   const list = useCommand<Contribution[]>('plugin.slots', { slot }, { staleTime: 60_000 });
   if (!list.data?.length) return null;
   return (
@@ -62,7 +61,7 @@ export function PluginSlot({
       {list.data.map((c) => (
         <Card key={`${c.pluginId}/${c.view}`} className="plugin-card" as="aside">
           <p className="overline">{t('pluginUi.from', { name: c.pluginName })}</p>
-          <PluginView c={c} params={params} onAction={onAction?.(c)} />
+          <PluginView c={c} params={params} />
         </Card>
       ))}
     </>

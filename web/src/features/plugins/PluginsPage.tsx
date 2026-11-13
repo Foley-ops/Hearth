@@ -5,6 +5,7 @@ import { Button, Card, Dialog, EmptyState, useToast } from '../../components';
 import { t } from '../../i18n';
 import { fileToBase64 } from '../../lib/download';
 import { CodePlugins } from './CodePlugins';
+import { usePluginAction, type PluginAction } from './ui/usePluginAction';
 import './plugins.css';
 
 export interface PackView {
@@ -22,6 +23,7 @@ export interface PackView {
   granted: string[];
   requested: string[];
   events: string[];
+  actions: PluginAction[];
   pending: { version: string; blob: string; requested: string[]; added: string[] } | null;
   signature: { status?: string };
   installedAt: string;
@@ -107,6 +109,7 @@ export function PluginsPage() {
   const setEnabled = useMutationCommand('pack.setEnabled', INVALIDATE);
   const approve = useMutationCommand('pack.approveUpdate', INVALIDATE);
   const resume = useMutationCommand('pack.resume', INVALIDATE);
+  const action = usePluginAction();
   const [busy, setBusy] = useState(false);
   const [summary, setSummary] = useState<UninstallSummary | null>(null);
   const [unsigned, setUnsigned] = useState<{ data: string; message: string } | null>(null);
@@ -208,6 +211,15 @@ export function PluginsPage() {
               </Button>
             </div>
           )}
+          {p.kind === 'code' && p.enabled && !p.paused && p.actions.length > 0 && (
+            <div className="row wrap" role="group" aria-label={t('plugins.actions', { name: p.name })}>
+              {p.actions.map((a) => (
+                <Button key={a.id} size="small" disabled={action.busy} onClick={() => action.run(p.id, a)}>
+                  {a.label}
+                </Button>
+              ))}
+            </div>
+          )}
           <div className="row">
             <Button size="small" onClick={() => void askUninstall(p.id)}>
               {t('plugins.uninstall')}
@@ -216,6 +228,7 @@ export function PluginsPage() {
           </div>
         </Card>
       ))}
+      {action.dialog}
       {unsigned && (
         <Dialog open title={t('plugins.unsignedTitle')} onClose={() => setUnsigned(null)}>
           <p>{unsigned.message}</p>
