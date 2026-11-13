@@ -612,3 +612,28 @@ Decision: `ai::pseudo` masks every request before any provider sees it, local pr
 - **Restoring answers:** labels are restored to first names and "the household" to its name. `[name]`, `[email]` and `[private]` stay masked. A streamed answer is restored piece by piece, holding back a trailing piece that may be the start of a label, so "Stu" is never shown.
 - **Leak scanner:** reports only the kind of term it found (name, login, date of birth, email, private term). The gateway (S295) blocks a request if the scanner still finds anything after masking.
 Reason: S294. AI_INTEGRATION §2: "Before anything leaves the machine, names are pseudonymized, dates of birth become ages, and free-text fields are scanned for the household's known names and addresses."
+
+## ADR-093: One gateway call: policy per model, local first, masked, logged, restored
+Date: 2026-11-13
+Decision: `ai::gateway::Gateway::call` is the only way Hearth calls a model. `App.ai` holds one gateway, built over the app's secret store.
+1. **Policy.** It loads the feature's setting, the student's switch (for students) and every model of the household. `ai::router` orders the models: the guardian's pick, local models of the feature's tier, other local, cloud of the tier, other cloud (ties by name). It runs the policy (ADR-091) on each and tries at most three allowed ones.
+   - No models: "No AI model is set up", or "turned off" if the feature is off.
+   - If the best-placed model is unprobed and the call allows it, it is probed first (AI_INTEGRATION §4.1: "probes each configured model on first use"). Plugin calls will not allow it (their time limit).
+   - Every refusal is logged with its `denied_…` outcome and answered in plain words.
+2. **Request.** A JSON-schema output goes natively to models that passed `json_schema`; for others the schema is described in the system prompt.
+3. **Pseudonymize.** The whole request is masked (ADR-092), then scanned. Anything identifying left over blocks the call (`blocked_pii`) and the provider is never reached.
+4. **Call.** A log row is started before each attempt. The key comes from the secret store, and the request is sealed with its class and locality. The caller's deadline bounds every attempt (default limit 120 s). A provider that is down, slow or busy gives way to the next model; a refusal, a bad request or a bad key does not.
+5. **Answer.**
+   - A household name in the answer (none was sent, so it is a coincidence like "June" the month) becomes a `possible_real_name` warning in the provenance; the guardian reviews drafts anyway.
+   - Names are restored in text, JSON and tool calls.
+   - Provenance records provider, model, prompt version, input hash (SHA-256 of everything sent, masked) and time.
+   - `drafts::NewDraft` carries provenance into the `ai_draft` columns. The gateway itself never writes household data.
+
+**Streaming** uses long polling, with no new transport:
+- `Gateway::start` runs a call in the background and returns a run id.
+- `ai.run.poll {runId, after, waitMs}` returns the whole restored text so far (names already put back; a piece that may be the start of a label is held back until the stream ends), waiting up to 2 s for news.
+- `ai.run.cancel` stops it and logs the call `cancelled`.
+- Runs are in memory, visible only to the person who started them ("not found" for anyone else), at most 8 live per household, forgotten 10 minutes after they finish. A restart drops them, which is fine because results that matter become drafts.
+
+A test checks that only the gateway and the probe seal requests.
+Reason: S295. AI_INTEGRATION §4.2 routing pipeline and "streaming to the UI".

@@ -34,6 +34,8 @@ pub struct App {
     /// Where AI provider keys are kept: the OS keychain on the desktop, an encrypted file on servers,
     /// memory in tests. Never the database.
     pub secrets: Arc<dyn hearth_core::ai::SecretStore>,
+    /// The model gateway: every AI call goes through it.
+    pub ai: Arc<hearth_core::ai::gateway::Gateway>,
 }
 
 impl App {
@@ -50,6 +52,7 @@ impl App {
     /// An app whose AI keys live in `secrets` (the desktop passes the OS keychain).
     pub fn new_with_secrets(pool: Pool, config: Config, secrets: Arc<dyn hearth_core::ai::SecretStore>) -> Arc<Self> {
         let data_dir = config.data_dir();
+        let ai = Arc::new(hearth_core::ai::gateway::Gateway::new(pool.clone(), secrets.clone(), config.server.hosted));
         let programs = Arc::new(hearth_core::programs::poller::Poller::from_config(pool.clone(), &config.feeds));
         Arc::new(Self {
             blobs: BlobStore::new(&data_dir),
@@ -59,6 +62,7 @@ impl App {
             lockout: PinLockout::new(),
             config,
             openlibrary: Arc::new(hearth_core::books::openlibrary::HttpOpenLibrary::new()),
+            ai,
             secrets,
         })
     }
@@ -79,6 +83,11 @@ impl App {
         let fresh = Arc::get_mut(&mut app).expect("fresh app");
         fresh.openlibrary = Arc::new(hearth_core::books::openlibrary::FixtureOpenLibrary::repo());
         fresh.secrets = Arc::new(hearth_core::ai::MemorySecrets::default());
+        fresh.ai = Arc::new(hearth_core::ai::gateway::Gateway::new(
+            fresh.pool.clone(),
+            fresh.secrets.clone(),
+            fresh.config.server.hosted,
+        ));
         app
     }
 }

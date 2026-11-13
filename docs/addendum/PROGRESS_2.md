@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, answer IDEA.md questions 1–10 and IDEA_ADDENDUM.md questions 11–15.
 
-**Current step:** S294
+**Current step:** S295
 
 ## Starting point (S233)
 
@@ -260,7 +260,7 @@ New deferrals this plan will need (logged when their steps run): the maintainers
 - [x] S291 · Secrets — 7927af7
 - [x] S292 · Capability probe — 3aca0a0
 - [x] S293 · Data classes and policy — 62559f2
-- [ ] S294 · Pseudonymization
+- [x] S294 · Pseudonymization — 83c7224
 - [ ] S295 · Router
 - [ ] S296 · Validation and repair
 - [ ] S297 · Prompt templates

@@ -260,6 +260,9 @@ pub const ROWS: &[Row] = &[
     ("progress.setStudentOptions", r#"{"studentId":"$ELI","enabled":false}"#, [A, D, D, D]),
     ("progress.studentView", r#"{"studentId":"$ELI"}"#, [A, A, A, D]),
     // drafts inbox (guardians only)
+    // ai.run.*: an unknown run is "not found" for everyone (counted as allowed); owners only see theirs.
+    ("ai.run.poll", r#"{"runId":"missing"}"#, [A, A, A, A]),
+    ("ai.run.cancel", r#"{"runId":"missing"}"#, [A, A, A, A]),
     ("draft.list", "{}", [A, D, D, D]),
     ("draft.get", r#"{"id":"missing"}"#, [A, D, D, D]),
     ("draft.accept", r#"{"id":"missing"}"#, [A, D, D, D]),

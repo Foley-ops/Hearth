@@ -66,6 +66,7 @@ pub async fn propose(
         target_type: entity.to_string(),
         target_id,
         payload: json!({ "op": op, "data": data }),
+        provenance: None,
     };
     Ok(crate::drafts::create(pool, household_id, d).await?)
 }

@@ -19,6 +19,7 @@ use serde::{Deserialize, Serialize};
 
 pub mod anthropic;
 pub mod features;
+pub mod gateway;
 mod http;
 pub mod key;
 #[cfg(feature = "keychain")]
@@ -31,6 +32,8 @@ pub mod probe;
 pub mod provider;
 pub mod providers;
 pub mod pseudo;
+pub mod router;
+pub mod runs;
 pub mod secrets;
 mod sse;
 #[cfg(test)]

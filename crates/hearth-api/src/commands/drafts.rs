@@ -115,6 +115,7 @@ mod tests {
             target_type: target.into(),
             target_id: None,
             payload,
+            provenance: None,
         };
         drafts::create(&k.app.pool, &k.guardian.household_id, d).await.unwrap()
     }

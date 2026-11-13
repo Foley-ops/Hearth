@@ -122,24 +122,37 @@ pub async fn probe_model(
     model_id: &str,
 ) -> CoreResult<Caps> {
     actor.require_guardian()?;
+    probe_inner(pool, secrets, factory, &actor.household_id, &format!("user:{}", actor.user_id), model_id).await
+}
+
+/// The probe without the guardian check, for the gateway's probe on first use (AI_INTEGRATION
+/// §4.1), which runs inside a call the policy already allowed.
+pub(in crate::ai) async fn probe_inner(
+    pool: &Pool,
+    secrets: &dyn SecretStore,
+    factory: &dyn ProviderFactory,
+    household_id: &str,
+    log_actor: &str,
+    model_id: &str,
+) -> CoreResult<Caps> {
     let (provider_id, name, _caps): Load = sqlx::query_as(
         "SELECT m.provider_id, m.name, m.caps_json FROM ai_model m JOIN ai_provider p ON p.id = m.provider_id
          WHERE m.id=? AND p.household_id=?",
     )
     .bind(model_id)
-    .bind(&actor.household_id)
+    .bind(household_id)
     .fetch_optional(pool)
     .await?
     .ok_or_else(|| CoreError::not_found("AI model"))?;
-    let row = providers::get(pool, &actor.household_id, &provider_id).await?;
+    let row = providers::get(pool, household_id, &provider_id).await?;
     let key = match &row.secret_ref {
-        Some(r) => secrets.get(&actor.household_id, r).await?,
+        Some(r) => secrets.get(household_id, r).await?,
         None => None,
     };
     let provider = factory.open(&row, key).await?;
     let rec = CallRecord {
-        household_id: &actor.household_id,
-        actor: format!("user:{}", actor.user_id),
+        household_id,
+        actor: log_actor.to_string(),
         feature_key: Some("probe"),
         mcp_app_id: None,
         data_class: DataClass::D0,

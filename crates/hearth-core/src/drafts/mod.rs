@@ -35,6 +35,8 @@ pub struct NewDraft {
     pub target_type: String,
     pub target_id: Option<String>,
     pub payload: Value,
+    /// Where an AI answer came from (provider, model, prompt version, input hash).
+    pub provenance: Option<crate::ai::gateway::Provenance>,
 }
 
 /// Store a pending draft; returns its id.
@@ -45,8 +47,9 @@ pub async fn create(pool: &Pool, household_id: &str, d: NewDraft) -> CoreResult<
     }
     let id = ids::new_id();
     sqlx::query(
-        "INSERT INTO ai_draft (id, household_id, feature_key, target_type, target_id, payload_json, status, created_at, source, plugin_id)
-         VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?)",
+        "INSERT INTO ai_draft (id, household_id, feature_key, target_type, target_id, payload_json, status, created_at, source, plugin_id,
+           provider_id, model, prompt_version, input_hash)
+         VALUES (?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, ?, ?, ?, ?)",
     )
     .bind(&id)
     .bind(household_id)
@@ -57,6 +60,10 @@ pub async fn create(pool: &Pool, household_id: &str, d: NewDraft) -> CoreResult<
     .bind(time::now_iso())
     .bind(d.source.as_str())
     .bind(&d.plugin_id)
+    .bind(d.provenance.as_ref().map(|p| &p.provider_id))
+    .bind(d.provenance.as_ref().map(|p| &p.model))
+    .bind(d.provenance.as_ref().and_then(|p| p.prompt_version.as_ref()))
+    .bind(d.provenance.as_ref().map(|p| &p.input_hash))
     .execute(pool)
     .await?;
     Ok(id)
