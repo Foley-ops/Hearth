@@ -17,6 +17,7 @@ pub struct Config {
     pub calendar: Calendar,
     pub ai: Ai,
     pub backup: Backup,
+    pub community: Community,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -55,6 +56,15 @@ pub struct Calendar {
 #[serde(default)]
 pub struct OAuthApp {
     pub client_id: String,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Community {
+    /// Matrix homeserver for the guardian community (https://…). Empty hides the community.
+    pub homeserver: String,
+    /// The discovery service (`hearth-discovery`) base URL. Empty hides parent search.
+    pub discovery_url: String,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
@@ -157,6 +167,7 @@ mod tests {
         let env = |k: &str| match k {
             "HEARTH_SERVER_PORT" => Some("9100".to_string()),
             "HEARTH_CALENDAR_GOOGLE_CLIENT_ID" => Some("abc".to_string()),
+            "HEARTH_COMMUNITY_HOMESERVER" => Some("https://matrix.example.org".to_string()),
             _ => None,
         };
         let c = Config::from_toml_with_env(text, &env).unwrap();
@@ -164,6 +175,7 @@ mod tests {
         assert_eq!(c.server.bind, "127.0.0.1");
         assert_eq!(c.feeds.url, "https://example.invalid/feeds");
         assert_eq!(c.calendar.google.client_id, "abc");
+        assert_eq!(c.community.homeserver, "https://matrix.example.org");
         assert_eq!(c.backup.keep_daily, 14);
         let bad = Config::from_toml_with_env("", &|k| (k == "HEARTH_SERVER_PORT").then(|| "lots".to_string()));
         assert!(bad.is_err());

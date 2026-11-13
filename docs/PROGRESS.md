@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, fill in the drift checklist from `IDEA.md` §7.
 
-**Current step:** S219
+**Current step:** S220
 
 ## Steps
 
@@ -275,7 +275,7 @@ Update after every step: tick the box, add the commit hash. At each phase gate, 
 - [x] S216 · Demo assessment pack — 651b009
 - [x] S217 · Transcript PDF — d07a8d6
 - [x] S218 · Shareable structure packs — 7510d30
-- [ ] S219 · v0.3 gate
+- [x] S219 · v0.3 gate — 1adea22
 
 ### Phase 17 — v0.4: community and code plugins
 
