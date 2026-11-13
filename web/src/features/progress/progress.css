@@ -27,3 +27,37 @@
 .progress-page .chart-card > figure {
   width: 100%;
 }
+
+.progress-page .flag-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+  gap: 12px;
+}
+
+.progress-page .flag-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border-left: 4px solid var(--status-danger-fg);
+}
+
+.progress-page .flag-card h3 {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.progress-page .flag-card p {
+  margin: 0;
+}
+
+.progress-page .all-clear {
+  background: var(--status-success-bg);
+  color: var(--status-success-fg);
+  border-radius: 8px;
+  padding: 12px 14px;
+}
+
+.progress-page .flag-waiting summary {
+  cursor: pointer;
+  margin-bottom: 8px;
+}

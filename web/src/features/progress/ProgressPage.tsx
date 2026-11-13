@@ -1,36 +1,14 @@
-import { useState, type ReactNode } from 'react';
+import type { ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
 import { useCommand } from '../../api/hooks';
 import type { Student } from '../../api/types';
-import { Avatar, Button, EmptyState, SegmentedControl } from '../../components';
+import { Avatar, EmptyState, SegmentedControl } from '../../components';
 import { t } from '../../i18n';
 import { PluginReports } from '../plugins/ui/PluginSlot';
+import { ProgressSection } from './cards';
+import { DEFAULT_PARTS } from './parts';
 import type { Range, Summary } from './types';
 import './progress.css';
-
-/** A titled section of the page (Reading, Textbooks, Grades, Habits). */
-export function ProgressSection({ id, title, children }: { id: string; title: string; children: ReactNode }) {
-  return (
-    <section className="progress-section" aria-labelledby={`${id}-h`} id={id}>
-      <h2 id={`${id}-h`}>{title}</h2>
-      {children}
-    </section>
-  );
-}
-
-/** A chart card with its "What am I looking at?" sentence. */
-export function ChartCard({ explain, children }: { explain: string; children: ReactNode }) {
-  const [open, setOpen] = useState(false);
-  return (
-    <div className="card chart-card">
-      {children}
-      <Button variant="link" size="small" aria-expanded={open} onClick={() => setOpen(!open)}>
-        {t('progress.whatIsThis')}
-      </Button>
-      {open && <p className="small muted">{explain}</p>}
-    </div>
-  );
-}
 
 /** The parts of the page; each later step fills one in. */
 export interface ProgressParts {
@@ -51,7 +29,7 @@ function termWeeks(s: Summary): string | null {
 }
 
 /** `/progress` (PROGRESS_ANALYTICS §5; Progress.dc.html): one student at a time, by range. */
-export function ProgressPage({ parts = {} }: { parts?: ProgressParts }) {
+export function ProgressPage({ parts = DEFAULT_PARTS }: { parts?: ProgressParts }) {
   const [params, setParams] = useSearchParams();
   const students = useCommand<Student[]>('student.list', {});
   const active = (students.data ?? []).filter((s) => !s.archived);

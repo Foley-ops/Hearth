@@ -1258,6 +1258,19 @@
     "grades": "Grades",
     "habits": "Habits",
     "whatIsThis": "What am I looking at?",
-    "noStudents": "Add a student to see their progress."
+    "noStudents": "Add a student to see their progress.",
+    "external": "Tests",
+    "thisWeek": "This week",
+    "rule": "Rule: {rule}",
+    "showChart": "Show chart",
+    "explain": "Explain (AI)",
+    "snooze": "Snooze 2 weeks",
+    "snoozed": "Snoozed for two weeks.",
+    "dismiss": "Dismiss",
+    "dismissed": "Dismissed. It comes back only if this changes and happens again.",
+    "markHarder": "It's a harder or longer book",
+    "markedHarder": "Marked as a harder or longer book.",
+    "allClear": "Nothing unusual for {name}. Everything is within their usual range.",
+    "moreFlags": "{n} more to look at"
   }
 }

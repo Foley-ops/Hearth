@@ -1,0 +1,93 @@
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { expect, test, vi } from 'vitest';
+import { axeViolations } from '../../test/axe';
+import { fixtures, renderAt, signedInGuardian } from '../../test/render';
+import { chartId, FlagCards } from './FlagCards';
+import type { StoredFlag } from './types';
+
+const eli = fixtures.students.find((s) => s.id === 'eli')!;
+
+export function flag(over: Partial<StoredFlag> = {}): StoredFlag {
+  return {
+    id: 'f1',
+    studentId: 'eli',
+    status: 'active',
+    raisedAt: '2026-11-12T15:00:00Z',
+    snoozedUntil: null,
+    rule: 'section_slowdown',
+    metric: 'B1',
+    subject: 'tb1',
+    title: 'Section 4.2 took about 2.3 times as long as usual',
+    detail: 'About 96 active minutes. Eli’s typical section in Prealgebra takes 41 minutes.',
+    ruleText: 'section time > 2 × median, or the latest 3 above the 75th percentile; 5+ sections',
+    severity: 2,
+    numbers: { minutes: 96, median: 41 },
+    thresholds: { factor: 2 },
+    from: '2026-11-10',
+    to: '2026-11-11',
+    ...over,
+  };
+}
+
+test('a flag card states the finding, its numbers and rule; dismiss and snooze', async () => {
+  const calls = signedInGuardian({ 'progress.dismissFlag': {}, 'progress.snoozeFlag': {} });
+  const { container } = renderAt(<FlagCards flags={{ shown: [flag()], waiting: [] }} student={eli} />);
+  const card = screen.getByRole('article', { name: 'Section 4.2 took about 2.3 times as long as usual' });
+  expect(within(card).getByText('Textbooks')).toBeInTheDocument();
+  expect(within(card).getByText(/takes 41 minutes/)).toBeInTheDocument();
+  expect(within(card).getByText(/^Rule: section time > 2 × median/)).toBeInTheDocument();
+  expect(within(card).queryByRole('button', { name: 'Explain (AI)' })).toBeNull(); // AI is off
+  expect(await axeViolations(container)).toEqual([]);
+  fireEvent.click(within(card).getByRole('button', { name: /^Snooze 2 weeks/ }));
+  await waitFor(() => expect(calls.find((c) => c.command === 'progress.snoozeFlag')?.payload).toEqual({ id: 'f1' }));
+  fireEvent.click(within(card).getByRole('button', { name: /^Dismiss/ }));
+  await waitFor(() => expect(calls.find((c) => c.command === 'progress.dismissFlag')?.payload).toEqual({ id: 'f1' }));
+});
+
+test('"Show chart" scrolls to the chart the flag belongs to', () => {
+  signedInGuardian({});
+  const target = document.createElement('div');
+  target.id = chartId('B1', 'tb1');
+  const scroll = vi.fn();
+  target.scrollIntoView = scroll;
+  document.body.appendChild(target);
+  renderAt(<FlagCards flags={{ shown: [flag()], waiting: [] }} student={eli} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Show chart' }));
+  expect(scroll).toHaveBeenCalled();
+  target.remove();
+});
+
+test('"Explain (AI)" shows only when AI is on', () => {
+  signedInGuardian({});
+  const onExplain = vi.fn();
+  renderAt(<FlagCards flags={{ shown: [flag()], waiting: [] }} student={eli} aiEnabled onExplain={onExplain} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Explain (AI)' }));
+  expect(onExplain).toHaveBeenCalledWith(expect.objectContaining({ id: 'f1' }));
+});
+
+test('a long-book flag can be answered with "harder or longer book"', async () => {
+  const calls = signedInGuardian({ 'reading.setHarder': {} });
+  const f = flag({ rule: 'long_book', metric: 'A1', subject: 'entry9', title: 'Hatchet took 40 days' });
+  renderAt(<FlagCards flags={{ shown: [f], waiting: [] }} student={eli} />);
+  fireEvent.click(screen.getByRole('button', { name: "It's a harder or longer book" }));
+  await waitFor(() =>
+    expect(calls.find((c) => c.command === 'reading.setHarder')?.payload).toEqual({ id: 'entry9', harder: true }),
+  );
+});
+
+test('at most three shown, the rest waiting; an all-clear when there are none', async () => {
+  signedInGuardian({});
+  const shown = [flag({ id: 'a' }), flag({ id: 'b', title: 'Two' }), flag({ id: 'c', title: 'Three' })];
+  const { unmount } = renderAt(
+    <FlagCards flags={{ shown, waiting: [flag({ id: 'd', title: 'Four' })] }} student={eli} />,
+  );
+  expect(screen.getAllByRole('article')).toHaveLength(4); // the waiting one is in the closed list
+  expect(screen.getByText('1 more to look at')).toBeInTheDocument();
+  unmount();
+  const { container } = renderAt(<FlagCards flags={{ shown: [], waiting: [] }} student={eli} />);
+  expect(screen.getByText('Nothing unusual for Eli. Everything is within their usual range.')).toHaveAttribute(
+    'role',
+    'status',
+  );
+  expect(await axeViolations(container)).toEqual([]);
+});
