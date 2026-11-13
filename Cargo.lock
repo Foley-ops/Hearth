@@ -1861,7 +1861,7 @@ dependencies = [
 
 [[package]]
 name = "hearth-api"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "base64 0.23.1",
  "chrono",
@@ -1875,7 +1875,7 @@ dependencies = [
 
 [[package]]
 name = "hearth-cli"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "chrono",
@@ -1890,7 +1890,7 @@ dependencies = [
 
 [[package]]
 name = "hearth-core"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "ammonia",
  "argon2",
@@ -1930,7 +1930,7 @@ dependencies = [
 
 [[package]]
 name = "hearth-desktop"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "hearth-api",
  "hearth-core",
@@ -1948,7 +1948,7 @@ dependencies = [
 
 [[package]]
 name = "hearth-feedwatch"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
@@ -1968,7 +1968,7 @@ dependencies = [
 
 [[package]]
 name = "hearth-server"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "axum",

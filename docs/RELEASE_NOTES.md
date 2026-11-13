@@ -1,5 +1,17 @@
 # Release notes
 
+## v0.3.0
+
+**Self-hosting.** A multi-stage `Dockerfile` and `docker-compose.yml` run `hearth-server` with the web app and a data volume (CI builds the image). A `postgres` cargo feature ships the schema translated for PostgreSQL 17 and checked in CI; the services themselves still run on SQLite (see DEFERRED.md).
+
+**External results.** Record MAP Growth, i-Ready, CAT or publisher placement results (date, scale score, percentile, the score report attached) and see each child’s scale scores over time (Gradebook → Assessments).
+
+**Placement checks.** Educator-authored assessment packs (YAML, validated against a published JSON Schema) are delivered one section at a time in the student portal: multiple choice, numeric, short text, upload and read-aloud items, with branching by section score. Parent-scored items wait for you; the report shows a skills profile and the pack’s placement. A small **Demo Math Check** pack shows how it works and is labeled "Demo only, not for placement" everywhere; real packs need educators.
+
+**Transcript.** Courses, final grades and credits by school year (filled from the gradebook; you set grades and credits) and a transcript PDF.
+
+**Shared textbook structures.** Export a textbook’s structure as a shareable `.hpack` marked unreviewed or "checked against my copy"; imports show the review status. Answer keys and book text are refused in packs.
+
 ## v0.2.0
 
 **Calendars.** Two-way sync with Google Calendar, Microsoft 365 and CalDAV (iCloud, Fastmail, Nextcloud): Hearth's blocks are pushed, other calendars' events come in as dashed read-only ghosts you can **Adopt**. Incremental (sync tokens and etags). Google and Microsoft need an app registration (see DEFERRED.md); until then they show "Not configured" and nothing is attempted. Settings → Calendars also shows the read-only ICS feed links with copy and rotate.

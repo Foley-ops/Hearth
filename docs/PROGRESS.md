@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, fill in the drift checklist from `IDEA.md` §7.
 
-**Current step:** S218
+**Current step:** S219
 
 ## Steps
 
@@ -274,7 +274,7 @@ Update after every step: tick the box, add the commit hash. At each phase gate, 
 - [x] S215 · Scoring and placement report — 7b21b2e
 - [x] S216 · Demo assessment pack — 651b009
 - [x] S217 · Transcript PDF — d07a8d6
-- [ ] S218 · Shareable structure packs
+- [x] S218 · Shareable structure packs — 7510d30
 - [ ] S219 · v0.3 gate
 
 ### Phase 17 — v0.4: community and code plugins
@@ -553,6 +553,21 @@ Gate: S209  Date: 2026-11-12
 9 every feature traces to R1–R21 / non-negotiables: yes
 10 everything exportable: yes
 Notes: v0.2 gate. CHECK_E2E=1 scripts/check.sh passes (Rust tests incl. calendar adapters against mocked HTTP and a CalDAV fixture responder, plugins, library, link checker; 134 component tests; 11 Playwright specs incl. a11y on desktop/tablet/phone over /library, /plugins and /settings/calendars). Q1/Q2: calendar sync and link checks only run when a guardian connects an account or opens the library's packs; OAuth providers are 'Not configured' without an app registration, so nothing is attempted; tokens and app passwords stay local and are excluded from exports. Q3: calendar, pack and library commands are guardian/adult only (matrix). Q6: overlay dates from packs are labeled with the pack; program windows still come only from the signed feed. Q7: structure files in packs are validated (text keys refused). Q8: Library follows Library.dc.html (header line, tabs, search, subject chips, cards with cost pill/tags/link status/Add to a course/Open; research categories with counts, Peer-reviewed only, evidence and design chips, empty-category message). Q9: R3 two-way calendars, library and plugins are in PROJECT's v0.2 row. Q10: new tables (course_resource) export via the generic exporter; compliance drafts and packs are files. Versions bumped to 0.2.0.
+```
+
+```
+Gate: S219  Date: 2026-11-12
+1 offline ok: yes
+2 data local unless guardian enabled sync: yes
+3 students blocked from siblings/guardian data: yes
+4 every student feature works in browser + tablet, no phone: yes
+5 schedule changes by drag and drop, undoable: yes
+6 program dates from feed/pack with source + last checked: yes
+7 no textbook text or problems stored or shipped: yes
+8 screens match mockups: yes
+9 every feature traces to R1–R21 / non-negotiables: yes
+10 everything exportable: yes
+Notes: v0.3 gate. CHECK_E2E=1 scripts/check.sh passes (Rust incl. assessment pack schema/semantic validation, branching engine, skills profile/placement, demo pack end to end, transcript PDF, structure .hpack round trip with answer keys absent, Postgres schema sync; component tests; 12 Playwright specs incl. a new assessment.spec at tablet size and a11y over /assessments and /transcript). Q1/Q2: nothing new leaves the machine; Docker and Postgres are opt-in self-hosting. Q3: students see only their own attempts (matrix rows with $ELI_ATTEMPT; sibling gets 403; attachment ownership checked for assessment uploads); answers, rubrics and reports are adult-only. Q4: the check-in screen runs in the browser/tablet portal. Q7: structure packs refuse book-text and answer-key keys; assessment items are pack-authored (demo pack is the project's own fictional text). Q8: no mockups exist for Assessments, the report or Transcript; they reuse the existing page header, cards, pills and tables. Q9: R9 (testing for progress/placement, v0.3 fixed-form) and v0.3 row (Docker, assessment phase B, transcript PDFs, structure packs with review). Q10: new tables export via the generic exporter; packs are files. Postgres repository layer and educator content are in DEFERRED. Versions bumped to 0.3.0.
 ```
 
 ## Noticed (not in the current step)

@@ -81,6 +81,12 @@ Star any submission or photo (**☆ Star to portfolio**) or save a note from Tod
 
 **Calendar feeds:** subscribe to a household or per-child calendar (ICS) from your phone's calendar app; you can rotate the link at any time.
 
+### Assessments and transcripts
+
+Gradebook → **Assessments** keeps results from outside tests (scale score, percentile, the score report) and charts them over time. Install an assessment pack from Plugins to give a placement check: pick the child and **Give to…**; it appears on their My Work. Answers to written, upload and read-aloud items wait for you under **Needs your scoring**; then the report shows the skills profile and the pack’s placement. The bundled Demo Math Check is only a demonstration and says so.
+
+Portfolio → **Transcript** lists courses, final grades and credits by school year. **Add this year’s courses** copies your courses with their gradebook averages; set each final grade and the credits you award, then **Build transcript PDF**.
+
 ## 9. Backups and moving your data
 
 Hearth makes a backup every day (the database plus every photo and file) and keeps the last 14 days. **Settings → Backup** lets you choose the folder (an external drive or a synced folder is a good idea), change how many to keep, **Back up now**, and **Restore…** any backup after previewing what would change. A restore first saves a backup of how things are now.

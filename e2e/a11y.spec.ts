@@ -72,6 +72,8 @@ for (const [label, viewport] of Object.entries(VIEWPORTS)) {
       '/library',
       '/review/missing',
       `/portfolio/${eli}`,
+      `/transcript/${eli}`,
+      '/assessments',
       '/settings/students',
       '/settings/terms',
       '/settings/courses',
