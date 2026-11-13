@@ -31,10 +31,15 @@ pub async fn startup(config_dir: &Path, data_dir: &Path) -> CoreResult<Arc<App>>
 /// AI keys go to the OS keychain once `run` has installed it; otherwise (no keychain, or tests) to
 /// the encrypted file beside the data, and Settings → AI says which.
 pub fn secret_store(config: &Config) -> Arc<dyn hearth_core::ai::SecretStore> {
+    let file = Arc::new(hearth_core::ai::FileSecrets::new(&config.data_dir(), false));
     if hearth_core::ai::keychain::installed() {
-        Arc::new(hearth_core::ai::keychain::KeychainSecrets)
+        // Keys saved on a run without a keychain are still read, and deleted with their household.
+        Arc::new(hearth_core::ai::secrets::LayeredSecrets {
+            primary: Arc::new(hearth_core::ai::keychain::KeychainSecrets),
+            fallback: file,
+        })
     } else {
-        Arc::new(hearth_core::ai::FileSecrets::new(&config.data_dir(), false))
+        file
     }
 }
 

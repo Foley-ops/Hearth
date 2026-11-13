@@ -175,6 +175,7 @@ pub(crate) mod tests {
             student_enabled: false,
             subjects: &[],
             hosted: false,
+            feature_plugin: None,
             candidate: Candidate { model_id: "", locality: Locality::Local, caps: None, chosen: false },
         }
     }

@@ -62,8 +62,43 @@ pub async fn save_setting(pool: &Pool, actor: &Actor, key: &str, s: &FeatureSett
     if s.monthly_budget_cents.is_some_and(|b| b < 0) {
         return Err(CoreError::invalid("monthlyBudgetCents", "A budget cannot be negative"));
     }
-    if key.strip_prefix("plugin:").is_none() && super::features::lookup(key).is_none() {
-        return Err(CoreError::invalid("feature", "Unknown AI feature"));
+    // A feature from the list, or "plugin:<id>" for an installed plugin granted ai:complete.
+    match key.strip_prefix("plugin:") {
+        Some(id) => {
+            let granted: Option<String> =
+                sqlx::query_scalar("SELECT granted_json FROM plugin_install WHERE household_id=? AND plugin_id=?")
+                    .bind(&actor.household_id)
+                    .bind(id)
+                    .fetch_optional(pool)
+                    .await?;
+            let ok = granted
+                .and_then(|g| serde_json::from_str::<Vec<String>>(&g).ok())
+                .is_some_and(|g| g.iter().any(|c| c == "ai:complete"));
+            if id.is_empty() || !ok {
+                return Err(CoreError::invalid("feature", "That plugin is not installed with permission to use AI"));
+            }
+        }
+        None => {
+            let listed = super::features::FEATURES.iter().any(|f| f.key == key);
+            #[cfg(test)]
+            let listed = listed || super::features::TEST_FEATURES.iter().any(|f| f.key == key);
+            if !listed {
+                return Err(CoreError::invalid("feature", "Unknown AI feature"));
+            }
+        }
+    }
+    // A chosen model must be one of this household's.
+    if let Some(m) = &s.model_id {
+        let mine: Option<String> = sqlx::query_scalar(
+            "SELECT m.id FROM ai_model m JOIN ai_provider p ON p.id = m.provider_id WHERE m.id=? AND p.household_id=?",
+        )
+        .bind(m)
+        .bind(&actor.household_id)
+        .fetch_optional(pool)
+        .await?;
+        if mine.is_none() {
+            return Err(CoreError::invalid("modelId", "Choose one of your own AI models"));
+        }
     }
     sqlx::query(
         "INSERT INTO ai_feature_setting (feature_key, household_id, enabled, model_id, allow_cloud_class, monthly_budget_cents)
@@ -145,6 +180,8 @@ pub struct PolicyInput<'a> {
     /// The students whose data is in the request.
     pub subjects: &'a [String],
     pub hosted: bool,
+    /// For a plugin's call, the plugin whose switch this is.
+    pub feature_plugin: Option<&'a str>,
     pub candidate: Candidate<'a>,
 }
 
@@ -214,21 +251,20 @@ impl Denial {
 
 /// Whether this candidate model may be used for this call.
 pub fn decide(i: &PolicyInput) -> Result<(), Denial> {
-    // 1. On.
-    if !i.setting.enabled {
-        return Err(Denial::FeatureOff);
-    }
-    // 2. Audience.
+    // Who may ask comes first, so nobody learns whether a feature they cannot use is on.
     let actor = i.requester.actor();
     match (i.spec.audience, i.requester) {
-        (Audience::Plugin, Requester::Plugin { actor, .. }) if !actor.is_student() => {}
+        // A plugin runs only on its own switch.
+        (Audience::Plugin, Requester::Plugin { actor, plugin_id })
+            if !actor.is_student() && i.feature_plugin == Some(plugin_id.as_str()) => {}
         (Audience::Plugin, _) | (_, Requester::Plugin { .. }) => return Err(Denial::WrongAudience),
         (Audience::Student, Requester::User(a)) if a.is_student() => {
             if !i.student_enabled {
                 return Err(Denial::StudentOff);
             }
-            let own = a.student_id.as_deref();
-            if i.subjects.iter().any(|s| Some(s.as_str()) != own) {
+            // A student feature names whose work it carries, and it must be the student's own.
+            let Some(own) = a.student_id.as_deref() else { return Err(Denial::NotOwnWork) };
+            if i.subjects.is_empty() || i.subjects.iter().any(|s| s != own) {
                 return Err(Denial::NotOwnWork);
             }
         }
@@ -236,6 +272,10 @@ pub fn decide(i: &PolicyInput) -> Result<(), Denial> {
         (_, Requester::User(a)) if a.is_student() => return Err(Denial::WrongAudience),
         (Audience::Guardian, _) if !actor.is_guardian() => return Err(Denial::WrongAudience),
         _ => {}
+    }
+    // On.
+    if !i.setting.enabled {
+        return Err(Denial::FeatureOff);
     }
     // 3–5. Where the data may go.
     let class = i.class.max(i.spec.class);
@@ -292,6 +332,7 @@ mod tests {
         locality: Locality,
         caps: Option<Caps>,
         chosen: bool,
+        plugin_switch: &'static str,
         want: Result<(), Denial>,
     }
 
@@ -307,6 +348,7 @@ mod tests {
             locality,
             caps: Some(Caps { tools: true, json_schema: true, images: true, ..Default::default() }),
             chosen: false,
+            plugin_switch: "p",
             want,
         }
     }
@@ -383,6 +425,30 @@ mod tests {
                 caps: Some(Caps::default()),
                 ..row("test_json", on(None), Local, Err(Denial::MissingCaps(vec![Cap::JsonSchema])))
             },
+            // A student feature must name whose work it carries.
+            Row {
+                requester: student("eli"),
+                student_on: true,
+                ..row("test_student", on(None), Local, Err(Denial::NotOwnWork))
+            },
+            Row {
+                requester: Requester::User(actor(Role::Student, None)),
+                student_on: true,
+                subjects: eli(),
+                ..row("test_student", on(None), Local, Err(Denial::NotOwnWork))
+            },
+            // A plugin runs only on its own switch.
+            Row {
+                requester: plugin(Role::Guardian),
+                plugin_switch: "another",
+                ..row("plugin", on(Some(D2)), Cloud, Err(Denial::WrongAudience))
+            },
+            // Who may ask is checked before whether the feature is on.
+            Row {
+                requester: student("eli"),
+                setting: FeatureSetting::default(),
+                ..row("test_guardian", on(None), Local, Err(Denial::WrongAudience))
+            },
             // Hosted
             Row { hosted: true, ..row("test_guardian", on(Some(D2)), Cloud, Err(Denial::HostedConsentRequired)) },
             Row { hosted: true, ..row("test_echo", on(Some(D1)), Cloud, Ok(())) },
@@ -398,6 +464,7 @@ mod tests {
                 student_enabled: r.student_on,
                 subjects: &r.subjects,
                 hosted: r.hosted,
+                feature_plugin: (r.feature == "plugin").then_some(r.plugin_switch),
                 candidate: Candidate { model_id: "m", locality: r.locality, caps: r.caps.as_ref(), chosen: r.chosen },
             });
             assert_eq!(got, r.want, "row {n}: {} {:?} {:?}", r.feature, r.locality, r.setting);
@@ -423,8 +490,21 @@ mod tests {
         let co = Actor { role: Role::Coteacher, ..w.actor.clone() };
         let ok = FeatureSetting { enabled: true, allow_cloud: Some(DataClass::D1), ..Default::default() };
         assert!(matches!(save_setting(&pool, &co, "rubric", &ok).await, Err(CoreError::Forbidden(_))));
-        assert!(save_setting(&pool, &w.actor, "no_such_feature", &ok).await.is_err());
+        for bad in ["no_such_feature", "plugin", "probe", "plugin:", "plugin:not.installed"] {
+            assert!(save_setting(&pool, &w.actor, bad, &ok).await.is_err(), "{bad}");
+        }
+        let elsewhere = FeatureSetting { model_id: Some("someone-elses-model".into()), ..ok.clone() };
+        assert!(save_setting(&pool, &w.actor, "rubric", &elsewhere).await.is_err());
         save_setting(&pool, &w.actor, "rubric", &ok).await.unwrap();
+        // An installed plugin with ai:complete can be switched on.
+        sqlx::query(
+            "INSERT INTO plugin_install (household_id, plugin_id, api, kind, version, name, manifest_json, package_blob, granted_json, installed_at, updated_at)
+             VALUES (?, 'org.example.x', '1', 'code', '1.0.0', 'X', '{}', 'blob', '[\"ai:complete\"]', 'now', 'now')",
+        )
+        .bind(&h)
+        .execute(&pool)
+        .await
+        .unwrap();
         save_setting(&pool, &w.actor, "plugin:org.example.x", &ok).await.unwrap();
         assert_eq!(load_setting(&pool, &h, "rubric").await.unwrap(), ok);
         // A "D3" stored by hand still reads as local only.

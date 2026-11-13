@@ -29,6 +29,7 @@ use super::router::{self, RouteRow};
 use super::runs::{RunHub, RunSink};
 use super::secrets::SecretStore;
 use super::types::*;
+use super::validate::{self, Fallback};
 use crate::db::Pool;
 use crate::{CoreError, CoreResult, household, time};
 
@@ -46,9 +47,10 @@ pub enum PromptInput {
 pub enum OutputSpec {
     Text,
     /// JSON matching this schema (sent natively to models that support it, otherwise described in
-    /// the system prompt).
+    /// the system prompt), checked, repaired once, then the fallback.
     Json {
         schema: Value,
+        fallback: Fallback,
     },
 }
 
@@ -154,19 +156,13 @@ fn rec<'a>(
     }
 }
 
-fn strip_fences(t: &str) -> &str {
-    let t = t.trim();
-    let t = t.strip_prefix("```json").or_else(|| t.strip_prefix("```")).unwrap_or(t);
-    t.strip_suffix("```").unwrap_or(t).trim()
-}
-
 impl Gateway {
     pub fn new(pool: Pool, secrets: Arc<dyn SecretStore>, hosted: bool) -> Self {
         Gateway {
             runs: RunHub::new(pool.clone()),
             pool,
             secrets,
-            factory: RwLock::new(Arc::new(HttpProviderFactory)),
+            factory: RwLock::new(Arc::new(HttpProviderFactory { hosted })),
             hosted,
             #[cfg(test)]
             tamper: RwLock::new(None),
@@ -209,6 +205,10 @@ impl Gateway {
             student_enabled: student_on,
             subjects: &call.subjects,
             hosted: self.hosted,
+            feature_plugin: match &call.feature {
+                FeatureRef::Plugin { plugin_id } => Some(plugin_id.as_str()),
+                FeatureRef::Spec(_) => None,
+            },
             candidate: Candidate { model_id: "", locality: super::Locality::Local, caps: None, chosen: false },
         };
         let mut rows = router::load_routes(&self.pool, &h).await?;
@@ -245,149 +245,110 @@ impl Gateway {
         let source = serde_json::to_string(&(system, messages, &call.tools)).unwrap_or_default();
         let roster = Roster::load(&self.pool, &h, time::today(household::get(&self.pool, &h).await?.tz())).await?;
         let pseudo = Pseudonymizer::new(&roster, &source);
+        // A structured answer's schema is checked before any call.
+        let validator = match &call.output {
+            OutputSpec::Json { schema, .. } => Some(validate::compile(schema)?),
+            OutputSpec::Text => None,
+        };
+        let c = Attempt {
+            h: &h,
+            log_actor: &log_actor,
+            setting_key: &setting_key,
+            class,
+            deadline: call.deadline,
+            pseudo: &pseudo,
+            prompt_key: format!("{}@0", spec.key),
+        };
+        let stream_to = sink.filter(|_| spec.stream && call.stream && matches!(call.output, OutputSpec::Text));
 
         let mut last: Option<AiError> = None;
         for route in &routes {
-            let caps = route.caps.clone().unwrap_or_default();
-            let mut req = ChatRequest {
-                meta: RequestMeta { prompt_key: format!("{}@0", spec.key), feature_key: setting_key.clone() },
-                model: route.model.clone(),
-                system: system.clone(),
-                messages: messages.clone(),
-                tools: call.tools.clone(),
-                output: OutputFormat::Text,
-                max_tokens: call.max_tokens,
-                timeout: DEFAULT_TIMEOUT,
+            let schema = match &call.output {
+                OutputSpec::Json { schema, .. } => Some(schema),
+                OutputSpec::Text => None,
             };
-            if let OutputSpec::Json { schema } = &call.output {
-                if caps.json_schema {
-                    req.output = OutputFormat::JsonSchema { name: "output".into(), schema: schema.clone() };
-                } else {
-                    let note = format!("Answer with JSON only, matching this JSON Schema:\n{schema}");
-                    req.system = Some(match &req.system {
-                        Some(s) => format!("{s}\n\n{note}"),
-                        None => note,
-                    });
-                }
-            }
-            pseudo.mask_request(&mut req);
-            #[cfg(test)]
-            if let Some(t) = *self.tamper.read().expect("tamper") {
-                t(&mut req);
-            }
-            let masked = serde_json::to_string(&req).unwrap_or_default();
-            if pseudo.scanner().find(&masked).is_some() {
-                ledger::record(
-                    &self.pool,
-                    &rec(&h, &log_actor, &setting_key, class, Some(&route.provider.id), Some(&route.model)),
-                    "blocked_pii",
-                )
-                .await?;
-                return Err(CoreError::Unavailable(
-                    "Hearth stopped this AI request because it still contained private details.".into(),
-                ));
-            }
-            let hash = input_hash(&setting_key, None, &route.provider.id, &req);
-
-            // The deadline, if any, bounds the whole call.
-            let now = Instant::now();
-            if let Some(d) = call.deadline {
-                if d <= now {
+            let req = c.request(route, system, messages, &call.tools, schema, call.max_tokens);
+            let (id, result, hash) = match self.send(&c, route, req.clone(), stream_to, sink).await? {
+                Sent::Expired => {
                     last = Some(AiError::Timeout);
                     break;
                 }
-                req.timeout = req.timeout.min(d - now);
-            }
-            let id = ledger::begin(
-                &self.pool,
-                &rec(&h, &log_actor, &setting_key, class, Some(&route.provider.id), Some(&route.model)),
-            )
-            .await?;
-            if let Some(s) = sink {
-                s.set_call(Some(id.clone()));
-            }
-            let key = match &route.provider.secret_ref {
-                Some(r) => self.secrets.get(&h, r).await?,
-                None => None,
+                Sent::Done(id, result, hash) => (id, result, hash),
             };
-            let provider = match self.factory().open(&route.provider, key).await {
-                Ok(p) => p,
-                Err(e) => {
-                    ledger::finish(&self.pool, &id, "unreachable", Usage::default()).await?;
-                    return Err(e);
-                }
-            };
-            let sealed = Cleared::new(req, class, route.provider.locality);
-            let stream_to = sink.filter(|_| spec.stream && call.stream && matches!(call.output, OutputSpec::Text));
-            let result = match stream_to {
-                Some(run) => {
-                    let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
-                    let chat = async move {
-                        let r = provider.chat(sealed, Some(&tx)).await;
-                        drop(tx);
-                        r
-                    };
-                    let forward = async {
-                        let mut restore = pseudo.restorer();
-                        while let Some(Delta::Text(t)) = rx.recv().await {
-                            run.set_text(restore.push(&t));
-                        }
-                        // The stream is over: show what was held back as a possible label.
-                        run.set_text(restore.finish());
-                    };
-                    tokio::join!(chat, forward).0
-                }
-                None => provider.chat(sealed, None).await,
-            };
-            if let Some(s) = sink {
-                s.set_call(None);
-            }
-            match result {
-                Ok(r) => {
-                    ledger::finish(&self.pool, &id, "ok", r.usage).await?;
-                    let mut warnings = vec![];
-                    if pseudo.scanner().find(&r.text).is_some() {
-                        warnings.push("possible_real_name".to_string());
-                    }
-                    let text = pseudo.unmask_text(&r.text);
-                    let output = match &call.output {
-                        OutputSpec::Text => Value::String(text),
-                        OutputSpec::Json { .. } => {
-                            serde_json::from_str(strip_fences(&text)).unwrap_or(Value::String(text))
-                        }
-                    };
-                    let tool_calls = r
-                        .tool_calls
-                        .into_iter()
-                        .map(|mut c| {
-                            if let Some(a) = c.arguments.as_mut() {
-                                pseudo.unmask_value(a);
-                            }
-                            c.arguments_raw = pseudo.unmask_text(&c.arguments_raw);
-                            c
-                        })
-                        .collect();
-                    return Ok(AiResult {
-                        output,
-                        tool_calls,
-                        provenance: Provenance {
-                            provider_id: route.provider.id.clone(),
-                            model: r.model,
-                            prompt_version: None,
-                            input_hash: hash,
-                            at: time::now_iso(),
-                            warnings,
-                        },
-                        cached: false,
-                        repaired: false,
-                    });
-                }
+            let r = match result {
+                Ok(r) => r,
                 Err(e) => {
                     ledger::finish(&self.pool, &id, e.outcome(), Usage::default()).await?;
                     let next = e.try_next();
                     last = Some(e);
-                    if !next {
-                        break;
+                    if next {
+                        continue;
+                    }
+                    break;
+                }
+            };
+            let (OutputSpec::Json { fallback, .. }, Some(v)) = (&call.output, &validator) else {
+                ledger::finish(&self.pool, &id, "ok", r.usage).await?;
+                let text = Value::String(pseudo.unmask_text(&r.text));
+                return Ok(c.result(route, r, text, hash, false));
+            };
+            let errors = match judge(&r, v) {
+                Ok(mut value) => {
+                    ledger::finish(&self.pool, &id, "ok", r.usage).await?;
+                    pseudo.unmask_value(&mut value);
+                    return Ok(c.result(route, r, value, hash, false));
+                }
+                Err(errors) => errors,
+            };
+            // One repair attempt: the errors and the answer, as a new user turn.
+            ledger::finish(&self.pool, &id, "invalid_output", r.usage).await?;
+            let mut again = req.clone();
+            again.messages.push(validate::repair_message(&r.text, &errors));
+            let (id2, r2) = match self.send(&c, route, again, None, sink).await? {
+                Sent::Expired => return Err(AiError::Timeout.into()),
+                Sent::Done(id2, Err(e), _) => {
+                    ledger::finish(&self.pool, &id2, e.outcome(), Usage::default()).await?;
+                    return Err(e.into());
+                }
+                Sent::Done(id2, Ok(r2), _) => (id2, r2),
+            };
+            if let Ok(mut value) = judge(&r2, v) {
+                ledger::finish(&self.pool, &id2, "repaired", r2.usage).await?;
+                pseudo.unmask_value(&mut value);
+                return Ok(c.result(route, r2, value, hash, true));
+            }
+            // Still wrong: the feature's fallback.
+            match fallback {
+                Fallback::Fail => {
+                    ledger::finish(&self.pool, &id2, "invalid_output", r2.usage).await?;
+                    return Err(unusable());
+                }
+                Fallback::Text => {
+                    ledger::finish(&self.pool, &id2, "fallback_text", r2.usage).await?;
+                    let value = json!({ "text": pseudo.unmask_text(&r2.text), "unstructured": true });
+                    return Ok(c.result(route, r2, value, hash, true));
+                }
+                Fallback::Schema(simple) => {
+                    ledger::finish(&self.pool, &id2, "invalid_output", r2.usage).await?;
+                    let v3 = validate::compile(simple)?;
+                    let req3 = c.request(route, system, messages, &call.tools, Some(simple), call.max_tokens);
+                    match self.send(&c, route, req3, None, sink).await? {
+                        Sent::Expired => return Err(AiError::Timeout.into()),
+                        Sent::Done(id3, Err(e), _) => {
+                            ledger::finish(&self.pool, &id3, e.outcome(), Usage::default()).await?;
+                            return Err(e.into());
+                        }
+                        Sent::Done(id3, Ok(r3), _) => match judge(&r3, &v3) {
+                            Ok(mut value) => {
+                                ledger::finish(&self.pool, &id3, "fallback_schema", r3.usage).await?;
+                                pseudo.unmask_value(&mut value);
+                                return Ok(c.result(route, r3, value, hash, true));
+                            }
+                            Err(_) => {
+                                ledger::finish(&self.pool, &id3, "invalid_output", r3.usage).await?;
+                                return Err(unusable());
+                            }
+                        },
                     }
                 }
             }
@@ -414,6 +375,187 @@ impl Gateway {
         });
         sink.set_abort(task.abort_handle());
         Ok(id)
+    }
+}
+
+fn unusable() -> CoreError {
+    CoreError::Unavailable("The model's answer couldn't be used; try again or pick another model.".into())
+}
+
+/// A structured answer's JSON, or why it is not usable. An answer cut off at the length limit is
+/// never accepted, even if it happens to parse.
+fn judge(r: &ChatResponse, v: &jsonschema::Validator) -> Result<Value, Vec<String>> {
+    if r.stop == StopReason::MaxTokens {
+        return Err(vec!["the answer was cut off at the length limit; give a shorter answer".into()]);
+    }
+    let value = validate::extract_json(&r.text).map_err(|e| vec![e])?;
+    validate::check(v, &value)?;
+    Ok(value)
+}
+
+/// What one call needs to know about its request, for every attempt.
+struct Attempt<'a> {
+    h: &'a str,
+    log_actor: &'a str,
+    setting_key: &'a str,
+    class: DataClass,
+    deadline: Option<Instant>,
+    pseudo: &'a Pseudonymizer,
+    prompt_key: String,
+}
+
+/// How an attempt went.
+enum Sent {
+    /// The deadline had passed; nothing was sent.
+    Expired,
+    Done(ledger::CallId, Result<ChatResponse, AiError>, String),
+}
+
+impl Attempt<'_> {
+    fn record<'b>(&'b self, route: &'b RouteRow) -> CallRecord<'b> {
+        rec(self.h, self.log_actor, self.setting_key, self.class, Some(&route.provider.id), Some(&route.model))
+    }
+
+    /// The unmasked request for a model. A schema goes natively to models that passed the probe's
+    /// JSON test, otherwise into the system prompt.
+    fn request(
+        &self,
+        route: &RouteRow,
+        system: &Option<String>,
+        messages: &[Message],
+        tools: &[ToolSpec],
+        schema: Option<&Value>,
+        max_tokens: u32,
+    ) -> ChatRequest {
+        let caps = route.caps.clone().unwrap_or_default();
+        let mut req = ChatRequest {
+            meta: RequestMeta { prompt_key: self.prompt_key.clone(), feature_key: self.setting_key.to_string() },
+            model: route.model.clone(),
+            system: system.clone(),
+            messages: messages.to_vec(),
+            tools: tools.to_vec(),
+            output: OutputFormat::Text,
+            max_tokens,
+            timeout: DEFAULT_TIMEOUT,
+        };
+        if let Some(schema) = schema {
+            if caps.json_schema {
+                req.output = OutputFormat::JsonSchema { name: "output".into(), schema: schema.clone() };
+            } else {
+                let note = format!("Answer with JSON only, matching this JSON Schema:\n{schema}");
+                req.system = Some(match &req.system {
+                    Some(s) => format!("{s}\n\n{note}"),
+                    None => note,
+                });
+            }
+        }
+        req
+    }
+
+    fn result(&self, route: &RouteRow, r: ChatResponse, output: Value, hash: String, repaired: bool) -> AiResult {
+        let mut warnings = vec![];
+        if self.pseudo.scan(&r.text).is_some() {
+            warnings.push("possible_real_name".to_string());
+        }
+        let tool_calls = r
+            .tool_calls
+            .into_iter()
+            .map(|mut c| {
+                if let Some(a) = c.arguments.as_mut() {
+                    self.pseudo.unmask_value(a);
+                }
+                c.arguments_raw = self.pseudo.unmask_text(&c.arguments_raw);
+                c
+            })
+            .collect();
+        AiResult {
+            output,
+            tool_calls,
+            provenance: Provenance {
+                provider_id: route.provider.id.clone(),
+                model: r.model,
+                prompt_version: None,
+                input_hash: hash,
+                at: time::now_iso(),
+                warnings,
+            },
+            cached: false,
+            repaired,
+        }
+    }
+}
+
+impl Gateway {
+    /// Mask, scan, log and send one request to one model. The caller finishes the log row.
+    async fn send(
+        &self,
+        c: &Attempt<'_>,
+        route: &RouteRow,
+        mut req: ChatRequest,
+        stream_to: Option<&RunSink>,
+        sink: Option<&RunSink>,
+    ) -> CoreResult<Sent> {
+        c.pseudo.mask_request(&mut req);
+        #[cfg(test)]
+        if let Some(t) = *self.tamper.read().expect("tamper") {
+            t(&mut req);
+        }
+        let masked = serde_json::to_string(&req).unwrap_or_default();
+        if c.pseudo.scan(&masked).is_some() {
+            ledger::record(&self.pool, &c.record(route), "blocked_pii").await?;
+            return Err(CoreError::Unavailable(
+                "Hearth stopped this AI request because it still contained private details.".into(),
+            ));
+        }
+        let hash = input_hash(c.setting_key, None, &route.provider.id, &req);
+        // The deadline, if any, bounds the whole call.
+        let now = Instant::now();
+        if let Some(d) = c.deadline {
+            if d <= now {
+                return Ok(Sent::Expired);
+            }
+            req.timeout = req.timeout.min(d - now);
+        }
+        let id = ledger::begin(&self.pool, &c.record(route)).await?;
+        if let Some(s) = sink {
+            s.set_call(Some(id.clone()));
+        }
+        let key = match &route.provider.secret_ref {
+            Some(r) => self.secrets.get(c.h, r).await?,
+            None => None,
+        };
+        let provider = match self.factory().open(&route.provider, key).await {
+            Ok(p) => p,
+            Err(e) => {
+                ledger::finish(&self.pool, &id, "unreachable", Usage::default()).await?;
+                return Err(e);
+            }
+        };
+        let sealed = Cleared::new(req, c.class, route.provider.locality);
+        let result = match stream_to {
+            Some(run) => {
+                let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel();
+                let chat = async move {
+                    let r = provider.chat(sealed, Some(&tx)).await;
+                    drop(tx);
+                    r
+                };
+                let forward = async {
+                    let mut restore = c.pseudo.restorer();
+                    while let Some(Delta::Text(t)) = rx.recv().await {
+                        run.set_text(restore.push(&t));
+                    }
+                    // The stream is over: show what was held back as a possible label.
+                    run.set_text(restore.finish());
+                };
+                tokio::join!(chat, forward).0
+            }
+            None => provider.chat(sealed, None).await,
+        };
+        if let Some(s) = sink {
+            s.set_call(None);
+        }
+        Ok(Sent::Done(id, result, hash))
     }
 }
 
@@ -732,5 +874,145 @@ pub(crate) mod tests {
             let allowed = matches!(name.as_str(), "gateway.rs" | "probe.rs" | "provider.rs");
             assert!(sealing == 0 || allowed, "{name} seals a request");
         }
+    }
+
+    // ---- S296: validation and repair
+
+    fn sum_schema() -> Value {
+        json!({ "type": "object", "properties": { "sum": { "type": "integer" } }, "required": ["sum"] })
+    }
+
+    fn json_call(g: &G, fallback: Fallback) -> AiCall {
+        let mut c = call(g, "test_json", "What is 2 + 3?");
+        c.output = OutputSpec::Json { schema: sum_schema(), fallback };
+        c
+    }
+
+    async fn json_setup(replies: Vec<MockReply>, caps: Caps, feature: &str) -> (G, Arc<MockProvider>) {
+        let g = setup().await;
+        let (p, _) = model(&g, "http://localhost:1/v1", "a", Some(caps)).await;
+        let m = Arc::new(MockProvider::new("a", Locality::Local).on(&format!("{feature}@0"), replies));
+        g.gw.set_factory(Arc::new(MockFactory::one(&p, m.clone())));
+        turn_on(&g, feature, None, None).await;
+        (g, m)
+    }
+
+    fn last_user_text(r: &ChatRequest) -> String {
+        match r.messages.last().unwrap().parts.last().unwrap() {
+            Part::Text(t) => t.clone(),
+            _ => String::new(),
+        }
+    }
+
+    #[tokio::test]
+    async fn invalid_then_valid_repaired() {
+        let (g, m) = json_setup(
+            vec![MockReply::InvalidJson("{\"sum\": \"five\"}".into()), MockReply::Json(json!({ "sum": 5 }))],
+            caps_all(),
+            "test_json",
+        )
+        .await;
+        let r = g.gw.call(json_call(&g, Fallback::Fail), None).await.unwrap();
+        assert_eq!((r.output.clone(), r.repaired), (json!({ "sum": 5 }), true));
+        let reqs = m.requests();
+        assert_eq!(reqs.len(), 2);
+        let repair = last_user_text(&reqs[1]);
+        assert!(repair.contains("/sum") && repair.contains("{\"sum\": \"five\"}"), "{repair}");
+        assert_eq!(reqs[1].messages.last().unwrap().role, Role::User, "a user turn, never a prefilled answer");
+        assert_eq!(outcomes(&g.pool).await, ["invalid_output", "repaired"]);
+    }
+
+    #[tokio::test]
+    async fn twice_invalid_fail() {
+        let (g, m) = json_setup(vec![MockReply::InvalidJson("nope".into())], caps_all(), "test_json").await;
+        let e = g.gw.call(json_call(&g, Fallback::Fail), None).await.unwrap_err();
+        assert!(matches!(e, CoreError::Unavailable(ref s) if s.contains("couldn't be used")), "{e:?}");
+        assert_eq!(m.requests().len(), 2, "no third call");
+        assert_eq!(outcomes(&g.pool).await, ["invalid_output", "invalid_output"]);
+    }
+
+    #[tokio::test]
+    async fn twice_invalid_text() {
+        let (g, _) =
+            json_setup(vec![MockReply::InvalidJson("The sum is five, Student A.".into())], caps_all(), "test_json")
+                .await;
+        let mut c = json_call(&g, Fallback::Text);
+        c.prompt = PromptInput::Messages { system: None, messages: vec![Message::user("Eli asks: what is 2 + 3?")] };
+        let r = g.gw.call(c, None).await.unwrap();
+        assert_eq!(r.output, json!({ "text": "The sum is five, Eli.", "unstructured": true }));
+        assert_eq!(outcomes(&g.pool).await, ["invalid_output", "fallback_text"]);
+    }
+
+    #[tokio::test]
+    async fn twice_invalid_simpler_schema() {
+        let simple =
+            json!({ "type": "object", "properties": { "answer": { "type": "string" } }, "required": ["answer"] });
+        let (g, m) = json_setup(
+            vec![
+                MockReply::InvalidJson("nope".into()),
+                MockReply::InvalidJson("still nope".into()),
+                MockReply::Json(json!({ "answer": "5" })),
+            ],
+            caps_all(),
+            "test_json",
+        )
+        .await;
+        let r = g.gw.call(json_call(&g, Fallback::Schema(simple.clone())), None).await.unwrap();
+        assert_eq!(r.output, json!({ "answer": "5" }));
+        let reqs = m.requests();
+        assert_eq!(reqs.len(), 3);
+        assert_eq!(reqs[2].output, OutputFormat::JsonSchema { name: "output".into(), schema: simple });
+        assert_eq!(outcomes(&g.pool).await, ["invalid_output", "invalid_output", "fallback_schema"]);
+    }
+
+    #[tokio::test]
+    async fn fenced_json_accepted() {
+        let (g, m) =
+            json_setup(vec![MockReply::Text("```json\n{\"sum\": 5}\n```".into())], caps_all(), "test_json").await;
+        let r = g.gw.call(json_call(&g, Fallback::Fail), None).await.unwrap();
+        assert_eq!((r.output, r.repaired), (json!({ "sum": 5 }), false));
+        assert_eq!(m.requests().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn bad_schema_invalid_before_any_call() {
+        let (g, m) = json_setup(vec![MockReply::Json(json!({ "sum": 5 }))], caps_all(), "test_json").await;
+        let mut c = json_call(&g, Fallback::Fail);
+        c.output = OutputSpec::Json { schema: json!({ "type": 12 }), fallback: Fallback::Fail };
+        assert!(matches!(g.gw.call(c, None).await, Err(CoreError::Invalid { .. })));
+        assert_eq!(m.requests().len(), 0);
+    }
+
+    #[tokio::test]
+    async fn refusal_never_repaired() {
+        let (g, m) = json_setup(vec![MockReply::Refusal("no".into())], caps_all(), "test_json").await;
+        assert!(g.gw.call(json_call(&g, Fallback::Text), None).await.is_err());
+        assert_eq!(m.requests().len(), 1);
+        assert_eq!(outcomes(&g.pool).await, ["refused"]);
+    }
+
+    #[tokio::test]
+    async fn max_tokens_with_schema_counts_invalid() {
+        let (g, m) = json_setup(
+            vec![MockReply::Truncated("{\"sum\": 5}".into()), MockReply::Json(json!({ "sum": 5 }))],
+            caps_all(),
+            "test_json",
+        )
+        .await;
+        let r = g.gw.call(json_call(&g, Fallback::Fail), None).await.unwrap();
+        assert!(r.repaired);
+        assert!(last_user_text(&m.requests()[1]).contains("length limit"));
+    }
+
+    #[tokio::test]
+    async fn schema_in_prompt_when_model_lacks_json_schema() {
+        let weak = Caps { json_schema: false, ..caps_all() };
+        let (g, m) = json_setup(vec![MockReply::Json(json!({ "sum": 5 }))], weak, "test_echo").await;
+        let mut c = call(&g, "test_echo", "What is 2 + 3?");
+        c.output = OutputSpec::Json { schema: sum_schema(), fallback: Fallback::Fail };
+        assert_eq!(g.gw.call(c, None).await.unwrap().output, json!({ "sum": 5 }));
+        let sent = &m.requests()[0];
+        assert_eq!(sent.output, OutputFormat::Text);
+        assert!(sent.system.as_deref().unwrap().contains("JSON Schema"));
     }
 }

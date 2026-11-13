@@ -52,6 +52,24 @@ fn install_os() -> Result<(), String> {
 /// Keys in the keychain.
 pub struct KeychainSecrets;
 
+/// An entry for this household's key. On Windows it is kept on this computer only: the default
+/// (enterprise persistence) would roam with the user's profile to other machines.
+fn entry(user: &str) -> keyring_core::Result<keyring_core::Entry> {
+    #[cfg(windows)]
+    {
+        let local = std::collections::HashMap::from([("persistence", "Local")]);
+        match keyring_core::Entry::new_with_modifiers(SERVICE, user, &local) {
+            // Only a store without modifiers (the tests' mock) takes the plain entry.
+            Err(keyring_core::Error::NotSupportedByStore(_)) => keyring_core::Entry::new(SERVICE, user),
+            other => other,
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        keyring_core::Entry::new(SERVICE, user)
+    }
+}
+
 fn unavailable(e: keyring_core::Error) -> CoreError {
     CoreError::Unavailable(format!("The system keychain could not be used: {e}"))
 }
@@ -69,7 +87,7 @@ impl SecretStore for KeychainSecrets {
     async fn put(&self, household_id: &str, secret_ref: &str, key: ApiKey) -> CoreResult<()> {
         let user = format!("{household_id}/{secret_ref}");
         blocking(move || {
-            let e = keyring_core::Entry::new(SERVICE, &user).map_err(unavailable)?;
+            let e = entry(&user).map_err(unavailable)?;
             e.set_password(key.expose()).map_err(unavailable)
         })
         .await
@@ -78,9 +96,9 @@ impl SecretStore for KeychainSecrets {
     async fn get(&self, household_id: &str, secret_ref: &str) -> CoreResult<Option<ApiKey>> {
         let user = format!("{household_id}/{secret_ref}");
         blocking(move || {
-            let e = keyring_core::Entry::new(SERVICE, &user).map_err(unavailable)?;
+            let e = entry(&user).map_err(unavailable)?;
             match e.get_password() {
-                Ok(p) => ApiKey::new(zeroize::Zeroizing::new(p).as_str()).map(Some),
+                Ok(p) => ApiKey::new(p).map(Some),
                 Err(keyring_core::Error::NoEntry) => Ok(None),
                 Err(e) => Err(unavailable(e)),
             }
@@ -91,7 +109,7 @@ impl SecretStore for KeychainSecrets {
     async fn delete(&self, household_id: &str, secret_ref: &str) -> CoreResult<()> {
         let user = format!("{household_id}/{secret_ref}");
         blocking(move || {
-            let e = keyring_core::Entry::new(SERVICE, &user).map_err(unavailable)?;
+            let e = entry(&user).map_err(unavailable)?;
             match e.delete_credential() {
                 Ok(()) | Err(keyring_core::Error::NoEntry) => Ok(()),
                 Err(e) => Err(unavailable(e)),

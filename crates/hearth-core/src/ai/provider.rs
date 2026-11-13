@@ -69,6 +69,9 @@ pub enum AiError {
     Policy(&'static str),
     #[error("cancelled")]
     Cancelled,
+    /// The provider does not have this model (removed, or never pulled); another model may.
+    #[error("the model is not available on this provider: {0}")]
+    ModelUnavailable(String),
 }
 
 impl AiError {
@@ -77,7 +80,11 @@ impl AiError {
     pub fn try_next(&self) -> bool {
         matches!(
             self,
-            AiError::Unreachable(_) | AiError::Timeout | AiError::RateLimited { .. } | AiError::Server { .. }
+            AiError::Unreachable(_)
+                | AiError::Timeout
+                | AiError::RateLimited { .. }
+                | AiError::Server { .. }
+                | AiError::ModelUnavailable(_)
         )
     }
 
@@ -95,6 +102,7 @@ impl AiError {
             AiError::Unsupported(_) => "unsupported",
             AiError::Policy(_) => "policy",
             AiError::Cancelled => "cancelled",
+            AiError::ModelUnavailable(_) => "model_unavailable",
         }
     }
 }
@@ -119,9 +127,34 @@ impl From<AiError> for CoreError {
 pub(in crate::ai) fn from_status(status: u16, body: &str, retry_after: Option<Duration>) -> AiError {
     match status {
         401 | 403 => AiError::Auth,
+        404 => AiError::ModelUnavailable(body.chars().take(300).collect()),
+        408 => AiError::Timeout,
         429 => AiError::RateLimited { retry_after },
         500..=599 => AiError::Server { status },
         _ => AiError::BadRequest(body.chars().take(300).collect()),
+    }
+}
+
+/// An error a provider reports inside a stream or body, by its type or code. Unknown kinds are a
+/// provider problem (another model may be tried), not a bad request.
+pub(in crate::ai) fn from_error_kind(kind: &str, code: Option<u64>, message: &str) -> AiError {
+    let msg: String = message.chars().take(300).collect();
+    let k = kind.to_ascii_lowercase();
+    if let Some(c) = code.filter(|c| (400..600).contains(c)) {
+        return from_status(c as u16, &msg, None);
+    }
+    if k.contains("rate_limit") || k.contains("rate limit") || k.contains("quota") {
+        AiError::RateLimited { retry_after: None }
+    } else if k.contains("auth") || k.contains("permission") || k.contains("api_key") {
+        AiError::Auth
+    } else if k.contains("overloaded") {
+        AiError::Server { status: 529 }
+    } else if k.contains("invalid_request") || k.contains("bad_request") || k.contains("context_length") {
+        AiError::BadRequest(msg)
+    } else if k.contains("not_found") {
+        AiError::ModelUnavailable(msg)
+    } else {
+        AiError::Server { status: 500 }
     }
 }
 
@@ -197,6 +230,7 @@ mod tests {
             (AiError::Unsupported(Cap::Images), "unsupported", false),
             (AiError::Policy("x"), "policy", false),
             (AiError::Cancelled, "cancelled", false),
+            (AiError::ModelUnavailable("x".into()), "model_unavailable", true),
         ];
         for (e, outcome, next) in all {
             assert_eq!((e.outcome(), e.try_next()), (outcome, next), "{e:?}");

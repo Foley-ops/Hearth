@@ -1,12 +1,17 @@
 //! Configured AI providers (`ai_provider`), their keys, and opening them.
 //!
-//! Locality comes from the base URL, never from what someone says about it: loopback, private and
-//! link-local addresses, `localhost` and `*.local` names are Local; everything else is Cloud,
-//! including a DNS name that happens to resolve to a private address. A cloud provider must use
-//! HTTPS. On a hosted Hearth every provider is Cloud and private hosts are refused, so the server
-//! cannot be pointed at its own network.
+//! Locality comes from the base URL, never from what someone says about it:
+//!
+//! - Loopback, private (including 100.64.0.0/10, used by VPNs such as Tailscale), link-local and
+//!   unique-local IP addresses, and the name `localhost`, are Local.
+//! - `*.local` and `*.localhost` names are Local only when every address they resolve to is;
+//!   otherwise they are Cloud (a name can point anywhere).
+//! - Everything else is Cloud and must use HTTPS.
+//! - On a hosted Hearth every provider is Cloud, and a host that is, or resolves to, a non-public
+//!   address is refused, so the server cannot be pointed at its own network. The check runs again
+//!   each time a provider is opened.
 
-use std::net::IpAddr;
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 use std::sync::Arc;
 
 use serde::Serialize;
@@ -83,22 +88,91 @@ pub struct NewProvider {
     pub api_key: Option<ApiKey>,
 }
 
-fn private_ip(ip: IpAddr) -> bool {
+/// An address on this computer or a private network: a Local provider.
+fn local_ip(ip: IpAddr) -> bool {
     match ip {
-        IpAddr::V4(v4) => v4.is_loopback() || v4.is_private() || v4.is_link_local() || v4.is_unspecified(),
+        IpAddr::V4(v4) => {
+            let o = v4.octets();
+            v4.is_loopback() || v4.is_private() || v4.is_link_local() || (o[0] == 100 && (o[1] & 0xc0) == 64) // 100.64.0.0/10 (carrier-grade NAT, VPNs)
+        }
         IpAddr::V6(v6) => {
             let seg0 = v6.segments()[0];
             v6.is_loopback()
-                || v6.is_unspecified()
                 || (seg0 & 0xfe00) == 0xfc00 // unique local fc00::/7
                 || (seg0 & 0xffc0) == 0xfe80 // link-local fe80::/10
-                || v6.to_ipv4_mapped().is_some_and(|v4| private_ip(IpAddr::V4(v4)))
+                || embedded_v4(v6).is_some_and(|v4| local_ip(IpAddr::V4(v4)))
+        }
+    }
+}
+
+/// An IPv4 address carried inside an IPv6 one (mapped, compatible, NAT64, 6to4).
+fn embedded_v4(v6: Ipv6Addr) -> Option<Ipv4Addr> {
+    let s = v6.segments();
+    let tail = Ipv4Addr::new((s[6] >> 8) as u8, s[6] as u8, (s[7] >> 8) as u8, s[7] as u8);
+    if let Some(v4) = v6.to_ipv4_mapped() {
+        return Some(v4);
+    }
+    if s[..6] == [0, 0, 0, 0, 0, 0] && !v6.is_loopback() && !v6.is_unspecified() {
+        return Some(tail); // IPv4-compatible ::a.b.c.d
+    }
+    if s[0] == 0x64 && s[1] == 0xff9b && s[2..6] == [0, 0, 0, 0] {
+        return Some(tail); // NAT64 64:ff9b::/96
+    }
+    if s[0] == 0x2002 {
+        return Some(Ipv4Addr::new((s[1] >> 8) as u8, s[1] as u8, (s[2] >> 8) as u8, s[2] as u8)); // 6to4
+    }
+    None
+}
+
+/// Not a public internet address: refused for a hosted Hearth's providers.
+fn non_global(ip: IpAddr) -> bool {
+    if local_ip(ip) {
+        return true;
+    }
+    match ip {
+        IpAddr::V4(v4) => {
+            let o = v4.octets();
+            v4.is_unspecified()
+                || v4.is_broadcast()
+                || v4.is_multicast()
+                || v4.is_documentation()
+                || o[0] == 0 // 0.0.0.0/8
+                || (o[0] == 192 && o[1] == 0 && o[2] == 0) // 192.0.0.0/24
+                || (o[0] == 198 && (o[1] & 0xfe) == 18) // 198.18.0.0/15
+                || o[0] >= 240 // reserved
+        }
+        IpAddr::V6(v6) => {
+            let seg0 = v6.segments()[0];
+            v6.is_unspecified()
+                || v6.is_multicast()
+                || (seg0 == 0x2001 && v6.segments()[1] == 0x0db8) // documentation
+                || embedded_v4(v6).is_some_and(|v4| non_global(IpAddr::V4(v4)))
+        }
+    }
+}
+
+/// Looks up the addresses of a host name. Tests use a fixed table; the app asks the system.
+#[async_trait::async_trait]
+pub trait Resolve: Send + Sync {
+    async fn lookup(&self, host: &str, port: u16) -> Vec<IpAddr>;
+}
+
+pub struct SystemResolver;
+
+#[async_trait::async_trait]
+impl Resolve for SystemResolver {
+    async fn lookup(&self, host: &str, port: u16) -> Vec<IpAddr> {
+        let found =
+            tokio::time::timeout(std::time::Duration::from_secs(5), tokio::net::lookup_host((host, port))).await;
+        match found {
+            Ok(Ok(addrs)) => addrs.map(|a| a.ip()).collect(),
+            _ => vec![],
         }
     }
 }
 
 /// Where a base URL points, and whether Hearth accepts it.
-pub fn classify_base_url(url: &str, hosted: bool) -> CoreResult<Locality> {
+pub async fn classify(url: &str, hosted: bool, resolver: &dyn Resolve) -> CoreResult<Locality> {
     let bad = |m: &str| Err(CoreError::invalid("baseUrl", m));
     let u = reqwest::Url::parse(url.trim()).map_err(|_| CoreError::invalid("baseUrl", "That is not a valid URL"))?;
     if !matches!(u.scheme(), "http" | "https") {
@@ -107,15 +181,23 @@ pub fn classify_base_url(url: &str, hosted: bool) -> CoreResult<Locality> {
     if !u.username().is_empty() || u.password().is_some() || u.query().is_some() || u.fragment().is_some() {
         return bad("Leave out user names, passwords and anything after ? or #; the API key has its own field");
     }
-    let Some(host) = u.host_str().map(|h| h.trim_start_matches('[').trim_end_matches(']').to_ascii_lowercase()) else {
-        return bad("The URL needs a host");
-    };
-    let local = match host.parse::<IpAddr>() {
-        Ok(ip) => private_ip(ip),
-        Err(_) => host == "localhost" || host.ends_with(".localhost") || host.ends_with(".local"),
-    };
+    let Some(raw) = u.host_str() else { return bad("The URL needs a host") };
+    // "localhost." is "localhost".
+    let host = raw.trim_start_matches('[').trim_end_matches(']').trim_end_matches('.').to_ascii_lowercase();
+    let port = u.port_or_known_default().unwrap_or(443);
+    let literal = host.parse::<IpAddr>().ok();
     if hosted {
-        if local {
+        let addrs = match literal {
+            Some(ip) => vec![ip],
+            None if host == "localhost" || host.ends_with(".localhost") || host.ends_with(".local") => {
+                return bad("On a hosted Hearth, AI providers must be public services");
+            }
+            None => resolver.lookup(&host, port).await,
+        };
+        if addrs.is_empty() {
+            return bad("That host could not be found");
+        }
+        if addrs.into_iter().any(non_global) {
             return bad("On a hosted Hearth, AI providers must be public services");
         }
         if u.scheme() != "https" {
@@ -123,11 +205,20 @@ pub fn classify_base_url(url: &str, hosted: bool) -> CoreResult<Locality> {
         }
         return Ok(Locality::Cloud);
     }
+    let local = match literal {
+        Some(ip) => local_ip(ip),
+        None if host == "localhost" => true,
+        None if host.ends_with(".localhost") || host.ends_with(".local") => {
+            let addrs = resolver.lookup(&host, port).await;
+            !addrs.is_empty() && addrs.into_iter().all(local_ip)
+        }
+        None => false,
+    };
     if local {
         return Ok(Locality::Local);
     }
     if u.scheme() != "https" {
-        return bad("Cloud providers must use https");
+        return bad("Cloud providers must use https (a local name must point at this computer or your own network)");
     }
     Ok(Locality::Cloud)
 }
@@ -187,14 +278,23 @@ pub async fn add(
     p: NewProvider,
     hosted: bool,
 ) -> CoreResult<ProviderRow> {
+    add_with(pool, secrets, actor, p, hosted, &SystemResolver).await
+}
+
+/// [`add`] with a given resolver (tests).
+pub async fn add_with(
+    pool: &Pool,
+    secrets: &dyn SecretStore,
+    actor: &Actor,
+    p: NewProvider,
+    hosted: bool,
+    resolver: &dyn Resolve,
+) -> CoreResult<ProviderRow> {
     actor.require_guardian()?;
     let label = check_label(&p.label)?;
-    let locality = classify_base_url(&p.base_url, hosted)?;
+    let locality = classify(&p.base_url, hosted, resolver).await?;
     let id = ids::new_id();
     let secret_ref = p.api_key.as_ref().map(|_| format!("ai_provider:{id}"));
-    if let (Some(r), Some(k)) = (&secret_ref, p.api_key) {
-        secrets.put(&actor.household_id, r, k).await?;
-    }
     let base_url = p.base_url.trim().trim_end_matches('/').to_string();
     sqlx::query(
         "INSERT INTO ai_provider (id, household_id, kind, label, base_url, is_local, secret_ref, created_at) VALUES (?,?,?,?,?,?,?,?)",
@@ -209,6 +309,13 @@ pub async fn add(
     .bind(time::now_iso())
     .execute(pool)
     .await?;
+    // The row first, then its key: a key is never stored for a provider that does not exist.
+    if let (Some(r), Some(k)) = (&secret_ref, p.api_key)
+        && let Err(e) = secrets.put(&actor.household_id, r, k).await
+    {
+        sqlx::query("DELETE FROM ai_provider WHERE id=?").bind(&id).execute(pool).await?;
+        return Err(e);
+    }
     audit::record(
         pool,
         Some(actor),
@@ -287,12 +394,10 @@ pub async fn secret_refs(pool: &Pool, household_id: &str) -> CoreResult<Vec<Stri
         .await?)
 }
 
-/// Delete every stored key of a deleted household.
+/// Delete every stored key of a household: all of them in stores that can list keys, and every
+/// reference given in the others. Every key is attempted.
 pub async fn forget_keys(secrets: &dyn SecretStore, household_id: &str, refs: &[String]) -> CoreResult<()> {
-    for r in refs {
-        secrets.delete(household_id, r).await?;
-    }
-    Ok(())
+    secrets.delete_household(household_id, refs).await
 }
 
 /// Opens a provider with its key. Tests swap in mocks.
@@ -301,12 +406,24 @@ pub trait ProviderFactory: Send + Sync {
     async fn open(&self, row: &ProviderRow, key: Option<ApiKey>) -> CoreResult<Arc<dyn Provider>>;
 }
 
-/// The real adapters.
-pub struct HttpProviderFactory;
+/// The real adapters. The locality stored with a provider is checked against its URL again each
+/// time it is opened (the server may have become hosted, a name may now point elsewhere).
+pub struct HttpProviderFactory {
+    pub hosted: bool,
+}
 
 #[async_trait::async_trait]
 impl ProviderFactory for HttpProviderFactory {
     async fn open(&self, row: &ProviderRow, key: Option<ApiKey>) -> CoreResult<Arc<dyn Provider>> {
+        let now = classify(&row.base_url, self.hosted, &SystemResolver).await.map_err(|_| {
+            CoreError::Unavailable(format!("{} can no longer be used from here; check it in Settings → AI", row.label))
+        })?;
+        if now != row.locality {
+            return Err(CoreError::Unavailable(format!(
+                "{}'s address now points somewhere else; check it in Settings → AI",
+                row.label
+            )));
+        }
         Ok(match row.kind {
             ProviderKind::OpenaiCompat => Arc::new(OpenAiCompat::new(row.endpoint(), key)?),
             ProviderKind::Anthropic => Arc::new(Anthropic::new(row.endpoint(), key)?),
@@ -328,8 +445,70 @@ pub(crate) mod tests {
     use crate::db::open_in_memory;
     use crate::scheduler::testkit::week;
 
-    #[test]
-    fn classify_base_url_table() {
+    /// A fixed resolver, so tests never ask real DNS.
+    struct Fixed(Vec<(&'static str, &'static str)>);
+
+    #[async_trait::async_trait]
+    impl Resolve for Fixed {
+        async fn lookup(&self, host: &str, _port: u16) -> Vec<IpAddr> {
+            self.0.iter().filter(|(h, _)| *h == host).map(|(_, ip)| ip.parse().unwrap()).collect()
+        }
+    }
+
+    fn dns() -> Fixed {
+        Fixed(vec![
+            ("ollama.local", "192.168.1.20"),
+            ("box.localhost", "127.0.0.1"),
+            ("evil.local", "34.120.1.1"),
+            ("mixed.local", "192.168.1.20"),
+            ("mixed.local", "34.120.1.1"),
+            ("127.0.0.1.nip.io", "127.0.0.1"),
+            ("metadata.example.com", "169.254.169.254"),
+            ("api.openai.com", "162.159.140.245"),
+            ("api.anthropic.com", "160.79.104.10"),
+            ("llm.example.internal", "93.184.216.34"),
+        ])
+    }
+
+    async fn class(u: &str, hosted: bool) -> CoreResult<Locality> {
+        classify(u, hosted, &dns()).await
+    }
+
+    #[tokio::test]
+    async fn classify_resolves_local_names_and_refuses_private_hosts_when_hosted() {
+        // Local names count only when they really point at this computer or the home network.
+        assert_eq!(class("http://ollama.local:11434/v1", false).await.unwrap(), Locality::Local);
+        assert_eq!(class("http://box.localhost:8080/v1", false).await.unwrap(), Locality::Local);
+        assert!(
+            class("http://evil.local/v1", false).await.is_err(),
+            "a .local name pointing at the internet needs https"
+        );
+        assert_eq!(class("https://evil.local/v1", false).await.unwrap(), Locality::Cloud);
+        assert_eq!(class("https://mixed.local/v1", false).await.unwrap(), Locality::Cloud);
+        assert!(class("http://unknown.local/v1", false).await.is_err(), "an unresolvable local name is not trusted");
+        assert_eq!(class("http://localhost.:11434/v1", false).await.unwrap(), Locality::Local, "trailing dot");
+        assert_eq!(class("http://100.101.102.103:11434/v1", false).await.unwrap(), Locality::Local, "a VPN address");
+        // Hosted: names that resolve inward, special ranges and embedded IPv4 are all refused.
+        for u in [
+            "https://127.0.0.1.nip.io/v1",
+            "https://metadata.example.com/",
+            "https://localhost.:8443/",
+            "https://[64:ff9b::a00:1]/",
+            "https://[2002:a00:1::]/",
+            "https://[::10.0.0.1]/",
+            "https://100.100.100.200/",
+            "https://198.18.0.5/",
+            "https://192.0.0.8/",
+            "https://0.1.2.3/",
+            "https://nowhere.example/",
+        ] {
+            assert!(class(u, true).await.is_err(), "hosted accepted {u}");
+        }
+        assert_eq!(class("https://api.openai.com/v1", true).await.unwrap(), Locality::Cloud);
+    }
+
+    #[tokio::test]
+    async fn classify_base_url_table() {
         let local = [
             "http://127.0.0.1:11434/v1",
             "http://[::1]:8080",
@@ -342,8 +521,8 @@ pub(crate) mod tests {
             "http://localhost:11434/v1",
         ];
         for u in local {
-            assert_eq!(classify_base_url(u, false).unwrap(), Locality::Local, "{u}");
-            assert!(classify_base_url(u, true).is_err(), "hosted refuses {u}");
+            assert_eq!(class(u, false).await.unwrap(), Locality::Local, "{u}");
+            assert!(class(u, true).await.is_err(), "hosted refuses {u}");
         }
         for u in [
             "https://api.openai.com/v1",
@@ -351,8 +530,8 @@ pub(crate) mod tests {
             "https://llm.example.internal/v1",
             "https://api.anthropic.com",
         ] {
-            assert_eq!(classify_base_url(u, false).unwrap(), Locality::Cloud, "{u}");
-            assert_eq!(classify_base_url(u, true).unwrap(), Locality::Cloud, "{u}");
+            assert_eq!(class(u, false).await.unwrap(), Locality::Cloud, "{u}");
+            assert_eq!(class(u, true).await.unwrap(), Locality::Cloud, "{u}");
         }
         for u in [
             "http://api.openai.com/v1",
@@ -362,7 +541,7 @@ pub(crate) mod tests {
             "ftp://localhost",
             "not a url",
         ] {
-            assert!(classify_base_url(u, false).is_err(), "{u}");
+            assert!(class(u, false).await.is_err(), "{u}");
         }
     }
 
@@ -425,6 +604,44 @@ pub(crate) mod tests {
             .unwrap();
         assert!(matches!(remove(&pool, &s, &co, &p.id).await, Err(CoreError::Forbidden(_))));
         assert!(matches!(get(&pool, "another-household", &p.id).await, Err(CoreError::NotFound(_))));
+    }
+
+    #[tokio::test]
+    async fn opening_rechecks_the_locality() {
+        let row = ProviderRow {
+            id: "p".into(),
+            household_id: "h".into(),
+            kind: ProviderKind::OpenaiCompat,
+            label: "Mislabelled".into(),
+            base_url: "https://api.openai.com/v1".into(),
+            locality: Locality::Local,
+            secret_ref: None,
+        };
+        let e = HttpProviderFactory { hosted: false }.open(&row, None).await.err().unwrap();
+        assert!(matches!(e, CoreError::Unavailable(ref m) if m.contains("points somewhere else")), "{e:?}");
+        let local = ProviderRow { base_url: "http://10.0.0.5:11434/v1".into(), ..row.clone() };
+        assert!(HttpProviderFactory { hosted: false }.open(&local, None).await.is_ok());
+        // The same row on a server that became hosted is refused.
+        assert!(HttpProviderFactory { hosted: true }.open(&local, None).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn a_key_is_never_kept_for_a_provider_that_was_not_saved() {
+        let pool = open_in_memory().await.unwrap();
+        let w = week(&pool).await;
+        let dir = std::env::temp_dir().join(format!("hearth-addkey-{}", ids::new_id()));
+        // A hosted store without a master key refuses to save keys.
+        let refusing = crate::ai::secrets::FileSecrets::new(&dir, true);
+        let r = add(
+            &pool,
+            &refusing,
+            &w.actor,
+            new(ProviderKind::Anthropic, "https://api.anthropic.com", Some("sk-ant-1234567")),
+            false,
+        )
+        .await;
+        assert!(r.is_err());
+        assert!(rows(&pool, &w.actor.household_id).await.unwrap().is_empty(), "the row went with the failed key");
     }
 
     #[tokio::test]

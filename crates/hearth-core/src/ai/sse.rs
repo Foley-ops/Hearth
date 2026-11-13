@@ -27,8 +27,10 @@ impl SseDecoder {
             }
             let line = String::from_utf8_lossy(&line).into_owned();
             if line.is_empty() {
-                if !self.data.is_empty() || self.event.is_some() {
-                    out.push(SseEvent { event: self.event.take(), data: std::mem::take(&mut self.data).join("\n") });
+                // An event with no data (a keep-alive like "event: ping") is dropped.
+                let event = self.event.take();
+                if !self.data.is_empty() {
+                    out.push(SseEvent { event, data: std::mem::take(&mut self.data).join("\n") });
                 }
                 continue;
             }
@@ -84,6 +86,12 @@ mod tests {
             got.extend(d.push(piece));
         }
         assert_eq!(got, [ev(Some("content_block_delta"), "{\"text\":\"Grüße\"}"), ev(None, "[DONE]")]);
+    }
+
+    #[test]
+    fn an_event_line_without_data_is_dropped() {
+        let mut d = SseDecoder::default();
+        assert_eq!(d.push(b"event: ping\n\ndata: x\n\n"), [ev(None, "x")]);
     }
 
     #[test]

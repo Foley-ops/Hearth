@@ -3,13 +3,16 @@
 //!
 //! [`FileSecrets`] keeps `<data_dir>/secrets/ai.json`: each key sealed with XChaCha20-Poly1305
 //! under a master key, with the household and reference as associated data, so a sealed key moved
-//! to another household's entry does not open. The master key comes from the environment variable
-//! `HEARTH_SECRETS_KEY` (base64, 32 bytes). Without it, on a desktop or self-hosted server, it is
-//! created once in `<data_dir>/secrets/master.key`; a hosted server must set the variable.
-//! This protects keys in exports, backups and copies of the database. It does not protect a stolen
-//! disk when the master key sits beside the data; full-disk encryption does that.
+//! to another household's entry does not open. Each entry records which master key sealed it, so a
+//! changed master key affects only the keys it sealed, and saving a key again always works. The
+//! master key comes from the environment variable `HEARTH_SECRETS_KEY` (base64, 32 bytes). Without
+//! it, on a desktop or self-hosted server, it is created once in `<data_dir>/secrets/master.key`; a
+//! hosted server must set the variable. This protects keys in exports, backups and copies of the
+//! database. It does not protect a stolen disk when the master key sits beside the data; full-disk
+//! encryption does that.
 
 use std::collections::{BTreeMap, HashMap};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use base64::Engine;
@@ -32,6 +35,20 @@ pub trait SecretStore: Send + Sync {
     async fn put(&self, household_id: &str, secret_ref: &str, key: ApiKey) -> CoreResult<()>;
     async fn get(&self, household_id: &str, secret_ref: &str) -> CoreResult<Option<ApiKey>>;
     async fn delete(&self, household_id: &str, secret_ref: &str) -> CoreResult<()>;
+    /// Delete every key of a household. Stores that can list their keys delete them all; others
+    /// (the keychain) delete the references they are given. Every one is attempted; the first error
+    /// is returned.
+    async fn delete_household(&self, household_id: &str, refs: &[String]) -> CoreResult<()> {
+        let mut first = Ok(());
+        for r in refs {
+            if let Err(e) = self.delete(household_id, r).await
+                && first.is_ok()
+            {
+                first = Err(e);
+            }
+        }
+        first
+    }
 }
 
 fn entry(household_id: &str, secret_ref: &str) -> String {
@@ -65,13 +82,25 @@ impl SecretStore for MemorySecrets {
         self.0.lock().expect("secrets").remove(&entry(household_id, secret_ref));
         Ok(())
     }
+
+    async fn delete_household(&self, household_id: &str, _refs: &[String]) -> CoreResult<()> {
+        let prefix = format!("{household_id}/");
+        self.0.lock().expect("secrets").retain(|k, _| !k.starts_with(&prefix));
+        Ok(())
+    }
 }
 
 #[derive(Default, Serialize, Deserialize)]
 struct SealedFile {
-    /// The first 8 hex digits of the master key's SHA-256, to say clearly when it changed.
+    entries: BTreeMap<String, Sealed>,
+}
+
+#[derive(Clone, Serialize, Deserialize)]
+struct Sealed {
+    /// The first 8 hex digits of the sealing master key's SHA-256, to say clearly when it changed.
     kid: String,
-    entries: BTreeMap<String, String>,
+    /// base64(nonce ‖ ciphertext)
+    data: String,
 }
 
 /// Keys sealed in a file beside the data.
@@ -81,6 +110,8 @@ pub struct FileSecrets {
     env_key: Option<Zeroizing<Vec<u8>>>,
     lock: tokio::sync::Mutex<()>,
 }
+
+const CHANGED: &str = "This key was saved with a different Hearth secret key; enter it again in Settings → AI";
 
 impl FileSecrets {
     /// Nothing is written until the first key is saved.
@@ -97,7 +128,21 @@ impl FileSecrets {
         self.dir.join("ai.json")
     }
 
-    /// The master key, creating it (desktop or self-hosted only) when `create` is set.
+    fn make_dir(&self) -> CoreResult<()> {
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::DirBuilderExt;
+            std::fs::DirBuilder::new().recursive(true).mode(0o700).create(&self.dir).map_err(CoreError::internal)
+        }
+        #[cfg(not(unix))]
+        {
+            std::fs::create_dir_all(&self.dir).map_err(CoreError::internal)
+        }
+    }
+
+    /// The master key, creating it (desktop or self-hosted only) when `create` is set. It is
+    /// created only when the file does not exist; any other read error is reported, never papered
+    /// over with a new key (that would lose every key already sealed).
     fn master(&self, create: bool) -> CoreResult<Option<Zeroizing<Vec<u8>>>> {
         if let Some(b64) = &self.env_key {
             let k = base64::engine::general_purpose::STANDARD
@@ -120,14 +165,19 @@ impl FileSecrets {
             Ok(_) => Err(CoreError::Unavailable(
                 "The AI secret key file is damaged; enter the keys again in Settings → AI".into(),
             )),
-            Err(_) if create => {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound && create => {
                 let mut k = Zeroizing::new(vec![0u8; 32]);
                 getrandom::fill(&mut k).map_err(CoreError::internal)?;
-                std::fs::create_dir_all(&self.dir).map_err(CoreError::internal)?;
-                write_private(&path, &k)?;
-                Ok(Some(k))
+                self.make_dir()?;
+                // Exclusive create: if another process made it first, use theirs.
+                match create_private(&path, &k, true) {
+                    Ok(()) => Ok(Some(k)),
+                    Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => self.master(false),
+                    Err(e) => Err(CoreError::internal(e)),
+                }
             }
-            Err(_) => Ok(None),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(None),
+            Err(_) => Err(CoreError::Unavailable("The AI secret key file could not be read".into())),
         }
     }
 
@@ -136,34 +186,48 @@ impl FileSecrets {
             Ok(b) => {
                 serde_json::from_slice(&b).map_err(|_| CoreError::Unavailable("The AI key file is damaged".into()))
             }
-            Err(_) => Ok(SealedFile::default()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(SealedFile::default()),
+            Err(_) => Err(CoreError::Unavailable("The AI key file could not be read".into())),
         }
     }
 
     fn save(&self, f: &SealedFile) -> CoreResult<()> {
-        std::fs::create_dir_all(&self.dir).map_err(CoreError::internal)?;
+        self.make_dir()?;
         let bytes = serde_json::to_vec_pretty(f).map_err(CoreError::internal)?;
-        write_private(&self.file(), &bytes)
+        // A unique temporary name, created private, synced, then renamed over the file.
+        let mut suffix = [0u8; 6];
+        getrandom::fill(&mut suffix).map_err(CoreError::internal)?;
+        let tmp = self.dir.join(format!("ai.json.{}.tmp", hex::encode(suffix)));
+        create_private(&tmp, &bytes, true).map_err(CoreError::internal)?;
+        std::fs::rename(&tmp, self.file()).map_err(|e| {
+            let _ = std::fs::remove_file(&tmp);
+            CoreError::internal(e)
+        })
     }
+}
+
+/// Create a file readable only by this user (0600 on Unix from the start), write and sync it.
+fn create_private(path: &Path, bytes: &[u8], exclusive: bool) -> std::io::Result<()> {
+    let mut o = std::fs::OpenOptions::new();
+    o.write(true);
+    if exclusive {
+        o.create_new(true);
+    } else {
+        o.create(true).truncate(true);
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        o.mode(0o600);
+    }
+    let mut f = o.open(path)?;
+    f.write_all(bytes)?;
+    f.sync_all()
 }
 
 fn kid(master: &[u8]) -> String {
     hex::encode(sha2::Sha256::digest(master))[..8].to_string()
 }
-
-/// Write via a temporary file and a rename, readable only by this user on Unix.
-fn write_private(path: &Path, bytes: &[u8]) -> CoreResult<()> {
-    let tmp = path.with_extension("tmp");
-    std::fs::write(&tmp, bytes).map_err(CoreError::internal)?;
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        std::fs::set_permissions(&tmp, std::fs::Permissions::from_mode(0o600)).map_err(CoreError::internal)?;
-    }
-    std::fs::rename(&tmp, path).map_err(CoreError::internal)
-}
-
-const CHANGED: &str = "This key was saved with a different Hearth secret key; enter it again in Settings → AI";
 
 #[async_trait::async_trait]
 impl SecretStore for FileSecrets {
@@ -175,12 +239,6 @@ impl SecretStore for FileSecrets {
         let _g = self.lock.lock().await;
         let master = self.master(true)?.expect("created");
         let mut f = self.load()?;
-        let k = kid(&master);
-        if f.kid.is_empty() || f.entries.is_empty() {
-            f.kid = k;
-        } else if f.kid != k {
-            return Err(CoreError::Unavailable(CHANGED.into()));
-        }
         let cipher = XChaCha20Poly1305::new_from_slice(&master).map_err(CoreError::internal)?;
         let mut nonce = [0u8; 24];
         getrandom::fill(&mut nonce).map_err(CoreError::internal)?;
@@ -190,7 +248,9 @@ impl SecretStore for FileSecrets {
             .map_err(|_| CoreError::internal("could not seal the key"))?;
         let mut blob = nonce.to_vec();
         blob.extend_from_slice(&sealed);
-        f.entries.insert(name, base64::engine::general_purpose::STANDARD.encode(blob));
+        // Saving replaces this entry whatever key sealed it before, so "enter it again" always works.
+        f.entries
+            .insert(name, Sealed { kid: kid(&master), data: base64::engine::general_purpose::STANDARD.encode(blob) });
         self.save(&f)
     }
 
@@ -198,13 +258,13 @@ impl SecretStore for FileSecrets {
         let _g = self.lock.lock().await;
         let f = self.load()?;
         let name = entry(household_id, secret_ref);
-        let Some(b64) = f.entries.get(&name) else { return Ok(None) };
+        let Some(sealed) = f.entries.get(&name) else { return Ok(None) };
         let Some(master) = self.master(false)? else { return Err(CoreError::Unavailable(CHANGED.into())) };
-        if f.kid != kid(&master) {
+        if sealed.kid != kid(&master) {
             return Err(CoreError::Unavailable(CHANGED.into()));
         }
         let blob = base64::engine::general_purpose::STANDARD
-            .decode(b64)
+            .decode(&sealed.data)
             .map_err(|_| CoreError::Unavailable(CHANGED.into()))?;
         if blob.len() < 24 {
             return Err(CoreError::Unavailable(CHANGED.into()));
@@ -229,10 +289,63 @@ impl SecretStore for FileSecrets {
         }
         Ok(())
     }
+
+    async fn delete_household(&self, household_id: &str, _refs: &[String]) -> CoreResult<()> {
+        let _g = self.lock.lock().await;
+        let mut f = self.load()?;
+        let prefix = format!("{household_id}/");
+        let before = f.entries.len();
+        f.entries.retain(|k, _| !k.starts_with(&prefix));
+        if f.entries.len() != before {
+            self.save(&f)?;
+        }
+        Ok(())
+    }
+}
+
+/// The desktop's store: the keychain first, and the encrypted file a run without a keychain may
+/// have used. Reads fall back to the file; saving a key removes any old copy from the file;
+/// deleting deletes from both, so a household's keys never outlive it in either place.
+pub struct LayeredSecrets {
+    pub primary: std::sync::Arc<dyn SecretStore>,
+    pub fallback: std::sync::Arc<dyn SecretStore>,
+}
+
+#[async_trait::async_trait]
+impl SecretStore for LayeredSecrets {
+    fn kind(&self) -> &'static str {
+        self.primary.kind()
+    }
+
+    async fn put(&self, household_id: &str, secret_ref: &str, key: ApiKey) -> CoreResult<()> {
+        self.primary.put(household_id, secret_ref, key).await?;
+        self.fallback.delete(household_id, secret_ref).await
+    }
+
+    async fn get(&self, household_id: &str, secret_ref: &str) -> CoreResult<Option<ApiKey>> {
+        match self.primary.get(household_id, secret_ref).await? {
+            Some(k) => Ok(Some(k)),
+            None => self.fallback.get(household_id, secret_ref).await,
+        }
+    }
+
+    async fn delete(&self, household_id: &str, secret_ref: &str) -> CoreResult<()> {
+        let a = self.primary.delete(household_id, secret_ref).await;
+        let b = self.fallback.delete(household_id, secret_ref).await;
+        a.and(b)
+    }
+
+    async fn delete_household(&self, household_id: &str, refs: &[String]) -> CoreResult<()> {
+        let a = self.primary.delete_household(household_id, refs).await;
+        let b = self.fallback.delete_household(household_id, refs).await;
+        a.and(b)
+    }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::sync::Arc;
+
     use super::*;
 
     fn dir() -> PathBuf {
@@ -258,6 +371,12 @@ mod tests {
         assert_eq!(again.get("h1", "ai_provider:p1").await.unwrap().unwrap().expose(), "sk-test-SENTINEL-7f3a");
         again.delete("h1", "ai_provider:p1").await.unwrap();
         assert!(again.get("h1", "ai_provider:p1").await.unwrap().is_none());
+        let leftovers: Vec<String> = std::fs::read_dir(d.join("secrets"))
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().to_string())
+            .filter(|n| n.ends_with(".tmp"))
+            .collect();
+        assert!(leftovers.is_empty(), "{leftovers:?}");
     }
 
     #[tokio::test]
@@ -276,7 +395,7 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn wrong_master_key_gives_clear_message() {
+    async fn a_changed_master_key_is_explained_and_saving_again_works() {
         let d = dir();
         let k1 = base64::engine::general_purpose::STANDARD.encode([7u8; 32]);
         let k2 = base64::engine::general_purpose::STANDARD.encode([9u8; 32]);
@@ -286,12 +405,42 @@ mod tests {
         let other = FileSecrets::with_env_key(&d, true, Some(Zeroizing::new(k2.into_bytes())));
         let Err(CoreError::Unavailable(m)) = other.get("h1", "ai_provider:p1").await else { panic!() };
         assert!(m.contains("different Hearth secret key"), "{m}");
-        assert!(matches!(
-            other.put("h1", "ai_provider:p2", key("sk-two-1234567")).await,
-            Err(CoreError::Unavailable(_))
-        ));
+        // Entering the key again works, and another household is never blocked by the stale entry.
+        other.put("h1", "ai_provider:p1", key("sk-one-again-123")).await.unwrap();
+        assert_eq!(other.get("h1", "ai_provider:p1").await.unwrap().unwrap().expose(), "sk-one-again-123");
+        other.put("h2", "ai_provider:p9", key("sk-two-1234567")).await.unwrap();
         let short = FileSecrets::with_env_key(&d, true, Some(Zeroizing::new(b"c2hvcnQ=".to_vec())));
         assert!(matches!(short.put("h1", "x", key("sk-x-1234567")).await, Err(CoreError::Unavailable(_))));
+    }
+
+    #[tokio::test]
+    async fn an_unreadable_master_key_is_never_replaced() {
+        let d = dir();
+        let s = FileSecrets::with_env_key(&d, false, None);
+        s.put("h1", "r", key("sk-one-1234567")).await.unwrap();
+        // master.key becomes something unreadable (here: a directory in its place).
+        let mk = d.join("secrets/master.key");
+        let saved = std::fs::read(&mk).unwrap();
+        std::fs::remove_file(&mk).unwrap();
+        std::fs::create_dir(&mk).unwrap();
+        assert!(matches!(s.put("h1", "r2", key("sk-two-1234567")).await, Err(CoreError::Unavailable(_))));
+        assert!(mk.is_dir(), "not overwritten");
+        std::fs::remove_dir(&mk).unwrap();
+        std::fs::write(&mk, saved).unwrap();
+        assert_eq!(s.get("h1", "r").await.unwrap().unwrap().expose(), "sk-one-1234567");
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn files_are_private_from_the_start() {
+        use std::os::unix::fs::PermissionsExt;
+        let d = dir();
+        let s = FileSecrets::with_env_key(&d, false, None);
+        s.put("h1", "r", key("sk-one-1234567")).await.unwrap();
+        for f in ["secrets/master.key", "secrets/ai.json"] {
+            assert_eq!(std::fs::metadata(d.join(f)).unwrap().permissions().mode() & 0o777, 0o600, "{f}");
+        }
+        assert_eq!(std::fs::metadata(d.join("secrets")).unwrap().permissions().mode() & 0o777, 0o700);
     }
 
     #[tokio::test]
@@ -313,5 +462,26 @@ mod tests {
         assert!(s.get("h2", "r").await.unwrap().is_none());
         s.delete("h", "r").await.unwrap();
         assert!(s.get("h", "r").await.unwrap().is_none());
+    }
+
+    #[tokio::test]
+    async fn household_deletion_reaches_every_key_in_every_layer() {
+        let d = dir();
+        let file = Arc::new(FileSecrets::with_env_key(&d, false, None));
+        let mem = Arc::new(MemorySecrets::default());
+        // A key saved to the file on a run without a keychain, and one in the keychain.
+        file.put("h1", "ai_provider:old", key("sk-old-1234567")).await.unwrap();
+        file.put("h2", "ai_provider:x", key("sk-other-1234567")).await.unwrap();
+        mem.put("h1", "ai_provider:new", key("sk-new-1234567")).await.unwrap();
+        let layered = LayeredSecrets { primary: mem.clone(), fallback: file.clone() };
+        assert_eq!(layered.get("h1", "ai_provider:old").await.unwrap().unwrap().expose(), "sk-old-1234567");
+        layered.delete_household("h1", &[]).await.unwrap();
+        assert!(layered.get("h1", "ai_provider:old").await.unwrap().is_none());
+        assert!(layered.get("h1", "ai_provider:new").await.unwrap().is_none());
+        assert!(layered.get("h2", "ai_provider:x").await.unwrap().is_some(), "other households keep theirs");
+        // Saving to the layered store leaves no stale copy in the file.
+        file.put("h3", "r", key("sk-file-1234567")).await.unwrap();
+        layered.put("h3", "r", key("sk-chain-1234567")).await.unwrap();
+        assert!(file.get("h3", "r").await.unwrap().is_none());
     }
 }

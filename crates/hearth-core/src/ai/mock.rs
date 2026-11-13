@@ -30,6 +30,8 @@ pub enum MockReply {
     Json(Value),
     /// Text that is meant not to parse or validate.
     InvalidJson(String),
+    /// Text cut off at the length limit.
+    Truncated(String),
     ToolCall {
         name: String,
         args: Value,
@@ -211,6 +213,10 @@ impl Provider for MockProvider {
             MockReply::Text(t) | MockReply::InvalidJson(t) => {
                 send(&t);
                 (t, vec![], StopReason::End)
+            }
+            MockReply::Truncated(t) => {
+                send(&t);
+                (t, vec![], StopReason::MaxTokens)
             }
             MockReply::Json(v) => {
                 let t = v.to_string();

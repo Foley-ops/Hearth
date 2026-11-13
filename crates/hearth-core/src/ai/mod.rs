@@ -39,6 +39,7 @@ mod sse;
 #[cfg(test)]
 mod testing;
 pub mod types;
+pub mod validate;
 
 pub use anthropic::Anthropic;
 pub use key::ApiKey;

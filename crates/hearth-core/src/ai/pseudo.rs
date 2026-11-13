@@ -4,26 +4,42 @@
 //!
 //! | Found | Sent as | Restored in the answer |
 //! |---|---|---|
-//! | a student's name, or its first word | `Student A` | yes, as the first name |
-//! | a guardian's or co-teacher's name, or its first word | `Parent A`, `Teacher A` | yes |
+//! | a student's name, or its first name | `Student A` | yes, as the first name |
+//! | a guardian's or co-teacher's name, or its first name | `Parent A`, `Teacher A` | yes |
 //! | a login | that person's label | yes |
-//! | other words of a name (surnames) | `[name]` | no |
-//! | the household's name | `the household` | yes |
+//! | other words of a name (surnames, nicknames), and words two people share | `[name]` | no |
+//! | the household's name | `Household H` | yes |
+//! | other distinctive words of the household's name | `[name]` | no |
 //! | an email address | `[email]` | no |
 //! | a private term (setting `ai:private_terms:<household>`) | `[private]` | no |
-//! | a student's date of birth | `[date of birth]`; a `birthdate` field becomes `age` | no |
+//! | a student's date of birth, in any common format | `[date of birth]`; a birth-date field becomes `age` | no |
+//!
+//! **Matching** works on characters, not regex word boundaries: text is put in Unicode NFC with
+//! typographic apostrophes and dashes folded, compared case-insensitively, and a match needs a
+//! non-letter (or a lower-to-upper case change) on each side. Digits and `_` separate words
+//! (`Eli_Carter_essay`, `eli2016`), a plural `s`/`es` is taken along (`the Carters`), and in scripts
+//! written without spaces (Chinese, Japanese, Korean, Thai…) a name matches inside a word. Names
+//! of two letters or fewer match only as written or in capitals.
+//!
+//! **Restoring** puts back only the labels this request actually used, so a model's own "Student A"
+//! in a worked example is left alone.
+//!
+//! **The leak scanner** checks the masked text independently: with the labels removed it looks
+//! again for every term, and for full names, logins and the household's name written without any
+//! separators ("elicarter2016"). The gateway blocks the request on any hit.
 //!
 //! Letters are kept per household (`ai:aliases:<household>`), append-only, so a student keeps the
 //! same letter after a sibling is deleted and cached answers still mean the same child. It runs for
-//! every provider, local included: one path, stable cache keys, and a "local" model on another
-//! computer gets no names either. When the text already uses "Student A"-style labels, the labels
-//! become "Learner", "Guardian" and "Tutor" so they cannot be confused.
+//! every provider, local included. When the text already uses one set of labels ("Student A"),
+//! another set is used ("Learner A", then "Pupil A").
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Mutex;
 
 use chrono::{Datelike, NaiveDate};
 use regex::Regex;
 use serde_json::{Map, Value};
+use unicode_normalization::UnicodeNormalization;
 
 use super::types::{ChatRequest, OutputFormat, Part};
 use crate::db::Pool;
@@ -78,6 +94,9 @@ fn letter(n: usize) -> String {
     String::from_utf8(s).expect("ascii")
 }
 
+/// Letters are assigned one load at a time, so two calls at once never give one letter twice.
+static ALIAS_LOCK: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 impl Roster {
     /// Load the household's people, giving anyone new the next unused letter (saved).
     pub async fn load(pool: &Pool, household_id: &str, today: NaiveDate) -> CoreResult<Roster> {
@@ -96,26 +115,23 @@ impl Roster {
         .await?;
         let private_terms: Vec<String> =
             settings::get::<Vec<String>>(pool, &private_terms_key(household_id)).await?.unwrap_or_default();
-        let mut aliases: BTreeMap<String, String> =
-            settings::get(pool, &aliases_key(household_id)).await?.unwrap_or_default();
         let mut roster = Roster {
             household_name,
             students: students
                 .into_iter()
-                .map(|(id, name, b)| RosterStudent {
-                    id,
-                    name,
-                    birthdate: NaiveDate::parse_from_str(&b, "%Y-%m-%d").ok(),
-                })
+                .map(|(id, name, b)| RosterStudent { id, name, birthdate: parse_date(&b) })
                 .collect(),
             adults: adults
                 .into_iter()
                 .map(|(id, role, name, login)| RosterAdult { id, guardian: role == "guardian", name, login })
                 .collect(),
-            private_terms: private_terms.into_iter().filter(|t| t.trim().chars().count() >= 3).collect(),
+            private_terms: private_terms.into_iter().filter(|t| t.trim().chars().count() >= 2).collect(),
             aliases: BTreeMap::new(),
             today,
         };
+        let _g = ALIAS_LOCK.lock().await;
+        let mut aliases: BTreeMap<String, String> =
+            settings::get(pool, &aliases_key(household_id)).await?.unwrap_or_default();
         // Letters run separately for students and adults; a new person gets the next one never used.
         let mut changed = false;
         let ids: Vec<(String, bool)> = roster
@@ -155,38 +171,237 @@ pub enum LeakKind {
     PrivateTerm,
 }
 
-pub struct LeakScanner {
-    terms: Vec<(Regex, LeakKind)>,
+/// Unicode letters and digits, on both sides of the @.
+const EMAIL: &str = r"[\p{L}\p{N}._%+\-]+@[\p{L}\p{N}\-]+(?:\.[\p{L}\p{N}\-]+)+";
+
+/// Words in a household's name that say nothing about which household it is.
+const STOP: &[&str] = &[
+    "the",
+    "and",
+    "of",
+    "for",
+    "our",
+    "a",
+    "an",
+    "family",
+    "families",
+    "school",
+    "schools",
+    "academy",
+    "homeschool",
+    "home",
+    "house",
+    "household",
+    "learning",
+    "center",
+    "centre",
+    "co",
+    "op",
+    "coop",
+    "co-op",
+    "christian",
+    "classical",
+    "prep",
+    "preparatory",
+    "institute",
+    "kids",
+    "children",
+];
+
+/// Leading titles that are not a first name.
+const HONORIFICS: &[&str] = &["mr", "mrs", "ms", "miss", "mx", "dr", "prof", "rev", "sir", "madam", "dame", "fr"];
+
+/// The label sets, in order of preference: (student, guardian, co-teacher, household).
+const LABEL_SETS: [(&str, &str, &str, &str); 3] = [
+    ("Student", "Parent", "Teacher", "Household"),
+    ("Learner", "Guardian", "Tutor", "Home"),
+    ("Pupil", "Caregiver", "Mentor", "Family"),
+];
+
+/// NFC, with typographic apostrophes and dashes folded to ASCII.
+pub(in crate::ai) fn normalize(s: &str) -> String {
+    s.nfc()
+        .map(|c| match c {
+            '\u{2019}' | '\u{2018}' | '\u{02BC}' | '\u{0060}' | '\u{00B4}' => '\'',
+            '\u{2010}' | '\u{2011}' | '\u{2012}' | '\u{2013}' | '\u{2014}' | '\u{2212}' => '-',
+            other => other,
+        })
+        .collect()
 }
 
-impl LeakScanner {
-    /// The first identifying string in `s`, by kind.
-    pub fn find(&self, s: &str) -> Option<LeakKind> {
-        self.terms.iter().find(|(re, _)| re.is_match(s)).map(|(_, k)| *k)
+fn is_mark(c: char) -> bool {
+    unicode_normalization::char::is_combining_mark(c)
+}
+
+/// A letter for word boundaries: digits and `_` separate words.
+fn is_letter(c: char) -> bool {
+    c.is_alphabetic() || is_mark(c)
+}
+
+/// Scripts written without spaces between words.
+fn spaceless(c: char) -> bool {
+    matches!(c as u32,
+        0x0E00..=0x0EFF   // Thai, Lao
+        | 0x1000..=0x109F // Myanmar
+        | 0x1100..=0x11FF // Hangul Jamo
+        | 0x1780..=0x17FF // Khmer
+        | 0x3040..=0x30FF // Hiragana, Katakana
+        | 0x3130..=0x318F // Hangul compatibility Jamo
+        | 0x3400..=0x4DBF // CJK extension A
+        | 0x4E00..=0x9FFF // CJK
+        | 0xAC00..=0xD7AF // Hangul syllables
+        | 0xF900..=0xFAFF // CJK compatibility
+        | 0xFF66..=0xFF9F // half-width Katakana
+        | 0x20000..=0x2FFFF)
+}
+
+fn eq_ci(a: char, b: char) -> bool {
+    a == b || a.to_lowercase().eq(b.to_lowercase())
+}
+
+/// What a term becomes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Repl {
+    /// A label to restore to `restore`.
+    Label {
+        label: String,
+        restore: String,
+    },
+    Plain(&'static str),
+}
+
+#[derive(Debug, Clone)]
+struct Term {
+    chars: Vec<char>,
+    repl: Repl,
+    kind: LeakKind,
+    /// Two letters or fewer: only as written or in capitals.
+    exact: bool,
+}
+
+impl Term {
+    fn new(text: &str, repl: Repl, kind: LeakKind) -> Option<Term> {
+        let chars: Vec<char> = normalize(text.trim()).chars().collect();
+        let letters = chars.iter().filter(|c| is_letter(**c)).count();
+        if letters == 0 {
+            return None;
+        }
+        let exact = chars.len() <= 2 && !chars.iter().any(|c| spaceless(*c));
+        Some(Term { chars, repl, kind, exact })
+    }
+
+    /// The end of a match at `i` (including a plural `s`/`es`), or None.
+    fn match_at(&self, t: &[char], i: usize) -> Option<usize> {
+        let n = self.chars.len();
+        if i + n > t.len() {
+            return None;
+        }
+        let seg = &t[i..i + n];
+        let same = if self.exact {
+            seg == self.chars.as_slice()
+                || seg.iter().zip(&self.chars).all(|(a, b)| a.to_uppercase().eq(b.to_uppercase()) && !a.is_lowercase())
+        } else {
+            seg.iter().zip(&self.chars).all(|(a, b)| eq_ci(*a, *b))
+        };
+        if !same {
+            return None;
+        }
+        let first = self.chars[0];
+        let last = self.chars[n - 1];
+        // Start: a separator before it, a spaceless script, or a lower-to-upper case change.
+        if i > 0 {
+            let prev = t[i - 1];
+            let ok =
+                !is_letter(prev) || spaceless(first) || spaceless(prev) || (prev.is_lowercase() && t[i].is_uppercase());
+            if !ok {
+                return None;
+            }
+        }
+        let boundary_after = |e: usize| -> bool {
+            e >= t.len()
+                || !is_letter(t[e])
+                || spaceless(last)
+                || spaceless(t[e])
+                || (t[e - 1].is_lowercase() && t[e].is_uppercase())
+        };
+        let end = i + n;
+        if boundary_after(end) {
+            return Some(end);
+        }
+        // A plural: "Carters", "Joneses".
+        if is_letter(last) && !spaceless(last) {
+            for suffix in [&['e', 's'][..], &['s'][..]] {
+                let e = end + suffix.len();
+                if e <= t.len() && t[end..e].iter().zip(suffix).all(|(a, b)| eq_ci(*a, *b)) && boundary_after(e) {
+                    return Some(e);
+                }
+            }
+        }
+        None
     }
 }
 
-const EMAIL: &str = r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)+";
-
-fn word_re(terms: &[String]) -> Option<Regex> {
-    let mut t: Vec<&String> = terms.iter().filter(|t| !t.trim().is_empty()).collect();
-    if t.is_empty() {
-        return None;
-    }
-    // Longest first, so "June Carter" wins over "June".
-    t.sort_by_key(|s| std::cmp::Reverse(s.chars().count()));
-    t.dedup();
-    let alts: Vec<String> = t.iter().map(|s| regex::escape(s.trim())).collect();
-    Regex::new(&format!(r"(?i)\b(?:{})\b", alts.join("|"))).ok()
+/// Every term, longest first, with a quick filter on first characters.
+struct Matcher {
+    terms: Vec<Term>,
+    firsts: BTreeSet<char>,
 }
 
-fn birth_strings(d: NaiveDate) -> Vec<String> {
-    vec![
-        d.format("%Y-%m-%d").to_string(),
-        d.format("%-m/%-d/%Y").to_string(),
-        d.format("%m/%d/%Y").to_string(),
-        d.format("%B %-d, %Y").to_string(),
-    ]
+impl Matcher {
+    fn new(mut terms: Vec<Term>) -> Matcher {
+        terms.sort_by_key(|t| std::cmp::Reverse(t.chars.len()));
+        let firsts = terms.iter().flat_map(|t| t.chars[0].to_lowercase()).collect();
+        Matcher { terms, firsts }
+    }
+
+    fn at(&self, t: &[char], i: usize) -> Option<(&Term, usize)> {
+        if !t[i].to_lowercase().any(|c| self.firsts.contains(&c)) {
+            return None;
+        }
+        self.terms.iter().find_map(|term| term.match_at(t, i).map(|e| (term, e)))
+    }
+}
+
+fn parse_date(s: &str) -> Option<NaiveDate> {
+    let s = s.trim();
+    ["%Y-%m-%d", "%Y/%m/%d", "%m/%d/%Y", "%m-%d-%Y", "%d.%m.%Y", "%B %d, %Y", "%b %d, %Y", "%d %B %Y"]
+        .iter()
+        .find_map(|f| NaiveDate::parse_from_str(s, f).ok())
+}
+
+/// A case-insensitive pattern for one date in the common written forms.
+fn date_pattern(d: NaiveDate) -> String {
+    const MONTHS: [&str; 12] = [
+        "january",
+        "february",
+        "march",
+        "april",
+        "may",
+        "june",
+        "july",
+        "august",
+        "september",
+        "october",
+        "november",
+        "december",
+    ];
+    let (y, m, day) = (d.year(), d.month(), d.day());
+    let full = MONTHS[(m - 1) as usize];
+    let abbr = &full[..3];
+    let month_name = if m == 9 { format!("(?:{full}|sept\\.?|{abbr}\\.?)") } else { format!("(?:{full}|{abbr}\\.?)") };
+    let mm = format!("0?{m}");
+    let dd = format!("0?{day}");
+    let yy = format!("(?:{y}|{:02})", y % 100);
+    let sep = r"[\-/. ]";
+    let ord = r"(?:st|nd|rd|th)?";
+    let forms = [
+        format!("{y}{sep}{mm}{sep}{dd}"),
+        format!("{mm}{sep}{dd}{sep}{yy}"),
+        format!("{dd}{sep}{mm}{sep}{yy}"),
+        format!(r"{month_name}\s+{dd}{ord},?\s+{yy}"),
+        format!(r"{dd}{ord}\s+(?:of\s+)?{month_name},?\s+{yy}"),
+    ];
+    format!(r"\b(?:{})\b", forms.join("|"))
 }
 
 fn age(b: NaiveDate, today: NaiveDate) -> u32 {
@@ -197,68 +412,100 @@ fn age(b: NaiveDate, today: NaiveDate) -> u32 {
     y.max(0) as u32
 }
 
+/// A name's words without wrappers, punctuation or leading titles; a nickname in quotes or
+/// brackets is one of the words.
+fn name_words(name: &str) -> Vec<String> {
+    let norm = normalize(name);
+    let mut out = vec![];
+    for raw in norm.split(|c: char| c.is_whitespace() || c == ',') {
+        let w: String = raw.trim_matches(|c: char| !is_letter(c) && c != '\'' && c != '-').to_string();
+        let w = w.trim_matches(|c: char| c == '\'' || c == '-').to_string();
+        if w.chars().any(is_letter) {
+            out.push(w);
+        }
+    }
+    out
+}
+
+fn first_name(words: &[String]) -> Option<String> {
+    words.iter().find(|w| !HONORIFICS.contains(&w.trim_end_matches('.').to_lowercase().as_str())).cloned()
+}
+
 /// Masks one request's text and restores the answer.
 pub struct Pseudonymizer {
-    /// Lower-cased term → replacement.
-    forward: BTreeMap<String, String>,
-    forward_re: Option<Regex>,
-    births: Vec<String>,
-    private: Option<Regex>,
+    matcher: Matcher,
     email: Regex,
-    /// Label → name to restore.
-    reverse: BTreeMap<String, String>,
-    reverse_re: Option<Regex>,
+    births: Option<Regex>,
+    /// Labels this request used, and what each restores to.
+    used: Mutex<BTreeMap<String, String>>,
+    /// Every label this pseudonymizer can emit (for holding back streamed text).
     labels: Vec<String>,
     student_labels: BTreeMap<String, String>,
     ages: BTreeMap<String, u32>,
     today: NaiveDate,
-    scanner: LeakScanner,
-}
-
-fn words(name: &str) -> Vec<&str> {
-    name.split(|c: char| c.is_whitespace() || c == ',').filter(|w| !w.is_empty()).collect()
+    /// Full names, logins and the household's name, letters only, lower case.
+    joined: Vec<(String, LeakKind)>,
 }
 
 impl Pseudonymizer {
-    /// `source_text` is the text to be sent, so labels already in it are not reused.
+    /// `source_text` is everything to be sent, so labels already in it are not reused.
     pub fn new(r: &Roster, source_text: &str) -> Self {
-        let taken = Regex::new(r"\b(?:Student|Parent|Teacher) [A-Z]{1,2}\b").expect("label").is_match(source_text);
-        let (sp, gp, tp) = if taken { ("Learner", "Guardian", "Tutor") } else { ("Student", "Parent", "Teacher") };
+        let source = normalize(source_text);
+        let taken = |set: &(&str, &str, &str, &str)| {
+            let re = Regex::new(&format!(r"(?i)\b(?:{}|{}|{}|{})\s+[a-z]{{1,2}}\b", set.0, set.1, set.2, set.3))
+                .expect("labels");
+            re.is_match(&source)
+        };
+        let set = LABEL_SETS.iter().find(|s| !taken(s)).copied().unwrap_or(LABEL_SETS[2]);
+        let (sp, gp, tp, hp) = set;
 
-        let mut forward: BTreeMap<String, String> = BTreeMap::new();
-        let mut reverse: BTreeMap<String, String> = BTreeMap::new();
-        let mut student_labels = BTreeMap::new();
-        let mut ages = BTreeMap::new();
-        let mut name_terms: Vec<String> = vec![];
-        let mut login_terms: Vec<String> = vec![];
-        // First words shared by two people cannot be restored to one of them.
-        let mut first_count: BTreeMap<String, usize> = BTreeMap::new();
+        // Words used by more than one person (in any position) restore to nobody.
+        let mut counts: BTreeMap<String, usize> = BTreeMap::new();
         for n in r.students.iter().map(|s| &s.name).chain(r.adults.iter().map(|a| &a.name)) {
-            if let Some(w) = words(n).first() {
-                *first_count.entry(w.to_lowercase()).or_default() += 1;
+            let mut seen = BTreeSet::new();
+            for w in name_words(n) {
+                if seen.insert(w.to_lowercase()) {
+                    *counts.entry(w.to_lowercase()).or_default() += 1;
+                }
             }
         }
+        let shared = |w: &str| counts.get(&w.to_lowercase()).copied().unwrap_or(0) > 1;
+
+        let mut terms: Vec<Term> = vec![];
+        let mut labels = vec![];
+        let mut joined = vec![];
+        let mut student_labels = BTreeMap::new();
+        let mut ages = BTreeMap::new();
         let mut person = |id: &str, name: &str, prefix: &str, login: Option<&str>| {
             let Some(l) = r.letter_of(id) else { return };
             let label = format!("{prefix} {l}");
-            let ws = words(name);
-            let first = ws.first().copied().unwrap_or(name);
-            forward.insert(name.trim().to_lowercase(), label.clone());
-            name_terms.push(name.trim().to_string());
-            if first.chars().count() >= 2 {
-                let shared = first_count.get(&first.to_lowercase()).copied().unwrap_or(0) > 1;
-                forward.insert(first.to_lowercase(), if shared { "[name]".into() } else { label.clone() });
-                name_terms.push(first.to_string());
+            let words = name_words(name);
+            let first = first_name(&words).unwrap_or_else(|| name.trim().to_string());
+            let as_label = Repl::Label { label: label.clone(), restore: first.clone() };
+            labels.push(label.clone());
+            terms.extend(Term::new(name, as_label.clone(), LeakKind::Name));
+            for w in &words {
+                let is_first = w.eq_ignore_ascii_case(&first);
+                let honorific = HONORIFICS.contains(&w.trim_end_matches('.').to_lowercase().as_str());
+                if honorific || w.chars().filter(|c| is_letter(*c)).count() < 2 && !w.chars().any(spaceless) {
+                    continue;
+                }
+                let repl = if is_first && !shared(w) { as_label.clone() } else { Repl::Plain("[name]") };
+                terms.extend(Term::new(w, repl, LeakKind::Name));
             }
-            for w in ws.iter().skip(1).filter(|w| w.chars().count() >= 3) {
-                forward.entry(w.to_lowercase()).or_insert_with(|| "[name]".into());
-                name_terms.push(w.to_string());
+            if let Some(lg) = login.filter(|l| l.chars().count() >= 2) {
+                terms.extend(Term::new(lg, as_label.clone(), LeakKind::Login));
+                let letters: String =
+                    normalize(lg).chars().filter(|c| is_letter(*c)).flat_map(char::to_lowercase).collect();
+                if letters.chars().count() >= 4 {
+                    joined.push((letters, LeakKind::Login));
+                }
             }
-            if let Some(lg) = login.filter(|l| l.chars().count() >= 3) {
-                forward.insert(lg.to_lowercase(), label.clone());
-                login_terms.push(lg.to_string());
+            let letters: String =
+                normalize(name).chars().filter(|c| is_letter(*c)).flat_map(char::to_lowercase).collect();
+            if letters.chars().count() >= 6 && words.len() > 1 {
+                joined.push((letters, LeakKind::Name));
             }
-            reverse.insert(label, first.to_string());
         };
         for s in &r.students {
             person(&s.id, &s.name, sp, None);
@@ -272,52 +519,39 @@ impl Pseudonymizer {
         for a in &r.adults {
             person(&a.id, &a.name, if a.guardian { gp } else { tp }, a.login.as_deref());
         }
-        if r.household_name.trim().chars().count() >= 3 {
-            forward.insert(r.household_name.trim().to_lowercase(), "the household".into());
-            name_terms.push(r.household_name.trim().to_string());
-            reverse.insert("the household".into(), r.household_name.trim().to_string());
+        let household = r.household_name.trim();
+        if household.chars().count() >= 3 {
+            let label = format!("{hp} H");
+            labels.push(label.clone());
+            terms.extend(Term::new(household, Repl::Label { label, restore: household.to_string() }, LeakKind::Name));
+            for w in name_words(household) {
+                let lw = w.to_lowercase();
+                if w.chars().count() >= 3 && !STOP.contains(&lw.as_str()) {
+                    terms.extend(Term::new(&w, Repl::Plain("[name]"), LeakKind::Name));
+                }
+            }
+            let letters: String =
+                normalize(household).chars().filter(|c| is_letter(*c)).flat_map(char::to_lowercase).collect();
+            if letters.chars().count() >= 6 {
+                joined.push((letters, LeakKind::Name));
+            }
         }
-        let births: Vec<String> = r.students.iter().filter_map(|s| s.birthdate).flat_map(birth_strings).collect();
-
-        let keys: Vec<String> = forward.keys().cloned().collect();
-        let forward_re = word_re(&keys);
-        let mut labels: Vec<String> = reverse.keys().cloned().collect();
-        labels.sort_by_key(|s| std::cmp::Reverse(s.len()));
-        let reverse_re = if labels.is_empty() {
-            None
-        } else {
-            Regex::new(&format!(r"\b(?:{})\b", labels.iter().map(|l| regex::escape(l)).collect::<Vec<_>>().join("|")))
-                .ok()
-        };
-        let mut terms = vec![];
-        if let Some(re) = word_re(&name_terms) {
-            terms.push((re, LeakKind::Name));
+        for p in &r.private_terms {
+            terms.extend(Term::new(p, Repl::Plain("[private]"), LeakKind::PrivateTerm));
         }
-        if let Some(re) = word_re(&login_terms) {
-            terms.push((re, LeakKind::Login));
-        }
-        if !births.is_empty() {
-            let re = Regex::new(&births.iter().map(|b| regex::escape(b)).collect::<Vec<_>>().join("|")).expect("dates");
-            terms.push((re, LeakKind::Birthdate));
-        }
-        terms.push((Regex::new(EMAIL).expect("email"), LeakKind::Email));
-        let private = word_re(&r.private_terms);
-        if let Some(re) = &private {
-            terms.push((re.clone(), LeakKind::PrivateTerm));
-        }
+        let births: Vec<String> = r.students.iter().filter_map(|s| s.birthdate).map(date_pattern).collect();
+        let births = (!births.is_empty()).then(|| Regex::new(&format!("(?i){}", births.join("|"))).expect("dates"));
+        labels.sort_by_key(|l| std::cmp::Reverse(l.len()));
         Pseudonymizer {
-            forward,
-            forward_re,
-            births,
-            private,
+            matcher: Matcher::new(terms),
             email: Regex::new(EMAIL).expect("email"),
-            reverse,
-            reverse_re,
+            births,
+            used: Mutex::new(BTreeMap::new()),
             labels,
             student_labels,
             ages,
             today: r.today,
-            scanner: LeakScanner { terms },
+            joined,
         }
     }
 
@@ -332,40 +566,71 @@ impl Pseudonymizer {
     }
 
     pub fn mask_text(&self, s: &str) -> String {
-        let mut out = self.email.replace_all(s, "[email]").into_owned();
-        if let Some(re) = &self.private {
-            out = re.replace_all(&out, "[private]").into_owned();
+        let mut text = normalize(s);
+        text = self.email.replace_all(&text, "[email]").into_owned();
+        if let Some(re) = &self.births {
+            text = re.replace_all(&text, "[date of birth]").into_owned();
         }
-        for b in &self.births {
-            out = out.replace(b, "[date of birth]");
-        }
-        if let Some(re) = &self.forward_re {
-            out = re
-                .replace_all(&out, |c: &regex::Captures| {
-                    self.forward.get(&c[0].to_lowercase()).cloned().unwrap_or_else(|| "[name]".into())
-                })
-                .into_owned();
+        let t: Vec<char> = text.chars().collect();
+        let mut out = String::with_capacity(text.len());
+        let mut i = 0;
+        while i < t.len() {
+            if let Some((term, end)) = self.matcher.at(&t, i) {
+                match &term.repl {
+                    Repl::Label { label, restore } => {
+                        out.push_str(label);
+                        self.used.lock().expect("used").insert(label.clone(), restore.clone());
+                    }
+                    Repl::Plain(p) => out.push_str(p),
+                }
+                // Keep a plural ending ("Student As" would be odd: the label stands alone).
+                if end > i + term.chars.len() && matches!(term.repl, Repl::Plain(_)) {
+                    out.extend(&t[i + term.chars.len()..end]);
+                }
+                i = end;
+            } else {
+                out.push(t[i]);
+                i += 1;
+            }
         }
         out
     }
 
-    /// Every string in a JSON value; a `birthdate` / `birthDate` / `dob` field becomes `age`.
+    fn mask_key(&self, k: &str, taken: &Map<String, Value>) -> String {
+        let base = self.mask_text(k);
+        if !taken.contains_key(&base) {
+            return base;
+        }
+        (2..).map(|n| format!("{base} ({n})")).find(|c| !taken.contains_key(c)).expect("a free key")
+    }
+
+    /// Every string and key in a JSON value; a field whose name mentions a birth date or "dob"
+    /// becomes `age` (or `[date of birth]` when it is not a date).
     pub fn mask_value(&self, v: &mut Value) {
+        static BIRTH_KEY: std::sync::OnceLock<Regex> = std::sync::OnceLock::new();
+        let birth_key = BIRTH_KEY.get_or_init(|| Regex::new(r"(?i)birth|\bdob\b|_dob|dob_").expect("birth"));
         match v {
             Value::String(s) => *s = self.mask_text(s),
             Value::Array(a) => a.iter_mut().for_each(|x| self.mask_value(x)),
             Value::Object(m) => {
                 let mut out = Map::new();
                 for (k, mut x) in std::mem::take(m) {
-                    if matches!(k.as_str(), "birthdate" | "birthDate" | "birth_date" | "dob") {
-                        if let Some(d) = x.as_str().and_then(|d| NaiveDate::parse_from_str(d, "%Y-%m-%d").ok()) {
-                            out.insert("age".into(), Value::from(age(d, self.today)));
+                    if birth_key.is_match(&k) {
+                        match x.as_str().and_then(parse_date) {
+                            Some(d) => {
+                                let key = self.mask_key("age", &out);
+                                out.insert(key, Value::from(age(d, self.today)));
+                            }
+                            None => {
+                                let key = self.mask_key(&k, &out);
+                                out.insert(key, Value::String("[date of birth]".into()));
+                            }
                         }
                         continue;
                     }
-                    let k = self.mask_text(&k);
+                    let key = self.mask_key(&k, &out);
                     self.mask_value(&mut x);
-                    out.insert(k, x);
+                    out.insert(key, x);
                 }
                 *m = out;
             }
@@ -397,20 +662,36 @@ impl Pseudonymizer {
         }
     }
 
+    fn used(&self) -> BTreeMap<String, String> {
+        self.used.lock().expect("used").clone()
+    }
+
+    /// Put back the labels this request used (and only those).
     pub fn unmask_text(&self, s: &str) -> String {
-        match &self.reverse_re {
-            Some(re) => re
-                .replace_all(s, |c: &regex::Captures| self.reverse.get(&c[0]).cloned().unwrap_or_default())
-                .into_owned(),
-            None => s.to_string(),
+        let used = self.used();
+        if used.is_empty() {
+            return s.to_string();
         }
+        let mut labels: Vec<&String> = used.keys().collect();
+        labels.sort_by_key(|l| std::cmp::Reverse(l.len()));
+        let re =
+            Regex::new(&format!(r"\b(?:{})\b", labels.iter().map(|l| regex::escape(l)).collect::<Vec<_>>().join("|")))
+                .expect("labels");
+        re.replace_all(s, |c: &regex::Captures| used.get(&c[0]).cloned().unwrap_or_default()).into_owned()
     }
 
     pub fn unmask_value(&self, v: &mut Value) {
         match v {
             Value::String(s) => *s = self.unmask_text(s),
             Value::Array(a) => a.iter_mut().for_each(|x| self.unmask_value(x)),
-            Value::Object(m) => m.values_mut().for_each(|x| self.unmask_value(x)),
+            Value::Object(m) => {
+                let mut out = Map::new();
+                for (k, mut x) in std::mem::take(m) {
+                    self.unmask_value(&mut x);
+                    out.insert(self.unmask_text(&k), x);
+                }
+                *m = out;
+            }
             _ => {}
         }
     }
@@ -420,31 +701,57 @@ impl Pseudonymizer {
         Restorer { p: self, raw: String::new() }
     }
 
-    pub fn scanner(&self) -> &LeakScanner {
-        &self.scanner
+    /// Look for anything identifying left in masked text, independently of how it was masked.
+    pub fn scan(&self, masked: &str) -> Option<LeakKind> {
+        let mut text = normalize(masked);
+        for l in &self.labels {
+            text = text.replace(l.as_str(), " ");
+        }
+        for p in ["[name]", "[email]", "[private]", "[date of birth]"] {
+            text = text.replace(p, " ");
+        }
+        if self.email.is_match(&text) {
+            return Some(LeakKind::Email);
+        }
+        if self.births.as_ref().is_some_and(|re| re.is_match(&text)) {
+            return Some(LeakKind::Birthdate);
+        }
+        let t: Vec<char> = text.chars().collect();
+        for i in 0..t.len() {
+            if let Some((term, _)) = self.matcher.at(&t, i) {
+                return Some(term.kind);
+            }
+        }
+        let letters: String = text.chars().filter(|c| is_letter(*c)).flat_map(char::to_lowercase).collect();
+        self.joined.iter().find(|(j, _)| letters.contains(j.as_str())).map(|(_, k)| *k)
     }
 
-    /// A trailing part of `s` that could still become a label ("Stu", "Student ").
+    /// A trailing part of `s` that could still become, or extend, a label.
     fn held_back(&self, s: &str) -> usize {
         let mut held = 0;
         for l in &self.labels {
+            // "Stu", "Student ", "Student" at the very end.
             for n in (1..l.len()).rev() {
                 if l.is_char_boundary(n) && s.ends_with(&l[..n]) {
                     held = held.max(n);
                     break;
                 }
             }
-        }
-        // "Student A" might continue as "Student AB".
-        if self.labels.iter().any(|l| s.ends_with(l.as_str())) {
-            held = held.max(self.labels.iter().filter(|l| s.ends_with(l.as_str())).map(|l| l.len()).max().unwrap_or(0));
+            // A whole label followed only by word characters ("Student At…") may still be a
+            // different word: hold it until a separator arrives.
+            if let Some(p) = s.rfind(l.as_str()) {
+                let rest = &s[p + l.len()..];
+                if rest.chars().all(char::is_alphanumeric) {
+                    held = held.max(s.len() - p);
+                }
+            }
         }
         held
     }
 }
 
 /// Builds the restored text of a streamed answer. Each `push` returns the whole restored text so
-/// far, holding back a trailing piece that may be the start of a label.
+/// far, holding back a trailing piece that may be (or extend) a label.
 pub struct Restorer<'a> {
     p: &'a Pseudonymizer,
     raw: String,
@@ -501,6 +808,11 @@ mod tests {
         }
     }
 
+    fn with(mut r: Roster, f: impl FnOnce(&mut Roster)) -> Roster {
+        f(&mut r);
+        r
+    }
+
     /// S294 check: no real name, login, email, address or date of birth reaches the provider.
     #[tokio::test]
     async fn no_real_name_reaches_the_mock_provider() {
@@ -539,18 +851,7 @@ mod tests {
             .on("p@1", [MockReply::Text("Student A's essay; Student B helped. Parent A asked.".into())]);
         let out = m.chat(Cleared::new(req, DataClass::D2, Locality::Cloud), None).await.unwrap();
         let seen = m.seen_text();
-        for leak in [
-            "Eli",
-            "June",
-            "JUNE",
-            "Carter",
-            "Nick",
-            "nick",
-            "example.com",
-            "Oak Lane",
-            "2016-03-14",
-            "Demo Homeschool",
-        ] {
+        for leak in ["Eli", "June", "JUNE", "Carter", "Nick", "nick", "example.com", "Oak Lane", "2016-03-14", "Demo"] {
             assert!(!seen.contains(leak), "{leak} reached the provider: {seen}");
         }
         for kept in [
@@ -560,12 +861,12 @@ mod tests {
             "[email]",
             "[private]",
             "[date of birth]",
-            "the household",
+            "Household H",
             "\"age\":10",
         ] {
             assert!(seen.contains(kept), "{kept} missing: {seen}");
         }
-        assert_eq!(p.scanner().find(&seen), None, "the scanner finds nothing left");
+        assert_eq!(p.scan(&seen), None, "the scanner finds nothing left");
         assert_eq!(p.unmask_text(&out.text), "Eli's essay; June helped. Nick asked.");
         assert_eq!(
             (p.label("s-eli").as_deref(), p.age("s-eli"), p.age("s-june")),
@@ -579,28 +880,123 @@ mod tests {
         assert_eq!(p.mask_text("June Carter and June and Carter"), "Student B and Student B and [name]");
     }
 
-    #[test]
-    fn label_collision_switches_prefix() {
-        let source = "Compare with Student A from last year.";
-        let p = Pseudonymizer::new(&roster(), source);
-        assert_eq!(p.mask_text("Eli"), "Learner A");
-        assert_eq!(p.mask_text("Nick"), "Guardian A");
-        assert_eq!(p.unmask_text("Learner A and Student A"), "Eli and Student A");
-    }
+    // ---- privacy review (S295): each finding as a regression test
 
     #[test]
-    fn shared_first_names_are_not_restored_to_one_person() {
-        let mut r = roster();
-        r.adults.push(RosterAdult { id: "u-eli".into(), guardian: false, name: "Eli Stone".into(), login: None });
-        r.aliases.insert("u-eli".into(), "a:B".into());
+    fn scripts_without_spaces() {
+        let r = with(roster(), |r| {
+            r.students.push(RosterStudent { id: "s-wang".into(), name: "王小明".into(), birthdate: None });
+            r.students.push(RosterStudent { id: "s-sakura".into(), name: "さくら".into(), birthdate: None });
+            r.aliases.insert("s-wang".into(), "s:C".into());
+            r.aliases.insert("s-sakura".into(), "s:D".into());
+        });
         let p = Pseudonymizer::new(&r, "");
-        assert_eq!(p.mask_text("Eli"), "[name]");
-        assert_eq!(p.mask_text("Eli Carter and Eli Stone"), "Student A and Teacher B");
+        assert_eq!(p.mask_text("王小明的作文写得很好"), "Student C的作文写得很好");
+        assert_eq!(p.mask_text("さくらちゃんの宿題"), "Student Dちゃんの宿題");
+        assert_eq!(p.scan("王小明的作文"), Some(LeakKind::Name));
     }
 
     #[test]
-    fn restorer_holds_partial_label() {
+    fn punctuation_at_the_edges_and_nicknames() {
+        let r = with(roster(), |r| {
+            r.private_terms = vec!["123 Main St.".into(), "@carterclan".into(), "Grace Church (Austin)".into()];
+            r.students[0].name = "Elizabeth \"Lizzie\" Carter".into();
+        });
+        let p = Pseudonymizer::new(&r, "");
+        assert_eq!(p.mask_text("We live at 123 Main St. in Austin"), "We live at [private] in Austin");
+        assert_eq!(p.mask_text("follow @carterclan"), "follow [private]");
+        assert_eq!(p.mask_text("at Grace Church (Austin) on Sunday"), "at [private] on Sunday");
+        assert_eq!(p.mask_text("Lizzie wrote this"), "[name] wrote this");
+    }
+
+    #[test]
+    fn names_joined_to_digits_underscores_and_plurals() {
         let p = Pseudonymizer::new(&roster(), "");
+        assert_eq!(p.mask_text("Attached: Eli_Carter_essay.docx"), "Attached: Student A_[name]_essay.docx");
+        assert_eq!(p.mask_text("The Carters visited"), "The [name]s visited");
+        assert_eq!(p.mask_text("user eli2016"), "user Student A2016");
+        assert_eq!(p.mask_text("EliCarter"), "Student A[name]");
+        // All lower case and joined: not masked, but the scanner catches it.
+        assert_eq!(p.scan("elicarter2016"), Some(LeakKind::Name));
+        assert_eq!(p.scan("eligible relies"), None, "a name inside another word is not a hit");
+    }
+
+    #[test]
+    fn unicode_forms_and_apostrophes() {
+        let r = with(roster(), |r| {
+            r.students[0].name = "Zoë Li".into();
+            r.adults[0].name = "Liam O'Brien".into();
+        });
+        let p = Pseudonymizer::new(&r, "");
+        assert_eq!(p.mask_text("Zoe\u{0308} read a book"), "Student A read a book", "NFD input");
+        assert_eq!(p.mask_text("Liam O\u{2019}Brien and the O\u{2019}Briens"), "Parent A and the [name]s");
+    }
+
+    #[test]
+    fn short_names_and_logins() {
+        let r = with(roster(), |r| {
+            r.students[0].name = "Zoë Li".into();
+            r.adults[0].name = "Bo Ng".into();
+            r.adults[0].login = Some("dc".into());
+        });
+        let p = Pseudonymizer::new(&r, "");
+        assert_eq!(
+            p.mask_text("Ms. Li called; Mr. Ng too; approved by dc"),
+            "Ms. [name] called; Mr. [name] too; approved by Parent A"
+        );
+        assert_eq!(p.mask_text("a lithium li-ion battery"), "a lithium li-ion battery", "short names only as written");
+        assert_eq!(p.mask_text("LI"), "[name]");
+    }
+
+    #[test]
+    fn household_name_words() {
+        let r = with(roster(), |r| r.household_name = "Maplewood Academy".into());
+        let p = Pseudonymizer::new(&r, "");
+        assert_eq!(p.mask_text("Maplewood's fall term starts"), "[name]'s fall term starts");
+        assert_eq!(p.mask_text("Maplewood Academy"), "Household H");
+        assert_eq!(p.mask_text("the academy"), "the academy", "ordinary words are left alone");
+    }
+
+    #[test]
+    fn dates_of_birth_in_many_forms() {
+        let p = Pseudonymizer::new(&roster(), "");
+        for s in [
+            "born 14/03/2016",
+            "3/14/16",
+            "2016/03/14",
+            "03-14-2016",
+            "Mar 14, 2016",
+            "March 14th, 2016",
+            "14 March 2016",
+            "march 14, 2016",
+        ] {
+            assert_eq!(p.mask_text(s).matches("[date of birth]").count(), 1, "{s}");
+        }
+        let mut v = json!({ "dateOfBirth": "03-14-2016", "child_dob": "nope" });
+        p.mask_value(&mut v);
+        assert_eq!(v, json!({ "age": 10, "child_dob": "[date of birth]" }));
+    }
+
+    #[test]
+    fn international_email_addresses() {
+        let p = Pseudonymizer::new(&roster(), "");
+        assert_eq!(p.mask_text("write to josé@example.com or nick@exämple.com"), "write to [email] or [email]");
+    }
+
+    #[test]
+    fn only_used_labels_are_restored() {
+        let p = Pseudonymizer::new(&roster(), "");
+        p.mask_text("How did Eli do?");
+        assert_eq!(
+            p.unmask_text("Student A did well. Example: Student B scored 80, Household H signed."),
+            "Eli did well. Example: Student B scored 80, Household H signed."
+        );
+    }
+
+    #[test]
+    fn restorer_holds_partial_and_extendable_labels() {
+        let p = Pseudonymizer::new(&roster(), "");
+        p.mask_text("Eli");
         let mut r = p.restorer();
         let mut seen = vec![];
         for piece in ["Hel", "lo Stu", "dent", " A", "! Bye"] {
@@ -608,17 +1004,71 @@ mod tests {
         }
         assert!(seen.iter().all(|s| !s.contains("Stu")), "{seen:?}");
         assert_eq!(seen.last().unwrap(), "Hello Eli! Bye");
-        assert_eq!(r.finish(), "Hello Eli! Bye");
+        // "Student At" + "tendance": never shown as "Eli" first.
+        let mut r = p.restorer();
+        let a = r.push("Record ");
+        let b = r.push("Student At");
+        let c = r.push("tendance today");
+        assert!(!a.contains("Eli") && !b.contains("Eli"), "{a:?} {b:?}");
+        assert_eq!(c, "Record Student Attendance today");
+    }
+
+    #[test]
+    fn label_sets_switch_case_insensitively() {
+        let p = Pseudonymizer::new(&roster(), "compare with student a and Learner A from the co-op");
+        assert_eq!(p.mask_text("Eli"), "Pupil A");
+        assert_eq!(p.mask_text("Nick"), "Caregiver A");
+        let q = Pseudonymizer::new(&roster(), "Compare with Student A from last year.");
+        assert_eq!(q.mask_text("Eli"), "Learner A");
+        assert_eq!(q.unmask_text("Learner A and Student A"), "Eli and Student A");
+    }
+
+    #[test]
+    fn json_keys_never_collide_and_are_restored() {
+        let p = Pseudonymizer::new(&roster(), "");
+        let mut v = json!({ "scores": { "Eli": 90, "Eli Carter": 85, "Carter": 1, "Stone": 2 } });
+        p.mask_value(&mut v);
+        assert_eq!(v["scores"].as_object().unwrap().len(), 4, "{v}");
+        let mut back = json!({ "Student A": { "note": "Student A improved" } });
+        p.unmask_value(&mut back);
+        assert_eq!(back, json!({ "Eli": { "note": "Eli improved" } }));
+    }
+
+    #[test]
+    fn titles_are_not_first_names() {
+        let r = with(roster(), |r| r.adults[0].name = "Mrs. Dana Carter".into());
+        let p = Pseudonymizer::new(&r, "");
+        assert_eq!(p.mask_text("Dana said"), "Parent A said");
+        assert_eq!(p.unmask_text("Parent A should review this"), "Dana should review this");
+    }
+
+    #[test]
+    fn a_login_that_is_a_label_word_does_not_block() {
+        let r = with(roster(), |r| r.adults[0].login = Some("parent".into()));
+        let p = Pseudonymizer::new(&r, "");
+        let masked = p.mask_text("ask parent about Eli");
+        assert_eq!(masked, "ask Parent A about Student A");
+        assert_eq!(p.scan(&masked), None);
+    }
+
+    #[test]
+    fn a_word_two_people_use_restores_to_nobody() {
+        let r = with(roster(), |r| {
+            r.students[0].name = "Morgan Smith".into();
+            r.adults[0].name = "Pat Morgan".into();
+        });
+        let p = Pseudonymizer::new(&r, "");
+        assert_eq!(p.mask_text("Mr. Morgan graded the quiz"), "Mr. [name] graded the quiz");
     }
 
     #[test]
     fn scanner_finds_injected_name_kind_only() {
         let p = Pseudonymizer::new(&roster(), "");
-        assert_eq!(p.scanner().find("ask eli about it"), Some(LeakKind::Name));
-        assert_eq!(p.scanner().find("write to a@b.org"), Some(LeakKind::Email));
-        assert_eq!(p.scanner().find("born 3/14/2016"), Some(LeakKind::Birthdate));
-        assert_eq!(p.scanner().find("near 12 oak lane"), Some(LeakKind::PrivateTerm));
-        assert_eq!(p.scanner().find("Student A did well"), None);
+        assert_eq!(p.scan("ask eli about it"), Some(LeakKind::Name));
+        assert_eq!(p.scan("write to a@b.org"), Some(LeakKind::Email));
+        assert_eq!(p.scan("born 3/14/2016"), Some(LeakKind::Birthdate));
+        assert_eq!(p.scan("near 12 oak lane"), Some(LeakKind::PrivateTerm));
+        assert_eq!(p.scan("Student A did well"), None);
     }
 
     #[tokio::test]
@@ -651,5 +1101,15 @@ mod tests {
         assert_eq!(p2.label(&w.june).unwrap(), june);
         let ruth = p2.label(&id).unwrap();
         assert!(ruth != eli && ruth != june, "{ruth}");
+    }
+
+    #[tokio::test]
+    async fn concurrent_loads_never_share_a_letter() {
+        let pool = open_in_memory().await.unwrap();
+        let w = crate::scheduler::testkit::week(&pool).await;
+        let h = w.actor.household_id.clone();
+        let today = d("2026-11-13");
+        let (a, b) = tokio::join!(Roster::load(&pool, &h, today), Roster::load(&pool, &h, today));
+        assert_eq!(a.unwrap().aliases, b.unwrap().aliases);
     }
 }

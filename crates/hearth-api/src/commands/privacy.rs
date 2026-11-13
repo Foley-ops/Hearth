@@ -23,10 +23,19 @@ async fn delete_household(ctx: Ctx, v: Value) -> CoreResult<Value> {
     let actor = ctx.actor()?.clone();
     let r: DeleteReq = parse(v)?;
     let hosted = ctx.app.config.server.hosted;
-    // AI keys live outside the database: note them first, delete them once the household is gone.
-    let refs = hearth_core::ai::providers::secret_refs(ctx.pool(), &actor.household_id).await?;
+    // AI keys live outside the database. Once the deletion is confirmed, delete them first (every
+    // one is attempted; a failure is logged, never a reason to keep the household), then the rest.
+    actor.require_guardian()?;
+    let name = hearth_core::household::get(ctx.pool(), &actor.household_id).await?.name;
+    if r.confirm.trim() == name.trim() {
+        let refs = hearth_core::ai::providers::secret_refs(ctx.pool(), &actor.household_id).await?;
+        if let Err(e) =
+            hearth_core::ai::providers::forget_keys(ctx.app.secrets.as_ref(), &actor.household_id, &refs).await
+        {
+            tracing::warn!("some AI keys could not be deleted with the household: {e}");
+        }
+    }
     let mut out = hearth_core::privacy::delete_household(ctx.pool(), &ctx.blobs()?, &actor, &r.confirm, hosted).await?;
-    hearth_core::ai::providers::forget_keys(ctx.app.secrets.as_ref(), &actor.household_id, &refs).await?;
     out[LOGOUT_KEY] = json!(true);
     ok(out)
 }

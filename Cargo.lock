@@ -2896,6 +2896,7 @@ dependencies = [
  "tracing",
  "tracing-subscriber",
  "ulid",
+ "unicode-normalization",
  "windows-native-keyring-store",
  "zbus-secret-service-keyring-store",
  "zeroize",

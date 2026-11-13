@@ -23,7 +23,7 @@ use super::Locality;
 use super::http::{self, IDLE, MAX_BODY};
 use super::key::ApiKey;
 use super::openai::Endpoint;
-use super::provider::{AiError, Cleared, Provider, guard};
+use super::provider::{AiError, Cleared, Provider, from_error_kind, guard};
 use super::sse::SseDecoder;
 use super::types::*;
 use crate::CoreResult;
@@ -47,8 +47,11 @@ pub fn version_for(base: &reqwest::Url) -> &'static str {
 }
 
 /// Make a JSON Schema acceptable to structured output: `additionalProperties: false` on every
-/// object, and no numeric, string-length or array-size limits.
-pub(in crate::ai) fn clean_schema(v: &Value) -> Value {
+/// object, and no numeric, string-length or array-size limits. The schema is walked by structure,
+/// so a property *named* "maximum" is kept. `None` when it cannot be expressed: an object that
+/// maps any key to a schema (`additionalProperties: {…}`) cannot be closed, so the schema is then
+/// described in the system prompt instead.
+pub(in crate::ai) fn clean_schema(v: &Value) -> Option<Value> {
     const DROP: [&str; 11] = [
         "minimum",
         "maximum",
@@ -62,23 +65,42 @@ pub(in crate::ai) fn clean_schema(v: &Value) -> Value {
         "uniqueItems",
         "$schema",
     ];
-    match v {
-        Value::Object(m) => {
-            let mut out = serde_json::Map::new();
-            for (k, x) in m {
-                if DROP.contains(&k.as_str()) {
-                    continue;
-                }
-                out.insert(k.clone(), clean_schema(x));
-            }
-            if out.get("type").and_then(Value::as_str) == Some("object") || out.contains_key("properties") {
-                out.insert("additionalProperties".into(), Value::Bool(false));
-            }
-            Value::Object(out)
+    let Value::Object(m) = v else { return Some(v.clone()) };
+    let mut out = serde_json::Map::new();
+    for (k, x) in m {
+        let k = k.as_str();
+        if DROP.contains(&k) {
+            continue;
         }
-        Value::Array(a) => Value::Array(a.iter().map(clean_schema).collect()),
-        other => other.clone(),
+        let cleaned = match k {
+            // Maps of name → schema: keep the names, clean each schema.
+            "properties" | "$defs" | "definitions" | "patternProperties" => match x {
+                Value::Object(props) => {
+                    let mut p = serde_json::Map::new();
+                    for (name, s) in props {
+                        p.insert(name.clone(), clean_schema(s)?);
+                    }
+                    Value::Object(p)
+                }
+                other => other.clone(),
+            },
+            // One schema.
+            "items" | "not" | "contains" | "if" | "then" | "else" | "propertyNames" => clean_schema(x)?,
+            "additionalProperties" if x.is_object() => return None,
+            // Lists of schemas.
+            "anyOf" | "allOf" | "oneOf" | "prefixItems" => match x {
+                Value::Array(a) => Value::Array(a.iter().map(clean_schema).collect::<Option<Vec<_>>>()?),
+                other => other.clone(),
+            },
+            // Values, not schemas: enum, const, default, examples, type, required, description, …
+            _ => x.clone(),
+        };
+        out.insert(k.to_string(), cleaned);
     }
+    if out.get("type").and_then(Value::as_str) == Some("object") || out.contains_key("properties") {
+        out.insert("additionalProperties".into(), Value::Bool(false));
+    }
+    Some(Value::Object(out))
 }
 
 impl Anthropic {
@@ -154,12 +176,25 @@ impl Anthropic {
                 .collect();
         }
         if let OutputFormat::JsonSchema { schema, .. } = &r.output {
-            body["output_config"] = json!({ "format": { "type": "json_schema", "schema": clean_schema(schema) } });
+            match clean_schema(schema) {
+                Some(s) => body["output_config"] = json!({ "format": { "type": "json_schema", "schema": s } }),
+                None => {
+                    let note = format!("Answer with JSON only, matching this JSON Schema:\n{schema}");
+                    body["system"] = json!(match &r.system {
+                        Some(s) => format!("{s}\n\n{note}"),
+                        None => note,
+                    });
+                }
+            }
         }
         body
     }
 
     async fn run(&self, r: &ChatRequest, sink: Option<&DeltaSink>) -> Result<ChatResponse, AiError> {
+        self.read(r, sink).await.map_err(|e| http::redact_error(e, self.key.as_ref()))
+    }
+
+    async fn read(&self, r: &ChatRequest, sink: Option<&DeltaSink>) -> Result<ChatResponse, AiError> {
         let req = self.headers(self.http.post(self.endpoint("/messages")).json(&self.body(r)));
         let mut res = req.send().await.map_err(http::send_error)?;
         if !res.status().is_success() {
@@ -172,15 +207,12 @@ impl Anthropic {
             .is_some_and(|v| v.starts_with("text/event-stream"));
         let mut acc = Acc { model: r.model.clone(), ..Default::default() };
         if !streaming {
-            let mut buf = vec![];
-            while let Some(c) = http::next_chunk(&mut res, self.idle).await? {
-                buf.extend_from_slice(&c);
-                if buf.len() > MAX_BODY {
-                    return Err(AiError::Malformed("the reply is too large".into()));
-                }
-            }
+            let buf = http::read_capped(&mut res, MAX_BODY, self.idle, true).await?;
             let v: Value =
                 serde_json::from_slice(&buf).map_err(|_| AiError::Malformed("the reply is not JSON".into()))?;
+            if v["type"] == "error" {
+                acc.event(&v.to_string(), sink)?;
+            }
             acc.whole(&v, sink);
             return acc.finish();
         }
@@ -324,14 +356,8 @@ impl Acc {
             "message_stop" => self.stopped = true,
             "error" => {
                 let e = &v["error"];
-                let msg: String = e["message"].as_str().unwrap_or("error").chars().take(300).collect();
-                return Err(match e["type"].as_str().unwrap_or("") {
-                    "overloaded_error" => AiError::Server { status: 529 },
-                    "api_error" => AiError::Server { status: 500 },
-                    "rate_limit_error" => AiError::RateLimited { retry_after: None },
-                    "authentication_error" | "permission_error" => AiError::Auth,
-                    _ => AiError::BadRequest(msg),
-                });
+                let kind = e["type"].as_str().unwrap_or("");
+                return Err(from_error_kind(kind, None, e["message"].as_str().unwrap_or("error")));
             }
             // ping and anything new.
             _ => {}
@@ -413,12 +439,17 @@ impl Provider for Anthropic {
                 url.push_str(&format!("&after_id={a}"));
             }
             let req = self.headers(self.http.get(url));
-            let res =
-                http::within(Duration::from_secs(15), async { req.send().await.map_err(http::send_error) }).await?;
-            if !res.status().is_success() {
-                return Err(http::error_of(res, self.key.as_ref()).await);
-            }
-            let v: Value = res.json().await.map_err(|_| AiError::Malformed("the model list is not JSON".into()))?;
+            let idle = self.idle;
+            let body = http::within(Duration::from_secs(15), async {
+                let mut res = req.send().await.map_err(http::send_error)?;
+                if !res.status().is_success() {
+                    return Err(http::error_of(res, self.key.as_ref()).await);
+                }
+                http::read_capped(&mut res, MAX_BODY, idle, true).await
+            })
+            .await?;
+            let v: Value =
+                serde_json::from_slice(&body).map_err(|_| AiError::Malformed("the model list is not JSON".into()))?;
             for m in v["data"].as_array().into_iter().flatten() {
                 if let Some(id) = m["id"].as_str() {
                     let ctx = m["max_input_tokens"].as_u64().map(|n| n.min(u32::MAX as u64) as u32);
@@ -636,5 +667,44 @@ mod tests {
         let e = p.chat(Cleared::new(req(), DataClass::D3, Locality::Cloud), None).await.unwrap_err();
         assert!(matches!(e, AiError::Policy(_)));
         assert!(s.requests().is_empty());
+    }
+
+    // ---- privacy review (S295)
+
+    #[test]
+    fn schema_cleaning_walks_the_structure() {
+        // A property named like a dropped keyword is kept; limits are dropped from the schemas.
+        let s = json!({ "type": "object", "properties": {
+            "score": { "type": "integer", "minimum": 0 },
+            "maximum": { "type": "integer" },
+            "level": { "enum": ["minimum", "maximum"] }
+        }, "required": ["score", "maximum"] });
+        let c = clean_schema(&s).unwrap();
+        assert_eq!(c["properties"]["maximum"], json!({ "type": "integer" }));
+        assert_eq!(c["properties"]["score"], json!({ "type": "integer" }));
+        assert_eq!(c["properties"]["level"]["enum"], json!(["minimum", "maximum"]));
+        assert_eq!(c["additionalProperties"], json!(false));
+        // A map-typed object cannot be closed: the schema goes in the system prompt instead.
+        let map = json!({ "type": "object", "properties": { "scores": { "type": "object", "additionalProperties": { "type": "integer" } } } });
+        assert_eq!(clean_schema(&map), None);
+        let p = Anthropic::new(ep("http://localhost:8080", Locality::Local), None).unwrap();
+        let mut r = req();
+        r.output = OutputFormat::JsonSchema { name: "x".into(), schema: map };
+        let b = p.body(&r);
+        assert!(b.get("output_config").is_none());
+        assert!(b["system"].as_str().unwrap().contains("Answer with JSON only"));
+    }
+
+    #[tokio::test]
+    async fn error_events_are_redacted_and_classified() {
+        let body = "event: error\ndata: {\"type\":\"error\",\"error\":{\"type\":\"invalid_request_error\",\"message\":\"bad x-api-key: sk-test-SENTINEL-7f3a\"}}\n\n";
+        let s = FakeServer::start(vec![(MSG, Reply::inline(200, "text/event-stream", body))]).await;
+        let e = chat(&client(&s, Some("sk-test-SENTINEL-7f3a")), req(), None).await.unwrap_err();
+        let AiError::BadRequest(m) = e else { panic!("{e:?}") };
+        assert!(!m.contains("SENTINEL"), "{m}");
+        let body =
+            "event: error\ndata: {\"type\":\"error\",\"error\":{\"type\":\"something_new\",\"message\":\"x\"}}\n\n";
+        let s = FakeServer::start(vec![(MSG, Reply::inline(200, "text/event-stream", body))]).await;
+        assert_eq!(chat(&client(&s, None), req(), None).await.unwrap_err(), AiError::Server { status: 500 });
     }
 }

@@ -55,14 +55,50 @@ pub(in crate::ai) async fn error_of(res: reqwest::Response, key: Option<&ApiKey>
         .and_then(|v| v.to_str().ok())
         .and_then(|v| v.trim().parse::<u64>().ok())
         .map(Duration::from_secs);
-    let body = res.bytes().await.map(|b| String::from_utf8_lossy(&b[..b.len().min(64 * 1024)]).into_owned());
-    let body = body.unwrap_or_default();
+    // At most 64 KB, and never waiting long for an error body.
+    let mut res = res;
+    let body = read_capped(&mut res, 64 * 1024, Duration::from_secs(5), false).await.unwrap_or_default();
+    let body = String::from_utf8_lossy(&body).into_owned();
     // Use the provider's own message when it sends one.
     let message = serde_json::from_str::<serde_json::Value>(&body)
         .ok()
         .and_then(|v| v["error"]["message"].as_str().or(v["message"].as_str()).map(String::from))
         .unwrap_or(body);
     from_status(status, &redact(&message, key), retry_after)
+}
+
+/// Read a body piece by piece, under the idle timeout, up to `max` bytes. With `strict`, a longer
+/// body is an error; otherwise the first `max` bytes are kept and the rest is not read.
+pub(in crate::ai) async fn read_capped(
+    res: &mut reqwest::Response,
+    max: usize,
+    idle: Duration,
+    strict: bool,
+) -> Result<Vec<u8>, AiError> {
+    let mut buf = Vec::new();
+    while let Some(c) = next_chunk(res, idle).await? {
+        buf.extend_from_slice(&c);
+        if buf.len() > max {
+            if strict {
+                return Err(AiError::Malformed("the reply is too large".into()));
+            }
+            buf.truncate(max);
+            break;
+        }
+    }
+    Ok(buf)
+}
+
+/// Redact any text a provider put in an error (it may echo headers).
+pub(in crate::ai) fn redact_error(e: AiError, key: Option<&ApiKey>) -> AiError {
+    match e {
+        AiError::BadRequest(m) => AiError::BadRequest(redact(&m, key)),
+        AiError::Refused(m) => AiError::Refused(redact(&m, key)),
+        AiError::Malformed(m) => AiError::Malformed(redact(&m, key)),
+        AiError::Unreachable(m) => AiError::Unreachable(redact(&m, key)),
+        AiError::ModelUnavailable(m) => AiError::ModelUnavailable(redact(&m, key)),
+        other => other,
+    }
 }
 
 /// A send failure in plain words (never the URL's query or headers).

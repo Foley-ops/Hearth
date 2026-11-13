@@ -10,11 +10,13 @@ pub struct ApiKey(Zeroizing<String>);
 impl ApiKey {
     /// Trims the key, and refuses an empty one, one over 4 KB, or one with control characters.
     pub fn new(s: impl Into<String>) -> CoreResult<Self> {
-        let s = s.into().trim().to_string();
+        // The incoming string is cleared too when it is dropped.
+        let raw = Zeroizing::new(s.into());
+        let s = raw.trim();
         if s.is_empty() || s.len() > 4096 || s.chars().any(char::is_control) {
             return Err(CoreError::invalid("apiKey", "That doesn't look like an API key"));
         }
-        Ok(ApiKey(Zeroizing::new(s)))
+        Ok(ApiKey(Zeroizing::new(s.to_string())))
     }
 
     pub(in crate::ai) fn expose(&self) -> &str {

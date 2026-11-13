@@ -35,6 +35,16 @@ impl Reply {
         Reply { status, headers: vec![("Content-Type".into(), content_type.into())], body, mode: Mode::Normal }
     }
 
+    /// A reply written in the test itself.
+    pub fn inline(status: u16, content_type: &str, body: &str) -> Reply {
+        Reply {
+            status,
+            headers: vec![("Content-Type".into(), content_type.into())],
+            body: body.as_bytes().to_vec(),
+            mode: Mode::Normal,
+        }
+    }
+
     pub fn sse(path: &str) -> Reply {
         Reply::fixture(200, "text/event-stream", path)
     }

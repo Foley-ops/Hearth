@@ -14,7 +14,7 @@ use serde_json::{Value, json};
 use super::Locality;
 use super::http::{self, IDLE, MAX_BODY};
 use super::key::ApiKey;
-use super::provider::{AiError, Cleared, Provider, guard};
+use super::provider::{AiError, Cleared, Provider, from_error_kind, guard};
 use super::sse::SseDecoder;
 use super::types::*;
 use crate::{CoreError, CoreResult};
@@ -140,6 +140,10 @@ impl OpenAiCompat {
     }
 
     async fn run(&self, r: &ChatRequest, sink: Option<&DeltaSink>) -> Result<ChatResponse, AiError> {
+        self.read(r, sink).await.map_err(|e| http::redact_error(e, self.key.as_ref()))
+    }
+
+    async fn read(&self, r: &ChatRequest, sink: Option<&DeltaSink>) -> Result<ChatResponse, AiError> {
         let req = self.http.post(self.endpoint("/chat/completions")).json(&self.body(r));
         let mut res = self.authorize(req).send().await.map_err(http::send_error)?;
         if !res.status().is_success() {
@@ -152,13 +156,7 @@ impl OpenAiCompat {
             .is_some_and(|v| v.starts_with("text/event-stream"));
         let mut acc = Acc { model: r.model.clone(), ..Default::default() };
         if !streaming {
-            let mut buf = vec![];
-            while let Some(c) = http::next_chunk(&mut res, self.idle).await? {
-                buf.extend_from_slice(&c);
-                if buf.len() > MAX_BODY {
-                    return Err(AiError::Malformed("the reply is too large".into()));
-                }
-            }
+            let buf = http::read_capped(&mut res, MAX_BODY, self.idle, true).await?;
             let v: Value =
                 serde_json::from_slice(&buf).map_err(|_| AiError::Malformed("the reply is not JSON".into()))?;
             acc.whole(&v, sink)?;
@@ -166,7 +164,6 @@ impl OpenAiCompat {
         }
         let mut sse = SseDecoder::default();
         let mut total = 0;
-        let mut done = false;
         'read: while let Some(c) = http::next_chunk(&mut res, self.idle).await? {
             total += c.len();
             if total > MAX_BODY {
@@ -174,7 +171,6 @@ impl OpenAiCompat {
             }
             for ev in sse.push(&c) {
                 if acc.event(&ev.data, sink)? {
-                    done = true;
                     break 'read;
                 }
             }
@@ -182,14 +178,14 @@ impl OpenAiCompat {
         if let Some(ev) = sse.finish() {
             // An unterminated last event that does not parse is half of one.
             match acc.event(&ev.data, sink) {
-                Ok(d) => done |= d,
+                Ok(_) => {}
                 Err(AiError::Malformed(_)) => return Err(AiError::Unreachable("the reply was cut off".into())),
                 Err(e) => return Err(e),
             }
         }
-        // A stream that stops before `[DONE]` or a finish reason was cut off: never pass part of an
-        // answer off as the whole of it.
-        if !done && acc.finish.is_none() {
+        // Only a finish reason says the answer is whole: a stream that stops without one (even after
+        // `[DONE]`) was cut off, and part of an answer is never passed off as the whole of it.
+        if acc.finish.is_none() {
             return Err(AiError::Unreachable("the reply was cut off".into()));
         }
         acc.finish()
@@ -202,6 +198,8 @@ struct Acc {
     text: String,
     refusal: String,
     calls: BTreeMap<u64, (String, String, String)>,
+    /// The entry a tool-call fragment without an `index` continues.
+    last_call: Option<u64>,
     finish: Option<String>,
     usage: Usage,
     model: String,
@@ -215,9 +213,16 @@ impl Acc {
         }
         let v: Value =
             serde_json::from_str(data).map_err(|_| AiError::Malformed("a stream event is not JSON".into()))?;
-        if let Some(e) = v.get("error") {
-            let msg = e["message"].as_str().unwrap_or("error").chars().take(300).collect::<String>();
-            return Err(AiError::BadRequest(msg));
+        // Errors come under "error", or (older vLLM) as an object of type "error".
+        let err = v.get("error").filter(|e| !e.is_null()).cloned().or_else(|| {
+            let loose = v.get("choices").is_none() && v.get("message").is_some() && v.get("code").is_some();
+            (v["object"] == "error" || loose).then(|| v.clone())
+        });
+        if let Some(e) = err {
+            let e = if e.is_object() { e } else { serde_json::json!({ "message": e }) };
+            let kind = e["type"].as_str().or(e["code"].as_str()).unwrap_or("");
+            let code = e["code"].as_u64().or(e["status"].as_u64());
+            return Err(from_error_kind(kind, code, e["message"].as_str().unwrap_or("error")));
         }
         if let Some(m) = v["model"].as_str() {
             self.model = m.to_string();
@@ -235,13 +240,29 @@ impl Acc {
                 self.refusal.push_str(r);
             }
             for tc in d["tool_calls"].as_array().into_iter().flatten() {
-                let i = tc["index"].as_u64().unwrap_or(0);
+                let id = tc["id"].as_str().filter(|s| !s.is_empty());
+                // Without an index, a fragment with a new id starts a new call; others continue the last.
+                let i = match tc["index"].as_u64() {
+                    Some(i) => i,
+                    None => match (self.last_call, id) {
+                        (Some(l), Some(id)) if self.calls.get(&l).is_some_and(|c| c.0 != id) => {
+                            self.calls.keys().max().map_or(0, |m| m + 1)
+                        }
+                        (Some(l), _) => l,
+                        (None, _) => 0,
+                    },
+                };
+                self.last_call = Some(i);
                 let e = self.calls.entry(i).or_default();
-                if let Some(id) = tc["id"].as_str() {
+                if let Some(id) = id {
                     e.0 = id.to_string();
                 }
-                if let Some(n) = tc["function"]["name"].as_str() {
-                    e.1.push_str(n);
+                if let Some(n) = tc["function"]["name"].as_str().filter(|n| !n.is_empty()) {
+                    if e.1.is_empty() || e.1 == n {
+                        e.1 = n.to_string();
+                    } else {
+                        e.1.push_str(n);
+                    }
                 }
                 if let Some(a) = tc["function"]["arguments"].as_str() {
                     e.2.push_str(a);
@@ -256,6 +277,9 @@ impl Acc {
 
     /// A whole (non-streamed) reply.
     fn whole(&mut self, v: &Value, sink: Option<&DeltaSink>) -> Result<(), AiError> {
+        if v.get("error").is_some_and(|e| !e.is_null()) || v["object"] == "error" {
+            self.event(&v.to_string(), sink)?;
+        }
         if let Some(m) = v["model"].as_str() {
             self.model = m.to_string();
         }
@@ -312,9 +336,14 @@ impl Acc {
             .collect();
         let stop = match self.finish.as_deref() {
             Some("length") => StopReason::MaxTokens,
-            Some("tool_calls") => StopReason::ToolUse,
-            _ if !tool_calls.is_empty() => StopReason::ToolUse,
-            _ => StopReason::End,
+            Some("tool_calls") | Some("function_call") => StopReason::ToolUse,
+            Some("content_filter") => {
+                return Err(AiError::Refused("the provider's content filter stopped the answer".into()));
+            }
+            Some("stop") | None if !tool_calls.is_empty() => StopReason::ToolUse,
+            Some("stop") | None => StopReason::End,
+            // "error" and anything unknown: the answer did not finish properly.
+            Some(_) => return Err(AiError::Unreachable("the reply was cut off".into())),
         };
         Ok(ChatResponse { text: self.text, tool_calls, stop, usage: self.usage, model: self.model })
     }
@@ -340,11 +369,17 @@ impl Provider for OpenAiCompat {
     /// `max_model_len`, `context_window`).
     async fn list_models(&self) -> Result<Vec<ModelInfo>, AiError> {
         let req = self.authorize(self.http.get(self.endpoint("/models")));
-        let res = http::within(Duration::from_secs(15), async { req.send().await.map_err(http::send_error) }).await?;
-        if !res.status().is_success() {
-            return Err(http::error_of(res, self.key.as_ref()).await);
-        }
-        let v: Value = res.json().await.map_err(|_| AiError::Malformed("the model list is not JSON".into()))?;
+        let idle = self.idle;
+        let body = http::within(Duration::from_secs(15), async {
+            let mut res = req.send().await.map_err(http::send_error)?;
+            if !res.status().is_success() {
+                return Err(http::error_of(res, self.key.as_ref()).await);
+            }
+            http::read_capped(&mut res, MAX_BODY, idle, true).await
+        })
+        .await?;
+        let v: Value =
+            serde_json::from_slice(&body).map_err(|_| AiError::Malformed("the model list is not JSON".into()))?;
         let models = v["data"].as_array().ok_or_else(|| AiError::Malformed("the model list has no data".into()))?;
         Ok(models
             .iter()
@@ -584,5 +619,107 @@ mod tests {
         let e = p.chat(Cleared::new(req("t"), DataClass::D3, Locality::Cloud), None).await.unwrap_err();
         assert!(matches!(e, AiError::Policy(_)));
         assert!(s.requests().is_empty(), "nothing was sent");
+    }
+
+    // ---- privacy review (S295): each finding as a regression test
+
+    fn sse_body(lines: &[&str]) -> Reply {
+        Reply::inline(200, "text/event-stream", &lines.iter().map(|l| format!("data: {l}\n\n")).collect::<String>())
+    }
+
+    async fn answer(lines: &[&str]) -> Result<ChatResponse, AiError> {
+        let s = FakeServer::start(vec![(CHAT, sse_body(lines))]).await;
+        chat(&local(&s, Some("sk-or-v1-abcdef123")), req("t"), None).await
+    }
+
+    #[tokio::test]
+    async fn content_filter_is_refused_and_error_finish_is_cut_off() {
+        let filtered = answer(&[
+            r#"{"choices":[{"delta":{"content":"Here is the plan for Wee"}}]}"#,
+            r#"{"choices":[{"delta":{},"finish_reason":"content_filter"}]}"#,
+            "[DONE]",
+        ])
+        .await;
+        assert!(matches!(filtered, Err(AiError::Refused(_))), "{filtered:?}");
+        let dropped = answer(&[
+            r#"{"choices":[{"delta":{"content":"Half"}}]}"#,
+            r#"{"choices":[{"delta":{},"finish_reason":"error"}]}"#,
+            "[DONE]",
+        ])
+        .await;
+        assert_eq!(dropped, Err(AiError::Unreachable("the reply was cut off".into())));
+    }
+
+    #[tokio::test]
+    async fn done_without_finish_reason_is_cut_off() {
+        let r = answer(&[r#"{"choices":[{"delta":{"content":"The ans"}}]}"#, "[DONE]"]).await;
+        assert_eq!(r, Err(AiError::Unreachable("the reply was cut off".into())));
+    }
+
+    #[tokio::test]
+    async fn in_stream_errors_are_classified_and_redacted() {
+        let server = answer(&[r#"{"error":{"code":"server_error","message":"Upstream rejected key sk-or-v1-abcdef123"},"choices":[{"delta":{"content":""},"finish_reason":"error"}]}"#]).await;
+        assert_eq!(
+            server,
+            Err(AiError::Server { status: 500 }),
+            "a provider problem lets the router try another model"
+        );
+        let busy = answer(&[r#"{"error":{"type":"rate_limit_exceeded","message":"slow down"}}"#]).await;
+        assert_eq!(busy, Err(AiError::RateLimited { retry_after: None }));
+        let bad = answer(&[r#"{"error":{"type":"invalid_request_error","message":"bad header Authorization: Bearer sk-or-v1-abcdef123"}}"#]).await;
+        let Err(AiError::BadRequest(m)) = bad else { panic!("{bad:?}") };
+        assert!(!m.contains("abcdef123") && m.contains("[redacted]"), "{m}");
+        // Older vLLM: an object of type "error" in the stream.
+        let vllm = answer(&[
+            r#"{"choices":[{"delta":{"content":"The ans"}}]}"#,
+            r#"{"object":"error","message":"CUDA out of memory","type":"InternalServerError","code":500}"#,
+            "[DONE]",
+        ])
+        .await;
+        assert_eq!(vllm, Err(AiError::Server { status: 500 }));
+    }
+
+    #[tokio::test]
+    async fn tool_calls_without_index_stay_separate() {
+        let r = answer(&[
+            r#"{"choices":[{"delta":{"tool_calls":[{"id":"a","type":"function","function":{"name":"add","arguments":"{\"a\":1}"}},{"id":"b","type":"function","function":{"name":"add","arguments":"{\"a\":2}"}}]},"finish_reason":"tool_calls"}]}"#,
+        ])
+        .await
+        .unwrap();
+        let calls: Vec<(&str, &str, Option<Value>)> =
+            r.tool_calls.iter().map(|c| (c.id.as_str(), c.name.as_str(), c.arguments.clone())).collect();
+        assert_eq!(calls, [("a", "add", Some(json!({ "a": 1 }))), ("b", "add", Some(json!({ "a": 2 })))]);
+    }
+
+    #[tokio::test]
+    async fn keep_alive_events_without_data_are_skipped() {
+        let body = "event: ping\n\ndata: {\"choices\":[{\"delta\":{\"content\":\"Hi\"},\"finish_reason\":\"stop\"}]}\n\ndata: [DONE]\n\n";
+        let s = FakeServer::start(vec![(CHAT, Reply::inline(200, "text/event-stream", body))]).await;
+        assert_eq!(chat(&local(&s, None), req("t"), None).await.unwrap().text, "Hi");
+    }
+
+    #[tokio::test]
+    async fn missing_model_and_408_let_the_router_move_on() {
+        let s = FakeServer::start(vec![(
+            CHAT,
+            Reply::inline(
+                404,
+                "application/json",
+                r#"{"error":"model \"llama3.1:8b\" not found, try pulling it first"}"#,
+            ),
+        )])
+        .await;
+        let e = chat(&local(&s, None), req("t"), None).await.unwrap_err();
+        assert!(matches!(e, AiError::ModelUnavailable(_)) && e.try_next(), "{e:?}");
+        let s = FakeServer::start(vec![(CHAT, Reply::inline(408, "text/plain", "timeout"))]).await;
+        assert_eq!(chat(&local(&s, None), req("t"), None).await.unwrap_err(), AiError::Timeout);
+    }
+
+    #[tokio::test]
+    async fn a_model_list_that_never_finishes_times_out() {
+        let s =
+            FakeServer::start(vec![("GET /v1/models", Reply::json(200, "openai/models.json").mode(Mode::Hang))]).await;
+        let p = OpenAiCompat::for_test(ep(&s.base, Locality::Local), None, Duration::from_millis(200));
+        assert_eq!(p.list_models().await.unwrap_err(), AiError::Timeout);
     }
 }

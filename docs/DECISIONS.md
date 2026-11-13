@@ -637,3 +637,54 @@ Decision: `ai::gateway::Gateway::call` is the only way Hearth calls a model. `Ap
 
 A test checks that only the gateway and the probe seal requests.
 Reason: S295. AI_INTEGRATION §4.2 routing pipeline and "streaming to the UI".
+
+## ADR-094: What the privacy review of the gateway changed
+Date: 2026-11-13
+Decision: An adversarial review of S287–S295 (four reviewers, each finding checked by two skeptics) confirmed 39 of 43 findings. All are fixed, each with a regression test.
+- **Pseudonymization:** matching no longer uses regex word boundaries. Text is put in NFC with typographic apostrophes and dashes folded, and compared character by character. A match needs a non-letter or a lower-to-upper case change on each side, so digits and `_` separate words and a plural `s`/`es` is taken along. In scripts written without spaces (CJK, kana, Hangul, Thai…) a name matches inside a word. Names of two letters or fewer match only as written or in capitals.
+  - Every name word and login is masked, whatever its length. A word two people use (in any position) becomes `[name]`. Titles ("Mrs.") are never the first name. Nicknames in quotes or brackets are their own words. Distinctive words of the household's name are masked, and the household's label is now "Household H".
+  - Dates of birth match in every common written form, case-insensitively, and any JSON key mentioning a birth date or "dob" becomes `age`. Email addresses may be international.
+  - Only labels the request actually used are restored, so a model's own "Student A" is left alone. Label sets switch case-insensitively (Student → Learner → Pupil). JSON keys never collide and are restored. A streamed label followed by more letters ("Student At…") is held until a separator arrives.
+  - The leak scanner is independent: with the labels removed it looks for every term again, and for full names, logins and the household name written without separators.
+  - Alias letters are assigned under a lock.
+- **Policy:**
+  - Who may ask is checked before whether a feature is on, so students cannot learn that.
+  - A student feature must name whose work it carries, and it must be the student's own.
+  - A plugin runs only on its own `plugin:<id>` switch.
+  - `save_setting` accepts only listed features and plugins installed with `ai:complete`, and only the household's own models.
+- **Keys:**
+  - Entries in the sealed file record which master key sealed them, so saving a key again always works and one household's stale entry never blocks another.
+  - The master key is created only when its file does not exist, exclusively.
+  - Files are created private (0600, directory 0700), synced and renamed from a unique temporary name.
+  - Windows keychain entries are local to the computer, not roaming.
+  - The desktop reads and deletes both the keychain and any file a run without a keychain used (`LayeredSecrets`).
+  - Deleting a household deletes every key of the household in every store, attempting all of them, once the deletion is confirmed.
+  - A provider row is saved before its key.
+  - `ApiKey` clears the string it was made from.
+- **Locality:** a trailing dot is ignored, and the private ranges now include 100.64/10 (VPNs such as Tailscale, which count as Local) plus reserved, documentation, NAT64, 6to4 and IPv4-compatible forms. `*.local` / `*.localhost` names are Local only if every address they resolve to is private. A hosted Hearth resolves every host and refuses any that is, or resolves to, a non-public address. The check runs again each time a provider is opened, so a provider whose address changed, or a server that became hosted, is refused.
+- **Adapters:**
+  - A `content_filter` finish is a refusal, and an `error` or unknown finish is a cut-off answer.
+  - A stream needs a finish reason to count as whole, even after `[DONE]`.
+  - In-stream errors (including older vLLM's) are classified (busy, key, provider problem, bad request; unknown means a provider problem) and redacted.
+  - Tool-call fragments without `index` stay separate calls.
+  - Model lists and error bodies are read piece by piece under the idle timeout and a size cap.
+  - A 404 means the model is unavailable, which lets the router try the next one; a 408 is a timeout.
+  - SSE keep-alive frames without data are skipped.
+  - The Anthropic schema cleaner walks the schema's structure, so a property named "maximum" survives. A schema it cannot express (map-typed objects) is described in the system prompt instead.
+Reason: Phase 22 hard rules: names never reach a provider, D3 never goes to the cloud, cloud only by the guardian's choice, and keys never leak. A review before validation and templates are built on top is cheaper than one at the gate. The residual DNS-rebinding window on a hosted server (between the check and the connection) is in DEFERRED.md.
+
+## ADR-095: Structured answers are checked, repaired once, then fall back
+Date: 2026-11-13
+Decision: An AI call that wants JSON (`OutputSpec::Json { schema, fallback }`) gets it checked.
+- **Before any call:** the schema must compile and be at most 32 KB, otherwise the call is refused as invalid.
+- **Reading an answer:** `ai::validate::extract_json` takes the whole text, a ``` fence, or the first balanced object or array (strings respected). It is checked against the schema, with up to five errors written as `/path: message`. An answer cut off at the length limit is never accepted, even if it parses.
+- **Repair:** a wrong answer gets exactly one repair call. It is a new user turn listing the errors and quoting the bad answer as data; never a prefilled assistant turn, which current models reject.
+- **Fallbacks:** still wrong after the repair, the feature's fallback decides:
+  - `Fail`: "couldn't be used; try again or pick another model";
+  - `Text`: `{text, unstructured: true}` for the guardian to read;
+  - `Schema(simpler)`: one more call with the simpler schema.
+- **What is not repaired:** a refusal, or a provider error, ends the call.
+- **Logging:** each attempt is its own call-log row: `invalid_output`, `repaired`, `fallback_text` or `fallback_schema`.
+- **Masking:** validation runs on the masked answer; names are restored afterwards, in values and keys.
+- **Code shape:** the gateway's per-model attempt became one helper (mask, scan, log, send), shared by the first call, the repair and the fallback, so every attempt is masked, scanned and logged the same way.
+Reason: S296. AI_INTEGRATION §4.1: small local models often produce invalid JSON, so the gateway "validates every structured output against its JSON Schema, retries once with the validation error, and falls back to a simpler schema or plain text when allowed".
