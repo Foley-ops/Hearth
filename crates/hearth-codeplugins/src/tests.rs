@@ -29,10 +29,10 @@ fn opts() -> RunOptions {
 
 #[test]
 fn capability_names_and_package_checks() {
-    for ok in ["read:students", "read:reading", "write:notes", "report", "net:api.example.org"] {
+    for ok in ["read:students", "read:reading", "report", "net:api.example.org"] {
         assert!(valid_capability(ok), "{ok}");
     }
-    for bad in ["read:everything", "write:grades", "net:", "net:../x", "admin", "net:a b"] {
+    for bad in ["read:everything", "write:grades", "write:notes", "net:", "net:../x", "admin", "net:a b"] {
         assert!(!valid_capability(bad), "{bad}");
     }
     let i = inspect(&package(&["report", "read:students", "net:example.org"])).unwrap();
@@ -57,10 +57,10 @@ async fn a_plugin_without_a_capability_is_denied() {
     let pool = open_in_memory().await.unwrap();
     let w = week(&pool).await;
     let b = blobs();
-    // Requested read:students and write:notes, but the guardian approved only report.
-    let v = install(&pool, &b, &w.actor, &package(&["report", "read:students", "write:notes"]), &["report".into()])
-        .await
-        .unwrap();
+    // Plugins never write (they will propose drafts in Plugin API v1): write:notes is not grantable.
+    assert!(install(&pool, &b, &w.actor, &package(&["report", "write:notes"]), &[]).await.is_err());
+    // Requested read:students, but the guardian approved only report.
+    let v = install(&pool, &b, &w.actor, &package(&["report", "read:students"]), &["report".into()]).await.unwrap();
     assert_eq!(v.granted.len(), 1);
     let r = run_report(&pool, &b, &w.actor, &v.id, "students", &opts()).await;
     assert!(matches!(&r, Err(CoreError::Forbidden(m)) if m.contains("read:students")), "{r:?}");
@@ -76,21 +76,22 @@ async fn a_plugin_without_a_capability_is_denied() {
     let r = run_report(&pool, &b, &w.actor, &v.id, "fetch", &opts()).await;
     assert!(matches!(&r, Err(CoreError::Forbidden(m)) if m.contains("net:example.org")), "{r:?}");
 
-    // Approve more: the same calls now work, within the household only.
+    // Approve more: the read now works, within the household only; writing is still refused.
     let v = install(
         &pool,
         &b,
         &w.actor,
-        &package(&["report", "read:students", "write:notes"]),
-        &["report".into(), "read:students".into(), "write:notes".into()],
+        &package(&["report", "read:students"]),
+        &["report".into(), "read:students".into()],
     )
     .await
     .unwrap();
     let r = run_report(&pool, &b, &w.actor, &v.id, "students", &opts()).await.unwrap();
     assert_eq!(r.rows.len(), 2);
-    run_report(&pool, &b, &w.actor, &v.id, "note", &opts()).await.unwrap();
+    let r = run_report(&pool, &b, &w.actor, &v.id, "note", &opts()).await;
+    assert!(matches!(&r, Err(CoreError::Forbidden(m)) if m.contains("write:notes")), "{r:?}");
     let notes: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM note").fetch_one(&pool).await.unwrap();
-    assert_eq!(notes, 1);
+    assert_eq!(notes, 0, "plugins never write directly");
 
     // Without `report`, no report runs at all; turned off, nothing runs.
     let v =

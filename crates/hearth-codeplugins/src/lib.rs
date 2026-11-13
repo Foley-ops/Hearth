@@ -8,7 +8,8 @@
 //!
 //! Capabilities:
 //! - `read:students`, `read:reading`, `read:courses`, `read:assignments`: read household data
-//! - `write:notes`: add a dated note to a student's record
+//! - (no write capabilities: plugins never write; Plugin API v1 has them propose drafts the guardian
+//!   approves, see `docs/addendum/PLUGIN_API.md` §6)
 //! - `report`: add reports that Hearth shows on the Plugins page
 //! - `net:<domain>`: HTTP GET to that domain (and its subdomains) only
 
@@ -26,7 +27,8 @@ use serde_json::{Value, json};
 mod host;
 
 pub const READ_ENTITIES: [&str; 4] = ["students", "reading", "courses", "assignments"];
-pub const WRITE_ENTITIES: [&str; 1] = ["notes"];
+/// Nothing: plugins propose changes as drafts for the guardian instead (Plugin API v1 §6).
+pub const WRITE_ENTITIES: [&str; 0] = [];
 const MAX_PACKAGE: usize = 8 * 1024 * 1024;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -119,7 +121,6 @@ pub fn describe(cap: &str) -> String {
         "read:reading" => "See reading log sessions (dates, minutes, pages, book titles)".into(),
         "read:courses" => "See your courses".into(),
         "read:assignments" => "See assignments, due dates and status".into(),
-        "write:notes" => "Add notes to a student's record".into(),
         "report" => "Add reports to Hearth".into(),
         c => match c.strip_prefix("net:") {
             Some(d) => format!("Send requests to {d} on the internet (it could receive data the plugin can read)"),

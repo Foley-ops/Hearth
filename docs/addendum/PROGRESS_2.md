@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, answer IDEA.md questions 1–10 and IDEA_ADDENDUM.md questions 11–15.
 
-**Current step:** S235
+**Current step:** S236
 
 ## Starting point (S233)
 
@@ -192,7 +192,7 @@ New deferrals this plan will need (logged when their steps run): the maintainers
 
 - [x] S233 · Confirm the starting point — ccbb533
 - [x] S234 · Inventory existing plugin code — 9c4364b
-- [ ] S235 · Deferred review
+- [x] S235 · Deferred review — 8a3dcb9
 - [ ] S236 · Phase gate 19
 
 ### Phase 20 — Plugin API v1
@@ -353,6 +353,34 @@ Gate: S___  Date: ____
 14 charts/trends/flags computed in code, reproducible, with evidence: yes/no
 15 plug-ins only through the documented API and approved capabilities: yes/no
 Notes:
+```
+
+```
+Gate: S236  Date: 2026-11-12
+1 offline ok: yes
+2 data local unless guardian enabled sync: yes
+3 students blocked from siblings/guardian data: yes
+4 every student feature works in browser + tablet, no phone: yes
+5 schedule changes by drag and drop, undoable: yes
+6 program dates from feed/pack with source + last checked: yes
+7 no textbook text or problems stored or shipped: yes
+8 screens match mockups: yes
+9 every feature traces to R1–R27 / non-negotiables: yes
+10 everything exportable: yes
+11 works with all AI off: yes
+12 every AI/plugin output goes through guardian approval: yes
+13 student data to cloud only where enabled, visible in AI log: yes
+14 charts/trends/flags computed in code, reproducible, with evidence: yes
+15 plug-ins only through the documented API and approved capabilities: yes
+Notes:
+Phase 19 gate (handoff). Nothing new has been built since v0.5.0 except this fix. CHECK_E2E=1 passes at 1753d25 (S233), and scripts/check.sh passes with this commit.
+Q12 fix before answering: v0.4 code plugins could write notes directly (`write:notes`). PLUGIN_API §6 says plugins never write, only draft. `write:notes` is no longer grantable, and `hearth_write` refuses every call (test `a_plugin_without_a_capability_is_denied` now also checks that no note is written). `hearth_draft` and the drafts inbox arrive in S244–S245.
+Q1–Q10: unchanged since the S232 gate (see docs/PROGRESS.md).
+Q11: there is no AI yet, so everything works without it.
+Q12: no AI exists; plugins can no longer write anything.
+Q13: no AI provider exists, so no student data goes to any model.
+Q14: the only chart (external results) is drawn from stored rows in code.
+Q15: code plugins reach Hearth only through capability-checked host functions. These are the pre-v1 functions (read, http_get; write now refused). Phase 20 replaces them with the PLUGIN_API §6 set.
 ```
 
 ## Noticed (not in the current step)

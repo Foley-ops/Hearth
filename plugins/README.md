@@ -9,7 +9,7 @@ functions, each checked against the capabilities the guardian approved at instal
 | Function | Capability | Returns |
 |---|---|---|
 | `hearth_read(entity)` | `read:<entity>` (students, reading, courses, assignments) | JSON array |
-| `hearth_write(entity, json)` | `write:<entity>` (notes) | JSON object |
+| `hearth_write(entity, json)` | none grantable | always refused: plugins propose changes as drafts (Plugin API v1, `docs/addendum/PLUGIN_API.md` §6) |
 | `hearth_http_get(url)` | `net:<domain>` (https only) | `{ "status", "body" }` |
 
 A plugin that adds reports asks for `report` and exports `report(input) -> { title, columns, rows }`;
