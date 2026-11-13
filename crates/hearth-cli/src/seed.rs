@@ -115,6 +115,7 @@ pub async fn seed_demo(pool: &Pool) -> CoreResult<Demo> {
     }
     crate::seed_rhythms::seed_rhythms(pool, &actor, &eli.id, &june.id).await?;
     crate::seed_books::seed_books(pool, &actor, &eli.id, &june.id).await?;
+    crate::seed_progress::seed_progress(pool, &actor, &eli.id, &june.id).await?;
     users::set_student_pin(pool, &actor, &eli.id, "1111").await?;
     users::set_student_pin(pool, &actor, &june.id, "2222").await?;
     Ok(Demo { actor, eli: eli.id, june: june.id })
@@ -203,6 +204,59 @@ mod today_tests {
         assert!(s.needs_you.iter().any(|n| n.kind == "compliance"));
         assert_eq!(s.reading.len(), 2);
         assert!(s.students.iter().any(|d| d.reading.is_some()), "the demo reading log has a book in progress");
+        let _ = std::fs::remove_dir_all(dir);
+    }
+}
+
+#[cfg(test)]
+mod progress_tests {
+    use super::*;
+
+    /// S283: the demo has a term of history; Progress shows every chart and three flags for Eli.
+    #[tokio::test]
+    async fn the_demo_progress_page_has_charts_and_three_flags() {
+        let dir = std::env::temp_dir().join(format!("hearth-progress-{}", hearth_core::ids::new_id()));
+        let pool = hearth_core::db::open(&dir).await.unwrap();
+        let demo = seed_demo(&pool).await.unwrap();
+        let now = chrono::Utc::now();
+        let s = hearth_core::analytics::summary::summary(
+            &pool,
+            &demo.actor,
+            &demo.eli,
+            hearth_core::analytics::Range::Term,
+            now,
+        )
+        .await
+        .unwrap();
+        let rules: Vec<&str> = s.flags.shown.iter().map(|f| f.flag.rule.as_str()).collect();
+        assert_eq!(
+            s.flags.shown.len(),
+            3,
+            "{rules:?} waiting {:?}",
+            s.flags.waiting.iter().map(|f| &f.flag.rule).collect::<Vec<_>>()
+        );
+        let all: Vec<&str> = s.flags.shown.iter().chain(&s.flags.waiting).map(|f| f.flag.rule.as_str()).collect();
+        for rule in ["section_slowdown", "practice_test_gap", "long_book"] {
+            assert!(all.contains(&rule), "{rule} in {all:?}");
+        }
+        assert!(!all.contains(&"behind_plan"), "Prealgebra is on pace: {all:?}");
+        assert!(s.a1.books.len() >= 3, "books finished this term");
+        assert!(s.a2.weeks.iter().filter(|w| w.value > 0.0).count() >= 8);
+        let pa = s.textbooks.iter().find(|t| t.title == "Prealgebra").expect("Prealgebra charts");
+        assert!(pa.b1.sample >= 5 && pa.b2.weeks.len() >= 10 && pa.b3.iter().any(|c| c.first_try_pct.is_some()));
+        assert!(s.courses.iter().any(|c| c.title == "Math 5" && c.c1.items.len() >= 10 && c.c1.baseline.is_some()));
+        assert!(s.d1.iter().any(|d| d.weeks.iter().any(|w| w.done_hours > 0.0)));
+        // June's history is light and unflagged.
+        let j = hearth_core::analytics::summary::summary(
+            &pool,
+            &demo.actor,
+            &demo.june,
+            hearth_core::analytics::Range::Term,
+            now,
+        )
+        .await
+        .unwrap();
+        assert!(j.flags.shown.is_empty(), "{:?}", j.flags.shown.iter().map(|f| &f.flag.title).collect::<Vec<_>>());
         let _ = std::fs::remove_dir_all(dir);
     }
 }

@@ -478,3 +478,15 @@ Decision: `/student/progress` exists only when a guardian turns it on for that s
 
 The younger-student page shows only the shelf and a sticker count. The page never shows flags, percentiles, numbers about other people, or anything about a sibling.
 Reason: PROGRESS_ANALYTICS §6 and StudentProgress.dc.html. Growth framing and a guardian's say about grade arrows protect a child from feeling graded by a dashboard.
+
+## ADR-082: The demo seed tells a believable term through Hearth's own services
+Date: 2026-11-13
+Decision: `seed --demo` now adds a term of history (`hearth-cli/src/seed_progress.rs`), relative to the day it runs:
+- **Schedule:** the demo rhythms are applied to every past school day of the term, except Thanksgiving week, and marked done, with about one in eleven skipped.
+- **Eli's reading:** five earlier books, the last of them (Black Beauty) far longer than the rest. Two sessions a week until the last month, then only the current book.
+- **Prealgebra:** sections 1.1–5.8 under the existing chapters. They are done at the textbook's pace minus one, so the book is not flagged as behind. Each has an assignment, about 40 active minutes, opened and submitted dates, first-try results (a shaky stretch in chapter 4) and a practice grade. The latest one took 96 minutes.
+- **Math 5:** quizzes and tests that slip in the last month while practice stays high.
+- **June:** three short read-together books, unflagged.
+
+Records are made through the core services. Only "when it happened" timestamps (grades, events, work time) are back-dated, since the services stamp "now". The seed then refreshes flags, so the demo opens with long book, section slowdown, practice/test gap, test declines and reading pace drop; three are shown. `hearth-cli` gains `sqlx` for the back-dating.
+Reason: S283. Every Progress chart needs a history to be worth showing, and the flags should look like what a real family would see.

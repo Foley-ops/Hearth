@@ -6,4 +6,5 @@ pub mod plugin_dev;
 pub mod research;
 pub mod seed;
 pub mod seed_books;
+pub mod seed_progress;
 pub mod seed_rhythms;
