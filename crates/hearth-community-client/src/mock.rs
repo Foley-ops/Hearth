@@ -17,7 +17,7 @@ pub const TOKEN: &str = "tok-ana";
 pub struct MockRoom {
     pub name: Option<String>,
     pub topic: Option<String>,
-    pub messages: Vec<(String, String)>,
+    pub messages: Vec<(String, String, Option<Value>)>,
     pub invited: Vec<String>,
     pub direct: bool,
 }
@@ -101,7 +101,11 @@ async fn handle(st: Shared, method: Method, uri: Uri, headers: HeaderMap, body: 
                 return err(StatusCode::FORBIDDEN, "M_FORBIDDEN", "Not joined");
             };
             let id = format!("$ev{}", r.messages.len() + 1);
-            r.messages.push((id.clone(), body["body"].as_str().unwrap_or("").to_string()));
+            r.messages.push((
+                id.clone(),
+                body["body"].as_str().unwrap_or("").to_string(),
+                body.get("org.hearth").cloned(),
+            ));
             ok(json!({ "event_id": id }))
         }
         ("GET", ["_matrix", "client", _, "rooms", room, "messages"]) => {
@@ -111,11 +115,15 @@ async fn handle(st: Shared, method: Method, uri: Uri, headers: HeaderMap, body: 
                 .iter()
                 .enumerate()
                 .rev()
-                .map(|(i, (id, b))| {
+                .map(|(i, (id, b, h))| {
+                    let mut content = json!({ "msgtype": "m.text", "body": b });
+                    if let Some(h) = h {
+                        content["org.hearth"] = h.clone();
+                    }
                     json!({
                         "type": "m.room.message", "event_id": id, "sender": USER, "room_id": room,
                         "origin_server_ts": 1_763_000_000_000u64 + i as u64,
-                        "content": { "msgtype": "m.text", "body": b }
+                        "content": content
                     })
                 })
                 .collect();

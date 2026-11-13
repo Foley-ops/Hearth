@@ -53,7 +53,11 @@ pub async fn call(
 
 impl Kit {
     pub async fn new() -> Self {
-        let app = App::in_memory().await;
+        Self::with_config(|_| {}).await
+    }
+
+    pub async fn with_config(edit: impl FnOnce(&mut hearth_core::config::Config)) -> Self {
+        let app = App::in_memory_with(edit).await;
         let registry = crate::registry();
         let (h, g) = hearth_core::auth::users::setup_guardian(
             &app.pool,

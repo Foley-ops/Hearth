@@ -45,6 +45,16 @@ function StatusFooter({ guardian }: { guardian: boolean }) {
 export function Sidebar({ householdName }: { householdName: string }) {
   const students = useCommand<Student[]>('student.list', {});
   const role = useSession().data?.me?.role;
+  // The community is hidden unless this Hearth has a homeserver configured (guardians only).
+  const community = useCommand<{ configured: boolean }>(
+    'community.status',
+    {},
+    {
+      enabled: role === 'guardian',
+      staleTime: 300_000,
+    },
+  );
+  const nav = NAV.filter((n) => n.to !== '/community' || community.data?.configured);
   return (
     <nav aria-label="Main" className="sidebar">
       <div className="brand">
@@ -52,7 +62,7 @@ export function Sidebar({ householdName }: { householdName: string }) {
         <span className="household">{householdName}</span>
       </div>
       <div className="nav-links">
-        {NAV.map((n) => (
+        {nav.map((n) => (
           <NavLink key={n.to} to={n.to} className={({ isActive }) => (isActive ? 'active' : '')}>
             {t(n.key)}
           </NavLink>

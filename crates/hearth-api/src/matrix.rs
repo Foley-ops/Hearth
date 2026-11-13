@@ -208,6 +208,27 @@ pub const ROWS: &[Row] = &[
     ("calendar.disconnect", r#"{"provider":"caldav"}"#, [A, D, D, D]),
     ("calendar.sync", "{}", [A, D, D, D]),
     ("calendar.adoptEvent", r#"{"externalEventId":"missing","categoryId":"x"}"#, [A, D, D, D]),
+    // community (guardian only; students never reach it)
+    ("community.status", "{}", [A, D, D, D]),
+    ("community.signIn", r#"{"username":"ana","password":"pw"}"#, [A, D, D, D]),
+    ("community.signOut", "{}", [A, D, D, D]),
+    ("community.rooms", "{}", [A, D, D, D]),
+    ("community.messages", r#"{"roomId":"!coop:hearth.test"}"#, [A, D, D, D]),
+    ("community.send", r#"{"roomId":"!coop:hearth.test","body":"hi"}"#, [A, D, D, D]),
+    ("community.createGroup", r#"{"name":"Math circle"}"#, [A, D, D, D]),
+    ("community.startDirect", r#"{"userId":"@bo:hearth.test"}"#, [A, D, D, D]),
+    (
+        "community.shareEvent",
+        r#"{"roomId":"!coop:hearth.test","title":"Park","start":"2026-11-20T10:00:00-06:00","end":"2026-11-20T11:00:00-06:00"}"#,
+        [A, D, D, D],
+    ),
+    (
+        "community.addEvent",
+        r#"{"title":"Park","start":"2026-11-20T10:00:00-06:00","end":"2026-11-20T11:00:00-06:00"}"#,
+        [A, D, D, D],
+    ),
+    ("community.sharePack", r#"{"roomId":"!coop:hearth.test","packId":"missing"}"#, [A, D, D, D]),
+    ("community.shareLesson", r#"{"roomId":"!coop:hearth.test","lessonId":"$ELI_LESSON"}"#, [A, D, D, D]),
     // content packs
     ("pack.list", "{}", [A, D, D, D]),
     ("pack.install", r#"{"dataBase64":"bm90IGEgemlw"}"#, [A, D, D, D]),

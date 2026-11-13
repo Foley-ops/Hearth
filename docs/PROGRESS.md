@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, fill in the drift checklist from `IDEA.md` §7.
 
-**Current step:** S221
+**Current step:** S222
 
 ## Steps
 
@@ -280,7 +280,7 @@ Update after every step: tick the box, add the commit hash. At each phase gate, 
 ### Phase 17 — v0.4: community and code plugins
 
 - [x] S220 · Community client — abe0836
-- [ ] S221 · Discovery service
+- [x] S221 · Discovery service — 3ce4a52
 - [ ] S222 · Community UI
 - [ ] S223 · Student exclusion
 - [ ] S224 · Moderation
@@ -594,3 +594,4 @@ Notes: v0.3 gate. CHECK_E2E=1 scripts/check.sh passes (Rust incl. assessment pac
 - S216: The demo assessment pack is written by the project, not an educator, and says so in its title, notice and author line; every screen that shows it carries "Demo only, not for placement". Uninstalling a content pack keeps assessments a student has already taken (detached from the pack) so their records survive. Real placement content stays an educator task (DEFERRED: educator content).
 - S217: Transcript lines live in a new `transcript_entry` table (migration 0016). "Add this year’s courses" copies each course with its gradebook average and 0 credits; the guardian sets final grades and credits (Hearth never assigns credits). School years run August–July ("2026–27").
 - S218: Structure packs carry `review_status` (unreviewed | self_checked | community_reviewed | verified). A household export may only claim unreviewed or self_checked; the higher two are for curated packs. "Share as pack" writes an `.hpack` (provides structure) that imports on the structure page or installs from Plugins. Keys named answer/answers/answer_key are refused anywhere in a pack, like book-text keys. Local edits after an import do not reset the review label (noted for later).
+- S222: Community is guardian-only and hidden from the nav unless `[community] homeserver` is set. Local events and shared lesson plans/packs travel as ordinary Matrix text messages with an `org.hearth` payload (other clients just see the text); "Add to calendar" makes a household appointment block, "Install pack" runs the normal pack install. Shared packs are limited to ~48 KB (one Matrix event). Publishing or searching discovery profiles from the app is not in S222; the `hearth-discovery` service (S221) exists but has no Hearth UI yet.

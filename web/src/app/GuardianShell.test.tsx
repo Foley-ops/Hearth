@@ -14,6 +14,14 @@ const routes = [
   { path: '/login', element: <h1>Login page</h1> },
 ];
 
+test('the community link is hidden without a homeserver', async () => {
+  signedInGuardian({ 'community.status': { configured: false, homeserver: null, signedIn: false, userId: null } });
+  renderRoutes(routes, '/today');
+  const nav = await screen.findByRole('navigation', { name: 'Main' });
+  expect(await within(nav).findByRole('link', { name: 'Plugins' })).toBeInTheDocument();
+  expect(within(nav).queryByRole('link', { name: 'Community' })).toBeNull();
+});
+
 const signedOut = {
   setupNeeded: false,
   signedIn: false,
@@ -23,9 +31,12 @@ const signedOut = {
 };
 
 test('sidebar nav order, labels, students and footer', async () => {
-  signedInGuardian();
+  signedInGuardian({
+    'community.status': { configured: true, homeserver: 'https://m.example', signedIn: false, userId: null },
+  });
   const { container } = renderRoutes(routes, '/today');
   const nav = await screen.findByRole('navigation', { name: 'Main' });
+  await within(nav).findByRole('link', { name: 'Community' });
   const links = within(nav)
     .getAllByRole('link')
     .map((a) => a.textContent);

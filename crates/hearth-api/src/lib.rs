@@ -48,10 +48,16 @@ impl App {
 
     /// An app over a fresh in-memory database and a temp data dir (tests).
     pub async fn in_memory() -> Arc<Self> {
+        Self::in_memory_with(|_| {}).await
+    }
+
+    /// An in-memory app with a tweaked configuration (tests).
+    pub async fn in_memory_with(edit: impl FnOnce(&mut Config)) -> Arc<Self> {
         let pool = hearth_core::db::open_in_memory().await.expect("in-memory db");
         let dir = std::env::temp_dir().join(format!("hearth-test-{}", hearth_core::ids::new_id()));
         let mut config = Config::default();
         config.storage.data_dir = dir.to_string_lossy().to_string();
+        edit(&mut config);
         let mut app = Self::new(pool, config);
         Arc::get_mut(&mut app).expect("fresh app").openlibrary =
             Arc::new(hearth_core::books::openlibrary::FixtureOpenLibrary::repo());

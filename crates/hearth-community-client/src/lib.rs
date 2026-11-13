@@ -64,7 +64,16 @@ pub struct Message {
     pub body: String,
     /// Milliseconds since the Unix epoch, from the server.
     pub ts: u64,
+    /// Hearth's structured payload (`org.hearth` in the content): a local event or a share.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hearth: Option<serde_json::Value>,
 }
+
+/// Key under which Hearth puts structured data in a message's content. Other Matrix clients
+/// just show the plain-text body.
+pub const HEARTH_KEY: &str = "org.hearth";
+/// Largest structured payload Hearth will put in one message (events must stay under 64 KiB).
+pub const MAX_PAYLOAD: usize = 48 * 1024;
 
 pub struct CommunityClient {
     client: matrix_sdk::Client,
@@ -155,6 +164,25 @@ impl CommunityClient {
         Ok(self.client.send(req).await.map_err(server)?.event_id.to_string())
     }
 
+    /// Send a text message that also carries a Hearth payload (an event, a shared pack…).
+    pub async fn send_hearth(&self, room_id: &str, body: &str, payload: serde_json::Value) -> Result<String> {
+        let mut content = serde_json::json!({ "msgtype": "m.text", "body": body.trim() });
+        content[HEARTH_KEY] = payload;
+        let text = content.to_string();
+        if text.len() > MAX_PAYLOAD {
+            return Err(Error::Invalid("That is too large to share in a message".into()));
+        }
+        let raw =
+            matrix_sdk::ruma::serde::Raw::from_json(serde_json::value::RawValue::from_string(text).map_err(server)?);
+        let req = message::send_message_event::v3::Request::new_raw(
+            Self::room_id(room_id)?,
+            TransactionId::new(),
+            matrix_sdk::ruma::events::MessageLikeEventType::RoomMessage,
+            raw,
+        );
+        Ok(self.client.send(req).await.map_err(server)?.event_id.to_string())
+    }
+
     /// The latest text messages in a room, oldest first.
     pub async fn messages(&self, room_id: &str, limit: u32) -> Result<Vec<Message>> {
         let mut req = message::get_message_events::v3::Request::backward(Self::room_id(room_id)?);
@@ -173,6 +201,7 @@ impl CommunityClient {
                     sender: v["sender"].as_str()?.to_string(),
                     body: v["content"]["body"].as_str()?.to_string(),
                     ts: v["origin_server_ts"].as_u64().unwrap_or(0),
+                    hearth: v["content"].get(HEARTH_KEY).cloned(),
                 })
             })
             .collect();

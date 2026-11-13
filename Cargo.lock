@@ -2188,6 +2188,7 @@ version = "0.3.0"
 dependencies = [
  "base64 0.23.1",
  "chrono",
+ "hearth-community-client",
  "hearth-core",
  "serde",
  "serde_json",

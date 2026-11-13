@@ -1,0 +1,63 @@
+.community-layout {
+  display: grid;
+  grid-template-columns: minmax(220px, 1fr) minmax(0, 2.4fr);
+  gap: 16px;
+  align-items: start;
+}
+@media (max-width: 860px) {
+  .community-layout {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.room-list {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 12px;
+  display: grid;
+  gap: 4px;
+}
+.room-list button {
+  width: 100%;
+  min-height: var(--touch-min);
+  text-align: left;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md, 8px);
+  background: var(--color-surface);
+  font: inherit;
+  padding: 0 12px;
+  cursor: pointer;
+}
+.room-list button[aria-pressed='true'] {
+  border-color: var(--color-ink);
+  font-weight: 600;
+}
+.community-form {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+.messages {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 12px;
+  display: grid;
+  gap: 8px;
+  max-height: 420px;
+  overflow-y: auto;
+}
+.messages li {
+  display: grid;
+  gap: 2px;
+}
+.shared-card {
+  display: grid;
+  gap: 4px;
+  padding: 8px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md, 8px);
+  justify-items: start;
+}
+.composer {
+  align-items: end;
+  flex-wrap: wrap;
+}
