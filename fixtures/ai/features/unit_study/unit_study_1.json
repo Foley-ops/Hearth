@@ -1,0 +1,30 @@
+{
+  "json": {
+    "title": "The sea: a two-week unit",
+    "overview": "A two-week unit for Student A built around the sea: following a voyage on a map, ships of the past, sailing knots and scaling a ship with ratios.",
+    "activities": [
+      {
+        "title": "Map the voyage",
+        "subject": "Geography",
+        "week": 1,
+        "minutes": 40,
+        "what": "Trace a voyage route on a world map and mark the ports."
+      },
+      {
+        "title": "Sailing knots",
+        "subject": "Life skills",
+        "week": 1,
+        "minutes": 30,
+        "what": "Learn and tie three sailing knots."
+      },
+      {
+        "title": "Scale a ship",
+        "subject": "Math",
+        "week": 2,
+        "minutes": 45,
+        "what": "Use a ratio to scale a ship's length down to a drawing.",
+        "unit": "u1"
+      }
+    ]
+  }
+}

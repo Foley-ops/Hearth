@@ -229,7 +229,18 @@
     "to": "To",
     "fromPast": "Start today or later",
     "rangeError": "End on or after the first day, at most 90 days later",
-    "projectGo": "Draft the project plan (AI)"
+    "projectGo": "Draft the project plan (AI)",
+    "unitStudyAI": "Build a unit study (AI)",
+    "unitTitle": "Build a unit study",
+    "unitHint": "Hearth sends the theme, or the book's title and authors (never your reading notes), the chosen students' grades and ages (with their names hidden), and their courses and units. The unit and its lessons wait in the drafts inbox until a guardian accepts them; accepted lessons wait in Unscheduled for you to place.",
+    "unitTheme": "Theme",
+    "unitThemeOff": "The unit is built around the book you picked.",
+    "unitBook": "Or a book",
+    "unitNoBook": "No book",
+    "unitWeeks": "Length",
+    "unitWeeksOne": "1 week",
+    "unitWeeksMany": "{n} weeks",
+    "unitGo": "Draft the unit study (AI)"
   },
   "rhythms": {
     "title": "Day rhythms",

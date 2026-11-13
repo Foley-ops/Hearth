@@ -194,6 +194,52 @@ pub(crate) async fn assignments_generate(ctx: &Ctx, r: GenerateIn) -> CoreResult
     Ok(Proposal { target_type: "assignments", target_id: None, op: "generate", data, meta })
 }
 
+// ---- Lessons (moved from `commands::mcp` in S325; shared by connected apps and the unit study) ----
+
+/// One lesson a plan proposes: the `lesson.create` request.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(crate) struct PlanLessonIn {
+    pub(crate) unit_id: String,
+    pub(crate) title: String,
+    pub(crate) student_id: Option<String>,
+    pub(crate) objectives: Option<String>,
+    pub(crate) est_minutes: Option<i64>,
+}
+
+/// One `lessons`/`create` draft, checked now as `lesson.create` will check it when the guardian
+/// accepts: the household's own unit (in `course_id` when the plan names a course), the
+/// household's own student, a title, and minutes above zero. `meta` is the inbox's (a group, a
+/// summary).
+pub(crate) async fn plan_lesson(
+    ctx: &Ctx,
+    course_id: Option<&str>,
+    l: PlanLessonIn,
+    meta: Value,
+) -> CoreResult<Proposal> {
+    let actor = ctx.actor()?;
+    let unit = hearth_core::lessons::get_unit(ctx.pool(), &actor.household_id, &l.unit_id)
+        .await
+        .map_err(|_| CoreError::invalid("unitId", "Unknown unit"))?;
+    if course_id.is_some_and(|c| c != unit.course_id) {
+        return Err(CoreError::invalid("unitId", "That unit is in another course"));
+    }
+    if let Some(sid) = &l.student_id {
+        hearth_core::students::get_in(ctx.pool(), actor, sid).await?;
+    }
+    if l.est_minutes.is_some_and(|m| m <= 0) {
+        return Err(CoreError::invalid("estMinutes", "Minutes must be more than zero"));
+    }
+    let data = compact(json!({
+        "unitId": unit.id,
+        "title": required_text("title", &l.title)?,
+        "studentId": l.student_id,
+        "objectives": l.objectives,
+        "estMinutes": l.est_minutes,
+    }));
+    Ok(Proposal { target_type: "lessons", target_id: None, op: "create", data, meta })
+}
+
 // ---- Schedule changes (moved from `commands::mcp` in S319; shared by connected apps and features) ----
 
 #[derive(Deserialize)]

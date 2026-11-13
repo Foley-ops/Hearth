@@ -61,6 +61,7 @@ pub mod project_plan;
 pub mod run;
 pub mod struggle_playbook;
 pub mod syllabus;
+pub mod unit_study;
 pub mod week_plan;
 pub mod weekly_digest;
 
@@ -235,6 +236,7 @@ pub static CATALOG: &[&'static dyn AiFeature] = &[
     &week_plan::WeekPlan,                 // S322
     &catch_up_plan::CatchUpPlan,          // S323
     &project_plan::ProjectPlan,           // S324
+    &unit_study::UnitStudy,               // S325
 ];
 
 #[cfg(test)]

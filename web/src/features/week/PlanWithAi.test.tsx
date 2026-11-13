@@ -216,3 +216,78 @@ test('the project form needs an idea and sends the idea, students and range', as
     input: { idea: 'Build a birdhouse and measure it', studentIds: ['june'], from: target, to: addDays(target, 11) },
   });
 });
+
+test('"Build a unit study (AI)" shows only while the unit study builder is on', async () => {
+  const off = api(['project_plan'], true);
+  const first = renderAt(
+    <PlanWithAi monday="2026-01-05" today={today} tz={TZ} students={fixtures.students as never} />,
+  );
+  await screen.findByRole('button', { name: 'Plan a project (AI)' });
+  expect(screen.queryByRole('button', { name: 'Build a unit study (AI)' })).toBeNull();
+  expect(off.some((c) => c.command === 'book.list')).toBe(false);
+  first.unmount();
+
+  api(['unit_study'], true);
+  renderAt(<PlanWithAi monday="2026-01-05" today={today} tz={TZ} students={fixtures.students as never} />);
+  await screen.findByRole('button', { name: 'Build a unit study (AI)' });
+  expect(screen.getByText('Plan with AI')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Plan a project (AI)' })).toBeNull();
+});
+
+test('the unit study form takes a theme or a book, the students and a length', async () => {
+  const calls = api(['unit_study'], true, {
+    'book.list': [{ id: 'b1', title: 'Treasure Island', authors: 'Robert Louis Stevenson' }],
+    'ai.run.poll': {
+      seq: 1,
+      done: true,
+      result: { draftIds: ['u1', 'u2'], summary: 'The sea: a two-week unit', status: 'pending' },
+      error: null,
+    },
+  });
+  renderAt(<PlanWithAi monday="2026-01-05" today={today} tz={TZ} students={fixtures.students as never} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Build a unit study (AI)' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Build a unit study' });
+  const go = within(dialog).getByRole('button', { name: 'Draft the unit study (AI)' });
+  expect(go).toBeDisabled();
+  expect(within(dialog).getByLabelText('Length')).toHaveValue('2');
+  expect(within(dialog).getByLabelText('Eli')).toBeChecked();
+  await within(dialog).findByRole('option', { name: 'Treasure Island · Robert Louis Stevenson' });
+  expect(calls.find((c) => c.command === 'book.list')?.payload).toEqual({ kind: 'reading' });
+  expect(await axeViolations(dialog)).toEqual([]);
+
+  fireEvent.change(within(dialog).getByLabelText('Theme'), { target: { value: ' The sea ' } });
+  expect(go).toBeEnabled();
+  fireEvent.click(within(dialog).getByLabelText('June'));
+  fireEvent.click(go);
+  await within(dialog).findByText(/Draft ready/);
+  expect(calls.find((c) => c.command === 'ai.run')?.payload).toEqual({
+    feature: 'unit_study',
+    input: { theme: 'The sea', studentIds: ['eli'], weeks: 2 },
+  });
+});
+
+test('picking a book sends the book instead of the theme', async () => {
+  const calls = api(['unit_study'], true, {
+    'book.list': [{ id: 'b1', title: 'Treasure Island', authors: null }],
+  });
+  renderAt(<PlanWithAi monday="2026-01-05" today={today} tz={TZ} students={fixtures.students as never} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Build a unit study (AI)' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Build a unit study' });
+  await within(dialog).findByRole('option', { name: 'Treasure Island' });
+  fireEvent.change(within(dialog).getByLabelText('Theme'), { target: { value: 'Pirates' } });
+  fireEvent.change(within(dialog).getByLabelText('Or a book'), { target: { value: 'b1' } });
+  expect(within(dialog).getByLabelText('Theme')).toBeDisabled();
+  fireEvent.change(within(dialog).getByLabelText('Length'), { target: { value: '3' } });
+  // No student: nothing can run.
+  fireEvent.click(within(dialog).getByLabelText('Eli'));
+  fireEvent.click(within(dialog).getByLabelText('June'));
+  const go = within(dialog).getByRole('button', { name: 'Draft the unit study (AI)' });
+  expect(go).toBeDisabled();
+  fireEvent.click(within(dialog).getByLabelText('June'));
+  fireEvent.click(go);
+  await within(dialog).findByText(/Draft ready/);
+  expect(calls.find((c) => c.command === 'ai.run')?.payload).toEqual({
+    feature: 'unit_study',
+    input: { bookId: 'b1', studentIds: ['june'], weeks: 3 },
+  });
+});

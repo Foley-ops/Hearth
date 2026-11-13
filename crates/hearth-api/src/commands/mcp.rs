@@ -26,7 +26,7 @@ use hearth_core::{CoreError, CoreResult, assignments, books, courses, household,
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::commands::proposals::{self, GenerateIn, INBOX, Origin, Proposal, at, compact, required_text};
+use crate::commands::proposals::{self, GenerateIn, INBOX, Origin, PlanLessonIn, Proposal, at, compact, required_text};
 use crate::registry::{Ctx, Mcp, McpKind, MinRole, Registry, ok, parse};
 
 fn date(field: &str, s: &str) -> CoreResult<NaiveDate> {
@@ -1140,16 +1140,6 @@ struct MilestoneIn {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct PlanLessonIn {
-    unit_id: String,
-    title: String,
-    student_id: Option<String>,
-    objectives: Option<String>,
-    est_minutes: Option<i64>,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct PlanReq {
     kind: String,
     title: String,
@@ -1205,29 +1195,10 @@ async fn draft_plan(ctx: Ctx, v: Value) -> CoreResult<Value> {
         meta: meta.clone(),
     }];
     for (i, l) in r.lessons.into_iter().enumerate() {
-        let lesson = async {
-            let unit = hearth_core::lessons::get_unit(ctx.pool(), &hid, &l.unit_id)
-                .await
-                .map_err(|_| CoreError::invalid("unitId", "Unknown unit"))?;
-            if r.course_id.as_ref().is_some_and(|c| *c != unit.course_id) {
-                return Err(CoreError::invalid("unitId", "That unit is in another course"));
-            }
-            if let Some(sid) = &l.student_id {
-                students::get_in(ctx.pool(), &actor, sid).await?;
-            }
-            if l.est_minutes.is_some_and(|m| m <= 0) {
-                return Err(CoreError::invalid("estMinutes", "Minutes must be more than zero"));
-            }
-            Ok(compact(serde_json::json!({
-                "unitId": unit.id,
-                "title": required_text("title", &l.title)?,
-                "studentId": l.student_id,
-                "objectives": l.objectives,
-                "estMinutes": l.est_minutes,
-            })))
-        };
-        let data = lesson.await.map_err(|e| at("lessons", i, e))?;
-        list.push(Proposal { target_type: "lessons", target_id: None, op: "create", data, meta: meta.clone() });
+        let p = proposals::plan_lesson(&ctx, r.course_id.as_deref(), l, meta.clone())
+            .await
+            .map_err(|e| at("lessons", i, e))?;
+        list.push(p);
     }
     propose(&ctx, "hearth_draft_plan", list).await
 }

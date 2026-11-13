@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, answer IDEA.md questions 1–10 and IDEA_ADDENDUM.md questions 11–15.
 
-**Current step:** S324
+**Current step:** S325
 
 ## Starting point (S233)
 
@@ -296,7 +296,7 @@ New deferrals this plan will need (logged when their steps run): the maintainers
 - [x] S321 · Syllabus / scope and sequence — afc84a7
 - [x] S322 · Week plan draft — 6d307ba
 - [x] S323 · Catch-up plan — d567f29
-- [ ] S324 · Project planner
+- [x] S324 · Project planner — 8327a43
 - [ ] S325 · Unit study builder
 - [ ] S326 · Outing planner
 - [ ] S327 · Practice sets
@@ -568,3 +568,6 @@ A review workflow checked Phase 23 (the MCP server, S303–S314). There was one 
 - S324: The project planner sends only the idea and the calendar (Settings → AI promises "Project idea and calendar only"), so the model never sees what is already planned in the range and its sessions can land on existing blocks (the planner shows the overlap after accept). A code-side check against `conflicts::all_occurrences` (a `meta.warnings` code, or refusing a session that overlaps a block in any chosen student's lane) would catch it before accept.
 - S324: The gateway masks any household member's name wherever it appears as a word, so in the test household (co-teacher "Co") the shared "Co-op" category reaches the model as "Teacher B-op" (restored in the answer). A real family member whose name is also a common word or a label part (June, Rose, Mark) is masked the same way in titles and labels; harmless for the drafts, but it can confuse a model.
 - S324: A project may start today, and today's day ref is offered like any other, so a session the model puts earlier today (or two sessions it puts at overlapping times) becomes a block in the past (or an overlap) once accepted. The guardian sees the times in the draft; refusing a start before now and sessions that overlap each other in the mapper would catch it before accept.
+- S325: The unit study sends at most 8 of the chosen students' courses (the first student's first, by title) and each course's latest 12 units; a family with more courses gets no unit links for the rest, silently. Saying so in the dialog, or letting the guardian pick the courses, would make it plain.
+- S325: The server accepts any household book for a unit study (title and authors only), while the dialog lists only reading books; a textbook's title would work too if a later screen offers it.
+- S325: When a unit-linked activity goes to two or more students, the drafts inbox shows one line per lesson draft with the same title ("Scale a ship") and no student, so the guardian can't tell them apart before accepting. Showing the student's name on `lessons`/`create` draft lines (or a per-draft `meta.summary` the inbox reads for non-batch drafts) would make it plain.
