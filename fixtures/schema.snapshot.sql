@@ -8,6 +8,7 @@ CREATE INDEX consent_household ON consent(household_id, granted_at);
 CREATE INDEX course_source_pack ON course(source_pack_id);
 CREATE INDEX external_result_student ON external_result(student_id, taken_on);
 CREATE UNIQUE INDEX household_signin_code ON household(signin_code);
+CREATE INDEX item_attempt_by_student ON item_attempt(student_id, at);
 CREATE INDEX note_student ON note(student_id, on_date);
 CREATE INDEX plugin_call_log_plugin ON plugin_call_log(household_id, plugin_id, at);
 CREATE INDEX plugin_definition_plugin ON plugin_definition(plugin_id, kind);
@@ -124,6 +125,12 @@ CREATE TABLE household (
   id TEXT PRIMARY KEY, name TEXT NOT NULL, jurisdiction_id TEXT NOT NULL,
   timezone TEXT NOT NULL, day_start TEXT NOT NULL DEFAULT '08:00', day_end TEXT NOT NULL DEFAULT '15:00',
   created_at TEXT NOT NULL, updated_at TEXT NOT NULL, signin_code TEXT);
+CREATE TABLE item_attempt (id TEXT PRIMARY KEY,
+  assignment_item_id TEXT NOT NULL REFERENCES assignment_item(id) ON DELETE CASCADE,
+  student_id TEXT NOT NULL REFERENCES student(id), attempt_no INTEGER NOT NULL,
+  result TEXT NOT NULL CHECK (result IN ('correct','incorrect','unchecked')),
+  assisted INTEGER NOT NULL DEFAULT 0, at TEXT NOT NULL,
+  UNIQUE (assignment_item_id, student_id, attempt_no));
 CREATE TABLE jurisdiction (id TEXT PRIMARY KEY, name TEXT NOT NULL, pack_version TEXT NOT NULL,
   last_verified TEXT, verified INTEGER NOT NULL DEFAULT 0, summary TEXT, sources_json TEXT NOT NULL DEFAULT '[]', source_pack_id TEXT);
 CREATE TABLE lesson (id TEXT PRIMARY KEY, unit_id TEXT NOT NULL REFERENCES unit(id), student_id TEXT REFERENCES student(id),

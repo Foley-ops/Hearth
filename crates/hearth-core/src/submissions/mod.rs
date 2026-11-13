@@ -212,6 +212,18 @@ pub async fn auto_check(pool: &Pool, d: &Detail) -> CoreResult<(usize, usize)> {
         } else {
             review += 1;
         }
+        // Each check is an attempt; attempt 1 is first-try correctness (PROGRESS_ANALYTICS §2).
+        sqlx::query(
+            "INSERT INTO item_attempt (id, assignment_item_id, student_id, attempt_no, result, assisted, at)
+             SELECT ?1, ?2, ?3, COALESCE(MAX(attempt_no), 0) + 1, ?4, 0, ?5 FROM item_attempt WHERE assignment_item_id=?2 AND student_id=?3",
+        )
+        .bind(new_id())
+        .bind(&item.id)
+        .bind(&d.assignment.row.student_id)
+        .bind(result)
+        .bind(now_iso())
+        .execute(pool)
+        .await?;
         match answer {
             Some(a) => {
                 sqlx::query("UPDATE submission_answer SET auto_result=? WHERE id=?")
@@ -479,5 +491,44 @@ pub(crate) mod tests {
         assert_eq!(done.submission.status, "graded");
         assert_eq!(grades::get(&pool, &fx.assignment.row.id).await.unwrap().unwrap().score, Some(3.0));
         assert_eq!(sanitize_html("<b>ok</b><script>alert(1)</script>"), "<b>ok</b>");
+    }
+
+    /// S261: every auto-check is an attempt per problem; attempt 1 is first-try correctness.
+    #[tokio::test]
+    async fn auto_check_records_attempts_per_problem() {
+        let pool = open_in_memory().await.unwrap();
+        let fx = fixture(&pool, "auto").await;
+        let e = |l: &str, a: &str| keys::KeyEntry {
+            problem_label: l.into(),
+            answer: a.into(),
+            require_lowest_terms: false,
+        };
+        keys::set(&pool, &fx.w.actor, &fx.textbook, &[e("4.3.1", "1/2"), e("4.3.2", "12")]).await.unwrap();
+        let d = answer(&pool, &fx, ["0.5", "13", "7"]).await;
+        submit(&pool, &fx.eli, &d.submission.id).await.unwrap();
+        return_for_revision(&pool, &fx.w.actor, &d.submission.id, "Look at 4.3.2 again").await.unwrap();
+        answer(&pool, &fx, ["0.5", "12", "7"]).await;
+        submit(&pool, &fx.eli, &d.submission.id).await.unwrap();
+        let rows: Vec<(String, i64, String, bool)> = sqlx::query_as(
+            "SELECT i.label, a.attempt_no, a.result, a.assisted FROM item_attempt a JOIN assignment_item i ON i.id=a.assignment_item_id
+             WHERE a.student_id=? ORDER BY i.label, a.attempt_no",
+        )
+        .bind(&fx.w.eli)
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+        let rows: Vec<(&str, i64, &str, bool)> =
+            rows.iter().map(|(l, n, r, s)| (l.as_str(), *n, r.as_str(), *s)).collect();
+        assert_eq!(
+            rows,
+            [
+                ("4.3.1", 1, "correct", false),
+                ("4.3.1", 2, "correct", false),
+                ("4.3.2", 1, "incorrect", false),
+                ("4.3.2", 2, "correct", false),
+                ("4.3.3", 1, "unchecked", false),
+                ("4.3.3", 2, "unchecked", false),
+            ]
+        );
     }
 }

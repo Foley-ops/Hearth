@@ -351,3 +351,8 @@ Reason: PROGRESS_ANALYTICS §2. B1 ("days from first opened to last submitted") 
 Date: 2026-11-12
 Decision: While an assignment is on screen in the student portal (the page is visible) and the student typed, clicked, touched or scrolled in the last 2 minutes, `useActiveTime` sends `work.heartbeat` every 30 s. The server adds 30 s to `work_time (assignment_id, student_id, on_date, active_seconds, last_beat_at)` for the household's local date. A beat less than 25 s after the last counted one adds nothing, so two open tabs or a misbehaving client cannot inflate the time; the check and the write are one statement. Only the student whose assignment it is counts; a guardian previewing adds nothing, and nothing counts once it is graded. The figure is an estimate and is always shown as "about".
 Reason: PROGRESS_ANALYTICS §2 and S260. Counting on the server keeps the client simple, and makes "about N minutes" mean the same everywhere.
+
+## ADR-067: First-try correctness comes from auto-check attempts
+Date: 2026-11-12
+Decision: Every auto-check of a submission writes one `item_attempt` per problem: `attempt_no` counts that student's checks of that problem (1 is the first try), `result` is `correct`, `incorrect` or `unchecked` (no key, or no answer), and `assisted` is 0 until the hint tutor exists (Phase 25 sets it for items the tutor helped with). Self-check assignments are the student's own check against a solutions manual and are not recorded as attempts; parent-graded work has no per-item check. Analytics count only `correct`/`incorrect` toward accuracy.
+Reason: PROGRESS_ANALYTICS §2 ("auto-check at first submission"). Keeping later attempts too lets B3 and C3 tell a first try from a correction without another table.
