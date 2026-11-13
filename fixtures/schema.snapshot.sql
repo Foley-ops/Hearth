@@ -23,7 +23,7 @@ CREATE TABLE assessment_attempt (id TEXT PRIMARY KEY, household_id TEXT NOT NULL
   student_id TEXT NOT NULL REFERENCES student(id),
   status TEXT NOT NULL CHECK (status IN ('in_progress','awaiting_scoring','complete')),
   current_section TEXT, path_json TEXT NOT NULL DEFAULT '[]', assigned_by TEXT,
-  started_at TEXT NOT NULL, finished_at TEXT);
+  started_at TEXT NOT NULL, finished_at TEXT, ability_json TEXT);
 CREATE TABLE assessment_item (assessment_id TEXT NOT NULL REFERENCES assessment(id) ON DELETE CASCADE,
   section_id TEXT NOT NULL, item_id TEXT NOT NULL, position INTEGER NOT NULL, kind TEXT NOT NULL,
   points INTEGER NOT NULL, skills_json TEXT NOT NULL, PRIMARY KEY (assessment_id, item_id));

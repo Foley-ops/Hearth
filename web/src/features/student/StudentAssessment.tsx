@@ -17,6 +17,8 @@ export interface AttemptView {
   notice: string | null;
   startedAt: string;
   finishedAt: string | null;
+  adaptive?: boolean;
+  ability?: { theta: number; se: number; items: number } | null;
 }
 
 export type ItemKind = 'multiple_choice' | 'numeric' | 'short_text' | 'upload' | 'read_aloud';
@@ -195,12 +197,18 @@ export function StudentAssessment() {
       <h1>{attempt.title}</h1>
       <p className="row">
         <DemoLabel demo={attempt.demo} />
-        {section && <span className="strong">{t('portal.part', { n: section.number })}</span>}
+        {section && !attempt.adaptive && <span className="strong">{t('portal.part', { n: section.number })}</span>}
         {section?.title && <span>{section.title}</span>}
       </p>
       {section ? (
         section.items.map((it, i) => (
-          <ItemCard key={`${section.id}-${it.id}`} item={it} index={i} attemptId={attempt.id} onSaved={setFresh} />
+          <ItemCard
+            key={`${section.id}-${it.id}`}
+            item={it}
+            index={attempt.adaptive ? section.number - 1 : i}
+            attemptId={attempt.id}
+            onSaved={setFresh}
+          />
         ))
       ) : (
         <EmptyState>{attempt.status === 'complete' ? t('portal.checkDone') : t('portal.checkWaiting')}</EmptyState>

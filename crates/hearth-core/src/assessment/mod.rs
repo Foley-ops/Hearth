@@ -3,5 +3,6 @@
 
 pub mod engine;
 pub mod external;
+pub mod irt;
 pub mod pack;
 pub mod report;

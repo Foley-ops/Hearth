@@ -202,7 +202,14 @@ pub struct AttemptView {
     pub notice: Option<String>,
     pub started_at: String,
     pub finished_at: Option<String>,
+    /// Adaptive (IRT) delivery: one item at a time until the estimate is precise enough.
+    pub adaptive: bool,
+    /// Adaptive attempts: `{ theta, se, items }`.
+    pub ability: Option<Value>,
 }
+
+/// `current_section` of an adaptive attempt.
+pub const ADAPTIVE: &str = "adaptive";
 
 #[derive(sqlx::FromRow)]
 pub(crate) struct AttemptRow {
@@ -214,6 +221,7 @@ pub(crate) struct AttemptRow {
     pub path_json: String,
     pub started_at: String,
     pub finished_at: Option<String>,
+    pub ability_json: Option<String>,
 }
 
 impl AttemptRow {
@@ -233,11 +241,14 @@ impl AttemptRow {
             notice: pack.notice.clone(),
             started_at: self.started_at.clone(),
             finished_at: self.finished_at.clone(),
+            adaptive: self.current_section.as_deref() == Some(ADAPTIVE) || self.ability_json.is_some(),
+            ability: self.ability_json.as_deref().and_then(|a| serde_json::from_str(a).ok()),
         }
     }
 }
 
-const ATTEMPT_COLS: &str = "id, assessment_id, student_id, status, current_section, path_json, started_at, finished_at";
+const ATTEMPT_COLS: &str =
+    "id, assessment_id, student_id, status, current_section, path_json, started_at, finished_at, ability_json";
 
 /// The attempt, if the actor may see it: adults in the household, or the student it belongs to.
 pub(crate) async fn get_attempt(pool: &Pool, actor: &Actor, id: &str) -> CoreResult<AttemptRow> {
@@ -268,7 +279,7 @@ pub async fn assign(pool: &Pool, actor: &Actor, assessment_id: &str, student_id:
     .bind(&actor.household_id)
     .bind(assessment_id)
     .bind(student_id)
-    .bind(&pack.sections[0].id)
+    .bind(if pack.adaptive_enabled() { ADAPTIVE } else { pack.sections[0].id.as_str() })
     .bind(&actor.user_id)
     .bind(now_iso())
     .execute(pool)
@@ -347,6 +358,23 @@ pub(crate) async fn responses(pool: &Pool, attempt_id: &str) -> CoreResult<Vec<R
 
 async fn delivery(pool: &Pool, row: AttemptRow, pack: &AssessmentPack) -> CoreResult<Delivery> {
     let section = match (&row.status[..], &row.current_section) {
+        ("in_progress", Some(sid)) if sid == ADAPTIVE => {
+            let rs = responses(pool, &row.id).await?;
+            next_adaptive(pack, &rs).map(|it| SectionView {
+                id: ADAPTIVE.to_string(),
+                title: None,
+                number: rs.len() + 1,
+                items: vec![ItemView {
+                    id: it.id.clone(),
+                    kind: it.kind,
+                    prompt: it.prompt.clone(),
+                    choices: it.choices.clone(),
+                    passage: it.passage.clone(),
+                    answered: false,
+                    response: None,
+                }],
+            })
+        }
         ("in_progress", Some(sid)) => {
             let rs = responses(pool, &row.id).await?;
             let (n, s) = pack
@@ -425,6 +453,9 @@ pub async fn respond(pool: &Pool, actor: &Actor, attempt_id: &str, item_id: &str
         return Err(CoreError::invalid("attempt", "This section is closed"));
     }
     let sid = row.current_section.clone().unwrap_or_default();
+    if sid == ADAPTIVE {
+        return respond_adaptive(pool, actor, row, &pack, item_id, r).await;
+    }
     let (section, it) = pack
         .item(item_id)
         .filter(|(s, _)| s.id == sid)
@@ -460,6 +491,80 @@ pub async fn respond(pool: &Pool, actor: &Actor, attempt_id: &str, item_id: &str
     .await?;
     advance(pool, attempt_id, &pack).await?;
     current(pool, actor, attempt_id).await
+}
+
+/// The current ability estimate from an adaptive attempt's responses.
+pub(crate) fn ability(pack: &AssessmentPack, rs: &[ResponseRow]) -> super::irt::Estimate {
+    let model = pack.adaptive.map(|a| a.model).unwrap_or(super::irt::Model::Rasch);
+    let answered: Vec<(super::irt::Params, bool)> = rs
+        .iter()
+        .filter_map(|r| pack.item(&r.item_id).and_then(|(_, it)| it.irt).map(|p| (p, r.correct == Some(true))))
+        .collect();
+    super::irt::estimate(model, &answered)
+}
+
+/// The most informative unanswered item, unless the stop rule says the test is over.
+fn next_adaptive<'a>(pack: &'a AssessmentPack, rs: &[ResponseRow]) -> Option<&'a Item> {
+    let ad = pack.adaptive?;
+    let items: Vec<&Item> = pack.items().collect();
+    let used: Vec<bool> = items.iter().map(|it| rs.iter().any(|r| r.item_id == it.id)).collect();
+    let est = ability(pack, rs);
+    if ad.stop_rule().done(rs.len(), est, used.iter().filter(|u| !**u).count()) {
+        return None;
+    }
+    let bank: Vec<super::irt::Params> =
+        items.iter().map(|it| it.irt.unwrap_or(super::irt::Params { a: None, b: 0.0 })).collect();
+    super::irt::next_item(ad.model, &bank, &used, est.theta).map(|i| items[i])
+}
+
+/// Adaptive: only the item Hearth chose may be answered, once; then re-estimate and maybe stop.
+async fn respond_adaptive(
+    pool: &Pool,
+    actor: &Actor,
+    row: AttemptRow,
+    pack: &AssessmentPack,
+    item_id: &str,
+    r: Value,
+) -> CoreResult<Delivery> {
+    let rs = responses(pool, &row.id).await?;
+    let it = next_adaptive(pack, &rs)
+        .filter(|it| it.id == item_id)
+        .ok_or_else(|| CoreError::invalid("itemId", "Answer the question on screen"))?;
+    let (stored, points, correct) = grade(it, &r)?;
+    sqlx::query(
+        "INSERT INTO assessment_response (id, attempt_id, section_id, item_id, response_json, points, correct, created_at)
+         VALUES (?,?,?,?,?,?,?,?)",
+    )
+    .bind(new_id())
+    .bind(&row.id)
+    .bind(ADAPTIVE)
+    .bind(item_id)
+    .bind(stored.to_string())
+    .bind(points)
+    .bind(correct)
+    .bind(now_iso())
+    .execute(pool)
+    .await?;
+    let rs = responses(pool, &row.id).await?;
+    let est = ability(pack, &rs);
+    let summary = json!({ "theta": est.theta, "se": est.se, "items": rs.len() }).to_string();
+    if next_adaptive(pack, &rs).is_none() {
+        sqlx::query(
+            "UPDATE assessment_attempt SET status='complete', current_section=NULL, ability_json=?, finished_at=? WHERE id=?",
+        )
+        .bind(&summary)
+        .bind(now_iso())
+        .bind(&row.id)
+        .execute(pool)
+        .await?;
+    } else {
+        sqlx::query("UPDATE assessment_attempt SET ability_json=? WHERE id=?")
+            .bind(&summary)
+            .bind(&row.id)
+            .execute(pool)
+            .await?;
+    }
+    current(pool, actor, &row.id).await
 }
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -529,7 +634,7 @@ async fn advance(pool: &Pool, attempt_id: &str, pack: &AssessmentPack) -> CoreRe
                 .bind(attempt_id)
                 .fetch_one(pool)
                 .await?;
-        let Some(sid) = row.current_section.clone() else { return Ok(()) };
+        let Some(sid) = row.current_section.clone().filter(|s| s != ADAPTIVE) else { return Ok(()) };
         let section = pack.section(&sid).ok_or_else(|| CoreError::Internal("missing section".into()))?;
         let rs = responses(pool, attempt_id).await?;
         let mine: Vec<&ResponseRow> = rs.iter().filter(|r| r.section_id == sid).collect();
@@ -714,5 +819,124 @@ pub(crate) mod tests {
         assert_eq!(list(&pool, &w.actor).await.unwrap()[0].items, 10);
         // Reinstalling upgrades in place.
         assert_eq!(installed_fixture(&pool, &w.actor).await, aid);
+    }
+}
+
+#[cfg(test)]
+mod adaptive_tests {
+    use super::*;
+    use crate::assessment::irt::{Model, Params};
+    use crate::assessment::pack::{AbilityBand, Adaptive, Author, Route, Scoring, Section, Skill};
+    use crate::db::open_in_memory;
+    use crate::scheduler::testkit::week;
+
+    /// 61 numeric items with Rasch difficulties from -3 to 3 (a synthetic calibrated bank).
+    fn bank_pack(calibrated: bool) -> AssessmentPack {
+        let items = (0..=60)
+            .map(|i| Item {
+                id: format!("q{i}"),
+                kind: ItemType::Numeric,
+                prompt: format!("{i} + 1 = ?"),
+                choices: vec![],
+                answer: Some(f64::from(i + 1)),
+                tolerance: None,
+                points: 1,
+                skills: vec!["add".into()],
+                standards: vec![],
+                rubric: vec![],
+                passage: None,
+                target_wcpm: None,
+                irt: (calibrated || i > 0).then(|| Params { a: None, b: -3.0 + f64::from(i) * 0.1 }),
+            })
+            .collect();
+        AssessmentPack {
+            id: "org.hearth.test.adaptive".into(),
+            version: "1.0.0".into(),
+            title: "Adaptive sample".into(),
+            authors: vec![Author { name: "Hearth test suite".into(), credentials: None }],
+            subject: "math".into(),
+            grade_band: vec!["K".into(), "5".into()],
+            status: PackStatus::Draft,
+            notice: None,
+            license: "CC0-1.0".into(),
+            skills: vec![Skill { id: "add".into(), name: "Adding".into(), prerequisites: vec![] }],
+            sections: vec![Section {
+                id: "bank".into(),
+                title: None,
+                skill: "add".into(),
+                items,
+                route: Route { pass_if: ">=50%".into(), on_pass: STOP.into(), on_fail: STOP.into() },
+            }],
+            scoring: Scoring {
+                report: "skills_profile".into(),
+                placement_rule: "ability_band".into(),
+                placements: Default::default(),
+                none_passed: Some("Below the bank".into()),
+                ability_bands: vec![
+                    AbilityBand { min_theta: -1.0, label: "Middle".into() },
+                    AbilityBand { min_theta: 1.0, label: "High".into() },
+                ],
+            },
+            adaptive: Some(Adaptive { model: Model::Rasch, se_target: 0.35, min_items: 5, max_items: 40 }),
+        }
+    }
+
+    #[test]
+    fn adaptive_needs_calibration_on_every_item() {
+        assert!(bank_pack(true).adaptive_enabled());
+        let uncalibrated = bank_pack(false);
+        assert!(!uncalibrated.adaptive_enabled());
+        let e = crate::assessment::pack::check(&uncalibrated).unwrap_err();
+        assert!(e.iter().any(|x| x.contains("calibrated irt")), "{e:?}");
+        let mut no_adaptive = bank_pack(true);
+        no_adaptive.adaptive = None;
+        no_adaptive.scoring.placement_rule = "highest_section_passed".into();
+        assert!(!no_adaptive.adaptive_enabled(), "calibration alone does not switch it on");
+        // The JSON Schema accepts the adaptive fields.
+        crate::assessment::pack::validate_value(&serde_json::to_value(bank_pack(true)).unwrap()).unwrap();
+    }
+
+    /// A student who knows everything below difficulty `truth` ends near `truth`.
+    #[tokio::test]
+    async fn adaptive_attempt_estimates_ability_and_places() {
+        let pool = open_in_memory().await.unwrap();
+        let w = week(&pool).await;
+        let a = install(&pool, &w.actor, &bank_pack(true), None).await.unwrap();
+        let eli = Actor { role: crate::auth::Role::Student, student_id: Some(w.eli.clone()), ..w.actor.clone() };
+        for truth in [-1.6, 0.4, 1.8] {
+            let at = assign(&pool, &w.actor, &a.id, &w.eli).await.unwrap();
+            assert!(at.adaptive);
+            let mut asked = 0;
+            loop {
+                let d = current(&pool, &eli, &at.id).await.unwrap();
+                let Some(s) = d.section else { break };
+                assert_eq!(s.items.len(), 1, "one question at a time");
+                let id = s.items[0].id.clone();
+                let i: f64 = id[1..].parse().unwrap();
+                if asked == 0 {
+                    // Only the chosen question may be answered.
+                    let other = if id == "q0" { "q1" } else { "q0" };
+                    assert!(respond(&pool, &eli, &at.id, other, json!({"value": 1})).await.is_err());
+                }
+                let b = -3.0 + i * 0.1;
+                let value = if b < truth { i + 1.0 } else { i + 2.0 };
+                respond(&pool, &eli, &at.id, &id, json!({ "value": value })).await.unwrap();
+                asked += 1;
+                assert!(asked <= 40);
+            }
+            let r = crate::assessment::report::report(&pool, &w.actor, &at.id).await.unwrap();
+            assert_eq!(r.attempt.status, "complete");
+            let ab = r.attempt.ability.clone().unwrap();
+            let theta = ab["theta"].as_f64().unwrap();
+            assert!((theta - truth).abs() < 0.5, "truth {truth}, estimate {ab}");
+            let want = if truth >= 1.0 {
+                "High"
+            } else if truth >= -1.0 {
+                "Middle"
+            } else {
+                "Below the bank"
+            };
+            assert_eq!(r.placement.as_deref(), Some(want), "{ab}");
+        }
     }
 }

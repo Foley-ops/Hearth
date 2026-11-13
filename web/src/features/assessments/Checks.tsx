@@ -216,6 +216,15 @@ export function AssessmentReportPage() {
               </li>
             ))}
           </ol>
+          {r.attempt.ability && (
+            <p>
+              {t('assessments.ability', {
+                theta: r.attempt.ability.theta.toFixed(2),
+                se: r.attempt.ability.se.toFixed(2),
+                n: r.attempt.ability.items,
+              })}
+            </p>
+          )}
           <p className="small muted">{t('assessments.byAuthors', { authors: r.authors.join(', ') })}</p>
         </Card>
         <Card title={t('assessments.skillsTitle')}>

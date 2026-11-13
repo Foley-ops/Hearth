@@ -30,6 +30,43 @@ pub struct AssessmentPack {
     pub skills: Vec<Skill>,
     pub sections: Vec<Section>,
     pub scoring: Scoring,
+    /// Adaptive delivery (IRT). Only used when every item carries calibrated `irt` parameters.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub adaptive: Option<Adaptive>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq)]
+pub struct Adaptive {
+    pub model: super::irt::Model,
+    #[serde(default = "se_target")]
+    pub se_target: f64,
+    #[serde(default = "min_items")]
+    pub min_items: usize,
+    #[serde(default = "max_items")]
+    pub max_items: usize,
+}
+
+fn se_target() -> f64 {
+    0.3
+}
+fn min_items() -> usize {
+    5
+}
+fn max_items() -> usize {
+    30
+}
+
+impl Adaptive {
+    pub fn stop_rule(&self) -> super::irt::StopRule {
+        super::irt::StopRule { se_target: self.se_target, min_items: self.min_items, max_items: self.max_items }
+    }
+}
+
+/// A placement band on the ability scale (adaptive packs).
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+pub struct AbilityBand {
+    pub min_theta: f64,
+    pub label: String,
 }
 
 #[derive(Debug, Clone, Copy, Default, Serialize, Deserialize, PartialEq, Eq)]
@@ -117,6 +154,9 @@ pub struct Item {
     pub passage: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub target_wcpm: Option<u32>,
+    /// Calibrated item parameters (difficulty `b`, discrimination `a` for 2PL).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub irt: Option<super::irt::Params>,
 }
 
 fn one() -> u32 {
@@ -139,6 +179,9 @@ pub struct Scoring {
     /// Wording when no section was passed.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub none_passed: Option<String>,
+    /// `ability_band` placement: bands by estimated ability, lowest first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub ability_bands: Vec<AbilityBand>,
 }
 
 /// A parsed `pass_if` rule.
@@ -176,6 +219,16 @@ impl Section {
 }
 
 impl AssessmentPack {
+    /// Adaptive delivery is on only when the pack asks for it and ships calibration for every item.
+    pub fn adaptive_enabled(&self) -> bool {
+        self.adaptive.is_some() && self.sections.iter().all(|s| s.items.iter().all(|i| i.irt.is_some()))
+    }
+
+    /// Every item, in pack order.
+    pub fn items(&self) -> impl Iterator<Item = &Item> {
+        self.sections.iter().flat_map(|s| s.items.iter())
+    }
+
     pub fn section(&self, id: &str) -> Option<&Section> {
         self.sections.iter().find(|s| s.id == id)
     }
@@ -336,6 +389,38 @@ pub fn check(p: &AssessmentPack) -> Result<(), Vec<String>> {
                 errs.push(format!("item {}: answer must be the index of one of its choices", it.id));
             }
         }
+    }
+    if let Some(ad) = &p.adaptive {
+        for it in p.items() {
+            match it.irt {
+                None => {
+                    errs.push(format!("item {}: adaptive packs need calibrated irt parameters on every item", it.id))
+                }
+                Some(prm) => {
+                    if !prm.b.is_finite() || prm.b.abs() > 6.0 {
+                        errs.push(format!("item {}: irt.b must be between -6 and 6", it.id));
+                    }
+                    match (ad.model, prm.a) {
+                        (super::irt::Model::Rasch, Some(a)) if (a - 1.0).abs() > 1e-9 => {
+                            errs.push(format!("item {}: Rasch items have no discrimination (a)", it.id))
+                        }
+                        (super::irt::Model::TwoPl, Some(a)) if !(0.1..=4.0).contains(&a) => {
+                            errs.push(format!("item {}: irt.a must be between 0.1 and 4", it.id))
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            if !it.kind.auto_scored() {
+                errs.push(format!("item {}: adaptive items must be multiple choice or numeric", it.id));
+            }
+        }
+        if !(0.05..=1.0).contains(&ad.se_target) || ad.min_items == 0 || ad.max_items < ad.min_items {
+            errs.push("adaptive: se_target 0.05–1, min_items ≥ 1, max_items ≥ min_items".to_string());
+        }
+    }
+    if p.scoring.placement_rule == "ability_band" && (p.adaptive.is_none() || p.scoring.ability_bands.is_empty()) {
+        errs.push("scoring: ability_band placement needs adaptive and ability_bands".to_string());
     }
     for k in p.scoring.placements.keys() {
         if !order.contains_key(k.as_str()) {

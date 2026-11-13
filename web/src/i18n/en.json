@@ -974,7 +974,8 @@
     "skill_not_yet": "Not yet",
     "skill_not_reached": "Not reached",
     "pointsEarned": "{earned} of {possible} points",
-    "toScore": "Needs your scoring"
+    "toScore": "Needs your scoring",
+    "ability": "Estimated ability {theta} (± {se}) after {n} questions"
   },
   "transcript": {
     "link": "Transcript",

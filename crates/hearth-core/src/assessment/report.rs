@@ -137,7 +137,15 @@ pub async fn report(pool: &Pool, actor: &Actor, attempt_id: &str) -> CoreResult<
         })
         .collect();
     let path = row.path();
-    let (placement, placement_section) = if row.status == "complete" { placement(&pack, &path) } else { (None, None) };
+    let (placement, placement_section) = match (row.status.as_str(), pack.scoring.placement_rule.as_str()) {
+        ("complete", "ability_band") => {
+            let est = super::engine::ability(&pack, &rs);
+            let band = pack.scoring.ability_bands.iter().rev().find(|b| est.theta >= b.min_theta);
+            (band.map(|b| b.label.clone()).or(pack.scoring.none_passed.clone()), None)
+        }
+        ("complete", _) => placement(&pack, &path),
+        _ => (None, None),
+    };
     let view = super::engine::attempts(pool, actor, Some(&row.student_id))
         .await?
         .into_iter()
