@@ -6,6 +6,7 @@ import { SettingsPage } from '../features/settings/SettingsPage';
 import { WeekPage } from '../features/week/WeekPage';
 import { GradebookPage } from '../features/gradebook/GradebookPage';
 import { AssessmentsPage } from '../features/assessments/AssessmentsPage';
+import { AssessmentReportPage } from '../features/assessments/Checks';
 import { LessonsPage } from '../features/lessons/LessonsPage';
 import { BooksPage } from '../features/books/BooksPage';
 import { StructurePage } from '../features/books/StructurePage';
@@ -38,6 +39,7 @@ export const routes: RouteObject[] = [
       { path: '/lessons', element: <LessonsPage /> },
       { path: '/gradebook', element: <GradebookPage /> },
       { path: '/assessments', element: <AssessmentsPage /> },
+      { path: '/assessments/attempts/:attemptId', element: <AssessmentReportPage /> },
       { path: '/books', element: <BooksPage /> },
       { path: '/books/textbooks/:id/builder', element: <BuilderPage /> },
       { path: '/books/textbooks/:id/structure', element: <StructurePage /> },

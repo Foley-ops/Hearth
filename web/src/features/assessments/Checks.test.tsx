@@ -1,0 +1,112 @@
+import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { afterEach, expect, test, vi } from 'vitest';
+import { axeViolations } from '../../test/axe';
+import { fixtures, renderRoutes, signedInGuardian } from '../../test/render';
+import type { AttemptView } from '../student/StudentAssessment';
+import { AssessmentsPage } from './AssessmentsPage';
+import { AssessmentReportPage } from './Checks';
+
+afterEach(() => vi.restoreAllMocks());
+
+const attempt: AttemptView = {
+  id: 'at1',
+  assessmentId: 'a1',
+  title: 'Sample Math Check',
+  studentId: 'eli',
+  status: 'awaiting_scoring',
+  currentSection: 's2',
+  path: [{ section: 's1', passed: true, correct: 4, of: 5, earned: 4, possible: 5 }],
+  demo: true,
+  notice: null,
+  startedAt: '2026-11-12T15:00:00Z',
+  finishedAt: null,
+};
+
+const report = {
+  attempt,
+  subject: 'math',
+  authors: ['Hearth'],
+  placement: null,
+  placementSection: null,
+  skills: [
+    { skillId: 'count', name: 'Count to 20', earned: 4, possible: 5, status: 'secure' },
+    { skillId: 'explain', name: 'Explain your thinking', earned: 0, possible: 0, status: 'not_reached' },
+  ],
+  sectionTitles: [
+    ['s1', 'Counting'],
+    ['s2', 'Adding'],
+  ],
+  pending: [
+    {
+      itemId: 's2-q3',
+      sectionId: 's2',
+      kind: 'short_text',
+      prompt: 'How did you work out 9 + 6?',
+      points: 2,
+      rubric: [{ points: 2, description: 'Explains a strategy' }],
+      passage: null,
+      targetWcpm: null,
+      response: { text: 'I made ten' },
+    },
+  ],
+};
+
+test('give a check to a student and see their attempts', async () => {
+  const calls = signedInGuardian({
+    'result.list': [],
+    'assessment.list': [
+      {
+        id: 'a1',
+        packId: 'org.x',
+        version: '1.0.0',
+        title: 'Sample Math Check',
+        subject: 'math',
+        status: 'demo',
+        notice: null,
+        gradeBand: ['K', '2'],
+        sections: 3,
+        items: 10,
+        authors: ['Hearth'],
+      },
+    ],
+    'assessment.attempts': [attempt],
+    'assessment.assign': attempt,
+  });
+  const { container } = renderRoutes([{ path: '/assessments', element: <AssessmentsPage /> }], '/assessments');
+  fireEvent.click(await screen.findByRole('button', { name: 'Give to Eli: Sample Math Check' }));
+  await waitFor(() =>
+    expect(calls).toContainEqual({ command: 'assessment.assign', payload: { assessmentId: 'a1', studentId: 'eli' } }),
+  );
+  expect(screen.getByRole('link', { name: /Sample Math Check · / })).toHaveAttribute(
+    'href',
+    '/assessments/attempts/at1',
+  );
+  expect(screen.getAllByText('Demo only, not for placement').length).toBeGreaterThan(0);
+  expect(fixtures.students[0].id).toBe('eli');
+  expect(await axeViolations(container)).toEqual([]);
+});
+
+test('the report shows skills, the path and scores parent items', async () => {
+  const calls = signedInGuardian({
+    'assessment.report': report,
+    'assessment.score': { ...attempt, status: 'complete' },
+  });
+  const { container } = renderRoutes(
+    [{ path: '/assessments/attempts/:attemptId', element: <AssessmentReportPage /> }],
+    '/assessments/attempts/at1',
+  );
+  expect(await screen.findByText('Count to 20')).toBeInTheDocument();
+  expect(screen.getByText('Secure')).toBeInTheDocument();
+  expect(screen.getByText('Not reached')).toBeInTheDocument();
+  expect(screen.getByText('Counting: passed (4 of 5)')).toBeInTheDocument();
+  expect(screen.getByText('I made ten')).toBeInTheDocument();
+  fireEvent.change(screen.getByLabelText('Points (out of 2)'), { target: { value: '2' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save score: How did you work out 9 + 6?' }));
+  await waitFor(() =>
+    expect(calls).toContainEqual({
+      command: 'assessment.score',
+      payload: { attemptId: 'at1', itemId: 's2-q3', points: 2 },
+    }),
+  );
+  expect(await axeViolations(container)).toEqual([]);
+});

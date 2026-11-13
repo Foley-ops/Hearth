@@ -97,7 +97,14 @@ async fn score(ctx: Ctx, v: Value) -> CoreResult<Value> {
     ok(engine::score(ctx.pool(), &actor, parse(v)?).await?)
 }
 
+async fn report(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let actor = ctx.actor()?.clone();
+    let r: AttemptReq = parse(v)?;
+    ok(hearth_core::assessment::report::report(ctx.pool(), &actor, &r.attempt_id).await?)
+}
+
 pub fn register(r: &mut Registry) {
+    r.add("assessment.report", MinRole::Adult, report);
     r.add("assessment.list", MinRole::Adult, list);
     r.add("assessment.assign", MinRole::Adult, assign);
     r.add("assessment.attempts", MinRole::Member, attempts);

@@ -7,6 +7,7 @@ import { Button, Card, EmptyState, Field, studentColors, useToast } from '../../
 import { t } from '../../i18n';
 import { fileToBase64 } from '../../lib/download';
 import { shortDate } from '../../lib/time';
+import { ChecksCard } from './Checks';
 import './assessments.css';
 
 export interface ExternalResult {
@@ -181,6 +182,7 @@ export function AssessmentsPage() {
           <Card title={t('assessments.recordTitle')}>
             <RecordForm key={student.id} studentId={student.id} onSaved={() => void results.refetch()} />
           </Card>
+          <ChecksCard student={student} />
           <Card title={t('assessments.resultsTitle')} className="results-card">
             {results.data && results.data.length === 0 ? (
               <EmptyState>{t('assessments.none')}</EmptyState>

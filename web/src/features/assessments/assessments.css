@@ -35,3 +35,31 @@
   display: grid;
   gap: 10px;
 }
+.check-row {
+  padding: 8px 0;
+  border-bottom: 1px solid var(--color-border);
+}
+.plain-list {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0 0;
+  display: grid;
+  gap: 8px;
+}
+.placement {
+  font-size: 1.25rem;
+  font-weight: 600;
+}
+.score-item {
+  padding: 12px 0;
+  border-bottom: 1px solid var(--color-border);
+}
+.answer-text {
+  white-space: pre-wrap;
+  background: var(--color-surface-2, transparent);
+}
+.passage {
+  margin: 8px 0;
+  padding: 8px 12px;
+  border-left: 4px solid var(--color-border);
+}

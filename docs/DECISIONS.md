@@ -187,3 +187,8 @@ Reason: A dual-dialect repository layer touches hundreds of queries; doing it ha
 Date: 2026-11-12
 Decision: An assessment pack is `assessment.yaml` plus an optional skills map file and per-section item globs (`items/s1/*.yaml`), as in PROJECT §8.6. The loader inlines those files and validates the result against `crates/hearth-core/schemas/assessment-pack.schema.json` (draft 2020-12) with the `jsonschema` crate, built without default features so it never fetches remote `$ref`s. Rules a schema cannot express are checked in code: references, unique ids, multiple-choice answer ranges, `pass_if` counts matching the section's items, and routes that only move forward (so delivery always ends).
 Reason: Educators author these packs; a published schema lets them validate in their own editors, and path-named errors ("/sections/0/route/pass_if: …") are easy to act on.
+
+## ADR-036: Skills profile bands and the parent-scored path
+Date: 2026-11-12
+Decision: The skills profile sums points on scored items tagged with each skill and shows a band: Secure (80%+), Developing (50–79%), Not yet (under 50%), Not reached (no scored items, because the branch never got there). Placement follows the pack's `placement_rule`; only `highest_section_passed` exists, using the pack's own `placements` wording, and is shown only once the attempt is complete. A section with parent-scored items (short text, upload, read-aloud) pauses as "Needs your scoring" until the parent scores them; then routing continues.
+Reason: The bands are display labels on the pack's own points, not norms; anything more (cut scores, grade equivalents) belongs to pack authors. Students never see answers, rubrics or the report.
