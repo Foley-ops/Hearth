@@ -29,6 +29,7 @@ pub mod mock;
 pub mod openai;
 pub mod policy;
 pub mod probe;
+pub mod prompts;
 pub mod provider;
 pub mod providers;
 pub mod pseudo;

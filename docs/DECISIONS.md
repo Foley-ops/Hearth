@@ -688,3 +688,19 @@ Decision: An AI call that wants JSON (`OutputSpec::Json { schema, fallback }`) g
 - **Masking:** validation runs on the masked answer; names are restored afterwards, in values and keys.
 - **Code shape:** the gateway's per-model attempt became one helper (mask, scan, log, send), shared by the first call, the repair and the fallback, so every attempt is masked, scanned and logged the same way.
 Reason: S296. AI_INTEGRATION §4.1: small local models often produce invalid JSON, so the gateway "validates every structured output against its JSON Schema, retries once with the validation error, and falls back to a simpler schema or plain text when allowed".
+
+## ADR-096: Prompts are versioned template files with schemas
+Date: 2026-11-13
+Decision: Each feature's prompt is `packs/ai/prompts/<feature>.md` in the AI_INTEGRATION §9 format.
+- **Front matter:** `feature`, `version`, `tier`, `data_class`, `input_schema` and an optional `output_schema`, plus three optional fields of our own: `fallback` (`fail`, `text`, `schema:<path>`), `max_tokens` (default 2048) and `plugins` (usable from `hearth_ai_complete`).
+- **Checks when a template loads:** each is refused with a clear message.
+  - The front matter must be present and closed, with no unknown keys.
+  - The version is a whole number of 1 or more.
+  - The feature exists, the tier is the feature's, and the data class is at most the feature's.
+  - Schemas stay under `schemas/` and compile.
+  - Every placeholder is declared in the input schema.
+  - A fallback needs an output schema.
+- **Rendering:** the input is checked against the input schema first. `{{a.b}}` puts in strings as they are and other values as JSON. `{{a|data}}` wraps the value in `<data>…</data>` (escaping a closing tag inside it), so a student's text is plainly data, not instructions (§10).
+- **In the gateway:** `PromptInput::Template { feature, input }` renders the template into the user turn, and the template sets the output schema, fallback and length. The rendered text is then masked like any other request. The version tag (`feature@N`) goes into provenance and the input hash, so raising a version never reuses an answer to the old prompt; it is also the mock provider's prompt key. A plugin may use only templates marked `plugins: true`.
+- **Shipping:** templates are compiled in (`prompts::BUILTIN`, empty until the Phase 24 features), and a test fails if a file in `packs/ai/prompts` is missing from that list.
+Reason: S297. AI_INTEGRATION §4.4 (templates are versioned content) and §9.

@@ -22,6 +22,7 @@ use super::DataClass;
 use super::features::FeatureRef;
 use super::ledger::{self, CallRecord};
 use super::policy::{self, Candidate, PolicyInput, Requester};
+use super::prompts::PromptLibrary;
 use super::provider::{AiError, Cleared};
 use super::providers::{HttpProviderFactory, ProviderFactory};
 use super::pseudo::{Pseudonymizer, Roster};
@@ -39,7 +40,16 @@ pub const DEFAULT_TIMEOUT: Duration = Duration::from_secs(120);
 /// What to send.
 #[derive(Debug, Clone)]
 pub enum PromptInput {
-    Messages { system: Option<String>, messages: Vec<Message> },
+    Messages {
+        system: Option<String>,
+        messages: Vec<Message>,
+    },
+    /// The feature's prompt template (`packs/ai/prompts/<feature>.md`) with this input. The
+    /// template also sets the output schema, fallback and length.
+    Template {
+        feature: String,
+        input: Value,
+    },
 }
 
 /// What to get back.
@@ -103,6 +113,7 @@ pub struct Gateway {
     secrets: Arc<dyn SecretStore>,
     factory: RwLock<Arc<dyn ProviderFactory>>,
     hosted: bool,
+    prompts: RwLock<Arc<PromptLibrary>>,
     pub runs: RunHub,
     /// Tests: change a request after masking, to prove the leak scanner blocks it.
     #[cfg(test)]
@@ -164,6 +175,8 @@ impl Gateway {
             secrets,
             factory: RwLock::new(Arc::new(HttpProviderFactory { hosted })),
             hosted,
+            // The shipped templates are checked by tests; a broken one never takes Hearth down.
+            prompts: RwLock::new(Arc::new(PromptLibrary::builtin().unwrap_or_default())),
             #[cfg(test)]
             tamper: RwLock::new(None),
         }
@@ -172,6 +185,15 @@ impl Gateway {
     /// Open providers with another factory (tests use mocks).
     pub fn set_factory(&self, f: Arc<dyn ProviderFactory>) {
         *self.factory.write().expect("factory") = f;
+    }
+
+    /// Use another set of prompt templates (tests).
+    pub fn set_prompts(&self, p: PromptLibrary) {
+        *self.prompts.write().expect("prompts") = Arc::new(p);
+    }
+
+    fn prompts(&self) -> Arc<PromptLibrary> {
+        self.prompts.read().expect("prompts").clone()
     }
 
     fn factory(&self) -> Arc<dyn ProviderFactory> {
@@ -241,12 +263,32 @@ impl Gateway {
         let routes: Vec<RouteRow> = allowed.into_iter().cloned().collect();
 
         // The request, unmasked, for the pseudonymizer to know what labels are taken.
-        let PromptInput::Messages { system, messages } = &call.prompt;
+        // The prompt: as given, or rendered from the feature's template.
+        let (system, messages, output, max_tokens, version) = match &call.prompt {
+            PromptInput::Messages { system, messages } => {
+                (system.clone(), messages.clone(), call.output.clone(), call.max_tokens, None)
+            }
+            PromptInput::Template { feature, input } => {
+                let lib = self.prompts();
+                let t =
+                    lib.get(feature).ok_or_else(|| CoreError::invalid("prompt", format!("No prompt for {feature}")))?;
+                let plugin = matches!(call.feature, FeatureRef::Plugin { .. });
+                if (plugin && !t.plugins) || (!plugin && t.feature != spec.key) {
+                    return Err(CoreError::invalid("prompt", format!("The {feature} prompt is not for this request")));
+                }
+                let output = match &t.output_schema {
+                    Some(schema) => OutputSpec::Json { schema: schema.clone(), fallback: t.fallback.clone() },
+                    None => OutputSpec::Text,
+                };
+                (None, vec![Message::user(t.render(input)?)], output, t.max_tokens, Some(t.version_tag()))
+            }
+        };
+        let (system, messages) = (&system, &messages);
         let source = serde_json::to_string(&(system, messages, &call.tools)).unwrap_or_default();
         let roster = Roster::load(&self.pool, &h, time::today(household::get(&self.pool, &h).await?.tz())).await?;
         let pseudo = Pseudonymizer::new(&roster, &source);
         // A structured answer's schema is checked before any call.
-        let validator = match &call.output {
+        let validator = match &output {
             OutputSpec::Json { schema, .. } => Some(validate::compile(schema)?),
             OutputSpec::Text => None,
         };
@@ -257,17 +299,18 @@ impl Gateway {
             class,
             deadline: call.deadline,
             pseudo: &pseudo,
-            prompt_key: format!("{}@0", spec.key),
+            prompt_key: version.clone().unwrap_or_else(|| format!("{}@0", spec.key)),
+            prompt_version: version.clone(),
         };
-        let stream_to = sink.filter(|_| spec.stream && call.stream && matches!(call.output, OutputSpec::Text));
+        let stream_to = sink.filter(|_| spec.stream && call.stream && matches!(output, OutputSpec::Text));
 
         let mut last: Option<AiError> = None;
         for route in &routes {
-            let schema = match &call.output {
+            let schema = match &output {
                 OutputSpec::Json { schema, .. } => Some(schema),
                 OutputSpec::Text => None,
             };
-            let req = c.request(route, system, messages, &call.tools, schema, call.max_tokens);
+            let req = c.request(route, system, messages, &call.tools, schema, max_tokens);
             let (id, result, hash) = match self.send(&c, route, req.clone(), stream_to, sink).await? {
                 Sent::Expired => {
                     last = Some(AiError::Timeout);
@@ -287,7 +330,7 @@ impl Gateway {
                     break;
                 }
             };
-            let (OutputSpec::Json { fallback, .. }, Some(v)) = (&call.output, &validator) else {
+            let (OutputSpec::Json { fallback, .. }, Some(v)) = (&output, &validator) else {
                 ledger::finish(&self.pool, &id, "ok", r.usage).await?;
                 let text = Value::String(pseudo.unmask_text(&r.text));
                 return Ok(c.result(route, r, text, hash, false));
@@ -331,7 +374,7 @@ impl Gateway {
                 Fallback::Schema(simple) => {
                     ledger::finish(&self.pool, &id2, "invalid_output", r2.usage).await?;
                     let v3 = validate::compile(simple)?;
-                    let req3 = c.request(route, system, messages, &call.tools, Some(simple), call.max_tokens);
+                    let req3 = c.request(route, system, messages, &call.tools, Some(simple), max_tokens);
                     match self.send(&c, route, req3, None, sink).await? {
                         Sent::Expired => return Err(AiError::Timeout.into()),
                         Sent::Done(id3, Err(e), _) => {
@@ -402,6 +445,7 @@ struct Attempt<'a> {
     deadline: Option<Instant>,
     pseudo: &'a Pseudonymizer,
     prompt_key: String,
+    prompt_version: Option<String>,
 }
 
 /// How an attempt went.
@@ -474,7 +518,7 @@ impl Attempt<'_> {
             provenance: Provenance {
                 provider_id: route.provider.id.clone(),
                 model: r.model,
-                prompt_version: None,
+                prompt_version: self.prompt_version.clone(),
                 input_hash: hash,
                 at: time::now_iso(),
                 warnings,
@@ -507,7 +551,7 @@ impl Gateway {
                 "Hearth stopped this AI request because it still contained private details.".into(),
             ));
         }
-        let hash = input_hash(c.setting_key, None, &route.provider.id, &req);
+        let hash = input_hash(c.setting_key, c.prompt_version.as_deref(), &route.provider.id, &req);
         // The deadline, if any, bounds the whole call.
         let now = Instant::now();
         if let Some(d) = c.deadline {
@@ -1014,5 +1058,72 @@ pub(crate) mod tests {
         let sent = &m.requests()[0];
         assert_eq!(sent.output, OutputFormat::Text);
         assert!(sent.system.as_deref().unwrap().contains("JSON Schema"));
+    }
+
+    // ---- S297: prompt templates
+
+    fn library() -> PromptLibrary {
+        PromptLibrary::from_dir(
+            &std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/ai/prompts/good"),
+        )
+        .unwrap()
+    }
+
+    fn template_call(g: &G, input: Value) -> AiCall {
+        let mut c = call(g, "test_json", "");
+        c.prompt = PromptInput::Template { feature: "test_json".into(), input };
+        c
+    }
+
+    #[tokio::test]
+    async fn a_template_renders_with_its_schema_and_version() {
+        let (g, m) = json_setup(vec![MockReply::Json(json!({ "sum": 5 }))], caps_all(), "test_json").await;
+        let m2 =
+            Arc::new(MockProvider::new("a", Locality::Local).on("test_json@2", [MockReply::Json(json!({ "sum": 5 }))]));
+        let p = sqlx::query_scalar::<_, String>("SELECT id FROM ai_provider").fetch_one(&g.pool).await.unwrap();
+        g.gw.set_factory(Arc::new(MockFactory::one(&p, m2.clone())));
+        drop(m);
+        g.gw.set_prompts(library());
+        let input = json!({ "grade_label": "5th grade", "problem": { "a": 2, "b": 3 }, "notes": "Eli likes trains" });
+        let r = g.gw.call(template_call(&g, input), None).await.unwrap();
+        assert_eq!(r.output, json!({ "sum": 5 }));
+        assert_eq!(r.provenance.prompt_version.as_deref(), Some("test_json@2"));
+        let sent = &m2.requests()[0];
+        assert_eq!(sent.max_tokens, 512);
+        assert!(matches!(sent.output, OutputFormat::JsonSchema { .. }));
+        let text = last_user_text(sent);
+        assert!(text.contains("<data>\nStudent A likes trains\n</data>"), "rendered, then masked: {text}");
+    }
+
+    #[tokio::test]
+    async fn version_bump_changes_input_hash() {
+        let req = ChatRequest {
+            meta: RequestMeta { prompt_key: "k".into(), feature_key: "f".into() },
+            model: "m".into(),
+            system: None,
+            messages: vec![Message::user("x")],
+            tools: vec![],
+            output: OutputFormat::Text,
+            max_tokens: 10,
+            timeout: Duration::from_secs(1),
+        };
+        let a = input_hash("f", Some("f@1"), "p", &req);
+        assert_ne!(a, input_hash("f", Some("f@2"), "p", &req));
+        assert_ne!(a, input_hash("f", Some("f@1"), "p2", &req));
+        assert_ne!(a, input_hash("f", Some("f@1"), "p", &ChatRequest { model: "m2".into(), ..req.clone() }));
+        assert_eq!(a, input_hash("f", Some("f@1"), "p", &req));
+    }
+
+    #[tokio::test]
+    async fn a_template_must_match_the_feature_and_its_input_schema() {
+        let (g, m) = json_setup(vec![MockReply::Json(json!({ "sum": 5 }))], caps_all(), "test_json").await;
+        g.gw.set_prompts(library());
+        let bad = json!({ "grade_label": 5 });
+        assert!(matches!(g.gw.call(template_call(&g, bad), None).await, Err(CoreError::Invalid { .. })));
+        turn_on(&g, "test_echo", None, None).await;
+        let mut other = template_call(&g, json!({}));
+        other.feature = FeatureRef::Spec(lookup("test_echo").unwrap());
+        assert!(matches!(g.gw.call(other, None).await, Err(CoreError::Invalid { .. })));
+        assert_eq!(m.requests().len(), 0);
     }
 }

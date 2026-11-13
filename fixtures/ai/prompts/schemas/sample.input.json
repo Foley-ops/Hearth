@@ -1,0 +1,9 @@
+{
+  "type": "object",
+  "properties": {
+    "grade_label": { "type": "string" },
+    "problem": { "type": "object", "properties": { "a": { "type": "integer" }, "b": { "type": "integer" } } },
+    "notes": { "type": "string" }
+  },
+  "required": ["grade_label", "problem", "notes"]
+}
