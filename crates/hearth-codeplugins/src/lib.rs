@@ -309,11 +309,13 @@ pub async fn uninstall(pool: &Pool, actor: &Actor, id: &str) -> CoreResult<()> {
 pub struct RunOptions {
     pub timeout: Duration,
     pub http: reqwest::Client,
+    /// The date passed to the plugin as `today` (the household's date; tests pin it).
+    pub today: Option<String>,
 }
 
 impl Default for RunOptions {
     fn default() -> Self {
-        RunOptions { timeout: Duration::from_secs(10), http: reqwest::Client::new() }
+        RunOptions { timeout: Duration::from_secs(10), http: reqwest::Client::new(), today: None }
     }
 }
 
@@ -350,7 +352,8 @@ pub async fn run_report(
         http: opts.http.clone(),
         log: Default::default(),
     };
-    let input = json!({ "report": report_id, "today": chrono::Utc::now().format("%Y-%m-%d").to_string() }).to_string();
+    let today = opts.today.clone().unwrap_or_else(|| chrono::Utc::now().format("%Y-%m-%d").to_string());
+    let input = json!({ "report": report_id, "today": today }).to_string();
     let timeout = opts.timeout;
     let out = tokio::task::spawn_blocking(move || host::call(&wasm, ctx, "report", &input, timeout))
         .await

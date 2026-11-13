@@ -160,3 +160,79 @@ async fn runaway_plugins_time_out() {
     let student = Actor { role: hearth_core::auth::Role::Student, student_id: Some(w.eli.clone()), ..w.actor.clone() };
     assert!(install(&pool, &b, &student, &package(&["report"]), &[]).await.is_err());
 }
+
+/// S226: the example plugin installs and renders "Reading minutes by week"
+/// (`UPDATE_PLUGIN_FIXTURES=1` rebuilds plugins/reading-minutes.hplugin).
+#[tokio::test(flavor = "multi_thread")]
+async fn reading_minutes_example_plugin() {
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../plugins");
+    let hplugin = root.join("reading-minutes.hplugin");
+    if std::env::var("UPDATE_PLUGIN_FIXTURES").is_ok() {
+        let manifest: Value =
+            serde_json::from_str(&std::fs::read_to_string(root.join("reading-minutes/manifest.json")).unwrap())
+                .unwrap();
+        let wasm = std::fs::read(root.join("../fixtures/plugins/reading-minutes.wasm")).unwrap();
+        std::fs::write(&hplugin, build(&manifest, &wasm)).unwrap();
+    }
+    let bytes = std::fs::read(&hplugin).expect("plugins/reading-minutes.hplugin");
+    let i = inspect(&bytes).unwrap();
+    assert_eq!(
+        i.capabilities.iter().map(|c| c.capability.as_str()).collect::<Vec<_>>(),
+        ["report", "read:students", "read:reading"]
+    );
+    let pool = open_in_memory().await.unwrap();
+    let w = week(&pool).await;
+    let b = blobs();
+    let all: Vec<String> = i.capabilities.iter().map(|c| c.capability.clone()).collect();
+    let v = install(&pool, &b, &w.actor, &bytes, &all).await.unwrap();
+    assert_eq!(v.reports[0].title, "Reading minutes by week");
+    sqlx::query("INSERT INTO book (id, household_id, title, kind, created_at, updated_at) VALUES ('b1', ?, 'Heidi', 'reading', '', '')")
+        .bind(&w.actor.household_id)
+        .execute(&pool)
+        .await
+        .unwrap();
+    for (entry, student) in [("e1", &w.eli), ("e2", &w.june)] {
+        sqlx::query("INSERT INTO reading_entry (id, student_id, book_id, status, started_on) VALUES (?, ?, 'b1', 'reading', '2026-10-01')")
+            .bind(entry)
+            .bind(student)
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+    // Eli: 30 + 25 this week (Mon Nov 9), 40 last week; June: 15 this week; one far-old session.
+    for (id, entry, on, min) in [
+        ("s1", "e1", "2026-11-09", 30),
+        ("s2", "e1", "2026-11-11", 25),
+        ("s3", "e1", "2026-11-04", 40),
+        ("s4", "e2", "2026-11-10", 15),
+        ("s5", "e1", "2026-01-05", 99),
+    ] {
+        sqlx::query("INSERT INTO reading_session (id, reading_entry_id, on_date, minutes) VALUES (?, ?, ?, ?)")
+            .bind(id)
+            .bind(entry)
+            .bind(on)
+            .bind(min)
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+    let opts = RunOptions { today: Some("2026-11-12".into()), ..opts() };
+    let r = run_report(&pool, &b, &w.actor, &v.id, "weekly", &opts).await.unwrap();
+    assert_eq!(r.title, "Reading minutes by week");
+    assert_eq!(r.rows.len(), 8);
+    let names: Vec<&str> = r.columns.iter().map(String::as_str).collect();
+    let eli = names.iter().position(|n| *n == "Eli").unwrap();
+    let june = names.iter().position(|n| *n == "June").unwrap();
+    let last = r.rows.last().unwrap();
+    assert_eq!(last[0], json!("2026-11-09"));
+    assert_eq!(
+        (last[eli].clone(), last[june].clone(), last.last().unwrap().clone()),
+        (json!(55), json!(15), json!(70))
+    );
+    let prev = &r.rows[6];
+    assert_eq!((prev[0].clone(), prev[eli].clone()), (json!("2026-11-02"), json!(40)));
+    assert_eq!(r.rows[0][0], json!("2026-09-21"));
+    // Installed without read:reading, the same report is refused.
+    let v = install(&pool, &b, &w.actor, &bytes, &["report".into(), "read:students".into()]).await.unwrap();
+    assert!(matches!(run_report(&pool, &b, &w.actor, &v.id, "weekly", &opts).await, Err(CoreError::Forbidden(_))));
+}
