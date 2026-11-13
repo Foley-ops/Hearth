@@ -19,7 +19,8 @@
     "compliance": "Compliance",
     "library": "Library",
     "community": "Community",
-    "plugins": "Plugins"
+    "plugins": "Plugins",
+    "progress": "Progress"
   },
   "shell": {
     "students": "Students",
@@ -1241,5 +1242,22 @@
     "done": "Done",
     "projected": "Likely finish {likely} (between {early} and {late}).",
     "projectedOpen": "Likely finish {likely} (no earlier than {early})."
+  },
+  "progress": {
+    "title": "Progress",
+    "eyebrow": "Progress",
+    "termWeeks": "{term} · weeks 1–{n}",
+    "local": "Charts are computed on this computer from your own records.",
+    "range": "Range",
+    "range_weeks4": "4 weeks",
+    "range_term": "Term",
+    "range_year": "Year",
+    "worthALook": "Worth a look",
+    "reading": "Reading",
+    "textbooks": "Textbooks",
+    "grades": "Grades",
+    "habits": "Habits",
+    "whatIsThis": "What am I looking at?",
+    "noStudents": "Add a student to see their progress."
   }
 }

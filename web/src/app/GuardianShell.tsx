@@ -15,6 +15,7 @@ export const NAV: { to: string; key: string }[] = [
   { to: '/week', key: 'nav.week' },
   { to: '/lessons', key: 'nav.lessons' },
   { to: '/gradebook', key: 'nav.gradebook' },
+  { to: '/progress', key: 'nav.progress' },
   { to: '/books', key: 'nav.books' },
   { to: '/compliance', key: 'nav.compliance' },
   { to: '/library', key: 'nav.library' },

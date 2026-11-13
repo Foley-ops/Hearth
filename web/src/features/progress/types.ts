@@ -1,0 +1,146 @@
+/** `progress.summary` (PROGRESS_ANALYTICS §3–§5), as the server sends it. Dates are YYYY-MM-DD. */
+export type Range = 'weeks4' | 'term' | 'year';
+
+export interface Scope {
+  studentId: string;
+  range: Range;
+  from: string;
+  to: string;
+  term: string | null;
+}
+
+export interface StoredFlag {
+  id: string;
+  studentId: string;
+  status: 'active' | 'snoozed' | 'dismissed' | 'resolved';
+  raisedAt: string;
+  snoozedUntil: string | null;
+  rule: string;
+  /** The chart it belongs to: A1 … E1. */
+  metric: string;
+  subject: string;
+  title: string;
+  detail: string;
+  ruleText: string;
+  severity: number;
+  numbers: Record<string, unknown>;
+  thresholds: Record<string, unknown>;
+  from: string;
+  to: string;
+}
+
+export interface FlagList {
+  shown: StoredFlag[];
+  waiting: StoredFlag[];
+}
+
+export interface FinishedBook {
+  entryId: string;
+  title: string;
+  finishedOn: string;
+  days: number;
+  readTogether: boolean;
+  rollingMedian: number;
+}
+
+export interface WeekValue {
+  weekStart: string;
+  value: number;
+}
+
+export interface MinutesWeek {
+  weekStart: string;
+  independent: number;
+  together: number;
+}
+
+export interface SectionTime {
+  nodeId: string;
+  label: string;
+  done: boolean;
+  activeMinutes: number | null;
+  calendarDays: number | null;
+}
+
+export interface TextbookCharts {
+  textbookId: string;
+  title: string;
+  b1: {
+    textbookId: string;
+    title: string;
+    sections: SectionTime[];
+    median: number | null;
+    p25: number | null;
+    p75: number | null;
+    sample: number;
+  };
+  b2: {
+    textbookId: string;
+    unitKind: string;
+    total: number;
+    weeks: string[];
+    planned: number[];
+    done: number[];
+    behindBy: number;
+    behindWeeks: number;
+    projection: { likely: string; early: string; late: string | null; pace: number } | null;
+    finished: boolean;
+  };
+  b3: { nodeId: string; label: string; firstTryPct: number | null; band: string; problems: number }[];
+}
+
+export interface GradedItem {
+  assignmentId: string;
+  courseId: string;
+  title: string;
+  kind: 'test' | 'practice' | 'project';
+  percent: number;
+  mapped: boolean;
+  on: string;
+}
+
+export interface CourseCharts {
+  courseId: string;
+  title: string;
+  c1: {
+    courseId: string;
+    items: GradedItem[];
+    ewma: number[];
+    baseline: { mean: number; sd: number; low: number; high: number } | null;
+  };
+  c2: { weekStart: string; practice: number | null; test: number | null }[];
+  c3: {
+    courseId: string;
+    assistedPct: number | null;
+    assistedN: number;
+    unassistedPct: number | null;
+    unassistedN: number;
+  } | null;
+}
+
+export interface AdherenceWeek {
+  weekStart: string;
+  plannedHours: number;
+  doneHours: number;
+  carryOvers: number;
+}
+
+export interface Summary {
+  scope: Scope;
+  flags: FlagList;
+  a1: { books: FinishedBook[]; median: number | null };
+  a2: { unit: 'chapters' | 'pages'; weeks: WeekValue[] };
+  a3: MinutesWeek[];
+  textbooks: TextbookCharts[];
+  courses: CourseCharts[];
+  d1: { subject: string; weeks: AdherenceWeek[] }[];
+  d2: { weekStart: string; minutes: Record<string, number> }[];
+  e1: { testName: string; subject: string | null; points: { takenOn: string; scaleScore: number }[] }[];
+  tutorUsed: boolean;
+}
+
+/** "Nov 9" from 2026-11-09 (no time zone shift: dates are already the household's). */
+export function shortDate(iso: string): string {
+  const [y, m, d] = iso.split('-').map(Number);
+  return new Date(y, m - 1, d).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}

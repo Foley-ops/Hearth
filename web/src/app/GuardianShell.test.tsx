@@ -40,11 +40,12 @@ test('sidebar nav order, labels, students and footer', async () => {
   const links = within(nav)
     .getAllByRole('link')
     .map((a) => a.textContent);
-  expect(links.slice(0, 9)).toEqual([
+  expect(links.slice(0, 10)).toEqual([
     'Today',
     'Week planner',
     'Lessons',
     'Gradebook',
+    'Progress',
     'Books',
     'Compliance',
     'Library',

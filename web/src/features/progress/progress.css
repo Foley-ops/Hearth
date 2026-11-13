@@ -1,0 +1,29 @@
+/* Progress (Progress.dc.html). */
+.progress-page .progress-section {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 20px;
+}
+
+.progress-page .progress-section h2 {
+  margin: 0;
+  font-size: 1.125rem;
+}
+
+.progress-page .chart-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  gap: 16px;
+}
+
+.progress-page .chart-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  align-items: flex-start;
+}
+
+.progress-page .chart-card > figure {
+  width: 100%;
+}

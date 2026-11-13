@@ -456,3 +456,8 @@ New patch releases of every D3 module were published within a few hours on 2026-
 
 `web/src/components/charts/charts.tsx` wraps the library in `LineChart`, `BarChart` (grouped or stacked, with an overlay line, dots on a second scale, a band and flagged bars), `DotTimeline` (shapes per kind, a trend line, a band), `Heatmap` and `BurnUp` (with the projected-finish interval). They take color tokens from the student palette, use the danger color only for flagged marks, and always render a labelled data table ("Show the numbers"). Recharts and Chart.js were not chosen: the first is large, and the second draws on canvas, which tests and screen readers cannot read.
 Reason: PROGRESS_ANALYTICS §7, S272. A small, well-maintained library that leaves the markup to Hearth keeps every chart accessible and its numbers inspectable. Pinning keeps an unreviewed release out of the build.
+
+## ADR-079: The Progress page reads one summary per student and range
+Date: 2026-11-12
+Decision: `/progress` (nav item between Gradebook and Books) shows one student at a time. The student and the range (4 weeks, term, year) live in the URL (`?student=&range=`), so a link or a reload keeps them. The page makes one `progress.summary` call per student and range. The header shows the term and its week count, the student pills, the range control and "Charts are computed on this computer from your own records." The sections follow Progress.dc.html: Worth a look, Reading, Textbooks, Grades, Habits, and then plugin reports. Each chart sits in a card with a "What am I looking at?" toggle (`ChartCard`). The sections are filled in by later steps through `ProgressParts`.
+Reason: PROGRESS_ANALYTICS §5 and the mockup.

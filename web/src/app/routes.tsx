@@ -19,6 +19,7 @@ import { CompliancePage } from '../features/compliance/CompliancePage';
 import { LibraryPage } from '../features/library/LibraryPage';
 import { PluginsPage } from '../features/plugins/PluginsPage';
 import { PluginPage } from '../features/plugins/ui/PluginSlot';
+import { ProgressPage } from '../features/progress/ProgressPage';
 import { PortfolioPage } from '../features/portfolio/PortfolioPage';
 import { ReviewPage } from '../features/review/ReviewPage';
 import { TodayPage } from '../features/today/TodayPage';
@@ -43,6 +44,7 @@ export const routes: RouteObject[] = [
       { path: '/week', element: <WeekPage /> },
       { path: '/lessons', element: <LessonsPage /> },
       { path: '/gradebook', element: <GradebookPage /> },
+      { path: '/progress', element: <ProgressPage /> },
       { path: '/assessments', element: <AssessmentsPage /> },
       { path: '/assessments/attempts/:attemptId', element: <AssessmentReportPage /> },
       { path: '/books', element: <BooksPage /> },
