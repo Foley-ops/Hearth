@@ -1,0 +1,9 @@
+{
+  "json": {
+    "summary": "Gives Section 4.3 a Monday morning slot and moves last week's unfinished 4.1 lesson to Tuesday.",
+    "changes": [
+      { "op": "add", "day": "d1", "start": "09:00", "minutes": 45, "work": "tw1" },
+      { "op": "move", "occurrence": "o1", "day": "d2", "start": "10:00" }
+    ]
+  }
+}

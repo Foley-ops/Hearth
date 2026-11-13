@@ -1,0 +1,145 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "week_plan input: the target week's school days, what is already on the calendar (non-local and appointment time only as Busy), rhythms, unfinished blocks and unscheduled work as refs, and block categories; never notes, grades, student work or any id",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["week", "students", "dayWindow", "days", "planned", "rhythms", "carryOvers", "dueWork", "categories"],
+  "properties": {
+    "week": { "type": "string", "minLength": 1, "maxLength": 40 },
+    "dayWindow": { "type": "string", "minLength": 1, "maxLength": 20 },
+    "students": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 4,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["ref", "name", "grade", "age"],
+        "properties": {
+          "ref": { "type": "string", "pattern": "^s[0-9]+$" },
+          "name": { "type": "string", "maxLength": 120 },
+          "grade": { "type": "string", "maxLength": 40 },
+          "age": { "type": "integer", "minimum": 0, "maximum": 120 }
+        }
+      }
+    },
+    "days": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 5,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["ref", "label"],
+        "properties": {
+          "ref": { "type": "string", "pattern": "^d[0-9]+$" },
+          "label": { "type": "string", "maxLength": 20 }
+        }
+      }
+    },
+    "planned": {
+      "type": "array",
+      "maxItems": 60,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["day", "lanes"],
+        "properties": {
+          "day": { "type": "string", "maxLength": 20 },
+          "start": { "type": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$" },
+          "minutes": { "type": "integer", "minimum": 0, "maximum": 10080 },
+          "title": { "type": "string", "maxLength": 120 },
+          "note": { "type": "string", "maxLength": 60 },
+          "lanes": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 5,
+            "items": { "type": "string", "pattern": "^(s[0-9]+|together)$" }
+          }
+        }
+      }
+    },
+    "rhythms": {
+      "type": "array",
+      "maxItems": 3,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "blocks"],
+        "properties": {
+          "name": { "type": "string", "maxLength": 60 },
+          "blocks": {
+            "type": "array",
+            "maxItems": 20,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["title", "start", "minutes", "lanes"],
+              "properties": {
+                "title": { "type": "string", "maxLength": 120 },
+                "start": { "type": "string", "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$" },
+                "minutes": { "type": "integer", "minimum": 0, "maximum": 1440 },
+                "category": { "type": "string", "pattern": "^g[0-9]+$" },
+                "lanes": {
+                  "type": "array",
+                  "minItems": 1,
+                  "maxItems": 5,
+                  "items": { "type": "string", "pattern": "^(s[0-9]+|together)$" }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "carryOvers": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["ref", "title", "student", "minutes", "was"],
+        "properties": {
+          "ref": { "type": "string", "pattern": "^o[0-9]+$" },
+          "title": { "type": "string", "maxLength": 120 },
+          "student": { "type": "string", "pattern": "^s[0-9]+$" },
+          "minutes": { "type": "integer", "minimum": 0, "maximum": 1440 },
+          "was": { "type": "string", "maxLength": 20 }
+        }
+      }
+    },
+    "dueWork": {
+      "type": "array",
+      "maxItems": 25,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["ref", "kind", "title", "course", "student", "minutes", "overdue"],
+        "properties": {
+          "ref": { "type": "string", "pattern": "^tw[0-9]+$" },
+          "kind": { "type": "string", "enum": ["lesson", "assignment"] },
+          "title": { "type": "string", "maxLength": 120 },
+          "course": { "type": "string", "maxLength": 120 },
+          "student": { "type": "string", "pattern": "^s[0-9]+$" },
+          "minutes": { "type": "integer", "minimum": 0, "maximum": 1440 },
+          "overdue": { "type": "boolean" }
+        }
+      }
+    },
+    "categories": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["ref", "label", "kind"],
+        "properties": {
+          "ref": { "type": "string", "pattern": "^g[0-9]+$" },
+          "label": { "type": "string", "maxLength": 60 },
+          "kind": { "type": "string", "maxLength": 20 },
+          "student": { "type": "string", "pattern": "^s[0-9]+$" }
+        }
+      }
+    }
+  }
+}

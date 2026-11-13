@@ -211,7 +211,14 @@
     "adoptTitle": "Adopt {title}",
     "adoptBody": "This makes the event a Hearth block you can move and check off. It stops being read-only.",
     "adopted": "{title} is now a Hearth block.",
-    "category": "Category"
+    "category": "Category",
+    "planWithAi": "Plan with AI",
+    "weekPlanAI": "Draft a plan: {week} (AI)",
+    "proposed": "Proposed changes",
+    "acceptPlan": "Accept the plan",
+    "discardPlan": "Discard",
+    "planAccepted": "Plan added to the week",
+    "planDiscarded": "Plan discarded"
   },
   "rhythms": {
     "title": "Day rhythms",

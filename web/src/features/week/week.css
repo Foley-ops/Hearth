@@ -252,3 +252,21 @@
   color: inherit;
   cursor: pointer;
 }
+
+/* "Plan with AI" (S322): the proposed week plan as a diff, with Accept and Discard. */
+.week-plan-diff {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 8px;
+}
+.week-plan-draft h3 {
+  margin: 0;
+}
+.week-plan-draft p,
+.week-plan-draft ul {
+  margin: 4px 0 8px;
+}
+.week-plan-draft ul {
+  padding-left: 18px;
+}

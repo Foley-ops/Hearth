@@ -14,6 +14,7 @@ import { AddBlockDialog } from './AddBlockDialog';
 import { AdoptDialog } from './AdoptDialog';
 import { NEXT_STATUS } from './Blocks';
 import { PlannerBoard } from './PlannerBoard';
+import { PlanWithAi } from './PlanWithAi';
 import { useScopeDialog } from './ScopeDialog';
 import { RhythmsPanel } from './RhythmsPanel';
 import { TotalsPanel } from './TotalsPanel';
@@ -276,6 +277,7 @@ export function WeekPage() {
                 onPlace={placeFromTray}
               />
               <RhythmsPanel monday={monday} />
+              <PlanWithAi monday={monday} today={today} tz={tz} students={students.data ?? []} />
               <TotalsPanel from={from} to={to} students={students.data ?? []} />
             </aside>
           }

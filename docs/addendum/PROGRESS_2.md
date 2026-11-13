@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, answer IDEA.md questions 1–10 and IDEA_ADDENDUM.md questions 11–15.
 
-**Current step:** S321
+**Current step:** S322
 
 ## Starting point (S233)
 
@@ -293,7 +293,7 @@ New deferrals this plan will need (logged when their steps run): the maintainers
 - [x] S318 · Flag explainer — fc162d7
 - [x] S319 · Struggle playbook — 8cdaccb
 - [x] S320 · Mastery gap review — 9c8c9c5
-- [ ] S321 · Syllabus / scope and sequence
+- [x] S321 · Syllabus / scope and sequence — afc84a7
 - [ ] S322 · Week plan draft
 - [ ] S323 · Catch-up plan
 - [ ] S324 · Project planner
@@ -560,3 +560,6 @@ A review workflow checked Phase 23 (the MCP server, S303–S314). There was one 
 - S319: A flag whose textbook or course has since been deleted makes the playbook answer NotFound ("textbook"/"course not found") rather than "nothing to draft"; the flag itself is resolved at the next nightly check.
 - S321: The gateway's text normalization (`ai::pseudo::normalize`) folds typographic dashes and backticks to ASCII in everything sent, so a fenced JSON placeholder reaches the model as `'''json … '''` rather than a Markdown code fence, and "Nov 16–20" as "Nov 16-20". Harmless for the mock; worth checking against real models in the S344 evals (an exemption for the fences the template renderer itself writes would keep them intact).
 - S321: The textbook card's pace slider runs 2 to 6 while a textbook's pace may be 1 to 14; the syllabus uses the slider's value, so a book saved at pace 8 is planned at 6 once the slider is touched. The slider range is the mockup's; a wider range or a typed pace would match the stored one.
+- S321: A very large book (hundreds of sections with long titles) could push the syllabus document's `weeks` data near the 256 KB draft limit. `create_all` refuses it with an error rather than failing silently; a cap on titles per week (or a shorter week entry) would let such books still get a syllabus.
+- S322: The week plan's changes are not checked for overlaps with what is already planned or with each other (the prompt asks the model to avoid them; the planner's conflict markers show any after accept). A code-side overlap warning on the draft (a `meta.warnings` code with an inbox string) would catch a careless answer before accept.
+- S322: "Plan with AI" drafts for the week on screen when it is ahead; browsing more than eight weeks ahead and pressing it gets the server's "Pick a week no more than 8 weeks ahead". Disabling the button (the `disabled` prop) for such weeks would say so before the click.

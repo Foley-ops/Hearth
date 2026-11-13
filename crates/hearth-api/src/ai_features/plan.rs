@@ -3,9 +3,10 @@
 //! plan's blocks (applied all-or-none by `draft.accept`, ADR-119). Models choose from refs and write
 //! prose; every date, time and count in a record comes from code here.
 
-use chrono::{Duration, NaiveDate, Weekday};
+use chrono::{Datelike, Duration, NaiveDate, Weekday};
 use hearth_core::household::Household;
 use hearth_core::scheduler::blocks::{self, NewBlock};
+use hearth_core::terms::{self, SchoolCalendar};
 use hearth_core::time::{self, format_iso, parse_hm, parse_iso};
 use hearth_core::{CoreError, CoreResult};
 use serde_json::{Map, Value, json};
@@ -26,6 +27,26 @@ pub fn day_span(days: &[Weekday]) -> String {
         [one] => name(*one).to_string(),
         [a, .., b] if d.len() >= 3 && d.windows(2).all(|w| w[1] == w[0] + 1) => format!("{}–{}", name(*a), name(*b)),
         _ => d.iter().map(|i| name(*i)).collect::<Vec<_>>().join(", "),
+    }
+}
+
+/// A day as the planner and prompts label it: "Mon Nov 16".
+pub fn day_label(d: NaiveDate) -> String {
+    d.format("%a %b %-d").to_string()
+}
+
+/// The last day of the household's last term (`None` with no terms).
+pub fn last_term_end(terms: &[terms::TermWithBreaks]) -> Option<NaiveDate> {
+    terms.iter().filter_map(|t| time::parse_date(&t.term.end_date).ok()).max()
+}
+
+/// Whether `d` is a school day for planning: inside the household's terms (up to the last one's
+/// end), a day of its term outside breaks, so a gap between two terms has none; after the last term
+/// (or with no terms), Monday to Friday, as `books::projection::finish_date` counts (planning C10).
+pub fn school_day(cal: &SchoolCalendar, last_term_end: Option<NaiveDate>, d: NaiveDate) -> bool {
+    match last_term_end {
+        Some(end) if d <= end => cal.is_school_day(d),
+        _ => d.weekday().num_days_from_monday() < 5,
     }
 }
 
@@ -137,6 +158,49 @@ mod tests {
         assert_eq!(day_span(&[Fri]), "Fri");
         assert_eq!(clock("09:00"), "9:00");
         assert_eq!(clock("13:30"), "13:30");
+    }
+
+    /// Planning C10: a gap between terms has no school days; after the last term, Mon–Fri.
+    #[test]
+    fn school_days_follow_terms_then_weekdays() {
+        let term = |name: &str, a: &str, b: &str, days: &str, breaks: Vec<(&str, &str)>| terms::TermWithBreaks {
+            term: terms::Term {
+                id: name.into(),
+                household_id: "h".into(),
+                name: name.into(),
+                start_date: a.into(),
+                end_date: b.into(),
+                school_days: days.into(),
+                created_at: String::new(),
+                updated_at: String::new(),
+            },
+            breaks: breaks
+                .into_iter()
+                .map(|(s, e)| terms::TermBreak {
+                    id: "b".into(),
+                    term_id: name.into(),
+                    name: "Away".into(),
+                    start_date: s.into(),
+                    end_date: e.into(),
+                })
+                .collect(),
+        };
+        let list = vec![
+            term("fall", "2026-09-01", "2026-12-18", "MO,TU,WE,TH", vec![("2026-11-23", "2026-11-27")]),
+            term("spring", "2027-01-11", "2027-05-07", "MO,TU,WE,TH,FR", vec![]),
+        ];
+        let cal = SchoolCalendar::from_terms(&list).unwrap();
+        let end = last_term_end(&list);
+        let d = |s: &str| NaiveDate::parse_from_str(s, "%Y-%m-%d").unwrap();
+        assert_eq!(end, Some(d("2027-05-07")));
+        assert!(school_day(&cal, end, d("2026-11-16")), "a Fall Monday");
+        assert!(!school_day(&cal, end, d("2026-11-20")), "Friday isn't a Fall school day");
+        assert!(!school_day(&cal, end, d("2026-11-24")), "a break");
+        assert!(!school_day(&cal, end, d("2026-12-28")), "between terms");
+        assert!(school_day(&cal, end, d("2027-05-14")), "after the last term: weekdays");
+        assert!(!school_day(&cal, end, d("2027-05-15")));
+        assert!(school_day(&SchoolCalendar::from_terms(&[]).unwrap(), None, d("2026-12-28")), "no terms: weekdays");
+        assert_eq!(day_label(d("2026-11-16")), "Mon Nov 16");
     }
 
     #[test]

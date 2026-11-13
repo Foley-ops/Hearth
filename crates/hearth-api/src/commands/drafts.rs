@@ -3,6 +3,7 @@
 //! can never do what the guardian could not do by hand. Discarding applies nothing.
 
 use hearth_core::drafts;
+use hearth_core::scheduler::blocks;
 use hearth_core::{CoreError, CoreResult};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -34,12 +35,12 @@ pub fn command_for(target_type: &str, op: &str) -> CoreResult<Option<&'static st
     Ok(c)
 }
 
-/// The ops a `batch` draft of `target_type` may hold (S321, ADR-119). Each change is applied by its
-/// own normal command (`command_for(target_type, op)`) and undone by [`undo_for`]'s, so every op
-/// listed here must have an undo.
+/// The ops a `batch` draft of `target_type` may hold (S321, ADR-119; moves S322). Each change is
+/// applied by its own normal command (`command_for(target_type, op)`) and undone by [`undo_for`]'s,
+/// so every op listed here must have an undo.
 pub fn batch_ops(target_type: &str) -> &'static [&'static str] {
     match target_type {
-        "schedule" => &["create"],
+        "schedule" => &["create", "move"],
         _ => &[],
     }
 }
@@ -73,11 +74,36 @@ struct BatchChange {
     data: Value,
 }
 
-/// The normal command that undoes one applied change of a batch, and its request.
-fn undo_for(target_type: &str, op: &str, result: &Value) -> Option<(&'static str, Value)> {
+/// What undoing one change will need from before it is applied, read just before applying it.
+/// A move remembers where the block was. A plan moves one-off blocks only: moving one occurrence of
+/// a repeating block back would leave an exception behind, and a moved occurrence far from its
+/// series can drop out of the calendar (planning C4).
+async fn before_change(ctx: &Ctx, target_type: &str, op: &str, data: &Value) -> CoreResult<Value> {
+    match (target_type, op) {
+        ("schedule", "move") => {
+            let id = data["blockId"].as_str().unwrap_or_default();
+            let b = blocks::get(ctx.pool(), &ctx.actor()?.household_id, id).await?;
+            if b.row.rrule.is_some() {
+                return Err(CoreError::invalid("blockId", "A plan moves one-off blocks only"));
+            }
+            Ok(json!({ "startAt": b.row.start_at, "durationMin": b.row.duration_min }))
+        }
+        _ => Ok(Value::Null),
+    }
+}
+
+/// The normal command that undoes one applied change of a batch, and its request. `before` is what
+/// [`before_change`] read; `result` is what the change's command returned.
+fn undo_for(target_type: &str, op: &str, before: &Value, result: &Value) -> Option<(&'static str, Value)> {
     match (target_type, op) {
         // `Block` serializes its row flattened, so the new block's id is at the top level.
         ("schedule", "create") => Some(("schedule.deleteBlock", json!({ "id": result["id"] }))),
+        // A one-off block goes back to its old start and length.
+        ("schedule", "move") if before["startAt"].is_string() => Some((
+            "schedule.moveOccurrence",
+            json!({ "blockId": result["id"], "occurrenceStart": result["startAt"], "newStart": before["startAt"],
+                    "newDuration": before["durationMin"], "scope": "this" }),
+        )),
         _ => None,
     }
 }
@@ -134,8 +160,9 @@ async fn apply_batch(ctx: &Ctx, target_type: &str, data: Value) -> Result<Value,
         let step = async {
             let cmd = command_for(target_type, &c.op)?
                 .ok_or_else(|| CoreError::Internal(format!("{target_type} {} applies nothing", c.op)))?;
+            let prev = before_change(ctx, target_type, &c.op, &c.data).await?;
             let r = crate::registry().call(ctx.clone(), cmd, c.data).await?;
-            let u = undo_for(target_type, &c.op, &r)
+            let u = undo_for(target_type, &c.op, &prev, &r)
                 .ok_or_else(|| CoreError::Internal(format!("{target_type} {} has no undo", c.op)))?;
             Ok::<_, CoreError>((r, u))
         }
@@ -412,7 +439,9 @@ mod tests {
         assert!(applyable("schedule", "delete").is_err());
         for op in batch_ops("schedule") {
             assert!(command_for("schedule", op).unwrap().is_some(), "{op} applies through a command");
-            assert!(undo_for("schedule", op, &json!({ "id": "b1" })).is_some(), "{op} can be undone");
+            let before = json!({ "startAt": "2026-11-16T15:00:00Z", "durationMin": 45 });
+            let result = json!({ "id": "b1", "startAt": "2026-11-17T16:00:00Z" });
+            assert!(undo_for("schedule", op, &before, &result).is_some(), "{op} can be undone");
         }
     }
 
@@ -511,6 +540,73 @@ mod tests {
                 .await
                 .unwrap();
         assert!(audit.contains("Math, part 1"), "{audit}");
+    }
+
+    async fn block_time(k: &Kit, id: &str) -> (String, i64) {
+        sqlx::query_as("SELECT start_at, duration_min FROM schedule_block WHERE id=?")
+            .bind(id)
+            .fetch_one(&k.app.pool)
+            .await
+            .unwrap()
+    }
+
+    /// S322: a batch may move one-off blocks; when a later change fails, the moved block goes back
+    /// to its old start and length through `schedule.moveOccurrence`.
+    #[tokio::test]
+    async fn a_batch_move_is_undone_too() {
+        let k = Kit::new().await;
+        let was = block_time(&k, &k.eli_block).await;
+        let mv = json!({ "op": "move", "data": { "blockId": k.eli_block, "occurrenceStart": was.0,
+                                                 "newStart": "2026-11-18T16:00:00Z", "newDuration": 30, "scope": "this" } });
+        // Applied on its own, the move lands.
+        let ok = plugin_draft(&k, "schedule", json!({ "op": "batch", "data": { "changes": [mv.clone()] } })).await;
+        let out = k.guardian("draft.accept", json!({ "id": ok })).await.unwrap();
+        assert_eq!(out["result"]["results"][0]["startAt"], "2026-11-18T16:00:00Z");
+        assert_eq!(block_time(&k, &k.eli_block).await, ("2026-11-18T16:00:00Z".to_string(), 30));
+        // Put it back, then a move followed by a failing create: the move is undone.
+        k.guardian(
+            "schedule.moveOccurrence",
+            json!({ "blockId": k.eli_block, "occurrenceStart": "2026-11-18T16:00:00Z", "newStart": was.0,
+                    "newDuration": was.1 }),
+        )
+        .await
+        .unwrap();
+        let changes = json!([mv, create("Math, part 2", "no-such-category", "2026-12-07T15:00:00Z", &k.eli)]);
+        let id = plugin_draft(&k, "schedule", json!({ "op": "batch", "data": { "changes": changes } })).await;
+        let before = blocks(&k).await;
+        let e = k.guardian("draft.accept", json!({ "id": id })).await.unwrap_err();
+        assert!(matches!(&e, CoreError::Invalid { field, .. } if field == "changes[1].categoryId"), "{e:?}");
+        assert_eq!(block_time(&k, &k.eli_block).await, was, "the move was undone");
+        assert_eq!(blocks(&k).await, before);
+        assert_eq!(k.guardian("draft.get", json!({ "id": id })).await.unwrap()["status"], "pending");
+    }
+
+    /// S322 (planning C4): a batch never moves an occurrence of a repeating block.
+    #[tokio::test]
+    async fn a_batch_refuses_to_move_a_repeating_block() {
+        let k = Kit::new().await;
+        let cat = eli_category(&k).await;
+        let made = k
+            .guardian("schedule.createBlock", create("Math", &cat, "2026-11-16T15:00:00Z", &k.eli)["data"].clone())
+            .await
+            .unwrap();
+        let first = made["startAt"].as_str().unwrap().to_string();
+        let changes = json!([
+            create("Math, part 1", &cat, "2026-11-30T15:00:00Z", &k.eli),
+            { "op": "move", "data": { "blockId": made["id"], "occurrenceStart": first,
+                                      "newStart": "2026-11-17T15:00:00Z", "scope": "this" } },
+        ]);
+        let id = plugin_draft(&k, "schedule", json!({ "op": "batch", "data": { "changes": changes } })).await;
+        let before = blocks(&k).await;
+        let e = k.guardian("draft.accept", json!({ "id": id })).await.unwrap_err();
+        assert!(matches!(&e, CoreError::Invalid { field, .. } if field == "changes[1].blockId"), "{e:?}");
+        assert_eq!(blocks(&k).await, before, "the create before it was undone");
+        let exceptions: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM block_exception WHERE block_id=?")
+            .bind(made["id"].as_str().unwrap())
+            .fetch_one(&k.app.pool)
+            .await
+            .unwrap();
+        assert_eq!(exceptions, 0);
     }
 
     #[test]
