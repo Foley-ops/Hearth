@@ -5,7 +5,7 @@ use std::io::{Cursor, Write};
 use serde_json::Value;
 use zip::write::SimpleFileOptions;
 
-use super::{columns, snapshot};
+use super::columns;
 use crate::auth::Actor;
 use crate::db::Pool;
 use crate::{CoreError, CoreResult};
@@ -22,7 +22,7 @@ pub fn field(v: &Value) -> String {
 
 pub async fn csv_zip(pool: &Pool, actor: &Actor) -> CoreResult<Vec<u8>> {
     actor.require_guardian()?;
-    let snap = snapshot(pool).await?;
+    let snap = super::snapshot_household(pool, &actor.household_id).await?;
     let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
     let opts = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
     for (table, rows) in &snap.tables {

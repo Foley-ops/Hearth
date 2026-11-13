@@ -32,6 +32,10 @@ pub struct Server {
     pub bind: String,
     pub port: u16,
     pub max_upload_mb: u32,
+    /// Hosted multi-household mode: guardians sign up, each household is isolated, and
+    /// whole-database features (backups, imports, global packs, calendar accounts) are the
+    /// operator's (`HEARTH_SERVER_HOSTED=true`).
+    pub hosted: bool,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -88,7 +92,7 @@ impl Default for Storage {
 }
 impl Default for Server {
     fn default() -> Self {
-        Self { bind: "127.0.0.1".into(), port: 8737, max_upload_mb: 25 }
+        Self { bind: "127.0.0.1".into(), port: 8737, max_upload_mb: 25, hosted: false }
     }
 }
 impl Default for Feeds {

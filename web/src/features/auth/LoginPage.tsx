@@ -1,9 +1,9 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
-import { Navigate, useNavigate } from 'react-router';
+import { Navigate, useNavigate, Link } from 'react-router';
 import { call, type ApiError } from '../../api/call';
 import type { StudentTile } from '../../api/types';
-import { useSession } from '../../app/session';
+import { householdCode, useSession } from '../../app/session';
 import { Avatar, Button, Card, Field } from '../../components';
 import { t } from '../../i18n';
 import './auth.css';
@@ -68,7 +68,8 @@ function StudentSignIn({ tiles, onDone }: { tiles: StudentTile[]; onDone: () => 
     setBusy(true);
     setError(null);
     try {
-      await call('auth.loginStudentPin', { studentId: picked.id, pin: value });
+      const household = householdCode();
+      await call('auth.loginStudentPin', { studentId: picked.id, pin: value, ...(household ? { household } : {}) });
       onDone();
     } catch (err) {
       setError((err as ApiError).message);
@@ -166,6 +167,11 @@ export function LoginPage() {
         <GuardianLogin onDone={done('/today')} />
         <StudentSignIn tiles={s?.studentTiles ?? []} onDone={done('/student/today')} />
       </div>
+      {s?.hosted && (
+        <p className="auth-foot">
+          {t('signup.prompt')} <Link to="/signup">{t('signup.link')}</Link>
+        </p>
+      )}
     </main>
   );
 }

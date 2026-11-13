@@ -97,7 +97,10 @@
     "pin": "PIN",
     "pinHint": "4 to 6 digits. Used on the student sign-in keypad.",
     "savePin": "Save PIN",
-    "pinSaved": "{name}'s PIN is saved."
+    "pinSaved": "{name}'s PIN is saved.",
+    "signinLinkTitle": "Student sign-in link",
+    "signinLinkBody": "Open this link once on each tablet or computer your children use. It shows only your children; keep it within your family.",
+    "signinLinkRotate": "Make a new link"
   },
   "terms": {
     "addTerm": "Add a term",
@@ -1082,5 +1085,11 @@
     "allowed": "Allowed:",
     "nothing": "nothing",
     "run": "Run {title}"
+  },
+  "signup": {
+    "title": "Create your household",
+    "intro": "Sign up as a parent or guardian. You add your children yourself; students never sign up.",
+    "prompt": "New here?",
+    "link": "Create a household"
   }
 }

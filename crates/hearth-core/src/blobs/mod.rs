@@ -17,6 +17,12 @@ fn valid_hash(hash: &str) -> bool {
 }
 
 impl BlobStore {
+    /// The same store for one household (hosted mode): `<root>/tenants/<household>`.
+    pub fn scoped(&self, household_id: &str) -> Self {
+        let safe: String = household_id.chars().filter(|c| c.is_ascii_alphanumeric()).collect();
+        Self { root: self.root.join("tenants").join(safe) }
+    }
+
     /// A store rooted at `<data_dir>/blobs`.
     pub fn new(data_dir: &Path) -> Self {
         Self { root: data_dir.join("blobs") }

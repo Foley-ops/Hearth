@@ -68,6 +68,62 @@ pub async fn setup_guardian(pool: &Pool, s: SetupGuardian) -> CoreResult<(Househ
     if has_guardian(pool).await? {
         return Err(CoreError::Conflict("This household is already set up".into()));
     }
+    create_household_guardian(pool, s, "auth.setupGuardian").await
+}
+
+/// The household a student sign-in code opens (hosted mode).
+pub async fn household_for_code(pool: &Pool, code: &str) -> CoreResult<Option<String>> {
+    let code = code.trim().to_ascii_lowercase();
+    if code.len() < 8 {
+        return Ok(None);
+    }
+    Ok(sqlx::query_scalar("SELECT id FROM household WHERE signin_code=?").bind(code).fetch_optional(pool).await?)
+}
+
+/// The household's student sign-in code, created on first use; `rotate` replaces it.
+pub async fn signin_code(pool: &Pool, actor: &Actor, rotate: bool) -> CoreResult<String> {
+    actor.require_guardian()?;
+    let current: Option<String> = sqlx::query_scalar("SELECT signin_code FROM household WHERE id=?")
+        .bind(&actor.household_id)
+        .fetch_one(pool)
+        .await?;
+    if let (Some(c), false) = (current, rotate) {
+        return Ok(c);
+    }
+    let mut b = [0u8; 10];
+    getrandom::fill(&mut b).map_err(|e| CoreError::Internal(e.to_string()))?;
+    const ALPHABET: &[u8] = b"abcdefghjkmnpqrstuvwxyz23456789";
+    let code: String = b.iter().map(|x| ALPHABET[*x as usize % ALPHABET.len()] as char).collect();
+    sqlx::query("UPDATE household SET signin_code=? WHERE id=?")
+        .bind(&code)
+        .bind(&actor.household_id)
+        .execute(pool)
+        .await?;
+    audit::record(
+        pool,
+        Some(actor),
+        "household.signinCode",
+        &actor.household_id,
+        serde_json::json!({ "rotated": rotate }),
+    )
+    .await?;
+    Ok(code)
+}
+
+/// Hosted mode: a new guardian signs up with a new household. Only guardians sign up; students
+/// are always created by their guardian.
+pub async fn signup_guardian(pool: &Pool, s: SetupGuardian) -> CoreResult<(Household, User)> {
+    let taken: Option<String> = sqlx::query_scalar("SELECT id FROM app_user WHERE login=?")
+        .bind(s.login.trim().to_lowercase())
+        .fetch_optional(pool)
+        .await?;
+    if taken.is_some() {
+        return Err(CoreError::invalid("login", "That login is taken"));
+    }
+    create_household_guardian(pool, s, "auth.signup").await
+}
+
+async fn create_household_guardian(pool: &Pool, s: SetupGuardian, event: &str) -> CoreResult<(Household, User)> {
     if s.guardian_name.trim().is_empty() {
         return Err(CoreError::invalid("guardianName", "Your name is required"));
     }
@@ -90,7 +146,7 @@ pub async fn setup_guardian(pool: &Pool, s: SetupGuardian) -> CoreResult<(Househ
         .execute(pool)
         .await?;
     let user = get(pool, &id).await?;
-    audit::record(pool, Some(&user.actor()?), "auth.setupGuardian", &h.id, serde_json::json!({})).await?;
+    audit::record(pool, Some(&user.actor()?), event, &h.id, serde_json::json!({})).await?;
     Ok((h, user))
 }
 
@@ -170,11 +226,14 @@ pub struct StudentTile {
 }
 
 /// Students who can sign in (active, with a PIN): shown on the student sign-in panel.
-pub async fn student_tiles(pool: &Pool) -> CoreResult<Vec<StudentTile>> {
+/// PIN tiles for the student sign-in page: every student (desktop, one household) or only one
+/// household's (hosted mode, `household_id` from its sign-in code).
+pub async fn student_tiles(pool: &Pool, household_id: Option<&str>) -> CoreResult<Vec<StudentTile>> {
     let rows: Vec<(String, String, String)> = sqlx::query_as(
         "SELECT s.id, s.display_name, s.color FROM student s JOIN app_user u ON u.student_id=s.id AND u.role='student'
-         WHERE s.archived=0 AND u.pin_hash IS NOT NULL ORDER BY s.birthdate",
+         WHERE s.archived=0 AND u.pin_hash IS NOT NULL AND (?1 IS NULL OR s.household_id=?1) ORDER BY s.birthdate",
     )
+    .bind(household_id)
     .fetch_all(pool)
     .await?;
     Ok(rows.into_iter().map(|(id, display_name, color)| StudentTile { id, display_name, color }).collect())
@@ -211,9 +270,9 @@ mod tests {
         )
         .await
         .unwrap();
-        assert!(student_tiles(&pool).await.unwrap().is_empty());
+        assert!(student_tiles(&pool, None).await.unwrap().is_empty());
         set_student_pin(&pool, &actor, &s.id, "2468").await.unwrap();
-        assert_eq!(student_tiles(&pool).await.unwrap().len(), 1);
+        assert_eq!(student_tiles(&pool, None).await.unwrap().len(), 1);
         let lock = PinLockout::new();
         let u = login_student_pin(&pool, &lock, &s.id, "2468").await.unwrap();
         assert_eq!(u.household_id, h.id);

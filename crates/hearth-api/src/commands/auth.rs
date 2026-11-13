@@ -37,8 +37,16 @@ async fn signed_in(ctx: &Ctx, user: users::User) -> CoreResult<Value> {
     Ok(v)
 }
 
-async fn status(ctx: Ctx, _v: Value) -> CoreResult<Value> {
-    let setup_needed = !users::has_guardian(ctx.pool()).await?;
+#[derive(Deserialize, Default)]
+struct StatusReq {
+    /// Hosted mode: the household sign-in code from the student sign-in link.
+    household: Option<String>,
+}
+
+async fn status(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let hosted = ctx.app.config.server.hosted;
+    let req: StatusReq = if v.is_null() { StatusReq::default() } else { parse(v)? };
+    let setup_needed = !hosted && !users::has_guardian(ctx.pool()).await?;
     let me = match (&ctx.actor, &ctx.session_id) {
         (Some(a), Some(sid)) => {
             let csrf = session::validate(ctx.pool(), sid).await.ok().map(|v| v.session.csrf_token);
@@ -46,15 +54,53 @@ async fn status(ctx: Ctx, _v: Value) -> CoreResult<Value> {
         }
         _ => None,
     };
-    let tiles = if setup_needed { vec![] } else { users::student_tiles(ctx.pool()).await? };
-    let household_name = household::first(ctx.pool()).await?.map(|h| h.name);
+    let (tiles, household_name) = if setup_needed {
+        (vec![], None)
+    } else if hosted {
+        // Never list one family's children to another: tiles only for the code's household.
+        match req.household.as_deref() {
+            Some(code) => match users::household_for_code(ctx.pool(), code).await? {
+                Some(h) => {
+                    let name = household::get(ctx.pool(), &h).await?.name;
+                    (users::student_tiles(ctx.pool(), Some(&h)).await?, Some(name))
+                }
+                None => (vec![], None),
+            },
+            None => (vec![], None),
+        }
+    } else {
+        (users::student_tiles(ctx.pool(), None).await?, household::first(ctx.pool()).await?.map(|h| h.name))
+    };
     let jurisdictions = hearth_core::compliance::selectable_jurisdictions(ctx.pool()).await?;
     ok(
-        json!({ "setupNeeded": setup_needed, "signedIn": me.is_some(), "me": me, "studentTiles": tiles, "householdName": household_name, "jurisdictions": jurisdictions }),
+        json!({ "setupNeeded": setup_needed, "hosted": hosted, "signedIn": me.is_some(), "me": me, "studentTiles": tiles, "householdName": household_name, "jurisdictions": jurisdictions }),
     )
 }
 
+/// Hosted mode: a guardian creates an account and a new household (students never sign up).
+async fn signup(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let req: users::SetupGuardian = parse(v)?;
+    let (_h, user) = users::signup_guardian(ctx.pool(), req).await?;
+    signed_in(&ctx, user).await
+}
+
+#[derive(Deserialize)]
+struct CodeReq {
+    #[serde(default)]
+    rotate: bool,
+}
+
+async fn signin_code(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let actor = ctx.actor()?.clone();
+    let r: CodeReq = if v.is_null() { CodeReq { rotate: false } } else { parse(v)? };
+    let code = users::signin_code(ctx.pool(), &actor, r.rotate).await?;
+    ok(json!({ "code": code, "path": format!("/login?student=1&household={code}") }))
+}
+
 async fn setup_guardian(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    if ctx.app.config.server.hosted {
+        return Err(CoreError::forbidden("On a hosted Hearth, guardians sign up instead"));
+    }
     let req: users::SetupGuardian = parse(v)?;
     let (_h, user) = users::setup_guardian(ctx.pool(), req).await?;
     signed_in(&ctx, user).await
@@ -77,10 +123,25 @@ async fn login(ctx: Ctx, v: Value) -> CoreResult<Value> {
 struct PinReq {
     student_id: String,
     pin: String,
+    /// Hosted mode: the household sign-in code the tiles came from.
+    household: Option<String>,
 }
 
 async fn login_student_pin(ctx: Ctx, v: Value) -> CoreResult<Value> {
     let req: PinReq = parse(v)?;
+    if ctx.app.config.server.hosted {
+        let h = match req.household.as_deref() {
+            Some(code) => users::household_for_code(ctx.pool(), code).await?,
+            None => None,
+        };
+        let student_household: Option<String> = sqlx::query_scalar("SELECT household_id FROM student WHERE id=?")
+            .bind(&req.student_id)
+            .fetch_optional(ctx.pool())
+            .await?;
+        if h.is_none() || h != student_household {
+            return Err(CoreError::forbidden("Unknown student"));
+        }
+    }
     let user = users::login_student_pin(ctx.pool(), &ctx.app.lockout, &req.student_id, &req.pin).await?;
     signed_in(&ctx, user).await
 }
@@ -104,6 +165,8 @@ async fn me(ctx: Ctx, _v: Value) -> CoreResult<Value> {
 pub fn register(r: &mut Registry) {
     r.add("auth.status", MinRole::Public, status);
     r.add("auth.setupGuardian", MinRole::Public, setup_guardian);
+    r.add("auth.signup", MinRole::Public, signup);
+    r.add("household.signinCode", MinRole::Guardian, signin_code);
     r.add("auth.login", MinRole::Public, login);
     r.add("auth.loginStudentPin", MinRole::Public, login_student_pin);
     r.add("auth.logout", MinRole::Member, logout);

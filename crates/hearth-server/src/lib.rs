@@ -170,7 +170,7 @@ async fn upload(State(state): State<ServerState>, headers: HeaderMap, mut form: 
     let app = &state.app;
     match hearth_core::attachments::create(
         &app.pool,
-        &app.blobs,
+        &app.blobs_for(&v.actor.household_id),
         &v.actor,
         &owner_type,
         &owner_id,
@@ -195,7 +195,7 @@ async fn download(State(state): State<ServerState>, Path(id): Path<String>, head
         Ok(a) => a,
         Err(e) => return error_response(&e),
     };
-    match state.app.blobs.get(&a.blob_hash) {
+    match state.app.blobs_for(&a.household_id).get(&a.blob_hash) {
         Ok(bytes) => ([(header::CONTENT_TYPE, a.mime), (header::CACHE_CONTROL, "private, max-age=3600".into())], bytes)
             .into_response(),
         Err(e) => error_response(&e),

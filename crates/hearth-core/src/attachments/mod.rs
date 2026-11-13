@@ -67,7 +67,7 @@ const STUDENT_OWNER_TYPES: [&str; 4] = ["submission", "submission_answer", "read
 /// Verify the actor may attach files to (or read files of) `owner_type/owner_id`.
 pub async fn check_owner(pool: &Pool, actor: &Actor, owner_type: &str, owner_id: &str) -> CoreResult<()> {
     if !actor.is_student() {
-        return Ok(());
+        return check_household(pool, actor, owner_type, owner_id).await;
     }
     if !STUDENT_OWNER_TYPES.contains(&owner_type) {
         return Err(CoreError::forbidden("students can only attach files to their own work"));
@@ -84,6 +84,30 @@ pub async fn check_owner(pool: &Pool, actor: &Actor, owner_type: &str, owner_id:
     match owner {
         Some(s) if actor.student_id.as_deref() == Some(s.as_str()) => Ok(()),
         _ => Err(CoreError::forbidden("students can only attach files to their own work")),
+    }
+}
+
+/// Adults: the owner record must belong to the actor's household (hosted mode shares a database).
+async fn check_household(pool: &Pool, actor: &Actor, owner_type: &str, owner_id: &str) -> CoreResult<()> {
+    let sql = match owner_type {
+        "note" | "external_result" | "assessment_attempt" | "compliance_task" | "book" => {
+            format!("SELECT household_id FROM {owner_type} WHERE id=?")
+        }
+        "submission" | "reading_entry" | "textbook" => {
+            format!("SELECT st.household_id FROM {owner_type} x JOIN student st ON st.id=x.student_id WHERE x.id=?")
+        }
+        "submission_answer" => {
+            "SELECT st.household_id FROM submission_answer a JOIN submission x ON x.id=a.submission_id
+             JOIN student st ON st.id=x.student_id WHERE a.id=?"
+                .into()
+        }
+        "comment" => "SELECT u.household_id FROM comment c JOIN app_user u ON u.id=c.author_id WHERE c.id=?".into(),
+        _ => return Err(CoreError::invalid("ownerType", "Files cannot be attached to that")),
+    };
+    let h: Option<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(sql)).bind(owner_id).fetch_optional(pool).await?;
+    match h {
+        Some(h) if h == actor.household_id => Ok(()),
+        _ => Err(CoreError::not_found("attachment owner")),
     }
 }
 

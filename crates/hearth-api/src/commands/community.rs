@@ -282,7 +282,7 @@ async fn share_pack(ctx: Ctx, v: Value) -> CoreResult<Value> {
             .await?;
     let (title, version, manifest) = row.ok_or_else(|| CoreError::not_found("pack"))?;
     let rec: hearth_core::plugins::Installed = serde_json::from_str(&manifest).map_err(CoreError::internal)?;
-    let bytes = ctx.app.blobs.get(&rec.blob)?;
+    let bytes = ctx.blobs()?.get(&rec.blob)?;
     let payload = json!({
         "kind": "pack", "packId": r.pack_id, "title": title, "version": version,
         "dataBase64": base64::engine::general_purpose::STANDARD.encode(bytes),

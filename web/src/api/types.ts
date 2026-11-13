@@ -33,6 +33,8 @@ export interface StudentTile {
 
 export interface AuthStatus {
   setupNeeded: boolean;
+  /** A hosted, multi-household Hearth. */
+  hosted?: boolean;
   signedIn: boolean;
   me: Me | null;
   studentTiles: StudentTile[];

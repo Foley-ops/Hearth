@@ -25,6 +25,8 @@ pub const ROWS: &[Row] = &[
     ("auth.login", "{}", [A, A, A, A]),
     ("auth.loginStudentPin", "{}", [A, A, A, A]),
     ("auth.logout", "{}", [A, A, A, A]),
+    ("auth.signup", "{}", [D, D, D, D]),
+    ("household.signinCode", "{}", [A, D, D, D]),
     ("auth.me", "{}", [A, A, A, A]),
     // household + students
     ("household.get", "{}", [A, A, A, A]),
@@ -274,7 +276,7 @@ pub const ROWS: &[Row] = &[
     ("term.removeBreak", r#"{"id":"x"}"#, [A, D, D, D]),
 ];
 
-fn fill(k: &Kit, s: &str) -> Value {
+pub fn fill(k: &Kit, s: &str) -> Value {
     let s = s.replace("$ELI_BLOCK", &k.eli_block).replace("$JUNE_BLOCK", &k.june_block);
     let s = s
         .replace("$COURSE", &k.course)

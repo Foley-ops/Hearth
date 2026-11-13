@@ -33,6 +33,7 @@ import { Placeholder } from './Placeholder';
 export const routes: RouteObject[] = [
   { path: '/', element: <Navigate to="/today" replace /> },
   { path: '/setup', element: <SetupPage /> },
+  { path: '/signup', element: <SetupPage signup /> },
   { path: '/login', element: <LoginPage /> },
   {
     element: <GuardianShell />,

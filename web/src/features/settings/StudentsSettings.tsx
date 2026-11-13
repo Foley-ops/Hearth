@@ -5,6 +5,7 @@ import type { Student } from '../../api/types';
 import { studentMeta } from '../../app/GuardianShell';
 import { Avatar, Button, Card, Checkbox, Dialog, Field, studentColors, useToast } from '../../components';
 import { t } from '../../i18n';
+import { useSession } from '../../app/session';
 
 const PALETTE = ['blue', 'amber', 'plum', 'teal'];
 
@@ -169,6 +170,26 @@ function PinDialog({ student, onClose }: { student: Student; onClose: () => void
   );
 }
 
+/** Hosted mode: the link a tablet opens to show this household's student sign-in. */
+export function StudentSignInLink() {
+  const hosted = useSession().data?.hosted;
+  const code = useCommand<{ code: string; path: string }>('household.signinCode', {}, { enabled: !!hosted });
+  const rotate = useMutationCommand('household.signinCode', ['household.']);
+  if (!hosted || !code.data) return null;
+  const url = `${window.location.origin}${code.data.path}`;
+  return (
+    <Card title={t('students.signinLinkTitle')}>
+      <p className="small muted">{t('students.signinLinkBody')}</p>
+      <p>
+        <code>{url}</code>
+      </p>
+      <Button size="small" onClick={() => rotate.mutate({ rotate: true })}>
+        {t('students.signinLinkRotate')}
+      </Button>
+    </Card>
+  );
+}
+
 export function StudentsSettings() {
   const list = useCommand<Student[]>('student.list', {});
   const create = useMutationCommand<Student>('student.create', ['student.', 'auth.']);
@@ -189,61 +210,64 @@ export function StudentsSettings() {
   };
 
   return (
-    <Card
-      title={t('students.title')}
-      actions={
-        <Button variant="primary" onClick={() => setEditing('new')}>
-          {t('students.add')}
-        </Button>
-      }
-    >
-      <div className="settings-list">
-        {(list.data ?? []).map((s) => (
-          <div key={s.id} className="settings-row">
-            <Avatar name={s.displayName} color={s.color} size={36} />
-            <div className="who">
-              <strong>{s.displayName}</strong>
-              <span className="muted small">{studentMeta(s)}</span>
+    <>
+      <StudentSignInLink />
+      <Card
+        title={t('students.title')}
+        actions={
+          <Button variant="primary" onClick={() => setEditing('new')}>
+            {t('students.add')}
+          </Button>
+        }
+      >
+        <div className="settings-list">
+          {(list.data ?? []).map((s) => (
+            <div key={s.id} className="settings-row">
+              <Avatar name={s.displayName} color={s.color} size={36} />
+              <div className="who">
+                <strong>{s.displayName}</strong>
+                <span className="muted small">{studentMeta(s)}</span>
+              </div>
+              <div className="actions">
+                <Button size="small" onClick={() => setPinFor(s)}>
+                  {s.hasPin ? t('students.changePin') : t('students.setPin')}
+                </Button>
+                <Button size="small" onClick={() => setEditing(s)}>
+                  {t('common.edit')}
+                </Button>
+              </div>
             </div>
-            <div className="actions">
-              <Button size="small" onClick={() => setPinFor(s)}>
-                {s.hasPin ? t('students.changePin') : t('students.setPin')}
-              </Button>
-              <Button size="small" onClick={() => setEditing(s)}>
-                {t('common.edit')}
-              </Button>
-            </div>
-          </div>
-        ))}
-      </div>
-      {editing && (
-        <Dialog
-          open
-          title={editing === 'new' ? t('students.add') : t('students.editTitle', { name: editing.displayName })}
-          onClose={() => setEditing(null)}
-        >
-          <StudentForm
-            initial={
-              editing === 'new'
-                ? empty
-                : {
-                    displayName: editing.displayName,
-                    birthdate: editing.birthdate,
-                    gradeLabel: editing.gradeLabel ?? '',
-                    color: editing.color,
-                    simplifiedMode: editing.simplifiedMode,
-                    canSeeGrades: editing.canSeeGrades,
-                    canSelfMark: editing.canSelfMark,
-                  }
-            }
-            onSave={save}
-            onCancel={() => setEditing(null)}
-            error={error}
-            busy={create.isPending || update.isPending}
-          />
-        </Dialog>
-      )}
-      {pinFor && <PinDialog student={pinFor} onClose={() => setPinFor(null)} />}
-    </Card>
+          ))}
+        </div>
+        {editing && (
+          <Dialog
+            open
+            title={editing === 'new' ? t('students.add') : t('students.editTitle', { name: editing.displayName })}
+            onClose={() => setEditing(null)}
+          >
+            <StudentForm
+              initial={
+                editing === 'new'
+                  ? empty
+                  : {
+                      displayName: editing.displayName,
+                      birthdate: editing.birthdate,
+                      gradeLabel: editing.gradeLabel ?? '',
+                      color: editing.color,
+                      simplifiedMode: editing.simplifiedMode,
+                      canSeeGrades: editing.canSeeGrades,
+                      canSelfMark: editing.canSelfMark,
+                    }
+              }
+              onSave={save}
+              onCancel={() => setEditing(null)}
+              error={error}
+              busy={create.isPending || update.isPending}
+            />
+          </Dialog>
+        )}
+        {pinFor && <PinDialog student={pinFor} onClose={() => setPinFor(null)} />}
+      </Card>
+    </>
   );
 }

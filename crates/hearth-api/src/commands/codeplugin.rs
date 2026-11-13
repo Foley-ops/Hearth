@@ -30,7 +30,7 @@ async fn inspect(_ctx: Ctx, v: Value) -> CoreResult<Value> {
 async fn install(ctx: Ctx, v: Value) -> CoreResult<Value> {
     let actor = ctx.actor()?.clone();
     let r: FileReq = parse(v)?;
-    ok(cp::install(ctx.pool(), &ctx.app.blobs, &actor, &bytes(&r.data_base64)?, &r.approved).await?)
+    ok(cp::install(ctx.pool(), &ctx.blobs()?, &actor, &bytes(&r.data_base64)?, &r.approved).await?)
 }
 
 async fn list(ctx: Ctx, _: Value) -> CoreResult<Value> {
@@ -74,7 +74,7 @@ async fn run_report(ctx: Ctx, v: Value) -> CoreResult<Value> {
     let actor = ctx.actor()?.clone();
     let r: RunReq = parse(v)?;
     let opts = cp::RunOptions::default();
-    ok(cp::run_report(ctx.pool(), &ctx.app.blobs, &actor, &r.plugin_id, &r.report_id, &opts).await?)
+    ok(cp::run_report(ctx.pool(), &ctx.blobs()?, &actor, &r.plugin_id, &r.report_id, &opts).await?)
 }
 
 pub fn register(r: &mut Registry) {

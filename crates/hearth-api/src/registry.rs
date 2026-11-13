@@ -35,6 +35,11 @@ pub struct Ctx {
 }
 
 impl Ctx {
+    /// The signed-in household's blob store (tenant-scoped in hosted mode).
+    pub fn blobs(&self) -> CoreResult<hearth_core::blobs::BlobStore> {
+        Ok(self.app.blobs_for(&self.actor()?.household_id))
+    }
+
     /// The signed-in actor (handlers for non-public commands can rely on it).
     pub fn actor(&self) -> CoreResult<&Actor> {
         self.actor.as_ref().ok_or_else(|| CoreError::forbidden("not signed in"))
@@ -114,6 +119,12 @@ impl Registry {
     pub async fn call(&self, ctx: Ctx, name: &str, payload: Value) -> CoreResult<Value> {
         let cmd = self.get(name).ok_or_else(|| CoreError::not_found(format!("command {name}")))?;
         allowed(cmd.min_role, ctx.actor.as_ref())?;
+        if ctx.app.config.server.hosted && HOSTED_OPERATOR_ONLY.iter().any(|p| name.starts_with(p)) {
+            return Err(CoreError::forbidden("On a hosted Hearth this is managed by the server operator"));
+        }
+        if !ctx.app.config.server.hosted && name == "auth.signup" {
+            return Err(CoreError::forbidden("Sign-up is only for hosted Hearth"));
+        }
         // Students never reach the community, whatever a command's role says (IDEA non-negotiable 3).
         if is_community(name) && ctx.actor.as_ref().is_some_and(|a| a.is_student()) {
             return Err(CoreError::forbidden("students cannot use the community"));
@@ -121,6 +132,24 @@ impl Registry {
         (cmd.handler)(ctx, payload).await
     }
 }
+
+/// Whole-database or shared-catalog features a household may not run on a hosted Hearth
+/// (prefixes). Backups and imports cover every household; content packs and calendar accounts
+/// are not yet per household (see DEFERRED.md).
+pub const HOSTED_OPERATOR_ONLY: [&str; 12] = [
+    "backup.",
+    "import.",
+    "pack.install",
+    "pack.setEnabled",
+    "pack.uninstall",
+    "calendar.connect",
+    "calendar.disconnect",
+    "calendar.remoteCalendars",
+    "calendar.addLink",
+    "calendar.removeLink",
+    "calendar.sync",
+    "calendar.adoptEvent",
+];
 
 /// Commands that belong to the parent community.
 pub fn is_community(name: &str) -> bool {

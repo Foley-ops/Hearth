@@ -20,7 +20,7 @@ async fn file_name(ctx: &Ctx, kind: &str) -> CoreResult<String> {
 
 async fn export_json(ctx: Ctx, _: Value) -> CoreResult<Value> {
     let actor = ctx.actor()?.clone();
-    let bytes = export::export_zip(ctx.pool(), &ctx.app.blobs, &actor).await?;
+    let bytes = export::export_zip(ctx.pool(), &ctx.blobs()?, &actor).await?;
     ok(
         json!({ "fileName": file_name(&ctx, "export").await?, "mime": "application/zip", "dataBase64": STANDARD.encode(bytes) }),
     )

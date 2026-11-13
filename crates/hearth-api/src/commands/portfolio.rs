@@ -63,7 +63,7 @@ async fn build_pdf(ctx: Ctx, v: Value) -> CoreResult<Value> {
     let actor = ctx.actor()?.clone();
     let r: PdfReq = parse(v)?;
     let today = household_today(&ctx).await?;
-    let bytes = portfolio::pdf::build(ctx.pool(), &ctx.app.blobs, &actor, &r.student_id, &r.options, today).await?;
+    let bytes = portfolio::pdf::build(ctx.pool(), &ctx.blobs()?, &actor, &r.student_id, &r.options, today).await?;
     let student = hearth_core::students::get_in(ctx.pool(), &actor, &r.student_id).await?;
     ok(json!({
         "fileName": format!("{}-portfolio-{today}.pdf", student.display_name.to_lowercase().replace(' ', "-")),

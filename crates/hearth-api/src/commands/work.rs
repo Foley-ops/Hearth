@@ -117,7 +117,7 @@ async fn attachment_upload(ctx: Ctx, v: Value) -> CoreResult<Value> {
     let app = &ctx.app;
     ok(attachments::create(
         &app.pool,
-        &app.blobs,
+        &app.blobs_for(&actor.household_id),
         &actor,
         &r.owner_type,
         &r.owner_id,

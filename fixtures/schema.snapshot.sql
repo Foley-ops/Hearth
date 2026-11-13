@@ -1,6 +1,7 @@
 CREATE INDEX assessment_attempt_student ON assessment_attempt(student_id, started_at);
 CREATE UNIQUE INDEX block_lane_uq ON block_lane(block_id, IFNULL(student_id, ''));
 CREATE INDEX external_result_student ON external_result(student_id, taken_on);
+CREATE UNIQUE INDEX household_signin_code ON household(signin_code);
 CREATE INDEX note_student ON note(student_id, on_date);
 CREATE INDEX transcript_entry_student ON transcript_entry(student_id, school_year);
 CREATE TABLE answer_key (id TEXT PRIMARY KEY, household_id TEXT NOT NULL REFERENCES household(id),
@@ -97,7 +98,7 @@ CREATE TABLE grade (id TEXT PRIMARY KEY, assignment_id TEXT NOT NULL REFERENCES 
 CREATE TABLE household (
   id TEXT PRIMARY KEY, name TEXT NOT NULL, jurisdiction_id TEXT NOT NULL,
   timezone TEXT NOT NULL, day_start TEXT NOT NULL DEFAULT '08:00', day_end TEXT NOT NULL DEFAULT '15:00',
-  created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL, signin_code TEXT);
 CREATE TABLE jurisdiction (id TEXT PRIMARY KEY, name TEXT NOT NULL, pack_version TEXT NOT NULL,
   last_verified TEXT, verified INTEGER NOT NULL DEFAULT 0, summary TEXT, sources_json TEXT NOT NULL DEFAULT '[]');
 CREATE TABLE lesson (id TEXT PRIMARY KEY, unit_id TEXT NOT NULL REFERENCES unit(id), student_id TEXT REFERENCES student(id),

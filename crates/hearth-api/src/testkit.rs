@@ -313,4 +313,9 @@ impl Kit {
     pub async fn as_actor(&self, actor: &Actor, command: &str, payload: Value) -> CoreResult<Value> {
         call(&self.registry, &self.app, Some(actor), command, payload).await
     }
+
+    /// Signed out.
+    pub async fn as_anon(&self, command: &str, payload: Value) -> CoreResult<Value> {
+        call(&self.registry, &self.app, None, command, payload).await
+    }
 }

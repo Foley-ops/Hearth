@@ -11,6 +11,8 @@ use hearth_core::db::Pool;
 
 pub mod commands;
 #[cfg(test)]
+pub mod isolation;
+#[cfg(test)]
 pub mod matrix;
 pub mod registry;
 #[cfg(test)]
@@ -32,6 +34,11 @@ pub struct App {
 }
 
 impl App {
+    /// Blob storage for a household: its own folder in hosted mode, the shared store otherwise.
+    pub fn blobs_for(&self, household_id: &str) -> BlobStore {
+        if self.config.server.hosted { self.blobs.scoped(household_id) } else { self.blobs.clone() }
+    }
+
     pub fn new(pool: Pool, config: Config) -> Arc<Self> {
         let data_dir = config.data_dir();
         let programs = Arc::new(hearth_core::programs::poller::Poller::from_config(pool.clone(), &config.feeds));

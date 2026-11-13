@@ -2,6 +2,8 @@
 //! `export.json` (`hearth-export/1`: every table keyed by name, plus the schema version) and
 //! `blobs/<hash>` for every attachment. CSV export writes one file per table.
 
+pub mod scope;
+
 use std::collections::BTreeMap;
 use std::io::{Cursor, Read, Write};
 
@@ -59,25 +61,45 @@ pub async fn schema_version(pool: &Pool) -> CoreResult<i64> {
     Ok(sqlx::query_scalar("SELECT COALESCE(MAX(version), 0) FROM _sqlx_migrations").fetch_one(pool).await?)
 }
 
-/// Every row of every household table, as JSON produced by SQLite itself.
+/// Every row of every table (the whole database), as JSON produced by SQLite itself.
 pub async fn snapshot(pool: &Pool) -> CoreResult<Export> {
+    snapshot_scoped(pool, None).await
+}
+
+/// One household's rows (plus the shared catalogs): what that household may export.
+pub async fn snapshot_household(pool: &Pool, household_id: &str) -> CoreResult<Export> {
+    snapshot_scoped(pool, Some(household_id)).await
+}
+
+async fn snapshot_scoped(pool: &Pool, household: Option<&str>) -> CoreResult<Export> {
+    let households: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM household").fetch_one(pool).await?;
     let mut out = BTreeMap::new();
     for t in tables(pool).await? {
         let t = ident(&t)?.to_string();
         let cols = columns(pool, &t).await?;
+        // A desktop Hearth has one household: its global settings are its own.
+        let scope = match household {
+            Some(_) if t == "setting" && households <= 1 => None,
+            Some(_) => scope::rule(&t, cols.iter().any(|c| c == "household_id")).map_err(CoreError::Internal)?,
+            None => None,
+        };
         let pairs: Vec<String> = cols.iter().map(|c| format!("'{c}', \"{c}\"")).collect();
         let order = if cols.iter().any(|c| c == "id") { "ORDER BY id" } else { "ORDER BY rowid" };
         // Calendar and community sign-in tokens and app passwords stay on this machine.
-        let only = if t == "setting" {
-            "WHERE key NOT LIKE 'calendar_account:%' AND key NOT LIKE 'community_session:%' AND key NOT LIKE 'community_first_seen:%'"
-        } else {
-            ""
-        };
+        let mut wheres: Vec<String> = Vec::new();
+        if t == "setting" {
+            wheres.push(
+                "key NOT LIKE 'calendar_account:%' AND key NOT LIKE 'community_session:%' AND key NOT LIKE 'community_first_seen:%'".into(),
+            );
+        }
+        wheres.extend(scope);
+        let only = if wheres.is_empty() { String::new() } else { format!("WHERE {}", wheres.join(" AND ")) };
         let sql = format!(
             "SELECT COALESCE(json_group_array(json(o)), '[]') FROM (SELECT json_object({}) AS o FROM \"{t}\" {only} {order})",
             pairs.join(", ")
         );
-        let json: String = sqlx::query_scalar(sqlx::AssertSqlSafe(sql)).fetch_one(pool).await?;
+        let json: String =
+            sqlx::query_scalar(sqlx::AssertSqlSafe(sql)).bind(household.unwrap_or("")).fetch_one(pool).await?;
         out.insert(t, serde_json::from_str(&json).map_err(CoreError::internal)?);
     }
     Ok(Export {
@@ -91,7 +113,7 @@ pub async fn snapshot(pool: &Pool) -> CoreResult<Export> {
 /// The export zip: `export.json` and `blobs/<hash>`.
 pub async fn export_zip(pool: &Pool, blobs: &BlobStore, actor: &Actor) -> CoreResult<Vec<u8>> {
     actor.require_guardian()?;
-    let snap = snapshot(pool).await?;
+    let snap = snapshot_household(pool, &actor.household_id).await?;
     let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
     let opts = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
     let z = |e: zip::result::ZipError| CoreError::internal(e);
@@ -247,6 +269,21 @@ pub async fn apply(pool: &Pool, blobs: &BlobStore, bytes: &[u8]) -> CoreResult<B
     }
     sqlx::query("PRAGMA foreign_keys = ON").execute(&mut *conn).await?;
     result
+}
+
+#[cfg(test)]
+mod scope_tests {
+    use super::*;
+
+    /// Every table has a household scope rule (or is a shared catalog), so none can leak.
+    #[tokio::test]
+    async fn every_table_has_a_scope_rule() {
+        let pool = crate::db::open_in_memory().await.unwrap();
+        for t in tables(&pool).await.unwrap() {
+            let cols = columns(&pool, &t).await.unwrap();
+            scope::rule(&t, cols.iter().any(|c| c == "household_id")).unwrap();
+        }
+    }
 }
 
 #[cfg(test)]

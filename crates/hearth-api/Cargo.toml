@@ -21,3 +21,4 @@ tracing = "0.1.44"
 
 [dev-dependencies]
 hearth-community-client = { version = "0.4.0", path = "../hearth-community-client", features = ["mock"] }
+zip = "9"

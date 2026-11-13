@@ -33,7 +33,8 @@ function timeZones(current: string): string[] {
   return all.includes(current) ? all : [current, ...all];
 }
 
-export function SetupPage() {
+/** `/setup` (first run of a desktop Hearth) or, with `signup`, `/signup` on a hosted Hearth. */
+export function SetupPage({ signup = false }: { signup?: boolean }) {
   const session = useSession();
   const navigate = useNavigate();
   const qc = useQueryClient();
@@ -50,7 +51,9 @@ export function SetupPage() {
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<string | null>(null);
 
-  if (session.data && !session.data.setupNeeded) return <Navigate to="/today" replace />;
+  if (signup ? session.data?.signedIn : session.data && !session.data.setupNeeded) {
+    return <Navigate to="/today" replace />;
+  }
   const jurisdictions = session.data?.jurisdictions ?? [];
 
   const set = (k: keyof Form) => (e: { target: { value: string } }) => setForm((f) => ({ ...f, [k]: e.target.value }));
@@ -68,7 +71,7 @@ export function SetupPage() {
     setBusy(true);
     setFailure(null);
     try {
-      await call('auth.setupGuardian', parsed.data);
+      await call(signup ? 'auth.signup' : 'auth.setupGuardian', parsed.data);
       await qc.invalidateQueries();
       navigate('/today', { replace: true });
     } catch (err) {
@@ -82,8 +85,8 @@ export function SetupPage() {
     <main className="auth-page">
       <div className="auth-brand">Hearth</div>
       <Card as="div" className="auth-card">
-        <h1>{t('setup.title')}</h1>
-        <p className="muted">{t('setup.intro')}</p>
+        <h1>{signup ? t('signup.title') : t('setup.title')}</h1>
+        <p className="muted">{signup ? t('signup.intro') : t('setup.intro')}</p>
         <form onSubmit={submit} className="auth-form" noValidate>
           <Field
             label={t('setup.guardianName')}
