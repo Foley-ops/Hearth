@@ -1,0 +1,275 @@
+//! Every AI feature Hearth has (AI_INTEGRATION §5): the most sensitive data class it sends, the
+//! model tier it wants, the capabilities it needs and who may use it. A feature with a class range
+//! ("D1–D2") is registered at the top of the range; a call may only raise it.
+//!
+//! Registering a feature here does not build it: the features arrive in Phases 24–25. Every one is
+//! off until a guardian turns it on (`ai_feature_setting`), and student features also need turning on
+//! per student.
+
+use super::{Cap, DataClass, Tier};
+
+/// Who may run a feature.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Audience {
+    /// Guardians only (progress, compliance, messages to others).
+    Guardian,
+    /// Guardians and co-teachers.
+    Adult,
+    /// A student, about their own work, once the guardian turns it on for them.
+    Student,
+    /// A plugin with `ai:complete`, run by an adult.
+    Plugin,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct FeatureSpec {
+    pub key: &'static str,
+    pub class: DataClass,
+    pub tier: Tier,
+    pub needs: &'static [Cap],
+    pub audience: Audience,
+    /// Repeat requests may be answered from the household's cache.
+    pub cacheable: bool,
+    /// The answer may be shown as it arrives (prose features for adults).
+    pub stream: bool,
+    /// The build phase that implements it.
+    pub phase: u8,
+}
+
+const fn f(key: &'static str, class: DataClass, tier: Tier, audience: Audience, phase: u8) -> FeatureSpec {
+    // Student features never stream and are never cached: every hint is checked fresh (§5.7).
+    let student = matches!(audience, Audience::Student);
+    FeatureSpec {
+        key,
+        class,
+        tier,
+        needs: &[],
+        audience,
+        cacheable: !student && !matches!(class, DataClass::D2 | DataClass::D3),
+        stream: !student,
+        phase,
+    }
+}
+
+const fn needs(mut s: FeatureSpec, caps: &'static [Cap]) -> FeatureSpec {
+    s.needs = caps;
+    s
+}
+
+use Audience::{Adult, Guardian, Plugin, Student};
+use DataClass::{D0, D1, D2};
+use Tier::{Long, Small, Vision};
+
+/// The probe's constant requests (no household data).
+pub const PROBE: FeatureSpec = FeatureSpec {
+    key: "probe",
+    class: D0,
+    tier: Small,
+    needs: &[],
+    audience: Guardian,
+    cacheable: false,
+    stream: false,
+    phase: 22,
+};
+
+/// `hearth_ai_complete` from a plugin; each plugin has its own setting row, `plugin:<id>`.
+pub const PLUGIN: FeatureSpec = FeatureSpec {
+    key: "plugin",
+    class: D2,
+    tier: Small,
+    needs: &[],
+    audience: Plugin,
+    cacheable: false,
+    stream: false,
+    phase: 22,
+};
+
+pub static FEATURES: &[FeatureSpec] = &[
+    // §5.1 Planning
+    f("syllabus", D1, Small, Adult, 24),
+    f("week_plan", D1, Small, Adult, 24),
+    f("catch_up_plan", D2, Small, Adult, 24),
+    f("project_plan", D1, Small, Adult, 24),
+    f("unit_study", D1, Long, Adult, 24),
+    f("outing_plan", D1, Small, Adult, 24),
+    f("rhythm_helper", D1, Small, Adult, 24),
+    // §5.2 Creating materials
+    f("practice_set", D1, Small, Adult, 24),
+    f("spaced_review", D1, Small, Adult, 24),
+    f("comprehension_questions", D1, Small, Adult, 24),
+    f("narration_prompts", D0, Small, Adult, 24),
+    f("rubric", D1, Small, Adult, 24),
+    f("leveled_text", D0, Small, Adult, 24),
+    f("decodable_text", D1, Small, Adult, 24),
+    f("vocabulary", D0, Small, Adult, 24),
+    f("word_problems", D1, Small, Adult, 24),
+    f("worksheet", D1, Small, Adult, 24),
+    // §5.3 Grading and feedback
+    f("writing_feedback", D2, Long, Adult, 24),
+    needs(f("photo_answers", D2, Vision, Adult, 24), &[Cap::Images]),
+    needs(f("handwriting", D2, Vision, Adult, 24), &[Cap::Images]),
+    f("misconceptions", D2, Small, Adult, 24),
+    f("narration_transcription", D2, Vision, Adult, 24),
+    // §5.4 Progress (guardian-only, like the Progress page)
+    f("weekly_digest", D2, Small, Guardian, 24),
+    f("flag_explainer", D2, Small, Guardian, 24),
+    f("struggle_playbook", D2, Small, Guardian, 24),
+    f("mastery_review", D2, Small, Guardian, 24),
+    f("placement_explainer", D2, Small, Guardian, 24),
+    // §5.5 Communication and documents
+    f("message_draft", D2, Small, Guardian, 24),
+    f("report_comments", D2, Small, Guardian, 24),
+    f("portfolio_narrative", D2, Small, Guardian, 24),
+    f("course_descriptions", D1, Small, Guardian, 24),
+    f("compliance_letter", D1, Small, Guardian, 24),
+    f("coop_agenda", D1, Small, Adult, 24),
+    // §5.6 Admin, research and library
+    needs(f("ask_hearth", D2, Small, Guardian, 24), &[Cap::Tools]),
+    f("compliance_qa", D1, Small, Guardian, 24),
+    f("research_explainer", D0, Small, Adult, 24),
+    f("resource_finder", D0, Small, Adult, 24),
+    f("voice_logging", D1, Vision, Adult, 24),
+    needs(f("toc_to_structure", D1, Vision, Adult, 24), &[Cap::Images]),
+    // §5.7 Student-facing (opt-in per student, guarded)
+    f("hint_tutor", D2, Small, Student, 25),
+    f("writing_coach", D2, Small, Student, 25),
+    f("word_help", D0, Vision, Student, 25),
+    f("practice_quiz", D1, Small, Student, 25),
+    f("dictation", D2, Vision, Student, 25),
+];
+
+/// Test-only features for the gateway's own tests.
+#[cfg(test)]
+pub static TEST_FEATURES: &[FeatureSpec] = &[
+    f("test_echo", D1, Small, Adult, 22),
+    f("test_d0", D0, Small, Adult, 22),
+    f("test_d3", DataClass::D3, Small, Adult, 22),
+    needs(f("test_json", D1, Small, Adult, 22), &[Cap::JsonSchema]),
+    f("test_student", D2, Small, Student, 22),
+    f("test_guardian", D2, Small, Guardian, 22),
+];
+
+pub fn lookup(key: &str) -> Option<&'static FeatureSpec> {
+    #[cfg(test)]
+    if let Some(s) = TEST_FEATURES.iter().find(|s| s.key == key) {
+        return Some(s);
+    }
+    match key {
+        "probe" => Some(&PROBE),
+        "plugin" => Some(&PLUGIN),
+        _ => FEATURES.iter().find(|s| s.key == key),
+    }
+}
+
+/// A feature as the gateway is asked for it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum FeatureRef {
+    Spec(&'static FeatureSpec),
+    /// A plugin's `hearth_ai_complete`.
+    Plugin {
+        plugin_id: String,
+    },
+}
+
+impl FeatureRef {
+    /// The `ai_feature_setting.feature_key` this feature is switched by.
+    pub fn setting_key(&self) -> String {
+        match self {
+            FeatureRef::Spec(s) => s.key.to_string(),
+            FeatureRef::Plugin { plugin_id } => format!("plugin:{plugin_id}"),
+        }
+    }
+
+    pub fn spec(&self) -> &'static FeatureSpec {
+        match self {
+            FeatureRef::Spec(s) => s,
+            FeatureRef::Plugin { .. } => &PLUGIN,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn feature_keys_unique() {
+        let mut keys: Vec<&str> = FEATURES.iter().map(|s| s.key).chain(["probe", "plugin"]).collect();
+        let n = keys.len();
+        keys.sort();
+        keys.dedup();
+        assert_eq!(keys.len(), n);
+    }
+
+    /// Every feature AI_INTEGRATION §5 lists is registered, at the top of its class range.
+    #[test]
+    fn every_section5_feature_registered() {
+        let expected: &[(&str, DataClass)] = &[
+            ("syllabus", D1),
+            ("week_plan", D1),
+            ("catch_up_plan", D2),
+            ("project_plan", D1),
+            ("unit_study", D1),
+            ("outing_plan", D1),
+            ("rhythm_helper", D1),
+            ("practice_set", D1),
+            ("spaced_review", D1),
+            ("comprehension_questions", D1),
+            ("narration_prompts", D0),
+            ("rubric", D1),
+            ("leveled_text", D0),
+            ("decodable_text", D1),
+            ("vocabulary", D0),
+            ("word_problems", D1),
+            ("worksheet", D1),
+            ("writing_feedback", D2),
+            ("photo_answers", D2),
+            ("handwriting", D2),
+            ("misconceptions", D2),
+            ("narration_transcription", D2),
+            ("weekly_digest", D2),
+            ("flag_explainer", D2),
+            ("struggle_playbook", D2),
+            ("mastery_review", D2),
+            ("placement_explainer", D2),
+            ("message_draft", D2),
+            ("report_comments", D2),
+            ("portfolio_narrative", D2),
+            ("course_descriptions", D1),
+            ("compliance_letter", D1),
+            ("coop_agenda", D1),
+            ("ask_hearth", D2),
+            ("compliance_qa", D1),
+            ("research_explainer", D0),
+            ("resource_finder", D0),
+            ("voice_logging", D1),
+            ("toc_to_structure", D1),
+            ("hint_tutor", D2),
+            ("writing_coach", D2),
+            ("word_help", D0),
+            ("practice_quiz", D1),
+            ("dictation", D2),
+        ];
+        assert_eq!(FEATURES.len(), expected.len());
+        for (k, c) in expected {
+            assert_eq!(lookup(k).map(|s| s.class), Some(*c), "{k}");
+        }
+        assert!(FEATURES.iter().all(|s| s.class != DataClass::D3), "no feature sends sensitive notes");
+    }
+
+    #[test]
+    fn student_features_never_stream_or_cache() {
+        for s in FEATURES.iter().filter(|s| s.audience == Audience::Student) {
+            assert!(!s.stream && !s.cacheable && s.phase == 25, "{}", s.key);
+        }
+        assert!(FEATURES.iter().filter(|s| s.class == D2).all(|s| !s.cacheable));
+    }
+
+    #[test]
+    fn plugin_features_have_their_own_setting() {
+        let r = FeatureRef::Plugin { plugin_id: "org.example.x".into() };
+        assert_eq!((r.setting_key().as_str(), r.spec().key), ("plugin:org.example.x", "plugin"));
+        assert_eq!(FeatureRef::Spec(lookup("rubric").unwrap()).setting_key(), "rubric");
+        assert!(lookup("nope").is_none());
+    }
+}

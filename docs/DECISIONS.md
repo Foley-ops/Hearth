@@ -573,3 +573,26 @@ Decision: `ai::probe::probe_model` (guardians only) finds out what one configure
 - **Call log:** `ai::ledger` writes one `ai_call_log` row per attempt. `begin` writes `started` before the provider is reached, so a call is logged even if Hearth stops mid-call; `finish` sets the outcome and tokens. `record` logs what never reached a provider (denials, cache hits, blocks). Rows hold metadata only: actor (`user:`, `plugin:` or `app:`), feature or connected app, data class, provider, model, tokens and outcome. Never prompt text, output or keys.
 - **Tests:** `MockFactory` opens mock providers by provider id.
 Reason: S292. AI_INTEGRATION §4.1 (probe each model; the router offers only models that passed) and §7 (the AI log).
+
+## ADR-091: Every AI feature is registered with its data class, and one pure function decides
+Date: 2026-11-13
+Decision: `ai::features::FEATURES` lists every AI_INTEGRATION §5 feature (44 rows), each with:
+- **Class:** the top of the documented range ("D1–D2" is D2). No feature is D3.
+- **Tier:** small, vision or long.
+- **Needs:** the capabilities it requires (images for photo answers, handwriting and table-of-contents photos; tools for Ask Hearth).
+- **Audience:** guardian (Progress features, messages, compliance, Ask Hearth); adult (planning, materials, grading help, co-op); student (Phase 25).
+- **Cacheable and streaming flags:** D2 and student features are never cached; student features never stream.
+Plus `probe` (D0) and `plugin`. Each plugin is switched by its own setting row, `plugin:<id>`.
+
+Registering a feature does not build it; every feature is off until a guardian turns it on, and student features also per student.
+
+`ai::policy::decide` is pure and runs for every candidate model, in this order:
+1. **On:** the feature is turned on (no row means off).
+2. **Audience:** students reach only student features, only when turned on for them, and only about their own work; guardian features need a guardian; plugin calls come from adults.
+3. **D3:** never to a cloud model, whatever the setting.
+4. **Cloud:** D1/D2 go to a cloud model only when the feature's `allow_cloud_class` covers the class. D0 also goes when the guardian picked that cloud model. Picking a cloud model never unlocks D1 or D2.
+5. **Hosted mode:** no D2 to a cloud model until a separate parental-consent flow exists (§6, COPPA).
+6. **Capabilities:** the model must be probed and cover the feature's needs.
+
+A call's class can raise the feature's class, never lower it. `save_setting` refuses D3 and non-guardians. A "D3" written by hand still reads as local only. Each denial has a call-log outcome (`denied_…`) and a plain-words message; who-may-ask denials are Forbidden, the rest Unavailable.
+Reason: S293. AI_INTEGRATION §2 (data classes, cloud per feature "never globally by accident") and non-negotiables 11–14. The hosted consent flow is a human and legal item in DEFERRED.md.
