@@ -1,0 +1,54 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "outing_plan input: the place (typed by the guardian), when it is as a label, the chosen students (first name, grade, age), the household's reading books (title and authors) and subjects as refs; never reading notes, book text or any id",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["place", "when", "students", "books", "subjects"],
+  "properties": {
+    "place": { "type": "string", "minLength": 2, "maxLength": 120 },
+    "when": { "type": "string", "minLength": 1, "maxLength": 60 },
+    "students": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 4,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["ref", "name", "grade", "age"],
+        "properties": {
+          "ref": { "type": "string", "pattern": "^s[0-9]+$" },
+          "name": { "type": "string", "maxLength": 120 },
+          "grade": { "type": "string", "maxLength": 40 },
+          "age": { "type": "integer", "minimum": 0, "maximum": 120 }
+        }
+      }
+    },
+    "books": {
+      "type": "array",
+      "maxItems": 40,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["ref", "title"],
+        "properties": {
+          "ref": { "type": "string", "pattern": "^k[0-9]+$" },
+          "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "authors": { "type": "string", "maxLength": 200 }
+        }
+      }
+    },
+    "subjects": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["ref", "name"],
+        "properties": {
+          "ref": { "type": "string", "pattern": "^sj[0-9]+$" },
+          "name": { "type": "string", "maxLength": 60 }
+        }
+      }
+    }
+  }
+}

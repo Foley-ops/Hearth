@@ -1,0 +1,16 @@
+{
+  "json": {
+    "title": "Natural history museum visit",
+    "goals": [
+      "Name three kinds of fossils and where they were found",
+      "Sketch one skeleton and label its parts"
+    ],
+    "prepReading": [
+      { "book": "k1", "why": "A sea story to compare with the ocean fossils hall." },
+      { "topic": "A picture book about fossils", "why": "Background before the visit." }
+    ],
+    "narrationPrompt": "Tell what you saw first, what surprised you, and one question you still have.",
+    "portfolioCaption": "Our visit to the natural history museum: what we saw in the fossils hall, and a skeleton sketch to add.",
+    "subject": "sj1"
+  }
+}

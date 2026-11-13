@@ -16,7 +16,7 @@ export function planTarget(monday: string, today: string): string {
 
 /** "Plan with AI" in the week planner's side column: drafts next week's blocks as a diff the
  * guardian accepts or discards here (S322), and opens the planning forms (a project, S324; a unit
- * study, S325).
+ * study, S325; an outing, S326).
  * Renders nothing unless one of these features is on for this person, so the planner is unchanged
  * when AI is off. */
 export function PlanWithAi({
@@ -35,7 +35,8 @@ export function PlanWithAi({
   const weekPlan = isOn('week_plan');
   const project = isOn('project_plan');
   const unit = isOn('unit_study');
-  if (!weekPlan && !project && !unit) return null;
+  const outing = isOn('outing_plan');
+  if (!weekPlan && !project && !unit && !outing) return null;
   const target = planTarget(monday, today);
   return (
     <Card title={t('week.planWithAi')}>
@@ -58,6 +59,13 @@ export function PlanWithAi({
           <div>
             <Button size="small" onClick={() => setForm('unit')}>
               {t('week.unitStudyAI')}
+            </Button>
+          </div>
+        )}
+        {outing && (
+          <div>
+            <Button size="small" onClick={() => setForm('outing')}>
+              {t('week.outingAI')}
             </Button>
           </div>
         )}

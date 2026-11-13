@@ -432,3 +432,45 @@ test('inbox: a batch left alone in its group shows its summary once', async () =
   expect(within(card).getAllByText('Weekly Math 5 blocks')).toHaveLength(1);
   expect(within(card).getByText('Schedule changes: 1')).toBeInTheDocument();
 });
+
+test('inbox: an outing’s portfolio page says it is for after the outing', async () => {
+  signedInGuardian({
+    'draft.list': [
+      draft({
+        id: 'p1',
+        featureKey: 'outing_plan',
+        targetType: 'portfolio',
+        promptVersion: 'outing_plan@1',
+        payload: {
+          op: 'create',
+          data: {
+            studentId: 'eli',
+            sourceType: 'note',
+            onDate: '2026-11-20',
+            caption: 'Our visit to the museum: what we saw and learned.',
+          },
+          meta: { summary: 'Portfolio page: Museum, Fri Nov 20', afterDate: '2026-11-20' },
+        },
+      }),
+      draft({
+        id: 'p2',
+        featureKey: 'outing_plan',
+        targetType: 'portfolio',
+        promptVersion: 'outing_plan@1',
+        payload: {
+          op: 'create',
+          data: { studentId: 'june', sourceType: 'note', onDate: '2026-11-10', caption: 'Our visit to the farm.' },
+          meta: { summary: 'Portfolio page: Farm, Tue Nov 10' },
+        },
+      }),
+    ],
+  });
+  const { container } = renderAt(<DraftsInbox names={names} />);
+  const list = await screen.findByRole('list', { name: 'Drafts inbox' });
+  const [ahead, past] = within(list).getAllByRole('article');
+  expect(within(ahead).getByText('Our visit to the museum: what we saw and learned.')).toBeInTheDocument();
+  expect(within(ahead).getByText('For after the outing on Nov 20')).toBeInTheDocument();
+  expect(within(past).getByText('Our visit to the farm.')).toBeInTheDocument();
+  expect(within(past).queryByText(/For after the outing/)).toBeNull();
+  expect(await axeViolations(container)).toEqual([]);
+});

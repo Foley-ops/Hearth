@@ -6,9 +6,9 @@ import { AiAction } from '../../components/ai/AiAction';
 import { t } from '../../i18n';
 import { addDays } from '../../lib/time';
 
-/** The planning features started from "Plan with AI" with a form (S324 project, S325 unit study;
- * S326 adds its kind here). */
-export type PlanKind = 'project' | 'unit';
+/** The planning features started from "Plan with AI" with a form (S324 project, S325 unit study,
+ * S326 outing). */
+export type PlanKind = 'project' | 'unit' | 'outing';
 
 /** The longest range a plan may span, after its first day (the server's rule too). */
 const MAX_SPAN_DAYS = 90;
@@ -17,6 +17,16 @@ const MAX_IDEA = 500;
 const MAX_THEME = 200;
 /** A unit study runs 1 to 6 weeks (the server's rule too); two by default. */
 const UNIT_WEEKS = [1, 2, 3, 4, 5, 6];
+const MAX_PLACE = 120;
+/** An outing may be from 30 days ago (a page for a recent one) to a year ahead (the server's rule too). */
+const OUTING_PAST_DAYS = 30;
+const OUTING_AHEAD_DAYS = 365;
+
+const TITLES: Record<PlanKind, string> = {
+  project: 'week.projectTitle',
+  unit: 'week.unitTitle',
+  outing: 'week.outingTitle',
+};
 
 /** A household book as `book.list` returns it (only what the form shows). */
 interface BookOption {
@@ -78,15 +88,13 @@ export function PlanDialog({
   return (
     <Dialog
       open
-      title={kind === 'project' ? t('week.projectTitle') : t('week.unitTitle')}
+      title={t(TITLES[kind])}
       onClose={onClose}
       actions={<Button onClick={onClose}>{t('common.close')}</Button>}
     >
-      {kind === 'project' ? (
-        <ProjectFields monday={monday} today={today} students={students} />
-      ) : (
-        <UnitFields students={students} />
-      )}
+      {kind === 'project' && <ProjectFields monday={monday} today={today} students={students} />}
+      {kind === 'unit' && <UnitFields students={students} />}
+      {kind === 'outing' && <OutingFields monday={monday} today={today} students={students} />}
     </Dialog>
   );
 }
@@ -183,6 +191,47 @@ function UnitFields({ students }: { students: Student[] }) {
         feature="unit_study"
         input={{ ...topic, studentIds: picker.studentIds, weeks }}
         label={t('week.unitGo')}
+        variant="primary"
+        size="normal"
+        disabled={!ready}
+      />
+    </div>
+  );
+}
+
+/** An outing: where, the day and the students going (S326). The plan and a portfolio page per
+ * student wait in the drafts inbox. */
+function OutingFields({ monday, today, students }: { monday: string; today: string; students: Student[] }) {
+  const picker = useStudentPicker(students);
+  const [place, setPlace] = useState('');
+  const [on, setOn] = useState(monday);
+  const min = addDays(today, -OUTING_PAST_DAYS);
+  const max = addDays(today, OUTING_AHEAD_DAYS);
+  const onError = on && (on < min || on > max) ? t('week.outingDateError') : undefined;
+  const ready = place.trim().length >= 2 && !!on && !onError && picker.ok;
+  return (
+    <div className="stack">
+      <p className="small muted">{t('week.outingHint')}</p>
+      <Field
+        label={t('week.outingPlace')}
+        value={place}
+        maxLength={MAX_PLACE}
+        onChange={(e) => setPlace(e.target.value)}
+      />
+      <Field
+        label={t('week.outingDate')}
+        type="date"
+        value={on}
+        min={min}
+        max={max}
+        onChange={(e) => setOn(e.target.value)}
+        error={onError}
+      />
+      {picker.field}
+      <AiAction
+        feature="outing_plan"
+        input={{ place: place.trim(), on, studentIds: picker.studentIds }}
+        label={t('week.outingGo')}
         variant="primary"
         size="normal"
         disabled={!ready}

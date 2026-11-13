@@ -4,6 +4,7 @@ import type { ApiError } from '../../api/call';
 import { useCommand, useMutationCommand } from '../../api/hooks';
 import { Button, Card, Dialog, EmptyState, Pill, TextAreaField, useToast } from '../../components';
 import { has, t } from '../../i18n';
+import { shortDate } from '../../lib/time';
 
 export interface DraftView {
   id: string;
@@ -95,6 +96,8 @@ interface Meta {
   summary?: string;
   warnings?: string[];
   unstructured?: boolean;
+  /** A page for an outing still ahead: for after the outing on this day (`YYYY-MM-DD`, S326). */
+  afterDate?: string;
 }
 
 const metaOf = (d: DraftView): Meta => (d.payload?.meta ?? {}) as Meta;
@@ -211,6 +214,9 @@ export function DraftsInbox({ names }: { names?: Names }) {
                       </Pill>
                     ))}
                     {m.unstructured && <Pill tone="neutral">{t('drafts.plainText')}</Pill>}
+                    {m.afterDate && /^\d{4}-\d{2}-\d{2}$/.test(m.afterDate) && (
+                      <Pill tone="warn">{t('drafts.afterOuting', { date: shortDate(m.afterDate) })}</Pill>
+                    )}
                   </div>
                   {diff ? (
                     <p>

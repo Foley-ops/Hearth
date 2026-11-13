@@ -55,6 +55,7 @@ pub mod common;
 pub mod evidence;
 pub mod flag_explainer;
 pub mod mastery_review;
+pub mod outing_plan;
 pub mod overnight;
 pub mod plan;
 pub mod project_plan;
@@ -237,6 +238,7 @@ pub static CATALOG: &[&'static dyn AiFeature] = &[
     &catch_up_plan::CatchUpPlan,          // S323
     &project_plan::ProjectPlan,           // S324
     &unit_study::UnitStudy,               // S325
+    &outing_plan::OutingPlan,             // S326
 ];
 
 #[cfg(test)]

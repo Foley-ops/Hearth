@@ -240,7 +240,14 @@
     "unitWeeks": "Length",
     "unitWeeksOne": "1 week",
     "unitWeeksMany": "{n} weeks",
-    "unitGo": "Draft the unit study (AI)"
+    "unitGo": "Draft the unit study (AI)",
+    "outingAI": "Plan an outing (AI)",
+    "outingTitle": "Plan an outing",
+    "outingHint": "Hearth sends the place, the day, the chosen students' grades and ages (with their names hidden), your reading books' titles and authors (never your reading notes), and your subjects. The plan and a portfolio page for each student wait in the drafts inbox until a guardian accepts them.",
+    "outingPlace": "Where are you going?",
+    "outingDate": "Day of the outing",
+    "outingDateError": "Pick a day from 30 days ago to a year ahead",
+    "outingGo": "Draft the outing plan (AI)"
   },
   "rhythms": {
     "title": "Day rhythms",
@@ -1626,7 +1633,8 @@
     },
     "charts": "Charts",
     "changes": "Schedule changes: {n}",
-    "add": "Add: {what}"
+    "add": "Add: {what}",
+    "afterOuting": "For after the outing on {date}"
   },
   "aiLog": {
     "title": "AI log",

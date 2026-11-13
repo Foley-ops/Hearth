@@ -291,3 +291,64 @@ test('picking a book sends the book instead of the theme', async () => {
     input: { bookId: 'b1', studentIds: ['june'], weeks: 3 },
   });
 });
+
+test('"Plan an outing (AI)" shows only while the outing planner is on', async () => {
+  const off = api(['unit_study'], true);
+  const first = renderAt(
+    <PlanWithAi monday="2026-01-05" today={today} tz={TZ} students={fixtures.students as never} />,
+  );
+  await screen.findByRole('button', { name: 'Build a unit study (AI)' });
+  expect(screen.queryByRole('button', { name: 'Plan an outing (AI)' })).toBeNull();
+  expect(off.some((c) => c.command === 'ai.run')).toBe(false);
+  first.unmount();
+
+  api(['outing_plan'], true);
+  renderAt(<PlanWithAi monday="2026-01-05" today={today} tz={TZ} students={fixtures.students as never} />);
+  await screen.findByRole('button', { name: 'Plan an outing (AI)' });
+  expect(screen.getByText('Plan with AI')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Build a unit study (AI)' })).toBeNull();
+  expect(screen.queryByRole('button', { name: /Draft a plan/ })).toBeNull();
+});
+
+test('the outing form needs a place and sends the place, the day and the students', async () => {
+  const calls = api(['outing_plan'], true, {
+    'ai.run.poll': {
+      seq: 1,
+      done: true,
+      result: { draftIds: ['o1', 'o2', 'o3'], summary: 'Natural history museum visit', status: 'pending' },
+      error: null,
+    },
+  });
+  renderAt(<PlanWithAi monday="2026-01-05" today={today} tz={TZ} students={fixtures.students as never} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Plan an outing (AI)' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Plan an outing' });
+  const go = within(dialog).getByRole('button', { name: 'Draft the outing plan (AI)' });
+  expect(go).toBeDisabled();
+  expect(within(dialog).getByLabelText('Day of the outing')).toHaveValue(target);
+  expect(within(dialog).getByLabelText('Eli')).toBeChecked();
+  expect(within(dialog).getByLabelText('June')).toBeChecked();
+  expect(await axeViolations(dialog)).toEqual([]);
+
+  fireEvent.change(within(dialog).getByLabelText('Where are you going?'), {
+    target: { value: '  Natural history museum ' },
+  });
+  expect(go).toBeEnabled();
+  // A day more than a year ahead, or no student: nothing can run.
+  fireEvent.change(within(dialog).getByLabelText('Day of the outing'), { target: { value: addDays(today, 366) } });
+  expect(go).toBeDisabled();
+  expect(within(dialog).getByText('Pick a day from 30 days ago to a year ahead')).toBeInTheDocument();
+  fireEvent.change(within(dialog).getByLabelText('Day of the outing'), { target: { value: addDays(today, -3) } });
+  expect(go).toBeEnabled();
+  fireEvent.click(within(dialog).getByLabelText('Eli'));
+  fireEvent.click(within(dialog).getByLabelText('June'));
+  expect(go).toBeDisabled();
+  fireEvent.click(within(dialog).getByLabelText('Eli'));
+  expect(calls.some((c) => c.command === 'ai.run')).toBe(false);
+
+  fireEvent.click(go);
+  await within(dialog).findByText(/Draft ready/);
+  expect(calls.find((c) => c.command === 'ai.run')?.payload).toEqual({
+    feature: 'outing_plan',
+    input: { place: 'Natural history museum', on: addDays(today, -3), studentIds: ['eli'] },
+  });
+});

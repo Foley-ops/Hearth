@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, answer IDEA.md questions 1–10 and IDEA_ADDENDUM.md questions 11–15.
 
-**Current step:** S325
+**Current step:** S326
 
 ## Starting point (S233)
 
@@ -297,7 +297,7 @@ New deferrals this plan will need (logged when their steps run): the maintainers
 - [x] S322 · Week plan draft — 6d307ba
 - [x] S323 · Catch-up plan — d567f29
 - [x] S324 · Project planner — 8327a43
-- [ ] S325 · Unit study builder
+- [x] S325 · Unit study builder — 7617617
 - [ ] S326 · Outing planner
 - [ ] S327 · Practice sets
 - [ ] S328 · Spaced review quizzes
@@ -571,3 +571,5 @@ A review workflow checked Phase 23 (the MCP server, S303–S314). There was one 
 - S325: The unit study sends at most 8 of the chosen students' courses (the first student's first, by title) and each course's latest 12 units; a family with more courses gets no unit links for the rest, silently. Saying so in the dialog, or letting the guardian pick the courses, would make it plain.
 - S325: The server accepts any household book for a unit study (title and authors only), while the dialog lists only reading books; a textbook's title would work too if a later screen offers it.
 - S325: When a unit-linked activity goes to two or more students, the drafts inbox shows one line per lesson draft with the same title ("Scale a ship") and no student, so the guardian can't tell them apart before accepting. Showing the student's name on `lessons`/`create` draft lines (or a per-draft `meta.summary` the inbox reads for non-batch drafts) would make it plain.
+- S326: The outing planner drafts one portfolio page per student with the same caption, and the drafts inbox shows each page's caption with no student (as with S325's lesson drafts), so the guardian can't tell whose page is whose before accepting. Showing the student's name on `portfolio`/`create` draft lines would make it plain.
+- S326: `portfolio.star` accepts any `onDate`, so a page for an outing still ahead can be filed before the outing if the guardian accepts it early; the inbox says "For after the outing on …" but accept doesn't refuse it (planning C16 chose no new accept rule). Hiding the Accept button until `meta.afterDate` has passed, or refusing a future-dated AI note page, would close it.
