@@ -396,3 +396,11 @@ Decision: The units of a book are those the existing projection uses: its sectio
 - B2 starts at the textbook's start week, or the first week with a unit done. Planned is pace × weeks, capped at the total; done is units marked done by each week's end. A unit done before events were kept counts from the first week. "Behind by" is planned minus done now, also in weeks of planned pace. The projection uses the median of the last 6 weeks' done counts as "likely", the 75th percentile as "early" and the 25th as "late" (none when that is zero). There is no projection before any dated progress or once the book is finished.
 - B3 is the share of auto-checked problems right on the first try, per unit, banded strong (≥ 90), solid (≥ 75), shaky (≥ 50) or weak, and gray when there is no data.
 Reason: PROGRESS_ANALYTICS §3 and the Progress mockup. Every number can be recomputed from stored events.
+
+## ADR-073: Grade metric definitions
+Date: 2026-11-12
+Decision: A graded item's percent is score / max (the grade's max, or else the assignment's points). A mastery level 1–4 maps to 25/50/75/100% for plotting only, and the item is marked `mapped`. Complete/incomplete grades carry no level and are left out of the grade charts and flags. A category maps by keyword to test (test, quiz, exam, assessment, midterm, final), project (project, lab, essay, report, presentation) or practice (everything else); that sets the mark's shape.
+- C1 lists a course's items in date order, with an EWMA (λ = 0.3, starting at the first item) and a baseline band of mean ± 2σ from the first 8 items. The caller passes the term's items, so the baseline restarts each term.
+- C2 averages practice and test percents per week over the last 8 weeks.
+- C3 compares first-try accuracy on auto-checked problems with and without the hint tutor, per course.
+Reason: PROGRESS_ANALYTICS §3–§4. Mapping mastery to percent is only for drawing and is labeled, so a level never poses as a score.
