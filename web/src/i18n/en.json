@@ -76,7 +76,8 @@
     "export": "Export / Import",
     "packs": "Packs",
     "comingSoon": "This section arrives in a later build step.",
-    "courses": "Courses"
+    "courses": "Courses",
+    "privacy": "Privacy"
   },
   "students": {
     "title": "Students",
@@ -1091,5 +1092,22 @@
     "intro": "Sign up as a parent or guardian. You add your children yourself; students never sign up.",
     "prompt": "New here?",
     "link": "Create a household"
+  },
+  "privacy": {
+    "consentsTitle": "What you agreed to",
+    "consentsBody": "Hearth keeps a record each time you agree to something on behalf of your household or a child.",
+    "none": "Nothing recorded yet.",
+    "when": "{date} · version {version}",
+    "kind_account": "Created the household account (privacy notice)",
+    "kind_student_account": "Created a student account for your child",
+    "kind_community_conduct": "Joined the community (code of conduct)",
+    "kind_plugin_capabilities": "Gave a code plugin permissions",
+    "downloadTitle": "Download all your data",
+    "downloadBody": "Everything your household has in Hearth, in open formats (JSON plus your files).",
+    "download": "Download everything",
+    "deleteTitle": "Delete your household",
+    "deleteBody": "This removes every record and file for your household and your children from this Hearth. It cannot be undone. Download your data first if you may want it.",
+    "typeName": "Type “{name}” to confirm",
+    "delete": "Delete everything"
   }
 }

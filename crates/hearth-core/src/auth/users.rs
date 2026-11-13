@@ -146,7 +146,10 @@ async fn create_household_guardian(pool: &Pool, s: SetupGuardian, event: &str) -
         .execute(pool)
         .await?;
     let user = get(pool, &id).await?;
-    audit::record(pool, Some(&user.actor()?), event, &h.id, serde_json::json!({})).await?;
+    let actor = user.actor()?;
+    audit::record(pool, Some(&actor), event, &h.id, serde_json::json!({})).await?;
+    crate::privacy::record(pool, &actor, "account", crate::privacy::PRIVACY_VERSION, None, serde_json::json!({}))
+        .await?;
     Ok((h, user))
 }
 

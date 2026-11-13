@@ -114,6 +114,8 @@ async fn sign_in(ctx: Ctx, v: Value) -> CoreResult<Value> {
     hearth_core::settings::set(ctx.pool(), &key(&actor.household_id), &s).await?;
     let conduct = json!({ "conduct": CONDUCT_VERSION });
     hearth_core::audit::record(ctx.pool(), Some(&actor), "community.signIn", s.user_id(), conduct).await?;
+    let who = json!({ "userId": s.user_id() });
+    hearth_core::privacy::record(ctx.pool(), &actor, "community_conduct", CONDUCT_VERSION, None, who).await?;
     let first = format!("{FIRST_SEEN_PREFIX}{}", actor.household_id);
     if hearth_core::settings::get::<String>(ctx.pool(), &first).await?.is_none() {
         hearth_core::settings::set(ctx.pool(), &first, &hearth_core::time::now_iso()).await?;

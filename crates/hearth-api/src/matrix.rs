@@ -242,6 +242,9 @@ pub const ROWS: &[Row] = &[
     ),
     ("community.removeMember", r#"{"roomId":"!coop:hearth.test","userId":"@bo:hearth.test"}"#, [A, D, D, D]),
     ("community.takeDown", r#"{"roomId":"!coop:hearth.test","eventId":"$e1"}"#, [A, D, D, D]),
+    // privacy
+    ("privacy.consents", "{}", [A, D, D, D]),
+    ("privacy.deleteHousehold", r#"{"confirm":"not the name"}"#, [A, D, D, D]),
     // content packs
     ("codeplugin.inspect", r#"{"dataBase64":"bm90IGEgemlw"}"#, [A, D, D, D]),
     ("codeplugin.install", r#"{"dataBase64":"bm90IGEgemlw","approved":[]}"#, [A, D, D, D]),

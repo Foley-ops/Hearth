@@ -30,7 +30,11 @@ async fn inspect(_ctx: Ctx, v: Value) -> CoreResult<Value> {
 async fn install(ctx: Ctx, v: Value) -> CoreResult<Value> {
     let actor = ctx.actor()?.clone();
     let r: FileReq = parse(v)?;
-    ok(cp::install(ctx.pool(), &ctx.blobs()?, &actor, &bytes(&r.data_base64)?, &r.approved).await?)
+    let view = cp::install(ctx.pool(), &ctx.blobs()?, &actor, &bytes(&r.data_base64)?, &r.approved).await?;
+    let detail = json!({ "plugin": view.id, "version": view.version, "granted": r.approved });
+    hearth_core::privacy::record(ctx.pool(), &actor, "plugin_capabilities", &view.version, Some(&view.id), detail)
+        .await?;
+    ok(view)
 }
 
 async fn list(ctx: Ctx, _: Value) -> CoreResult<Value> {

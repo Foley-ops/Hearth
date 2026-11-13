@@ -23,6 +23,10 @@ pub fn rule(table: &str, has_household_id: bool) -> Result<Option<String>, Strin
     if SHARED.contains(&table) {
         return Ok(None);
     }
+    if table == "audit_log" {
+        // Rows from before audit_log had household_id are matched by their user.
+        return Ok(Some("(household_id=?1 OR user_id IN (SELECT id FROM app_user WHERE household_id=?1))".into()));
+    }
     if has_household_id {
         return Ok(Some("household_id=?1".into()));
     }
@@ -34,7 +38,6 @@ pub fn rule(table: &str, has_household_id: bool) -> Result<Option<String>, Strin
             format!("student_id IN {STUDENTS}")
         }
         "assignment_item" => format!("assignment_id IN (SELECT id FROM assignment WHERE student_id IN {STUDENTS})"),
-        "audit_log" => "user_id IN (SELECT id FROM app_user WHERE household_id=?1)".into(),
         "block_exception" | "block_lane" => "block_id IN (SELECT id FROM schedule_block WHERE household_id=?1)".into(),
         "comment" => "author_id IN (SELECT id FROM app_user WHERE household_id=?1)".into(),
         "comprehension_check" | "reading_session" => {

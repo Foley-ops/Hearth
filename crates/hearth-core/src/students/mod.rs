@@ -104,6 +104,7 @@ async fn next_color(pool: &Pool, household_id: &str) -> CoreResult<String> {
 }
 
 pub async fn create(pool: &Pool, actor: &Actor, s: NewStudent) -> CoreResult<Student> {
+    actor.require_guardian()?;
     let household_id = actor.household_id.as_str();
     let color = match s.color {
         Some(c) => c,
@@ -133,6 +134,15 @@ pub async fn create(pool: &Pool, actor: &Actor, s: NewStudent) -> CoreResult<Stu
     .await?;
     audit::record(pool, Some(actor), "student.create", &id, serde_json::json!({ "name": s.display_name.trim() }))
         .await?;
+    crate::privacy::record(
+        pool,
+        actor,
+        "student_account",
+        crate::privacy::PRIVACY_VERSION,
+        Some(&id),
+        serde_json::json!({}),
+    )
+    .await?;
     let created = get(pool, &id).await?;
     crate::categories::ensure_student_category(pool, &created).await?;
     Ok(created)

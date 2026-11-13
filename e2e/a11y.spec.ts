@@ -82,6 +82,7 @@ for (const [label, viewport] of Object.entries(VIEWPORTS)) {
       '/settings/backup',
       '/settings/export',
       '/settings/calendars',
+      '/settings/privacy',
       '/community',
       '/plugins',
       '/no-such-page',

@@ -1,5 +1,7 @@
 CREATE INDEX assessment_attempt_student ON assessment_attempt(student_id, started_at);
+CREATE INDEX audit_log_household ON audit_log(household_id);
 CREATE UNIQUE INDEX block_lane_uq ON block_lane(block_id, IFNULL(student_id, ''));
+CREATE INDEX consent_household ON consent(household_id, granted_at);
 CREATE INDEX external_result_student ON external_result(student_id, taken_on);
 CREATE UNIQUE INDEX household_signin_code ON household(signin_code);
 CREATE INDEX note_student ON note(student_id, on_date);
@@ -44,7 +46,7 @@ CREATE TABLE attachment (id TEXT PRIMARY KEY, household_id TEXT NOT NULL REFEREN
   owner_type TEXT NOT NULL, owner_id TEXT NOT NULL, blob_hash TEXT NOT NULL, mime TEXT NOT NULL,
   bytes INTEGER NOT NULL, original_name TEXT, created_at TEXT NOT NULL);
 CREATE TABLE audit_log (id TEXT PRIMARY KEY, at TEXT NOT NULL, user_id TEXT, action TEXT NOT NULL,
-  target TEXT, detail_json TEXT);
+  target TEXT, detail_json TEXT, household_id TEXT);
 CREATE TABLE block_category (id TEXT PRIMARY KEY, household_id TEXT NOT NULL REFERENCES household(id),
   key TEXT NOT NULL, label TEXT NOT NULL,
   kind TEXT NOT NULL CHECK (kind IN ('academic','together','life','physical','meal','outdoor','enrichment','coop','appointment')),
@@ -75,6 +77,9 @@ CREATE TABLE comprehension_check (id TEXT PRIMARY KEY, reading_entry_id TEXT NOT
   kind TEXT NOT NULL CHECK (kind IN ('questions','narration_audio','narration_text','report')),
   prompt TEXT, submission_id TEXT REFERENCES submission(id),
   status TEXT NOT NULL DEFAULT 'waiting' CHECK (status IN ('waiting','submitted','checked')));
+CREATE TABLE consent (id TEXT PRIMARY KEY, household_id TEXT NOT NULL REFERENCES household(id),
+  kind TEXT NOT NULL, version TEXT NOT NULL, subject_id TEXT, granted_by TEXT, granted_at TEXT NOT NULL,
+  detail_json TEXT NOT NULL DEFAULT '{}');
 CREATE TABLE course (id TEXT PRIMARY KEY, household_id TEXT NOT NULL REFERENCES household(id),
   subject_id TEXT REFERENCES subject(id), title TEXT NOT NULL, grade_band TEXT,
   grading_scheme TEXT NOT NULL CHECK (grading_scheme IN ('weighted','points','letter','mastery4','complete')),

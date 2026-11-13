@@ -8,6 +8,7 @@ import { CoursesSettings } from './CoursesSettings';
 import { ExportImport } from './ExportImport';
 import { RhythmsSettings } from './RhythmsSettings';
 import { ServerSettings } from './ServerSettings';
+import { PrivacySettings } from './PrivacySettings';
 import { StudentsSettings } from './StudentsSettings';
 import { TermsSettings } from './TermsSettings';
 import './settings.css';
@@ -22,6 +23,7 @@ export const SECTIONS: { path: string; key: string }[] = [
   { path: 'server', key: 'settings.server' },
   { path: 'backup', key: 'settings.backup' },
   { path: 'export', key: 'settings.export' },
+  { path: 'privacy', key: 'settings.privacy' },
   { path: 'packs', key: 'settings.packs' },
 ];
 
@@ -52,6 +54,7 @@ export function SettingsPage() {
         <Route path="backup" element={<BackupSettings />} />
         <Route path="server" element={<ServerSettings />} />
         <Route path="calendars" element={<CalendarSettings />} />
+        <Route path="privacy" element={<PrivacySettings />} />
         {SECTIONS.filter(
           (s) =>
             ![
@@ -60,6 +63,7 @@ export function SettingsPage() {
               'courses',
               'categories',
               'rhythms',
+              'privacy',
               'export',
               'backup',
               'server',

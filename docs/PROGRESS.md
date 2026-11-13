@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, fill in the drift checklist from `IDEA.md` §7.
 
-**Current step:** S228
+**Current step:** S229
 
 ## Steps
 
@@ -290,7 +290,7 @@ Update after every step: tick the box, add the commit hash. At each phase gate, 
 
 ### Phase 18 — v0.5: hosted mode, adaptive testing, mobile
 
-- [ ] S228 · Multi-tenant hosted mode
+- [x] S228 · Multi-tenant hosted mode — 9653be8
 - [ ] S229 · Privacy controls
 - [ ] S230 · Adaptive assessment
 - [ ] S231 · Mobile builds

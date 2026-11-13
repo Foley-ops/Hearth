@@ -27,6 +27,7 @@ pub mod notes;
 pub mod pdf;
 pub mod plugins;
 pub mod portfolio;
+pub mod privacy;
 pub mod programs;
 pub mod scheduler;
 pub mod settings;

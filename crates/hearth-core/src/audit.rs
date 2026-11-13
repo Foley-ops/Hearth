@@ -10,15 +10,18 @@ use crate::time::now_iso;
 
 /// Write one audit row. `actor` is `None` for system actions (first-run setup, feed sync).
 pub async fn record(pool: &Pool, actor: Option<&Actor>, action: &str, target: &str, detail: Value) -> CoreResult<()> {
-    sqlx::query("INSERT INTO audit_log (id, at, user_id, action, target, detail_json) VALUES (?,?,?,?,?,?)")
-        .bind(new_id())
-        .bind(now_iso())
-        .bind(actor.map(|a| a.user_id.clone()))
-        .bind(action)
-        .bind(target)
-        .bind(detail.to_string())
-        .execute(pool)
-        .await?;
+    sqlx::query(
+        "INSERT INTO audit_log (id, at, user_id, household_id, action, target, detail_json) VALUES (?,?,?,?,?,?,?)",
+    )
+    .bind(new_id())
+    .bind(now_iso())
+    .bind(actor.map(|a| a.user_id.clone()))
+    .bind(actor.map(|a| a.household_id.clone()))
+    .bind(action)
+    .bind(target)
+    .bind(detail.to_string())
+    .execute(pool)
+    .await?;
     Ok(())
 }
 
