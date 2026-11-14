@@ -12,6 +12,8 @@ import { TypedEditor } from './TypedEditor';
 import { PhotoButton, Thumbs, uploadPhoto } from './Uploads';
 import { Recorder } from './Recorder';
 import { useActiveTime } from './useActiveTime';
+import { HelperPanel, whyText } from './helpers/HelperPanel';
+import { useTutorStatus } from './helpers/useTutor';
 
 export interface SubmissionDetail {
   id: string;
@@ -40,11 +42,19 @@ const STATUS: Record<string, [string, Tone]> = {
 
 const ANSWER_MODES = ['answer', 'answer_photo'];
 const PHOTO_MODES = ['photo', 'answer_photo', 'upload'];
+/** Answer modes the hint tutor helps with (problems with answers). */
+const HINT_MODES = ['answer', 'answer_photo', 'photo'];
+
+/** The one helper panel open on this page (S351 adds the coach, S352 word help and the quiz). */
+type OpenHelper = { kind: 'hint'; itemId: string };
 
 export function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
   const params = useParams();
   const id = assignmentId ?? params.assignmentId ?? '';
-  const { me } = useStudent();
+  const { me, layout } = useStudent();
+  // The younger layout never shows the AI helpers (they're off in younger-student mode anyway).
+  const helper = useTutorStatus(id, layout !== 'young' && !!id);
+  const [open, setOpen] = useState<OpenHelper | null>(null);
   const qc = useQueryClient();
   const toast = useToast();
   const draft = useCommand<SubmissionDetail>('submission.getOrCreateDraft', { assignmentId: id });
@@ -109,8 +119,23 @@ export function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
   const today = todayIn(me.household.timezone);
   const due =
     a.dueDate === today ? t('student.dueToday') : a.dueDate ? t('portal.due', { date: shortDate(a.dueDate) }) : '';
+  const hint = layout !== 'young' && HINT_MODES.includes(a.answerMode) ? helper.data?.hintTutor : null;
+  const hintFor = (itemId: string) => hint?.items.find((i) => i.itemId === itemId);
+  const openItem = open?.kind === 'hint' ? hintFor(open.itemId) : undefined;
+  const panel =
+    hint && openItem ? (
+      <HelperPanel
+        key={openItem.itemId}
+        assignmentId={id}
+        feature="hint_tutor"
+        offer={hint}
+        item={openItem}
+        session={helper.data?.sessions.find((s) => s.feature === 'hint_tutor' && !s.ended)}
+        onClose={() => setOpen(null)}
+      />
+    ) : null;
 
-  return (
+  const card = (
     <Card as="section" className="assignment-card">
       <div className="card-head">
         <div className="titles" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
@@ -153,6 +178,11 @@ export function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
             <h2>{t('student.exercises')}</h2>
             <span className="small muted">{t(`student.mode_${a.answerMode}`)}</span>
           </div>
+          {hint && !hint.on && (
+            <p className="small muted helper-off">
+              <Pill tone="primary">{t('helper.label')}</Pill> {whyText(hint.why)}
+            </p>
+          )}
           <div
             className="table-wrap"
             tabIndex={0}
@@ -166,6 +196,7 @@ export function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
                   {answerMode && <th scope="col">{t('student.finalAnswer')}</th>}
                   {photoMode && <th scope="col">{t('student.work')}</th>}
                   {sub.selfCheck === 'checking' && <th scope="col">{t('student.fixed')}</th>}
+                  {hint?.on && <th scope="col">{t('helper.hint')}</th>}
                 </tr>
               </thead>
               <tbody>
@@ -212,6 +243,16 @@ export function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
                         </label>
                       </td>
                     )}
+                    {hint?.on && (
+                      <td>
+                        <HintButton
+                          label={item.label}
+                          offer={hintFor(item.id)}
+                          pressed={open?.itemId === item.id}
+                          onOpen={() => setOpen({ kind: 'hint', itemId: item.id })}
+                        />
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>
@@ -252,5 +293,54 @@ export function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
         </span>
       </div>
     </Card>
+  );
+  if (!panel) return card;
+  // Desktop: the helper beside the work, as in the StudentWeb mockup's right column. Tablet and
+  // phone: under it (the panel scrolls itself into view).
+  if (layout === 'desktop') {
+    return (
+      <div className="portal-grid helper-grid">
+        {card}
+        <aside className="helper-aside">{panel}</aside>
+      </div>
+    );
+  }
+  return (
+    <>
+      {card}
+      {panel}
+    </>
+  );
+}
+
+/** "Hint" on a problem's row: off when the guardian has no answer for it or its hints are used. */
+function HintButton({
+  label,
+  offer,
+  pressed,
+  onOpen,
+}: {
+  label: string;
+  offer?: { hasKey: boolean; hintsLeft: number };
+  pressed: boolean;
+  onOpen(): void;
+}) {
+  const why = !offer?.hasKey
+    ? t('helper.noKey', { label })
+    : offer.hintsLeft <= 0
+      ? t('helper.noHintsLeft', { label })
+      : undefined;
+  return (
+    <Button
+      size="small"
+      className="hint-btn"
+      aria-label={t('helper.hintFor', { label })}
+      aria-pressed={pressed}
+      disabled={!!why}
+      title={why}
+      onClick={onOpen}
+    >
+      {t('helper.hint')}
+    </Button>
   );
 }

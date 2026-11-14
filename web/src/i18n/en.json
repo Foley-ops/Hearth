@@ -1947,7 +1947,15 @@
     "outcome_denied_turned_in": "Refused: work already turned in",
     "outcome_denied_wrong_kind": "Refused: the helper doesn't fit this work",
     "outcome_denied_daily_minutes": "Refused: daily time used",
-    "outcome_denied_not_available": "Refused: helper not set up"
+    "outcome_denied_not_available": "Refused: helper not set up",
+    "outcome_blocked_answer": "Blocked: gave the answer",
+    "outcome_blocked_worked": "Blocked: worked the problem",
+    "outcome_blocked_long": "Blocked: too long",
+    "outcome_blocked_name": "Blocked: used a name",
+    "outcome_blocked_unreadable": "Blocked: written in a form Hearth can't check",
+    "outcome_denied_hint_cap": "Refused: hints used up",
+    "outcome_denied_no_key": "Refused: no answer for that problem",
+    "outcome_denied_student_off": "Refused: not on for this student"
   },
   "ai": {
     "working": "Writing a draft…",
@@ -2001,5 +2009,29 @@
     "noPrivate": "Say what you did and for how long, not grades, health or behavior notes.",
     "local": "Your recording is turned into text on this Hearth and deleted. Only the words go to the AI model.",
     "tooLong": "Keep it under 2 minutes."
+  },
+  "helper": {
+    "label": "AI helper",
+    "hint": "Hint",
+    "hintFor": "Get a hint for {label}",
+    "titleHint": "Hints for {label}",
+    "intro": "The helper gives hints, not answers. Your parent can read this conversation.",
+    "conversation": "Conversation with the AI helper",
+    "you": "You",
+    "messageHint": "What have you tried?",
+    "askHint": "Ask for a hint",
+    "thinking": "The helper is thinking…",
+    "hintsLeft": "{n} hints left for {label}",
+    "hintsLeftOne": "1 hint left for {label}",
+    "noHintsLeft": "You've used your hints for {label}. Try your best answer, or ask your parent.",
+    "minutesLeft": "{n} minutes left today",
+    "done": "I'm done",
+    "close": "Close the helper",
+    "offTest": "The helper is off for quizzes and tests.",
+    "offAssessment": "The helper is off while you're taking an assessment.",
+    "offTurnedIn": "This work is turned in.",
+    "offHere": "Your parent turned the helper off for this work.",
+    "outOfTime": "You've used your helper time for today.",
+    "noKey": "The helper can't help with {label} yet."
   }
 }

@@ -118,6 +118,7 @@ fn engine_result(h: Heard) -> AiResult {
         provenance: h.provenance,
         cached: false,
         repaired: false,
+        log_id: None,
     }
 }
 

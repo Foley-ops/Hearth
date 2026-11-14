@@ -853,14 +853,25 @@ async fn only_the_student_on_her_own_work() {
     let (_, other) = crate::testutil::guardian(&t.pool).await;
     let zed = Actor { role: Role::Student, student_id: Some("zed".into()), ..other };
     assert!(matches!(status(&t.pool, &t.gw, &zed, &t.answers.row.id, now()).await, Err(CoreError::NotFound(_))));
-    // Past the gate, nothing answers yet (S350 ships the hint tutor).
+    // Past the gate, a hint needs a message and a problem (S350); the coach answers from S351.
     let asked = AskInput {
         assignment_id: t.answers.row.id.clone(),
         feature: "hint_tutor".into(),
         item_id: None,
         message: None,
     };
-    assert!(matches!(ask(&t.pool, &t.gw, &t.eli_actor(), asked, now()).await, Err(CoreError::Unavailable(_))));
+    let e = ask(&t.pool, &t.gw, &t.eli_actor(), asked.clone(), now()).await;
+    assert!(matches!(e, Err(CoreError::Invalid { ref field, .. }) if field == "message"), "{e:?}");
+    let e = ask(&t.pool, &t.gw, &t.eli_actor(), AskInput { message: Some("help".into()), ..asked }, now()).await;
+    assert!(matches!(e, Err(CoreError::Invalid { ref field, .. }) if field == "itemId"), "{e:?}");
+    t.on(&t.eli, "writing_coach").await;
+    let coach = AskInput {
+        assignment_id: t.typed.row.id.clone(),
+        feature: "writing_coach".into(),
+        item_id: None,
+        message: None,
+    };
+    assert!(matches!(ask(&t.pool, &t.gw, &t.eli_actor(), coach, now()).await, Err(CoreError::Unavailable(_))));
     let bad =
         AskInput { assignment_id: t.answers.row.id.clone(), feature: "word_help".into(), item_id: None, message: None };
     assert!(matches!(ask(&t.pool, &t.gw, &t.eli_actor(), bad, now()).await, Err(CoreError::Invalid { .. })));
@@ -888,8 +899,8 @@ async fn hidden_without_a_usable_model() {
         .unwrap();
     t.model("http://localhost:11435/v1", Some(probed())).await;
     assert!(t.status(&t.answers).await.hint_tutor.is_some_and(|h| h.offer.on), "a probed local model");
-    // Not shipped: the builtin library has no hint tutor template yet.
-    t.gw.set_prompts(PromptLibrary::builtin().unwrap());
+    // Not shipped: a library without the hint tutor's template.
+    t.gw.set_prompts(PromptLibrary::default());
     assert!(t.status(&t.answers).await.hint_tutor.is_none());
     assert_eq!(t.refused("hint_tutor", &t.answers).await, Some(Refusal::NotAvailable));
 }

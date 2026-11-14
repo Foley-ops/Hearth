@@ -610,3 +610,71 @@ fieldset.choices label {
   color: var(--student-amber-solid);
   font-size: 1.75rem;
 }
+
+/* AI helpers (S350): the panel beside the work on desktop, under it on tablet and phone. */
+.helper-aside {
+  position: sticky;
+  top: 16px;
+}
+.helper-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.helper-panel .helper-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.helper-panel h2 {
+  margin: 0;
+  font-size: 18px;
+}
+.helper-panel p {
+  margin: 0;
+}
+.helper-log {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.helper-log li {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 12px;
+  border-radius: var(--radius-button);
+  background: var(--color-ground);
+  max-width: 90%;
+  overflow-wrap: anywhere;
+}
+.helper-log li.mine {
+  align-self: flex-end;
+  background: var(--color-primary-tint);
+}
+.helper-log .who {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--color-text2);
+}
+.helper-panel textarea {
+  min-height: 88px;
+}
+.helper-panel .btn {
+  min-height: 44px;
+}
+.helper-off {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+/* Touch layouts: every helper target at least 44 × 44 px (UI_SPEC accessibility). */
+.student-app:not(.desktop) .hint-btn {
+  min-height: 44px;
+  min-width: 44px;
+}

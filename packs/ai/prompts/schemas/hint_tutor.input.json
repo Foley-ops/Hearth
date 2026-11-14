@@ -1,0 +1,19 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "hint_tutor input: the student's grade, where the problem is (titles), the problem's number, the guardian's private answer for it, the student's saved answer, this problem's conversation so far, the new message and which hint this is (all strings; code cuts each to its length)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["grade", "course", "section", "problem", "answerKey", "studentAnswer", "conversation", "message", "hintNumber", "hintCap"],
+  "properties": {
+    "grade": { "type": "string", "minLength": 1, "maxLength": 40 },
+    "course": { "type": "string", "minLength": 1, "maxLength": 200 },
+    "section": { "type": "string", "minLength": 1, "maxLength": 200 },
+    "problem": { "type": "string", "minLength": 1, "maxLength": 40 },
+    "answerKey": { "type": "string", "minLength": 1, "maxLength": 200 },
+    "studentAnswer": { "type": "string", "minLength": 1, "maxLength": 200 },
+    "conversation": { "type": "string", "minLength": 1, "maxLength": 8000 },
+    "message": { "type": "string", "minLength": 1, "maxLength": 1000 },
+    "hintNumber": { "type": "string", "pattern": "^[0-9]{1,2}$" },
+    "hintCap": { "type": "string", "pattern": "^[0-9]{1,2}$" }
+  }
+}

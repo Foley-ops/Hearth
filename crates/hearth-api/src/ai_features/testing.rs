@@ -142,7 +142,16 @@ impl AiKit {
 
     /// The same with the model at `url` (an https URL is a cloud model) and a cloud allowance.
     pub async fn at(key: &str, url: &str, allow: Option<DataClass>) -> Self {
-        let k = Kit::new().await;
+        Self::on_kit(Kit::new().await, key, url, allow).await
+    }
+
+    /// The same on a hosted Hearth (`server.hosted`), where student work needs the parental
+    /// consent hosted mode lacks (S350).
+    pub async fn hosted(key: &str, url: &str, allow: Option<DataClass>) -> Self {
+        Self::on_kit(Kit::with_config(|c| c.server.hosted = true).await, key, url, allow).await
+    }
+
+    async fn on_kit(k: Kit, key: &str, url: &str, allow: Option<DataClass>) -> Self {
         let provider = install_mock(&k.app, &k.guardian, key, url, allow).await;
         k.app.ai.set_prompts(dummy::library());
         let locality = if url.starts_with("https://") { Locality::Cloud } else { Locality::Local };

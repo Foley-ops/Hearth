@@ -1,11 +1,16 @@
-//! S349: the tutor commands through the API, with the mock model (never a real one). No helper
-//! template ships yet, so every ask is refused before the model; these tests prove who may use
-//! the helpers, that a refusal is logged and stores nothing, and what each reader sees.
+//! The tutor commands through the API, with the mock model (never a real one).
+//!
+//! - S349: who may use the helpers, that a refusal is logged and stores nothing, and what each
+//!   reader sees (every helper is off in the Kit).
+//! - S350 (`hint` below): the hint tutor's answers, what the checker withholds, the caps, and that
+//!   the key never reaches the student.
 
 use hearth_core::CoreError;
 use serde_json::json;
 
 use crate::ai_features::testing::AiKit;
+
+mod hint;
 
 async fn log_rows(a: &AiKit) -> Vec<(String, String, String, Option<String>, String)> {
     sqlx::query_as("SELECT feature_key, data_class, actor, provider_id, outcome FROM ai_call_log ORDER BY rowid")

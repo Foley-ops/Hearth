@@ -1,17 +1,8 @@
 import { screen } from '@testing-library/react';
 import { afterEach, describe, expect, test, vi } from 'vitest';
 import { axeViolations } from '../../test/axe';
-import { mockApi, renderRoutes, studentStatus } from '../../test/render';
+import { mockApi, renderRoutes, setViewport, studentStatus } from '../../test/render';
 import { pickLayout, StudentShell } from './StudentShell';
-
-function setViewport(width: number, coarse = false) {
-  Object.defineProperty(window, 'innerWidth', { configurable: true, value: width });
-  vi.stubGlobal('matchMedia', (q: string) => ({
-    matches: coarse && q.includes('coarse'),
-    addEventListener() {},
-    removeEventListener() {},
-  }));
-}
 
 afterEach(() => vi.unstubAllGlobals());
 

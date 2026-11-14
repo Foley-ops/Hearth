@@ -443,7 +443,7 @@ mod tests {
         .await
         .unwrap();
         assert!(
-            k.guardian("ai.feature.set", json!({ "key": "hint_tutor", "enabled": true })).await.is_err(),
+            k.guardian("ai.feature.set", json!({ "key": "practice_quiz", "enabled": true })).await.is_err(),
             "not shipped yet"
         );
         k.guardian("ai.feature.set", json!({ "key": "rubric", "enabled": false })).await.unwrap();

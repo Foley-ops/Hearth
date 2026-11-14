@@ -316,6 +316,29 @@ pub async fn append(
     withheld: &[Withheld],
     now: UtcTime,
 ) -> CoreResult<SessionRow> {
+    append_with(pool, row, turns, withheld, None, now).await
+}
+
+/// A hint the student saw (the model's, or Hearth's safe hint in place of a blocked one): it counts
+/// toward the problem's cap and, from S354, marks her next try on it as assisted.
+#[derive(Debug, Clone)]
+pub struct HintShown<'a> {
+    pub assignment_id: &'a str,
+    pub problem_label: &'a str,
+    pub item_id: &'a str,
+    pub replaced: bool,
+}
+
+/// [`append`], and in the same transaction the hint shown with these turns (`tutor_hint`, at
+/// `now`, and the session's `hints_used`).
+pub async fn append_with(
+    pool: &Pool,
+    row: &SessionRow,
+    turns: &[Turn],
+    withheld: &[Withheld],
+    hint: Option<&HintShown<'_>>,
+    now: UtcTime,
+) -> CoreResult<SessionRow> {
     let mut tx = pool.begin().await?;
     let (transcript, held, last_at, active): (String, String, Option<String>, i64) =
         sqlx::query_as("SELECT transcript_json, withheld_json, last_at, active_seconds FROM tutor_session WHERE id=?")
@@ -361,6 +384,26 @@ pub async fn append(
     .bind(&row.id)
     .execute(&mut *tx)
     .await?;
+    if let Some(h) = hint {
+        sqlx::query(
+            "INSERT INTO tutor_hint (id, session_id, student_id, assignment_id, problem_label, assignment_item_id, at, replaced)
+             VALUES (?,?,?,?,?,?,?,?)",
+        )
+        .bind(crate::ids::new_id())
+        .bind(&row.id)
+        .bind(&row.student_id)
+        .bind(h.assignment_id)
+        .bind(h.problem_label)
+        .bind(h.item_id)
+        .bind(time::format_iso(now))
+        .bind(h.replaced)
+        .execute(&mut *tx)
+        .await?;
+        sqlx::query("UPDATE tutor_session SET hints_used = hints_used + 1 WHERE id=?")
+            .bind(&row.id)
+            .execute(&mut *tx)
+            .await?;
+    }
     let updated =
         sqlx::query_as(sqlx::AssertSqlSafe(format!("SELECT {STUDENT_COLS} FROM tutor_session ts WHERE ts.id=?")))
             .bind(&row.id)

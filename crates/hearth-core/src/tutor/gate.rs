@@ -58,8 +58,19 @@ pub enum Refusal {
     Assessment,
     TurnedIn,
     WrongKind,
-    Minutes { minutes: i64 },
+    Minutes {
+        minutes: i64,
+    },
     DailyCount,
+    /// The hint tutor's own (S350): every hint for this problem is used.
+    HintCap {
+        label: String,
+        cap: i64,
+    },
+    /// The hint tutor's own (S350): the guardian has no answer for this problem.
+    NoKey {
+        label: String,
+    },
 }
 
 /// The words every switch refusal gives the student.
@@ -80,6 +91,8 @@ impl Refusal {
             Refusal::WrongKind => "denied_wrong_kind",
             Refusal::Minutes { .. } => "denied_daily_minutes",
             Refusal::DailyCount => "denied_daily_count",
+            Refusal::HintCap { .. } => "denied_hint_cap",
+            Refusal::NoKey { .. } => "denied_no_key",
         }
     }
 
@@ -98,6 +111,13 @@ impl Refusal {
                 format!("You've used your helper time for today ({minutes} minutes). Try again tomorrow.")
             }
             Refusal::DailyCount => "You've used this helper a lot today. Try again tomorrow.".into(),
+            Refusal::HintCap { label, cap } => {
+                let hints = if *cap == 1 { "hint".to_string() } else { format!("{cap} hints") };
+                format!("You've used your {hints} for {label}. Try your best answer, or ask your parent.")
+            }
+            Refusal::NoKey { label } => {
+                format!("The helper can't help with {label} yet. Ask your parent to add its answer.")
+            }
         }
     }
 
@@ -110,13 +130,14 @@ impl Refusal {
             Refusal::Assessment => Some("assessment"),
             Refusal::TurnedIn => Some("turnedIn"),
             Refusal::HelperOff => Some("offHere"),
-            Refusal::Minutes { .. } | Refusal::DailyCount => Some("limit"),
+            Refusal::Minutes { .. } | Refusal::DailyCount | Refusal::HintCap { .. } => Some("limit"),
             Refusal::FeatureOff
             | Refusal::StudentOff
             | Refusal::Younger
             | Refusal::NotAvailable
             | Refusal::NoSpeech
-            | Refusal::WrongKind => None,
+            | Refusal::WrongKind
+            | Refusal::NoKey { .. } => None,
         }
     }
 }
@@ -145,6 +166,12 @@ pub const HINT_MODES: &[&str] = &["answer", "answer_photo", "photo"];
 /// Write a refusal to the AI log: who, which helper, and why; nothing was sent.
 pub async fn log(gw: &Gateway, actor: &Actor, key: &str, r: &Refusal) -> CoreResult<()> {
     record(gw, actor, key, r.outcome()).await
+}
+
+/// Write any outcome for a helper to the AI log (nothing was sent, or what was sent is logged
+/// already), with the helper's class and the student as the actor.
+pub async fn log_outcome(gw: &Gateway, actor: &Actor, key: &str, outcome: &str) -> CoreResult<()> {
+    record(gw, actor, key, outcome).await
 }
 
 async fn record(gw: &Gateway, actor: &Actor, key: &str, outcome: &str) -> CoreResult<()> {

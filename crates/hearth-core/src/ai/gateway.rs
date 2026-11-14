@@ -114,6 +114,9 @@ pub struct AiResult {
     pub provenance: Provenance,
     pub cached: bool,
     pub repaired: bool,
+    /// The `ai_call_log` row of the answer (None for a saved copy), so a caller that refuses to
+    /// show it can say why in the log (`ledger::set_outcome`, S350).
+    pub log_id: Option<String>,
 }
 
 pub struct Gateway {
@@ -465,6 +468,7 @@ impl Gateway {
                         provenance: hit.provenance,
                         cached: true,
                         repaired: false,
+                        log_id: None,
                     });
                 }
             };
@@ -485,17 +489,17 @@ impl Gateway {
             // (`answer` never caches a result with tool calls).
             if !call.tools.is_empty() && !r.tool_calls.is_empty() {
                 ledger::finish(&self.pool, &id, "ok", r.usage).await?;
-                return self.answer(&c, route, r, Value::Null, hash, false).await;
+                return self.answer(&c, route, &id, r, Value::Null, hash, false).await;
             }
             let (OutputSpec::Json { fallback, .. }, Some(v)) = (&output, &validator) else {
                 ledger::finish(&self.pool, &id, "ok", r.usage).await?;
                 let text = Value::String(r.text.clone());
-                return self.answer(&c, route, r, text, hash, false).await;
+                return self.answer(&c, route, &id, r, text, hash, false).await;
             };
             let errors = match judge(&r, v) {
                 Ok(value) => {
                     ledger::finish(&self.pool, &id, "ok", r.usage).await?;
-                    return self.answer(&c, route, r, value, hash, false).await;
+                    return self.answer(&c, route, &id, r, value, hash, false).await;
                 }
                 Err(errors) => errors,
             };
@@ -513,7 +517,7 @@ impl Gateway {
             };
             if let Ok(value) = judge(&r2, v) {
                 ledger::finish(&self.pool, &id2, "repaired", r2.usage).await?;
-                return self.answer(&c, route, r2, value, hash, true).await;
+                return self.answer(&c, route, &id2, r2, value, hash, true).await;
             }
             // Still wrong: the feature's fallback.
             match fallback {
@@ -524,7 +528,7 @@ impl Gateway {
                 Fallback::Text => {
                     ledger::finish(&self.pool, &id2, "fallback_text", r2.usage).await?;
                     let value = json!({ "text": r2.text.clone(), "unstructured": true });
-                    return self.answer(&c, route, r2, value, hash, true).await;
+                    return self.answer(&c, route, &id2, r2, value, hash, true).await;
                 }
                 Fallback::Schema(simple) => {
                     ledger::finish(&self.pool, &id2, "invalid_output", r2.usage).await?;
@@ -539,7 +543,7 @@ impl Gateway {
                         Sent::Done(id3, Ok(r3), _) => match judge(&r3, &v3) {
                             Ok(value) => {
                                 ledger::finish(&self.pool, &id3, "fallback_schema", r3.usage).await?;
-                                return self.answer(&c, route, r3, value, hash, true).await;
+                                return self.answer(&c, route, &id3, r3, value, hash, true).await;
                             }
                             Err(_) => {
                                 ledger::finish(&self.pool, &id3, "invalid_output", r3.usage).await?;
@@ -715,16 +719,20 @@ impl Attempt<'_> {
             },
             cached: false,
             repaired,
+            log_id: None,
         }
     }
 }
 
 impl Gateway {
-    /// The answer, names restored; a cacheable feature's masked answer is kept for next time.
+    /// The answer, names restored, naming its log row `id`; a cacheable feature's masked answer is
+    /// kept for next time.
+    #[allow(clippy::too_many_arguments)]
     async fn answer(
         &self,
         c: &Attempt<'_>,
         route: &RouteRow,
+        id: &ledger::CallId,
         r: ChatResponse,
         masked: Value,
         hash: String,
@@ -734,7 +742,8 @@ impl Gateway {
         if c.restore {
             c.pseudo.unmask_value(&mut out);
         }
-        let result = c.result(route, r, out, hash, repaired);
+        let mut result = c.result(route, r, out, hash, repaired);
+        result.log_id = Some(id.as_str().to_string());
         if c.cacheable && result.tool_calls.is_empty() {
             let kept = cache::Cached { masked_output: masked, provenance: result.provenance.clone() };
             cache::put(&self.pool, c.h, c.setting_key, &result.provenance.input_hash, &kept).await?;
@@ -1078,6 +1087,48 @@ pub(crate) mod tests {
         assert!(!sent.contains("Eli") && !sent.contains("June"), "{sent}");
         assert_eq!(r.output, json!("Eli did well."));
         assert!(r.provenance.warnings.is_empty());
+    }
+
+    /// S350: an answer names its log row, so a caller that withholds it can say why there; a
+    /// repaired answer names the row of the call that answered.
+    #[tokio::test]
+    async fn result_names_its_log_row() {
+        let g = setup().await;
+        let (p, _) = model(&g, "http://localhost:1/v1", "a", Some(caps_all())).await;
+        let m = Arc::new(MockProvider::new("a", Locality::Local).on("test_echo@0", [MockReply::Text("x".into())]));
+        g.gw.set_factory(Arc::new(MockFactory::one(&p, m)));
+        turn_on(&g, "test_echo", None, None).await;
+        let r = g.gw.call(call(&g, "test_echo", "x"), None).await.unwrap();
+        let id = r.log_id.clone().expect("a log row");
+        let outcome: String = sqlx::query_scalar("SELECT outcome FROM ai_call_log WHERE id=?")
+            .bind(&id)
+            .fetch_one(&g.pool)
+            .await
+            .unwrap();
+        assert_eq!(outcome, "ok");
+        assert!(ledger::set_outcome(&g.pool, &g.actor.household_id, &id, "blocked_answer").await.unwrap());
+        assert_eq!(outcomes(&g.pool).await, ["blocked_answer"]);
+        assert!(
+            !ledger::set_outcome(&g.pool, "another-household", &id, "blocked_long").await.unwrap(),
+            "only this household's row"
+        );
+        assert!(
+            !ledger::set_outcome(&g.pool, &g.actor.household_id, &id, "blocked_long").await.unwrap(),
+            "only an answer"
+        );
+        let (g, _) = json_setup(
+            vec![MockReply::InvalidJson("{\"sum\": \"five\"}".into()), MockReply::Json(json!({ "sum": 5 }))],
+            caps_all(),
+            "test_json",
+        )
+        .await;
+        let r = g.gw.call(json_call(&g, Fallback::Fail), None).await.unwrap();
+        let outcome: String = sqlx::query_scalar("SELECT outcome FROM ai_call_log WHERE id=?")
+            .bind(r.log_id.unwrap())
+            .fetch_one(&g.pool)
+            .await
+            .unwrap();
+        assert_eq!(outcome, "repaired");
     }
 
     #[tokio::test]

@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, answer IDEA.md questions 1–10 and IDEA_ADDENDUM.md questions 11–15.
 
-**Current step:** S349
+**Current step:** S350
 
 ## Starting point (S233)
 
@@ -324,7 +324,7 @@ New deferrals this plan will need (logged when their steps run): the maintainers
 - [x] S346 · Speech-to-text service — 177f091
 - [x] S347 · Text-to-speech service — ea89608
 - [x] S348 · Narration transcription and voice logging — eee1d82
-- [ ] S349 · Tutor session model
+- [x] S349 · Tutor session model — ee778af
 - [ ] S350 · Hint tutor
 - [ ] S351 · Writing coach
 - [ ] S352 · Read-aloud, word help, practice quiz, dictation
@@ -678,3 +678,6 @@ A review workflow checked Phase 24 (guardian AI features, S316–S344, plus the 
 - S347: `speech.available` answers `{read: false, listen: false}` for every student until S352. When S352 puts `word_help` and `dictation` behind the student gate, it must compute both from the gate (switches, younger mode, engine ready) so they agree with `helper.status` (overview speech.md correction 7).
 - S347: A Kokoro folder with no `voices.txt` gets v0.19's 11 English speaker names by id. sherpa-onnx's multi-language v1.0 folder orders its 53 speakers differently, so without a `voices.txt` its voice labels (and `af_sarah` as the default) point at other speakers. Shipping a `voices.txt` with the bundled folder (S362), or telling v1.0 apart by its `lexicon-us-en.txt` and using its own list, would fix the names.
 - S347: A speech engine call whose request is dropped while it waits (the browser leaves the page during a long read) keeps its `started` row in the AI log, as model calls do. A guard that marks the row `cancelled` on drop would close it for both.
+- S350: tutor.md correction 8's `concurrent_first_asks` (two `tutor::ask` calls joined on a fresh day: one session, one Conflict, one model request) isn't built, because `MockProvider` has no reply that waits a set time (`Hang` waits for the whole 60 s deadline), so the two asks can't be made to overlap reliably. The paths it covers are tested apart: S349's `concurrent_first_opens_make_one_session` (one session from two opens) and S350's `busy_session_refuses_a_second_ask` (a locked session refuses with Conflict and appends nothing); the cap and the minutes are also checked again under the lock. A `MockReply::Delay(ms, reply)` would let a later step add it.
+- S350: With S349's servability rule (gate step 6 counts only models the student's policy allows), a cloud model without the guardian's allowance, or any cloud model on a hosted Hearth, makes the hint tutor unavailable before the gateway: the log says `denied_not_available`, not the gateway's `denied_cloud_not_allowed` / `denied_hosted_consent` (tutor.md S350 test 8). The gateway's own refusals stay as the backstop for a setting changed between the gate and the call. The AI log label "Refused: helper not set up" may read oddly to a guardian who has a cloud model but didn't allow it for student work; a later step could log the policy's reason when every candidate was refused by policy.
+- S350 review: `safe::hint` skips a safe hint that contains a text key, so for a key that is an everyday word ("first", "table") the safe hints come in a different order than for other keys. A student who compares the order across problems could guess that the key is a word of the skipped hint. It is a narrow signal; always skipping to `FALLBACK` for such keys, or wording safe hints with no content words, would close it.

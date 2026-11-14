@@ -181,7 +181,7 @@ pub async fn save_draft(pool: &Pool, actor: &Actor, d: DraftInput) -> CoreResult
 }
 
 /// The textbook an assignment was generated from, if any (to find its answer key).
-async fn textbook_of(pool: &Pool, a: &Assignment) -> CoreResult<Option<String>> {
+pub(crate) async fn textbook_of(pool: &Pool, a: &Assignment) -> CoreResult<Option<String>> {
     let Some(node) = &a.row.structure_node_id else { return Ok(None) };
     Ok(sqlx::query_scalar("SELECT textbook_id FROM structure_node WHERE id=?").bind(node).fetch_optional(pool).await?)
 }

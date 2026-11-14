@@ -3,6 +3,7 @@ import { render } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { createMemoryRouter, RouterProvider, type RouteObject } from 'react-router';
 import { ApiError, setTestHandler } from '../api/call';
+import { vi } from 'vitest';
 import { ToastProvider } from '../components';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -114,4 +115,15 @@ export function studentStatus(id: 'eli' | 'june', overrides: Record<string, unkn
       student: { ...s, ...overrides },
     },
   };
+}
+
+/** Pretend the window is `width` px wide, with a touch (coarse) pointer or not, for the student
+ * portal's layout choice (`pickLayout`). Undo with `vi.unstubAllGlobals()`. */
+export function setViewport(width: number, coarse = false) {
+  Object.defineProperty(window, 'innerWidth', { configurable: true, value: width });
+  vi.stubGlobal('matchMedia', (q: string) => ({
+    matches: coarse && q.includes('coarse'),
+    addEventListener() {},
+    removeEventListener() {},
+  }));
 }

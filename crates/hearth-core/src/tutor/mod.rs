@@ -10,25 +10,38 @@
 //! - **Every conversation is kept** ([`session`]): one session per student, work, helper and
 //!   household day, with what the student saw (`transcript_json`) and, for the guardian only, the
 //!   originals Hearth withheld (`withheld_json`).
+//! - **The hint tutor (S350, ADR-150)** gives one short hint at a time about one problem. The
+//!   guardian's answer for that problem steers the model privately; code checks every reply
+//!   ([`check::hint`]) and shows Hearth's own safe hint ([`safe::hint`]) in place of one that gives
+//!   the answer away, judges a guess, works the problem, runs long, can't be read or names someone.
+//!   The original is kept for the guardian only, and the AI log row says why it was withheld.
 //! - **Students only, own work; never MCP.** Guardians read conversations; co-teachers don't.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-use crate::ai::features::{FeatureSpec, lookup};
-use crate::ai::gateway::Gateway;
+use crate::ai::DataClass;
+use crate::ai::features::{FeatureRef, FeatureSpec, lookup};
+use crate::ai::gateway::{AiCall, Gateway, OutputSpec, PromptInput};
+use crate::ai::ledger;
+use crate::ai::policy::Requester;
 use crate::assignments;
 use crate::auth::Actor;
 use crate::db::Pool;
 use crate::time::UtcTime;
 use crate::{CoreError, CoreResult};
 
+pub mod check;
+pub(crate) mod context;
 pub mod gate;
 pub mod limits;
+pub mod safe;
 pub mod session;
 
+#[cfg(test)]
+mod check_tests;
 #[cfg(test)]
 mod tests;
 
@@ -53,6 +66,10 @@ pub const MAX_MESSAGE_CHARS: usize = 1000;
 pub const MAX_STUDENT_TURNS: usize = 30;
 /// An assessment response this recent means the student is taking an assessment now.
 pub const ASSESSMENT_WINDOW_MINUTES: i64 = 30;
+/// Earlier turns about the same problem sent with a new message.
+pub const CONTEXT_TURNS: usize = 8;
+/// A hint longer than this many sentences is withheld.
+pub const MAX_REPLY_SENTENCES: usize = 3;
 
 /// The two helpers that answer through `tutor.ask`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
@@ -100,6 +117,8 @@ pub struct Offer {
 pub struct HintItem {
     pub item_id: String,
     pub label: String,
+    /// The guardian has an answer for this problem; without one the tutor can't help with it.
+    pub has_key: bool,
     pub hints_left: i64,
 }
 
@@ -149,12 +168,14 @@ pub async fn status(pool: &Pool, gw: &Gateway, actor: &Actor, assignment_id: &st
     let hint_tutor = match offer(hint, hint_minutes) {
         Some(offer) => {
             let l = limits::limits(pool, student, Helper::HintTutor.key()).await?;
+            let keyed = context::keyed(pool, &a).await?;
             let mut items = vec![];
             for it in &a.items {
                 let shown = limits::hints_shown(pool, student, &a.row.id, &it.label).await?;
                 items.push(HintItem {
                     item_id: it.id.clone(),
                     label: it.label.clone(),
+                    has_key: keyed.contains(&it.label),
                     hints_left: (l.hints_per_problem - shown).max(0),
                 });
             }
@@ -186,7 +207,7 @@ pub struct AskInput {
 }
 
 /// Ask a helper. The gate runs first and logs any refusal; a refused ask stores nothing and the
-/// student's message is dropped. The hint tutor (S350) and the writing coach (S351) answer after it.
+/// student's message is dropped. Then the hint tutor answers (the writing coach ships in S351).
 pub async fn ask(
     pool: &Pool,
     gw: &Gateway,
@@ -200,13 +221,153 @@ pub async fn ask(
     let a = assignments::get(pool, &actor.household_id, &input.assignment_id).await?;
     let helper = Helper::parse(&input.feature)?;
     // The gate checks whose work it is, and logs a sibling's attempt.
-    if let Err(r) = gate::check(pool, gw, actor, helper.key(), gate::Target::Assignment(&a), now).await? {
-        return Err(CoreError::Unavailable(r.message()));
+    let g = match gate::check(pool, gw, actor, helper.key(), gate::Target::Assignment(&a), now).await? {
+        Ok(g) => g,
+        Err(r) => return Err(CoreError::Unavailable(r.message())),
+    };
+    let message = input.message.as_deref().unwrap_or("").trim().to_string();
+    match helper {
+        Helper::HintTutor => {
+            if message.is_empty() || message.chars().count() > MAX_MESSAGE_CHARS {
+                return Err(CoreError::invalid("message", "Tell the helper what you tried"));
+            }
+            let Some(item_id) = input.item_id.as_deref() else {
+                return Err(CoreError::invalid("itemId", "Choose the problem you want a hint for"));
+            };
+            ask_hint(pool, gw, actor, &a, &g, item_id, &message, now).await
+        }
+        // The writing coach answers from S351.
+        Helper::WritingCoach => refuse(gw, actor, helper.key(), gate::Refusal::NotAvailable).await,
     }
-    // No helper answers yet: the hint tutor ships in S350 and the writing coach in S351.
-    let r = gate::Refusal::NotAvailable;
-    gate::log(gw, actor, helper.key(), &r).await?;
+}
+
+/// Log a refusal and give the student its words.
+async fn refuse(gw: &Gateway, actor: &Actor, key: &str, r: gate::Refusal) -> CoreResult<StudentSession> {
+    gate::log(gw, actor, key, &r).await?;
     Err(CoreError::Unavailable(r.message()))
+}
+
+/// The hint tutor: one hint about one problem.
+///
+/// 1. The problem (in the assignment, with a key and hints left), before anything is stored.
+/// 2. Today's session, locked while the model answers; the cap and the day's minutes are checked
+///    again under the lock, so two asks at once can't both pass.
+/// 3. The model, through the gateway: the student as the requester, D2, her own id as the only
+///    subject, no probe, the key only inside the prompt.
+/// 4. The checker: a blocked reply is replaced with a safe hint and kept for the guardian, and its
+///    log row says why. Any failure becomes Hearth's "can't answer right now" turn, never the error.
+/// 5. The two turns, what was withheld and the hint shown, in one transaction.
+#[allow(clippy::too_many_arguments)]
+async fn ask_hint(
+    pool: &Pool,
+    gw: &Gateway,
+    actor: &Actor,
+    a: &assignments::Assignment,
+    g: &gate::Gate,
+    item_id: &str,
+    message: &str,
+    now: UtcTime,
+) -> CoreResult<StudentSession> {
+    let key = Helper::HintTutor.key();
+    let p = match context::problem(pool, a, item_id, &g.student_id, g.limits.hints_per_problem).await? {
+        Ok(p) => p,
+        Err(r) => return refuse(gw, actor, key, r).await,
+    };
+    let row = session::open_today(pool, &g.student_id, key, Some(&a.row.id), now).await?;
+    session::lock(pool, &row.id, now).await?;
+    let out = answer_hint(pool, gw, actor, a, g, &p, &row.id, message, now).await;
+    session::unlock(pool, &row.id).await?;
+    out
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn answer_hint(
+    pool: &Pool,
+    gw: &Gateway,
+    actor: &Actor,
+    a: &assignments::Assignment,
+    g: &gate::Gate,
+    p: &context::Problem,
+    session_id: &str,
+    message: &str,
+    now: UtcTime,
+) -> CoreResult<StudentSession> {
+    let key = Helper::HintTutor.key();
+    let cap = g.limits.hints_per_problem;
+    // Again under the lock.
+    if limits::hints_shown(pool, &g.student_id, &a.row.id, &p.item.label).await? >= cap {
+        return refuse(gw, actor, key, gate::Refusal::HintCap { label: p.item.label.clone(), cap }).await;
+    }
+    if limits::seconds_used(pool, &g.student_id, key, g.today).await? >= g.limits.daily_minutes * 60 {
+        return refuse(gw, actor, key, gate::Refusal::Minutes { minutes: g.limits.daily_minutes }).await;
+    }
+    let row = session::get(pool, &actor.household_id, session_id).await?;
+    let hi = context::hint_input(pool, a, p, g.submission.as_ref(), &row, &g.student_id, cap, message).await?;
+    let started = Instant::now();
+    let call = AiCall {
+        requester: Requester::User(actor.clone()),
+        feature: FeatureRef::Spec(Helper::HintTutor.spec()),
+        class: DataClass::D2,
+        subjects: vec![g.student_id.clone()],
+        prompt: PromptInput::Template { feature: key.into(), input: hi.input, images: vec![], turns: vec![] },
+        output: OutputSpec::Text,
+        tools: vec![],
+        max_tokens: 0,
+        deadline: Some(started + ASK_DEADLINE),
+        allow_probe: false,
+        stream: false,
+        restore: true,
+    };
+    let result = gw.call(call, None).await;
+    let reply_at = now + chrono::Duration::from_std(started.elapsed()).unwrap_or_default();
+    let n = row.next_n();
+    let mut asked = Turn::new(n, Who::Student, message, now);
+    asked.item_id = Some(p.item.id.clone());
+    asked.item_label = Some(p.item.label.clone());
+    let mut answered = Turn::new(n + 1, Who::Helper, "", reply_at);
+    answered.item_id = asked.item_id.clone();
+    answered.item_label = asked.item_label.clone();
+    answered.source = Some(Source::Hearth);
+    let mut withheld = vec![];
+    let mut shown = None;
+    let reply = result.as_ref().ok().and_then(|r| r.output.get("reply").and_then(Value::as_str)).map(str::to_string);
+    match (&result, reply) {
+        (Ok(res), Some(reply)) => {
+            let saw = check::Asked { message, saved: hi.saved.as_deref(), earlier: &hi.earlier };
+            let block = check::hint(&reply, &p.key, &saw).or_else(|| check::names(&reply, &res.provenance.warnings));
+            match block {
+                None => {
+                    answered.text = reply;
+                    answered.source = Some(Source::Model);
+                }
+                Some(b) => {
+                    answered.text = safe::hint(hi.hint_number, &p.key).to_string();
+                    answered.flag = Some(b.code().to_string());
+                    withheld.push(Withheld { n: n + 1, reason: b.code().to_string(), text: reply, data: None });
+                    if let Some(id) = &res.log_id {
+                        ledger::set_outcome(pool, &actor.household_id, id, b.outcome()).await?;
+                    }
+                }
+            }
+            shown = Some(session::HintShown {
+                assignment_id: &a.row.id,
+                problem_label: &p.item.label,
+                item_id: &p.item.id,
+                replaced: block.is_some(),
+            });
+        }
+        (r, _) => {
+            // Refused, failed or unusable: in the AI log already, except an input the template
+            // refused. Its message could quote the key, so the student never sees any error.
+            if let Err(CoreError::Invalid { .. }) = r {
+                gate::log_outcome(gw, actor, key, "invalid_input").await?;
+            }
+            answered.text = safe::UNAVAILABLE.to_string();
+            answered.flag = Some("unavailable".into());
+        }
+    }
+    let row = session::append_with(pool, &row, &[asked, answered], &withheld, shown.as_ref(), reply_at).await?;
+    session::student_view(pool, &row, reply_at).await
 }
 
 /// `tutor.end`: the student is done with a session (own session; ending twice is fine). A

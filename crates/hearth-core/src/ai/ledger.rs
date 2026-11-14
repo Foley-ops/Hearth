@@ -325,9 +325,9 @@ pub async fn list(pool: &Pool, actor: &crate::auth::Actor, f: &LogFilter) -> Cor
            AND (?3 IS NULL OR l.at >= ?3) AND (?4 IS NULL OR l.at < ?4)
            AND (?5 IS NULL
                 OR (?5 = 'answered' AND l.outcome IN ('ok','repaired','fallback_text','fallback_schema','cache_hit'))
-                OR (?5 = 'refused' AND (l.outcome LIKE 'denied_%' OR l.outcome IN ('blocked_pii','refused')))
+                OR (?5 = 'refused' AND (l.outcome LIKE 'denied_%' OR l.outcome LIKE 'blocked_%' OR l.outcome = 'refused'))
                 OR (?5 = 'failed' AND l.outcome NOT IN ('ok','repaired','fallback_text','fallback_schema','cache_hit','started','blocked_pii','refused')
-                                  AND l.outcome NOT LIKE 'denied_%'))
+                                  AND l.outcome NOT LIKE 'denied_%' AND l.outcome NOT LIKE 'blocked_%'))
          ORDER BY l.at DESC, l.rowid DESC LIMIT ?6",
     )
     .bind(h)
@@ -407,6 +407,22 @@ pub async fn finish(pool: &Pool, id: &CallId, outcome: &str, usage: Usage) -> Co
         .execute(pool)
         .await?;
     Ok(())
+}
+
+/// Change an answered call's outcome after the fact: a student helper's reply that Hearth withheld
+/// (`blocked_answer`, `blocked_worked`, … S350). Only this household's row, and only one that
+/// answered (`ok`, `repaired`, `fallback_schema`); the token counts stay. True when it changed.
+pub async fn set_outcome(pool: &Pool, household_id: &str, id: &str, outcome: &str) -> CoreResult<bool> {
+    let n = sqlx::query(
+        "UPDATE ai_call_log SET outcome=? WHERE id=? AND household_id=? AND outcome IN ('ok','repaired','fallback_schema')",
+    )
+    .bind(outcome)
+    .bind(id)
+    .bind(household_id)
+    .execute(pool)
+    .await?
+    .rows_affected();
+    Ok(n > 0)
 }
 
 /// Set a started speech engine call's outcome and, once known, its audio length (text-to-speech
@@ -511,6 +527,41 @@ mod tests {
         assert_eq!(
             rows,
             [("ok".into(), Some(10), Some(3), "D0".into()), ("denied_feature_off".into(), None, None, "D0".into())]
+        );
+    }
+
+    /// S350: a student helper's withheld reply is refused, not failed, in the log's buckets.
+    #[tokio::test]
+    async fn blocked_replies_are_refused() {
+        let pool = open_in_memory().await.unwrap();
+        let w = week(&pool).await;
+        let r = CallRecord {
+            household_id: &w.actor.household_id,
+            actor: format!("user:{}", w.actor.user_id),
+            feature_key: Some("hint_tutor"),
+            mcp_app_id: None,
+            data_class: DataClass::D2,
+            provider_id: Some("p1"),
+            model: Some("m"),
+        };
+        for o in ["ok", "blocked_answer", "blocked_pii", "denied_hint_cap", "timeout"] {
+            record(&pool, &r, o).await.unwrap();
+        }
+        let kind = |k: &str| LogFilter { kind: Some(k.into()), ..Default::default() };
+        let mut got = vec![];
+        for k in ["answered", "refused", "failed"] {
+            let mut v: Vec<String> =
+                list(&pool, &w.actor, &kind(k)).await.unwrap().into_iter().map(|l| l.outcome).collect();
+            v.sort();
+            got.push(v);
+        }
+        assert_eq!(
+            got,
+            [
+                vec!["ok".to_string()],
+                vec!["blocked_answer".into(), "blocked_pii".into(), "denied_hint_cap".into()],
+                vec!["timeout".into()]
+            ]
         );
     }
 

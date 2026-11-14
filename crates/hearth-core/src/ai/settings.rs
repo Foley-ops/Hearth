@@ -611,7 +611,8 @@ mod tests {
         let w = week(&pool).await;
         let on = StudentHelper { enabled: true, ..Default::default() };
         let minutes = |m| StudentHelper { daily_minutes: Some(m), ..Default::default() };
-        assert!(set_student(&pool, &w.actor, &w.eli, "hint_tutor", &on).await.is_err(), "not available yet");
+        assert!(set_student(&pool, &w.actor, &w.eli, "practice_quiz", &on).await.is_err(), "not available yet");
+        set_student(&pool, &w.actor, &w.eli, "hint_tutor", &on).await.unwrap();
         set_student(&pool, &w.actor, &w.eli, "hint_tutor", &minutes(20)).await.unwrap();
         let off = StudentHelper::default();
         assert!(set_student(&pool, &w.actor, &w.eli, "weekly_digest", &off).await.is_err(), "not a student helper");
