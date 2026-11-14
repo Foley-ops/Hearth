@@ -6,7 +6,7 @@ import { Button, Card, Dialog, EmptyState, Pill, TextAreaField, useToast } from 
 import { Citations } from '../../components/ai/AiAnswer';
 import { has, t } from '../../i18n';
 import { saveFile, type FilePayload } from '../../lib/download';
-import { shortDate } from '../../lib/time';
+import { clock, parseHm, shortDate } from '../../lib/time';
 
 export interface DraftView {
   id: string;
@@ -47,6 +47,7 @@ const INVALIDATE = [
   'gradebook.',
   'structure.',
   'textbook.',
+  'rhythm.',
 ];
 
 const time = (iso: string) =>
@@ -109,6 +110,9 @@ interface Meta {
   patterns?: string[];
   /** Words a transcription couldn't read (`[?]`), counted by Hearth (S336). */
   unclear?: number;
+  /** A suggested day rhythm's blocks, earliest first (`HH:MM`; `fixed`: the co-op block code
+   * added; S345). */
+  blocks?: { start: string; end: string; title: string; who: string; fixed?: boolean }[];
 }
 
 /** One node of a structure draft's pack (`hearth-structure/1`, S343). */
@@ -166,6 +170,31 @@ function StructureDetails({ d }: { d: DraftView }) {
 }
 
 const metaOf = (d: DraftView): Meta => (d.payload?.meta ?? {}) as Meta;
+
+/** A suggested day rhythm (S345): how the day flows, then a line per block. Accepting saves it under
+ * Day rhythms; it goes on the calendar only when the guardian applies it. */
+function RhythmDetails({ d }: { d: DraftView }) {
+  const m = metaOf(d);
+  const blocks = (Array.isArray(m.blocks) ? m.blocks : []).filter(
+    (b) => typeof b?.start === 'string' && typeof b?.end === 'string',
+  );
+  return (
+    <>
+      {m.summary && <p>{m.summary}</p>}
+      {blocks.length > 0 && (
+        <details className="draft-text">
+          <summary>{t('drafts.rhythmBlocks', { n: blocks.length })}</summary>
+          <ul>
+            {blocks.map((b, i) => (
+              <li key={i}>{`${clock(parseHm(b.start))}–${clock(parseHm(b.end))} · ${b.title} · ${b.who}`}</li>
+            ))}
+          </ul>
+        </details>
+      )}
+      <p className="small">{t('drafts.rhythmApply')}</p>
+    </>
+  );
+}
 
 /** A rubric draft's criteria as sections (S330): one per criterion, a line per level with its points. */
 function rubricSections(data: Record<string, unknown>) {
@@ -583,6 +612,7 @@ export function DraftsInbox({ names }: { names?: Names }) {
                   {d.targetType === 'feedback' && <FeedbackDetails d={d} />}
                   {d.targetType === 'answers' && <AnswersDetails d={d} />}
                   {d.targetType === 'structure' && <StructureDetails d={d} />}
+                  {d.targetType === 'rhythms' && <RhythmDetails d={d} />}
                   <p className="small muted">{meta(d)}</p>
                   <div className="row wrap">
                     <Button

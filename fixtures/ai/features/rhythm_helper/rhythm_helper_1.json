@@ -1,0 +1,13 @@
+{
+  "json": {
+    "name": "Co-op day",
+    "summary": "Read-aloud together before co-op, lunch at home, then short independent work while the house stays quiet (Student A starts with math), and outside time to finish.",
+    "blocks": [
+      { "title": "Read-aloud & breakfast table", "start": "08:00", "minutes": 45, "lanes": ["together"], "category": "g1" },
+      { "title": "Lunch & cleanup", "start": "12:15", "minutes": 45, "lanes": ["together"], "category": "g3" },
+      { "title": "Math practice", "start": "13:00", "minutes": 30, "lanes": ["s1"] },
+      { "title": "Quiet reading", "start": "13:00", "minutes": 30, "lanes": ["s2"] },
+      { "title": "Outside play", "start": "14:30", "minutes": 30, "lanes": ["together"], "category": "g2" }
+    ]
+  }
+}

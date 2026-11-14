@@ -16,6 +16,7 @@ use hearth_core::grading::rubrics::{self, RubricInput};
 use hearth_core::scheduler::blocks::{self, Block, NewBlock};
 use hearth_core::scheduler::conflicts::all_occurrences;
 use hearth_core::scheduler::ops::Scope as MoveScope;
+use hearth_core::scheduler::rhythms::{self, RhythmInput};
 use hearth_core::students::Student;
 use hearth_core::templates::generate::{PreviewRequest, Range as GenRange};
 use hearth_core::time::{format_iso, parse_iso};
@@ -215,6 +216,21 @@ pub(crate) async fn rubric_save(ctx: &Ctx, data: Value, meta: Value) -> CoreResu
         data: compact(data),
         meta,
     })
+}
+
+// ---- Day rhythms ----
+
+/// One `rhythms`/`create` draft (S345 rhythm helper): a new day rhythm, checked now exactly as
+/// `rhythm.create` will check it when the guardian accepts (`rhythms::check`: a name, each block's
+/// time, minutes and title, the household's own category, lanes that never mix together with
+/// students). `data` is the command's request (camelCase `RhythmInput`), built by the proposer
+/// from validated values. Accepting saves the rhythm and nothing else; applying it to days stays
+/// the guardian's own `rhythm.apply`.
+pub(crate) async fn rhythm_create(ctx: &Ctx, data: Value, meta: Value) -> CoreResult<Proposal> {
+    let input: RhythmInput = serde_json::from_value(data.clone())
+        .map_err(|e| CoreError::Internal(format!("rhythm draft data doesn't fit rhythm.create: {e}")))?;
+    rhythms::check(ctx.pool(), &ctx.actor()?.household_id, &input).await?;
+    Ok(Proposal { target_type: "rhythms", target_id: None, op: "create", data: compact(data), meta })
 }
 
 // ---- Feedback (moved from `commands::mcp` in S334; shared by connected apps and writing feedback) ----

@@ -352,3 +352,118 @@ test('the outing form needs a place and sends the place, the day and the student
     input: { place: 'Natural history museum', on: addDays(today, -3), studentIds: ['eli'] },
   });
 });
+
+test('"Suggest a day rhythm (AI)" shows only while the rhythm helper is on', async () => {
+  const off = api(['outing_plan'], true);
+  const first = renderAt(
+    <PlanWithAi monday="2026-01-05" today={today} tz={TZ} students={fixtures.students as never} />,
+  );
+  await screen.findByRole('button', { name: 'Plan an outing (AI)' });
+  expect(screen.queryByRole('button', { name: 'Suggest a day rhythm (AI)' })).toBeNull();
+  expect(off.some((c) => c.command === 'ai.run')).toBe(false);
+  first.unmount();
+
+  api(['rhythm_helper'], true);
+  renderAt(<PlanWithAi monday="2026-01-05" today={today} tz={TZ} students={fixtures.students as never} />);
+  await screen.findByRole('button', { name: 'Suggest a day rhythm (AI)' });
+  expect(screen.getByText('Plan with AI')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Plan an outing (AI)' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Plan a project (AI)' })).toBeNull();
+  expect(screen.queryByRole('button', { name: /Draft a plan/ })).toBeNull();
+});
+
+test('the rhythm form sends the day, the times, the co-op and quiet windows, the students and the notes', async () => {
+  const calls = api(['rhythm_helper'], true, {
+    'ai.run.poll': {
+      seq: 1,
+      done: true,
+      result: { draftIds: ['r1'], summary: 'Read-aloud before co-op, quiet work after lunch.', status: 'pending' },
+      error: null,
+    },
+  });
+  renderAt(<PlanWithAi monday="2026-01-05" today={today} tz={TZ} students={fixtures.students as never} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Suggest a day rhythm (AI)' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Suggest a day rhythm' });
+  const go = within(dialog).getByRole('button', { name: 'Draft the day rhythm (AI)' });
+  await waitFor(() => expect(within(dialog).getByLabelText('Day starts')).toHaveValue('08:00'));
+  expect(within(dialog).getByLabelText('Day ends')).toHaveValue('15:00');
+  expect(within(dialog).getByLabelText('Which day is it for?')).toHaveValue('');
+  expect(within(dialog).getByLabelText('Eli')).toBeChecked();
+  expect(within(dialog).getByLabelText('June')).toBeChecked();
+  expect(within(dialog).getByLabelText(/Anything else about the day/)).toHaveAccessibleDescription(
+    /Don't include health or learning details/,
+  );
+  await waitFor(() => expect(go).toBeEnabled());
+  expect(await axeViolations(dialog)).toEqual([]);
+
+  // A co-op needs its day.
+  fireEvent.click(within(dialog).getByLabelText('We go to co-op this day'));
+  expect(within(dialog).getByText('Pick the day the co-op meets')).toBeInTheDocument();
+  expect(go).toBeDisabled();
+  fireEvent.change(within(dialog).getByLabelText('Which day is it for?'), { target: { value: 'WE' } });
+  expect(within(dialog).queryByText('Pick the day the co-op meets')).toBeNull();
+  expect(within(dialog).getByLabelText('Co-op from')).toHaveValue('09:00');
+  expect(within(dialog).getByLabelText('Co-op until')).toHaveValue('12:00');
+  expect(go).toBeEnabled();
+
+  fireEvent.click(within(dialog).getByLabelText('Nap or quiet time'));
+  fireEvent.change(within(dialog).getByLabelText('Quiet from'), { target: { value: '13:00' } });
+  fireEvent.change(within(dialog).getByLabelText('Quiet until'), { target: { value: '14:30' } });
+  fireEvent.click(within(dialog).getByLabelText('June'));
+  fireEvent.change(within(dialog).getByLabelText(/Anything else about the day/), {
+    target: { value: '  The baby naps after lunch ' },
+  });
+  expect(go).toBeEnabled();
+  expect(calls.some((c) => c.command === 'ai.run')).toBe(false);
+
+  fireEvent.click(go);
+  await within(dialog).findByText(/Draft ready/);
+  expect(calls.find((c) => c.command === 'ai.run')?.payload).toEqual({
+    feature: 'rhythm_helper',
+    input: {
+      studentIds: ['eli'],
+      dayStart: '08:00',
+      dayEnd: '15:00',
+      weekday: 'WE',
+      coop: { start: '09:00', end: '12:00' },
+      nap: { start: '13:00', end: '14:30' },
+      constraints: 'The baby naps after lunch',
+    },
+  });
+});
+
+test('a day ending before it starts, outside the school day, or a window outside the day cannot run', async () => {
+  const calls = api(['rhythm_helper'], true);
+  renderAt(<PlanWithAi monday="2026-01-05" today={today} tz={TZ} students={fixtures.students as never} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Suggest a day rhythm (AI)' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Suggest a day rhythm' });
+  const go = within(dialog).getByRole('button', { name: 'Draft the day rhythm (AI)' });
+  await waitFor(() => expect(go).toBeEnabled());
+  const error = 'Keep the day inside 8:00–15:00, at least an hour long';
+
+  fireEvent.change(within(dialog).getByLabelText('Day ends'), { target: { value: '07:30' } });
+  expect(within(dialog).getByText(error)).toBeInTheDocument();
+  expect(go).toBeDisabled();
+  fireEvent.change(within(dialog).getByLabelText('Day ends'), { target: { value: '16:00' } });
+  expect(go).toBeDisabled();
+  fireEvent.change(within(dialog).getByLabelText('Day ends'), { target: { value: '12:00' } });
+  expect(within(dialog).queryByText(error)).toBeNull();
+  expect(go).toBeEnabled();
+
+  // A start before the school day is shown on the start, as the server names it.
+  fireEvent.change(within(dialog).getByLabelText('Day starts'), { target: { value: '07:00' } });
+  expect(within(dialog).getByLabelText('Day starts')).toHaveAccessibleDescription(error);
+  expect(within(dialog).getByLabelText('Day ends')).not.toHaveAccessibleDescription(error);
+  expect(go).toBeDisabled();
+  fireEvent.change(within(dialog).getByLabelText('Day starts'), { target: { value: '08:00' } });
+  expect(go).toBeEnabled();
+
+  // A quiet time after the day ends.
+  fireEvent.click(within(dialog).getByLabelText('Nap or quiet time'));
+  expect(within(dialog).getByText('Fit it inside the day, ending after it starts')).toBeInTheDocument();
+  expect(go).toBeDisabled();
+  fireEvent.change(within(dialog).getByLabelText('Quiet from'), { target: { value: '10:30' } });
+  fireEvent.change(within(dialog).getByLabelText('Quiet until'), { target: { value: '11:00' } });
+  expect(go).toBeEnabled();
+  expect(calls.some((c) => c.command === 'ai.run')).toBe(false);
+});

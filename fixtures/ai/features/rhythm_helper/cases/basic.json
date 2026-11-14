@@ -1,0 +1,31 @@
+{
+  "name": "a co-op Wednesday for two students with a quiet time (the test co-teacher is called Co, as in Co-op)",
+  "setup": [],
+  "input": {
+    "studentIds": [
+      {
+        "$student": "Eli"
+      },
+      {
+        "$student": "June"
+      }
+    ],
+    "weekday": "WE",
+    "coop": {
+      "start": "09:00",
+      "end": "12:00"
+    },
+    "nap": {
+      "start": "13:00",
+      "end": "14:30"
+    },
+    "constraints": "The baby naps after lunch; the older one likes to start with math."
+  },
+  "expect": {
+    "drafts": 1,
+    "targetType": "rhythms",
+    "warnings": [
+      "possible_real_name"
+    ]
+  }
+}

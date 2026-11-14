@@ -80,6 +80,7 @@ pub mod records;
 pub mod report_comments;
 pub mod research_explainer;
 pub mod resource_finder;
+pub mod rhythm_helper;
 pub mod rubric;
 pub mod run;
 pub mod spaced_review;
@@ -323,6 +324,7 @@ pub static CATALOG: &[&'static dyn AiFeature] = &[
     &project_plan::ProjectPlan,               // S324
     &unit_study::UnitStudy,                   // S325
     &outing_plan::OutingPlan,                 // S326
+    &rhythm_helper::RhythmHelper,             // S345 (drift: AI_INTEGRATION §5.1)
     &practice_set::PracticeSet,               // S327
     &spaced_review::SpacedReview,             // S328
     &chapter_prompts::ComprehensionQuestions, // S329

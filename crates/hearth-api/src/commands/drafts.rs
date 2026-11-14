@@ -40,6 +40,9 @@ pub fn command_for(target_type: &str, op: &str) -> CoreResult<Option<&'static st
         // A textbook's structure read from photos of its contents page, imported only while the
         // textbook still has none (`onlyIfEmpty`, S343, ADR-142).
         ("structure", "import") => Some("structure.importPack"),
+        // A suggested day rhythm, saved as a new rhythm; applying it to days stays the guardian's
+        // own `rhythm.apply` (rhythm helper, ADR-144).
+        ("rhythms", "create") => Some("rhythm.create"),
         ("messages", _) => None,
         // A plan or report comments: accepted for the guardian to use; nothing is written.
         ("documents", _) => None,
@@ -419,6 +422,54 @@ mod tests {
     }
 
     #[test]
+    fn command_for_maps_rhythms() {
+        // S345 (rhythm helper): a rhythm draft is only ever saved as a new rhythm, through
+        // rhythm.create; it never updates or applies one.
+        assert_eq!(command_for("rhythms", "create").unwrap(), Some("rhythm.create"));
+        for op in ["update", "apply", "delete"] {
+            assert!(command_for("rhythms", op).is_err(), "{op}");
+        }
+        assert!(applyable("rhythms", "batch").is_err());
+    }
+
+    /// A rhythm draft is saved through `rhythm.create`; one naming another household's category is
+    /// NotFound and stays in the inbox.
+    #[tokio::test]
+    async fn a_rhythm_draft_applies_through_rhythm_create() {
+        let k = Kit::new().await;
+        let cat = |hid: String| {
+            let pool = k.app.pool.clone();
+            async move { hearth_core::categories::by_key(&pool, &hid, "together").await.unwrap().id }
+        };
+        let ours = cat(k.guardian.household_id.clone()).await;
+        let b = crate::isolation::other_household(&k).await;
+        let theirs = cat(b.household_id.clone()).await;
+        let data = |c: &str| {
+            json!({ "name": "Co-op day Wednesday", "blocks": [
+                { "title": "Morning basket", "categoryId": c, "startTime": "08:00", "durationMin": 30,
+                  "lanes": ["together"] } ] })
+        };
+        let rhythms = |k: &Kit| {
+            let pool = k.app.pool.clone();
+            async move {
+                let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM rhythm").fetch_one(&pool).await.unwrap();
+                n
+            }
+        };
+        let id = plugin_draft(&k, "rhythms", json!({ "op": "create", "data": data(&ours) })).await;
+        let out = k.guardian("draft.accept", json!({ "id": id })).await.unwrap();
+        assert_eq!(out["draft"]["status"], "accepted");
+        assert_eq!(out["result"]["name"], "Co-op day Wednesday");
+        assert_eq!(rhythms(&k).await, 1);
+
+        let bad = plugin_draft(&k, "rhythms", json!({ "op": "create", "data": data(&theirs) })).await;
+        let e = k.guardian("draft.accept", json!({ "id": bad })).await.unwrap_err();
+        assert!(matches!(e, CoreError::NotFound(_)), "{e:?}");
+        assert_eq!(k.guardian("draft.get", json!({ "id": bad })).await.unwrap()["status"], "pending");
+        assert_eq!(rhythms(&k).await, 1);
+    }
+
+    #[test]
     fn command_for_maps_portfolio_captions() {
         // S339: a caption draft re-stars the sample (filling an empty caption only); never unstars.
         assert_eq!(command_for("portfolio", "caption").unwrap(), Some("portfolio.star"));
@@ -677,6 +728,7 @@ mod tests {
             "portfolio",
             "reading_checks",
             "rubrics",
+            "rhythms",
             "feedback",
             "messages",
             "documents",

@@ -85,6 +85,12 @@ async fn validate(pool: &Pool, household_id: &str, r: &RhythmInput) -> CoreResul
     Ok(())
 }
 
+/// What `create` and `update` check before writing, except the role. AI drafts run it when they
+/// are proposed (ADR-106), so a rhythm draft in the inbox is one `rhythm.create` will take.
+pub async fn check(pool: &Pool, household_id: &str, r: &RhythmInput) -> CoreResult<()> {
+    validate(pool, household_id, r).await
+}
+
 async fn write_blocks(pool: &Pool, rhythm_id: &str, blocks: &[RhythmBlockInput]) -> CoreResult<()> {
     sqlx::query("DELETE FROM rhythm_block WHERE rhythm_id=?").bind(rhythm_id).execute(pool).await?;
     for b in blocks {
@@ -282,5 +288,37 @@ mod tests {
             .unwrap();
         assert_eq!(only, 3);
         assert!(create(&pool, &w.actor, RhythmInput { name: " ".into(), blocks: vec![] }).await.is_err());
+    }
+
+    /// `check` refuses what `create` refuses (a blank name, mixed lanes, no minutes, another
+    /// household's category) and writes nothing.
+    #[tokio::test]
+    async fn check_refuses_what_create_refuses() {
+        let pool = open_in_memory().await.unwrap();
+        let w = week(&pool).await;
+        let (_, other) = crate::testutil::guardian(&pool).await;
+        let theirs = categories::by_key(&pool, &other.household_id, "together").await.unwrap().id;
+        let block = |cat: &str, minutes: i64, lanes: Vec<String>| RhythmBlockInput {
+            title: "Morning basket".into(),
+            category_id: cat.into(),
+            start_time: "08:00".into(),
+            duration_min: minutes,
+            lanes,
+        };
+        let rhythm = |name: &str, b: RhythmBlockInput| RhythmInput { name: name.into(), blocks: vec![b] };
+        let hid = w.actor.household_id.as_str();
+        let good = rhythm("Co-op day Wednesday", block(&w.cat_together, 30, vec![TOGETHER.into()]));
+        check(&pool, hid, &good).await.unwrap();
+        for bad in [
+            rhythm("  ", block(&w.cat_together, 30, vec![TOGETHER.into()])),
+            rhythm("Day", block(&w.cat_together, 30, vec![TOGETHER.into(), w.eli.clone()])),
+            rhythm("Day", block(&w.cat_together, 0, vec![TOGETHER.into()])),
+        ] {
+            assert!(matches!(check(&pool, hid, &bad).await, Err(CoreError::Invalid { .. })));
+        }
+        let foreign = rhythm("Day", block(&theirs, 30, vec![TOGETHER.into()]));
+        assert!(matches!(check(&pool, hid, &foreign).await, Err(CoreError::NotFound(_))));
+        let rows: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM rhythm").fetch_one(&pool).await.unwrap();
+        assert_eq!(rows, 0, "check writes nothing");
     }
 }

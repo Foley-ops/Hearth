@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, answer IDEA.md questions 1–10 and IDEA_ADDENDUM.md questions 11–15.
 
-**Current step:** S344
+**Current step:** S345
 
 ## Starting point (S233)
 
@@ -316,7 +316,7 @@ New deferrals this plan will need (logged when their steps run): the maintainers
 - [x] S341 · Compliance Q&A and research explainer — d139a1c
 - [x] S342 · Resource finder — 1c68dc8
 - [x] S343 · Table-of-contents to structure — 41460c6
-- [ ] S344 · Evals CLI
+- [x] S344 · Evals CLI — b8482fe
 - [ ] S345 · Phase gate 24 and v0.7.0
 
 ### Phase 25 — Student AI, speech and accessibility
@@ -532,6 +532,10 @@ A review workflow checked Phase 23 (the MCP server, S303–S314). There was one 
 - S334: A writing feedback draft's suggested score is out of the rubric's total (for example 9 of 12), while the review page's grade form defaults "Out of" to the assignment's points possible (for example 20), and `GradeInput` has no per-criterion rubric breakdown. The guardian converts the score by hand. A later step could let the grade form score with the attached rubric (level per line, total out of the rubric's maximum), still set only by the guardian.
 - S334: The drafts inbox's feedback card (from writing feedback or a connected app) shows the assignment's title but has no link back to the submission's review page (`/review/:id`), so a guardian reading "Suggested score: 9 of 12" cannot open the work from there. A later step could link a `feedback` draft to `/review/<targetId>`.
 - DRIFT (found 2026-11-13, fix before gate S345 closes): AI_INTEGRATION §5 lists two Phase 24 features that BUILD_PLAN_2 has no step for, and R25 in IDEA_ADDENDUM requires the §5 uses: **Family rhythm helper** (§5.1, `rhythm_helper`, D1; the key is already in features.rs) and **Placement interpretation** (§5.4, D2; explains placement results from the assessment engine in parent terms; not in features.rs yet). Build both with the S316 framework as part of phase gate 24, before tagging v0.7.0. Narration transcription and voice activity logging (also in §5) are covered by S348 in Phase 25.
+  - Rhythm helper half: built in the S345 gate (ADR-144). `crates/hearth-api/src/ai_features/rhythm_helper.rs` (13 tests), `packs/ai/prompts/rhythm_helper.md` and its schemas, `fixtures/ai/features/rhythm_helper/` (reply, README, eval case), one `command_for` row `("rhythms","create") → rhythm.create` (`commands/drafts.rs`: `command_for_maps_rhythms`, `a_rhythm_draft_applies_through_rhythm_create`), `proposals::rhythm_create`, core `rhythms::check` (`check_refuses_what_create_refuses`), "Suggest a day rhythm (AI)" in the week planner's Plan with AI card (`PlanWithAi.tsx`, `PlanDialog.tsx` `RhythmFields`; 3 tests in `PlanWithAi.test.tsx`) and the inbox's `RhythmDetails` (`DraftsInbox.tsx`; 1 test in `AiInboxLog.test.tsx`). Two DEFERRED rows (prompt review; D3 detection in typed rhythm notes).
+- S345 (rhythm helper): `week_plan` sends the household's rhythm titles (week_plan.rs, the "Rhythms" section of `build`) in co-teacher runs, while `rhythm.list` is guardian-only (matrix.rs `rhythm.list` `[A, D, D, D]`). The same titles reach co-teachers as stamped blocks through `schedule.listRange`, so the exposure is small, but the two rules differ.
+- S345 (rhythm helper): `rhythms::validate` (scheduler/rhythms.rs) does not check that a lane's student id belongs to the household, so `rhythm.create` and `rhythm.update` store any id string. `apply` stamps through `blocks::insert`, whose `validate` refuses a student from outside the household ("Unknown student"), so nothing foreign reaches `block_lane`; but `apply` then fails partway, with the earlier blocks already stamped, because it runs no transaction. The rhythm helper's own lanes come from refs and are safe.
+- S345 (rhythm helper): Plugin uninstall keeps a pack category only when a `schedule_block` uses it (plugins/install.rs, the pack-category cleanup); it ignores `rhythm_block.category_id`. Foreign keys are on (db/mod.rs), so uninstalling a plugin whose category any rhythm uses fails on the foreign key. This holds for any rhythm, AI-drafted or not. Not fixed here.
 - S344: Against the demo household, the research explainer case (`hearth-cli ai eval research_explainer`) is stopped with `blocked_pii` before any model call ("Hearth stopped this AI request because it still contained private details"), although the same case passes on the test household. The cause is the leak scan's joined-letters check (`ai::pseudo` `joined`): the demo guardian's login `demo` (four letters or more, so it is scanned with spaces and punctuation removed) is found inside "demographics" in the first study's text (`packs/research/core.json`). So any household whose login is part of an ordinary word would have requests containing that word refused. A later step could match a login only at word boundaries, or only when it is longer. Also against the demo household: the guardian's name "Demo Parent" makes "Parent" a name term, so a draft keeping the template placeholder "[PARENT NAME]" gets the `possible_real_name` warning (`message_draft`, `compliance_letter`).
 - S344: `scripts/check.sh` does not run `hearth-cli ai eval all`; the hearth-api test `evals_pass_against_the_mock` already runs every case on the mock. A later step could add the CLI run to the release checklist, next to the real-provider run in DEFERRED.
 

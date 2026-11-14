@@ -256,7 +256,35 @@
     "coopMinutes": "Minutes",
     "coopMinutesError": "Use 15 to 240 minutes",
     "coopAges": "Ages",
-    "coopAgesPlaceholder": "e.g. 6–10"
+    "coopAgesPlaceholder": "e.g. 6–10",
+    "rhythmAI": "Suggest a day rhythm (AI)",
+    "rhythmTitle": "Suggest a day rhythm",
+    "rhythmHint": "Hearth sends the chosen students' grades and ages (with their names hidden), the day and times you pick here, your shared block categories and your notes. It never sends your calendar, your other rhythms or notes from your records. The rhythm waits in the drafts inbox; once a guardian accepts it, it appears under Day rhythms, ready to apply.",
+    "rhythmDay": "Which day is it for?",
+    "rhythmAnyDay": "Any school day",
+    "rhythmDays": {
+      "MO": "Monday",
+      "TU": "Tuesday",
+      "WE": "Wednesday",
+      "TH": "Thursday",
+      "FR": "Friday",
+      "SA": "Saturday",
+      "SU": "Sunday"
+    },
+    "rhythmStart": "Day starts",
+    "rhythmEnd": "Day ends",
+    "rhythmTimeError": "Keep the day inside {start}–{end}, at least an hour long",
+    "rhythmCoop": "We go to co-op this day",
+    "rhythmCoopFrom": "Co-op from",
+    "rhythmCoopTo": "Co-op until",
+    "rhythmCoopDay": "Pick the day the co-op meets",
+    "rhythmNap": "Nap or quiet time",
+    "rhythmNapFrom": "Quiet from",
+    "rhythmNapTo": "Quiet until",
+    "rhythmWindowError": "Fit it inside the day, ending after it starts",
+    "rhythmNotes": "Anything else about the day? (optional)",
+    "rhythmNotesHint": "Your students' names are hidden from the AI. Leave out anyone else's name: say “the baby” or “our 3-year-old”.",
+    "rhythmGo": "Draft the day rhythm (AI)"
   },
   "rhythms": {
     "title": "Day rhythms",
@@ -1722,7 +1750,8 @@
       "quote_not_in_work": "Check quotes",
       "score_in_comment": "Check for scores",
       "photo_skipped": "A photo was skipped",
-      "pages_out_of_order": "Check pages"
+      "pages_out_of_order": "Check pages",
+      "rhythm_overlap": "Check overlaps"
     },
     "charts": "Charts",
     "changes": "Schedule changes: {n}",
@@ -1771,7 +1800,9 @@
     },
     "outline": "Contents: {n} entries",
     "page": "p. {from}",
-    "pages": "pp. {from}–{to}"
+    "pages": "pp. {from}–{to}",
+    "rhythmBlocks": "Blocks in this rhythm: {n}",
+    "rhythmApply": "Accepting saves it under Day rhythms. Apply it from the week planner when you're ready."
   },
   "aiLog": {
     "title": "AI log",

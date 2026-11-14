@@ -948,3 +948,52 @@ test('inbox: a structure from a contents photo shows its outline with Hearth’s
   fireEvent.click(within(card).getByRole('button', { name: /^Accept/ }));
   await waitFor(() => expect(calls).toContainEqual({ command: 'draft.accept', payload: { id: 's1' } }));
 });
+
+test('inbox: a rhythm draft shows its name and blocks, and accepting saves it (S345)', async () => {
+  const calls = signedInGuardian({
+    'draft.list': [
+      draft({
+        id: 'r1',
+        featureKey: 'rhythm_helper',
+        promptVersion: 'rhythm_helper@1',
+        targetType: 'rhythms',
+        payload: {
+          op: 'create',
+          data: {
+            name: 'Co-op day Wednesday',
+            blocks: [
+              { title: 'Co-op', categoryId: 'g', startTime: '09:00', durationMin: 180, lanes: ['together'] },
+              { title: 'Math practice', categoryId: 'e', startTime: '09:30', durationMin: 30, lanes: ['eli'] },
+            ],
+          },
+          meta: {
+            summary: 'Co-op in the morning, quiet work after lunch.',
+            weekday: 'Wednesday',
+            blocks: [
+              { start: '09:00', end: '12:00', title: 'Co-op', who: 'Together', fixed: true },
+              { start: '09:30', end: '10:00', title: 'Math practice', who: 'Eli' },
+            ],
+            warnings: ['rhythm_overlap'],
+          },
+        },
+      }),
+    ],
+    'draft.accept': { ok: true },
+  });
+  const { container } = renderAt(<DraftsInbox names={names} />);
+  const list = await screen.findByRole('list', { name: 'Drafts inbox' });
+  const card = within(list).getByRole('article');
+  expect(within(card).getByText('Co-op day Wednesday')).toBeInTheDocument();
+  expect(within(card).getByText('Co-op in the morning, quiet work after lunch.')).toBeInTheDocument();
+  expect(within(card).getByText('Check overlaps')).toBeInTheDocument();
+  expect(within(card).queryByText(/categoryId|durationMin/)).toBeNull();
+  const blocks = within(card).getByText('Blocks in this rhythm: 2').closest('details') as HTMLElement;
+  expect(Array.from(blocks.querySelectorAll('li')).map((li) => li.textContent)).toEqual([
+    '9:00–12:00 · Co-op · Together',
+    '9:30–10:00 · Math practice · Eli',
+  ]);
+  expect(within(card).getByText(/Accepting saves it under Day rhythms/)).toBeInTheDocument();
+  expect(await axeViolations(container)).toEqual([]);
+  fireEvent.click(within(card).getByRole('button', { name: /^Accept/ }));
+  await waitFor(() => expect(calls).toContainEqual({ command: 'draft.accept', payload: { id: 'r1' } }));
+});
