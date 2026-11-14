@@ -1,0 +1,14 @@
+{
+  "feature": "dictation",
+  "student": "eli",
+  "onAssignment": false,
+  "startedAt": "2026-11-10T13:00:00Z",
+  "endedAt": null,
+  "activeSeconds": 70,
+  "hintsUsed": 0,
+  "transcript": [
+    { "n": 1, "who": "student", "text": "The storm came in the night and the thunder was very loud.", "at": "2026-11-10T13:00:00Z", "kind": "dictation", "data": { "field": "typed" } },
+    { "n": 2, "who": "student", "text": "We hid under the table with the dog.", "at": "2026-11-10T13:01:00Z", "kind": "dictation", "data": { "field": "typed" } }
+  ],
+  "withheld": []
+}

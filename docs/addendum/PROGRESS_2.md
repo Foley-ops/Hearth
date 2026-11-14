@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, answer IDEA.md questions 1–10 and IDEA_ADDENDUM.md questions 11–15.
 
-**Current step:** S352
+**Current step:** S353
 
 ## Starting point (S233)
 
@@ -327,7 +327,7 @@ New deferrals this plan will need (logged when their steps run): the maintainers
 - [x] S349 · Tutor session model — ee778af
 - [x] S350 · Hint tutor — f912a81
 - [x] S351 · Writing coach — e951346
-- [ ] S352 · Read-aloud, word help, practice quiz, dictation
+- [x] S352 · Read-aloud, word help, practice quiz, dictation — fed226a
 - [ ] S353 · Guardian transcript viewer
 - [ ] S354 · Assisted flag in analytics
 - [ ] S355 · Accessibility features
@@ -691,3 +691,9 @@ A review workflow checked Phase 24 (guardian AI features, S316–S344, plus the 
 - S352: The younger layout's "What's this word?" works on the current task's steps only; the day tiles and the story card are not tappable for word help.
 - S352: Dictation adds the words at the editor's caret when the caret is in it, else at the end of the last line; nothing shows where the words will go before "Add it".
 - S352: A practice quiz the student leaves half-done counts its minutes like the others, but it is ended only when the next quiz on that work starts, an answer comes after 30 idle minutes, or the day changes; until then the guardian's list shows it as open.
+- S352 review: `helper.quiz.start` checks the 10-a-day quiz count before it takes the session lock, so two starts at the same moment could make an 11th quiz that day. Counting again under the lock, as the tutor does with its cap, would close it.
+- S352 review: `helper.flag`'s "at least one helper on" check counts a helper that younger-student mode has turned off, so a younger student whose only enabled helper is hidden by that mode can still send a flag.
+- S352 review: the AI log label `aiLog.outcome_denied_daily_count` reads "Refused: daily uses used", following the existing labels' pattern; "Refused: daily limit reached" would read better.
+- S352 commit: the first full check run failed with os error 1455 (Windows paging file too small) while linking hearth-mcp tests, a memory problem, not a code one; the rerun with `CARGO_BUILD_JOBS=4` passed. Later steps may need the same limit on this machine.
+- S353: The Conversations page shows the newest 200 sessions at most (`tutor.sessions` caps `limit` at 200) and has no "show older"; a household using the helpers daily for a year needs the student or assignment filter to reach older ones. A `before` cursor on `tutor.sessions` would page it.
+- S353: `tutor.sessions` works out `helperOff` with one `tutor_off` query per listed session (up to 200 small queries per list); one `LEFT JOIN tutor_off` in the list query would make it one.

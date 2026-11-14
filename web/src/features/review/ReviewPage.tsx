@@ -3,12 +3,14 @@ import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { attachmentUrl, call, type ApiError } from '../../api/call';
 import { useCommand } from '../../api/hooks';
+import { useSession } from '../../app/session';
 import type { Student } from '../../api/types';
 import { Button, Card, Dialog, EmptyState, Field, Pill, useToast, type Tone } from '../../components';
 import { AiAction } from '../../components/ai/AiAction';
 import { t } from '../../i18n';
 import { attachmentForSpeech, NARRATION_MAX_MS } from '../../lib/speech/wav';
 import type { Course } from '../gradebook/types';
+import type { SessionSummary } from '../settings/HelperConversations';
 import { StarButton } from '../portfolio/PortfolioPage';
 import type { Attachment, SubmissionDetail } from '../student/AssignmentDetail';
 import { WritingFeedbackAction } from './WritingFeedbackAction';
@@ -124,6 +126,14 @@ export function ReviewPage() {
   const comments = useCommand<Comment[]>('comment.list', { targetType: 'submission', targetId: submissionId });
   const students = useCommand<Student[]>('student.list', {});
   const courses = useCommand<Course[]>('course.list', {});
+  // Helper conversations are the guardian's to read (co-teachers open this page too).
+  const isGuardian = useSession().data?.me?.role === 'guardian';
+  const assignmentId = detail.data?.assignmentId;
+  const helperLog = useCommand<SessionSummary[]>(
+    'tutor.sessions',
+    { assignmentId, limit: 1 },
+    { enabled: isGuardian && !!assignmentId, retry: false },
+  );
   const [zoom, setZoom] = useState<Attachment | null>(null);
   const [quote, setQuote] = useState('');
   const [note, setNote] = useState('');
@@ -184,6 +194,13 @@ export function ReviewPage() {
       <p className="muted">{[student?.displayName, a.courseTitle].filter(Boolean).join(' · ')}</p>
       <div className="row">
         <StarButton studentId={sub.studentId} sourceType="submission" sourceId={sub.id} />
+        {isGuardian && (helperLog.data?.length ?? 0) > 0 && (
+          <Link
+            to={`/settings/ai/conversations?student=${encodeURIComponent(sub.studentId)}&assignment=${encodeURIComponent(sub.assignmentId)}`}
+          >
+            {t('helperLog.forThisWork')}
+          </Link>
+        )}
       </div>
 
       {a.items.length > 0 && (

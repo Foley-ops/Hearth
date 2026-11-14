@@ -6,6 +6,7 @@
 //!   the key never reaches the student.
 //! - S351 (`coach` below): the writing coach asks questions about the saved draft, and what its
 //!   checker withholds.
+//! - S353 (`viewer` below): the guardian reads every kind of helper conversation.
 
 use hearth_core::CoreError;
 use serde_json::json;
@@ -14,6 +15,7 @@ use crate::ai_features::testing::AiKit;
 
 mod coach;
 mod hint;
+mod viewer;
 
 async fn log_rows(a: &AiKit) -> Vec<(String, String, String, Option<String>, String)> {
     sqlx::query_as("SELECT feature_key, data_class, actor, provider_id, outcome FROM ai_call_log ORDER BY rowid")

@@ -1,0 +1,51 @@
+{
+  "assignmentId": null,
+  "assignmentTitle": null,
+  "blocked": 0,
+  "courseTitle": null,
+  "endedAt": null,
+  "feature": "dictation",
+  "helperOff": false,
+  "hints": 0,
+  "id": "dictation",
+  "messages": 2,
+  "minutes": 2,
+  "onDate": "2026-11-10",
+  "startedAt": "2026-11-10T13:00:00Z",
+  "studentId": "eli",
+  "studentName": "Eli",
+  "turns": [
+    {
+      "alsoWithheld": [],
+      "at": "2026-11-10T13:00:00Z",
+      "data": {
+        "field": "typed"
+      },
+      "flag": null,
+      "itemId": null,
+      "itemLabel": null,
+      "kind": "dictation",
+      "n": 1,
+      "source": null,
+      "text": "The storm came in the night and the thunder was very loud.",
+      "who": "student",
+      "withheld": null
+    },
+    {
+      "alsoWithheld": [],
+      "at": "2026-11-10T13:01:00Z",
+      "data": {
+        "field": "typed"
+      },
+      "flag": null,
+      "itemId": null,
+      "itemLabel": null,
+      "kind": "dictation",
+      "n": 2,
+      "source": null,
+      "text": "We hid under the table with the dog.",
+      "who": "student",
+      "withheld": null
+    }
+  ]
+}

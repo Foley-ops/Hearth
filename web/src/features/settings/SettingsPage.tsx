@@ -7,6 +7,7 @@ import { BackupSettings } from './BackupSettings';
 import { CalendarSettings } from './CalendarSettings';
 import { CategoriesSettings } from './CategoriesSettings';
 import { CoursesSettings } from './CoursesSettings';
+import { HelperConversations } from './HelperConversations';
 import { ExportImport } from './ExportImport';
 import { RhythmsSettings } from './RhythmsSettings';
 import { ServerSettings } from './ServerSettings';
@@ -60,6 +61,7 @@ export function SettingsPage() {
         <Route path="privacy" element={<PrivacySettings />} />
         <Route path="plugins" element={<PluginSettings />} />
         <Route path="ai" element={<AISettings />} />
+        <Route path="ai/conversations" element={<HelperConversations />} />
         {SECTIONS.filter(
           (s) =>
             ![

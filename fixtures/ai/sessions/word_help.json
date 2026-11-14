@@ -1,0 +1,19 @@
+{
+  "feature": "word_help",
+  "student": "june",
+  "onAssignment": false,
+  "startedAt": "2026-11-10T14:00:00Z",
+  "endedAt": null,
+  "activeSeconds": 200,
+  "hintsUsed": 0,
+  "transcript": [
+    { "n": 1, "who": "student", "text": "Read the story about the big red hen.", "at": "2026-11-10T14:00:00Z", "kind": "read_aloud", "data": { "voice": "af_sarah", "ms": 2400 } },
+    { "n": 2, "who": "student", "text": "hen", "at": "2026-11-10T14:01:00Z", "kind": "word", "data": { "from": "page", "sentence": "Read the story about the big red hen." } },
+    { "n": 3, "who": "helper", "text": "A hen is a grown-up girl chicken.", "at": "2026-11-10T14:01:03Z", "source": "model", "kind": "word", "data": { "example": "The hen sat on her eggs." } },
+    { "n": 4, "who": "student", "text": "fraction", "at": "2026-11-10T14:03:00Z", "kind": "word", "data": { "from": "page" } },
+    { "n": 5, "who": "helper", "text": "I can't explain that word. Ask a grown-up.", "at": "2026-11-10T14:03:04Z", "source": "hearth", "flag": "answer", "kind": "word" }
+  ],
+  "withheld": [
+    { "n": 5, "reason": "answer", "text": "A fraction is part of a whole, like 3/4.", "data": { "example": "Three of four slices is 3/4." } }
+  ]
+}

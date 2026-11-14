@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, test, vi } from 'vitest';
 import { axeViolations } from '../../test/axe';
-import { fixtures, renderRoutes, signedInGuardian } from '../../test/render';
+import { fixtures, mockApi, renderRoutes, signedInGuardian } from '../../test/render';
 import type { Course } from '../gradebook/types';
 import { ReviewPage } from './ReviewPage';
 
@@ -498,4 +498,61 @@ test('transcribe a recording (AI): a recording this browser cannot read shows wh
   expect(await screen.findByRole('alert')).toHaveTextContent("This browser can't read this recording");
   expect(calls.some((c) => c.command === 'ai.run')).toBe(false);
   vi.unstubAllGlobals();
+});
+
+const conversation = {
+  id: 't1',
+  studentId: 'eli',
+  studentName: 'Eli',
+  feature: 'hint_tutor',
+  assignmentId: 'a1',
+  assignmentTitle: 'Section 4.3',
+  courseTitle: 'Math 5',
+  onDate: '2026-11-10',
+  startedAt: '2026-11-10T15:00:00Z',
+  endedAt: null,
+  messages: 2,
+  hints: 1,
+  blocked: 1,
+  minutes: 1,
+  helperOff: false,
+};
+
+test('helper conversations (S353): a link to this work’s conversations for the guardian, when there are some', async () => {
+  const calls = signedInGuardian({ ...reviewMocks, 'submission.get': detail, 'tutor.sessions': [conversation] });
+  const { container } = renderRoutes(routes, '/review/sub1');
+  const link = await screen.findByRole('link', { name: 'Helper conversations on this work' });
+  expect(link).toHaveAttribute('href', '/settings/ai/conversations?student=eli&assignment=a1');
+  expect(calls.find((c) => c.command === 'tutor.sessions')?.payload).toEqual({ assignmentId: 'a1', limit: 1 });
+  expect(await axeViolations(container)).toEqual([]);
+});
+
+test('helper conversations (S353): no link when this work has none', async () => {
+  const calls = signedInGuardian({ ...reviewMocks, 'submission.get': detail, 'tutor.sessions': [] });
+  renderRoutes(routes, '/review/sub1');
+  expect(await screen.findByRole('heading', { name: 'Section 4.3' })).toBeInTheDocument();
+  await waitFor(() => expect(calls.some((c) => c.command === 'tutor.sessions')).toBe(true));
+  expect(screen.queryByRole('link', { name: 'Helper conversations on this work' })).toBeNull();
+});
+
+test('helper conversations (S353): a co-teacher gets no link and no error, and the list is never asked for', async () => {
+  const coteacher = { ...fixtures.me, role: 'coteacher', user: { ...fixtures.me.user, role: 'coteacher' } };
+  const calls = mockApi({
+    'auth.status': {
+      setupNeeded: false,
+      signedIn: true,
+      me: coteacher,
+      studentTiles: [],
+      householdName: 'Demo Homeschool',
+    },
+    ...reviewMocks,
+    'submission.get': detail,
+    'tutor.sessions': [conversation],
+  });
+  renderRoutes(routes, '/review/sub1');
+  expect(await screen.findByRole('heading', { name: 'Section 4.3' })).toBeInTheDocument();
+  await waitFor(() => expect(calls.some((c) => c.command === 'auth.status')).toBe(true));
+  expect(screen.queryByRole('link', { name: 'Helper conversations on this work' })).toBeNull();
+  expect(calls.some((c) => c.command === 'tutor.sessions')).toBe(false);
+  expect(screen.queryByRole('alert')).toBeNull();
 });

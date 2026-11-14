@@ -1,0 +1,106 @@
+{
+  "assignmentId": null,
+  "assignmentTitle": null,
+  "blocked": 1,
+  "courseTitle": null,
+  "endedAt": null,
+  "feature": "word_help",
+  "helperOff": false,
+  "hints": 0,
+  "id": "word_help",
+  "messages": 5,
+  "minutes": 4,
+  "onDate": "2026-11-10",
+  "startedAt": "2026-11-10T14:00:00Z",
+  "studentId": "june",
+  "studentName": "June",
+  "turns": [
+    {
+      "alsoWithheld": [],
+      "at": "2026-11-10T14:00:00Z",
+      "data": {
+        "ms": 2400,
+        "voice": "af_sarah"
+      },
+      "flag": null,
+      "itemId": null,
+      "itemLabel": null,
+      "kind": "read_aloud",
+      "n": 1,
+      "source": null,
+      "text": "Read the story about the big red hen.",
+      "who": "student",
+      "withheld": null
+    },
+    {
+      "alsoWithheld": [],
+      "at": "2026-11-10T14:01:00Z",
+      "data": {
+        "from": "page",
+        "sentence": "Read the story about the big red hen."
+      },
+      "flag": null,
+      "itemId": null,
+      "itemLabel": null,
+      "kind": "word",
+      "n": 2,
+      "source": null,
+      "text": "hen",
+      "who": "student",
+      "withheld": null
+    },
+    {
+      "alsoWithheld": [],
+      "at": "2026-11-10T14:01:03Z",
+      "data": {
+        "example": "The hen sat on her eggs."
+      },
+      "flag": null,
+      "itemId": null,
+      "itemLabel": null,
+      "kind": "word",
+      "n": 3,
+      "source": "model",
+      "text": "A hen is a grown-up girl chicken.",
+      "who": "helper",
+      "withheld": null
+    },
+    {
+      "alsoWithheld": [],
+      "at": "2026-11-10T14:03:00Z",
+      "data": {
+        "from": "page"
+      },
+      "flag": null,
+      "itemId": null,
+      "itemLabel": null,
+      "kind": "word",
+      "n": 4,
+      "source": null,
+      "text": "fraction",
+      "who": "student",
+      "withheld": null
+    },
+    {
+      "alsoWithheld": [],
+      "at": "2026-11-10T14:03:04Z",
+      "data": null,
+      "flag": "answer",
+      "itemId": null,
+      "itemLabel": null,
+      "kind": "word",
+      "n": 5,
+      "source": "hearth",
+      "text": "I can't explain that word. Ask a grown-up.",
+      "who": "helper",
+      "withheld": {
+        "data": {
+          "example": "Three of four slices is 3/4."
+        },
+        "n": 5,
+        "reason": "answer",
+        "text": "A fraction is part of a whole, like 3/4."
+      }
+    }
+  ]
+}

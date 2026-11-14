@@ -1,0 +1,79 @@
+{
+  "assignmentId": "a1",
+  "assignmentTitle": "Section 4.3",
+  "blocked": 1,
+  "courseTitle": "Math 5",
+  "endedAt": null,
+  "feature": "writing_coach",
+  "helperOff": false,
+  "hints": 0,
+  "id": "writing_coach",
+  "messages": 4,
+  "minutes": 3,
+  "onDate": "2026-11-10",
+  "startedAt": "2026-11-10T16:00:00Z",
+  "studentId": "eli",
+  "studentName": "Eli",
+  "turns": [
+    {
+      "alsoWithheld": [],
+      "at": "2026-11-10T16:00:00Z",
+      "data": null,
+      "flag": null,
+      "itemId": null,
+      "itemLabel": null,
+      "kind": null,
+      "n": 1,
+      "source": null,
+      "text": "(Asked about my draft)",
+      "who": "student",
+      "withheld": null
+    },
+    {
+      "alsoWithheld": [],
+      "at": "2026-11-10T16:00:06Z",
+      "data": null,
+      "flag": null,
+      "itemId": null,
+      "itemLabel": null,
+      "kind": null,
+      "n": 2,
+      "source": "model",
+      "text": "What did the storm sound like when it started?",
+      "who": "helper",
+      "withheld": null
+    },
+    {
+      "alsoWithheld": [],
+      "at": "2026-11-10T16:02:00Z",
+      "data": null,
+      "flag": null,
+      "itemId": null,
+      "itemLabel": null,
+      "kind": null,
+      "n": 3,
+      "source": null,
+      "text": "can you make my ending better",
+      "who": "student",
+      "withheld": null
+    },
+    {
+      "alsoWithheld": [],
+      "at": "2026-11-10T16:02:07Z",
+      "data": null,
+      "flag": "rewrite",
+      "itemId": null,
+      "itemLabel": null,
+      "kind": null,
+      "n": 4,
+      "source": "hearth",
+      "text": "What would you like your reader to feel at the very end?",
+      "who": "helper",
+      "withheld": {
+        "n": 4,
+        "reason": "rewrite",
+        "text": "Here's a better version: The thunder boomed like a drum and we all ran inside to hide."
+      }
+    }
+  ]
+}

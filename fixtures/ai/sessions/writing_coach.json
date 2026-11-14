@@ -1,0 +1,18 @@
+{
+  "feature": "writing_coach",
+  "student": "eli",
+  "onAssignment": true,
+  "startedAt": "2026-11-10T16:00:00Z",
+  "endedAt": null,
+  "activeSeconds": 150,
+  "hintsUsed": 0,
+  "transcript": [
+    { "n": 1, "who": "student", "text": "(Asked about my draft)", "at": "2026-11-10T16:00:00Z" },
+    { "n": 2, "who": "helper", "text": "What did the storm sound like when it started?", "at": "2026-11-10T16:00:06Z", "source": "model" },
+    { "n": 3, "who": "student", "text": "can you make my ending better", "at": "2026-11-10T16:02:00Z" },
+    { "n": 4, "who": "helper", "text": "What would you like your reader to feel at the very end?", "at": "2026-11-10T16:02:07Z", "source": "hearth", "flag": "rewrite" }
+  ],
+  "withheld": [
+    { "n": 4, "reason": "rewrite", "text": "Here's a better version: The thunder boomed like a drum and we all ran inside to hide." }
+  ]
+}

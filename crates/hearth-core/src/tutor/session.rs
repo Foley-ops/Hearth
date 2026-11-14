@@ -142,7 +142,12 @@ pub struct GuardianTurn {
     pub flag: Option<String>,
     pub kind: Option<String>,
     pub data: Option<Value>,
+    /// The first thing Hearth withheld with this turn (a blocked reply's original, a dropped quiz
+    /// question, the quiz key).
     pub withheld: Option<Withheld>,
+    /// The rest, in the order they were kept (a quiz turn can hold several dropped questions and
+    /// its key).
+    pub also_withheld: Vec<Withheld>,
 }
 
 /// One conversation in the guardian's list.
@@ -610,7 +615,9 @@ pub async fn guardian_view(pool: &Pool, household_id: &str, row: &SessionRow) ->
             }
             (None, None) => None,
         };
-        let withheld = held.iter().find(|w| w.n == t.n).cloned();
+        let mut mine = held.iter().filter(|w| w.n == t.n).cloned();
+        let withheld = mine.next();
+        let also_withheld = mine.collect();
         turns.push(GuardianTurn {
             n: t.n,
             who: t.who,
@@ -623,6 +630,7 @@ pub async fn guardian_view(pool: &Pool, household_id: &str, row: &SessionRow) ->
             kind: t.kind,
             data: t.data,
             withheld,
+            also_withheld,
         });
     }
     Ok(GuardianSession { summary, turns })

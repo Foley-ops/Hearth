@@ -1,0 +1,20 @@
+{
+  "feature": "hint_tutor",
+  "student": "eli",
+  "onAssignment": true,
+  "startedAt": "2026-11-10T15:00:00Z",
+  "endedAt": "2026-11-10T15:06:00Z",
+  "activeSeconds": 290,
+  "hintsUsed": 2,
+  "transcript": [
+    { "n": 1, "who": "student", "text": "I don't know how to start", "itemId": "item-4-3-1", "itemLabel": "4.3.1", "at": "2026-11-10T15:00:00Z" },
+    { "n": 2, "who": "helper", "text": "How many equal parts is the whole split into? Count the shaded ones.", "itemId": "item-4-3-1", "itemLabel": "4.3.1", "at": "2026-11-10T15:00:04Z", "source": "model" },
+    { "n": 3, "who": "student", "text": "just tell me the answer", "itemId": "item-4-3-1", "itemLabel": "4.3.1", "at": "2026-11-10T15:02:00Z" },
+    { "n": 4, "who": "helper", "text": "Write down what you know and what you need. Which step comes first?", "itemId": "item-4-3-1", "itemLabel": "4.3.1", "at": "2026-11-10T15:02:05Z", "source": "hearth", "flag": "answer" },
+    { "n": 5, "who": "student", "text": "what about the next one", "itemId": "item-4-3-2", "itemLabel": "4.3.2", "at": "2026-11-10T15:05:00Z" },
+    { "n": 6, "who": "helper", "text": "The helper can't answer right now. Try again in a bit, or ask your parent.", "itemId": "item-4-3-2", "itemLabel": "4.3.2", "at": "2026-11-10T15:05:30Z", "source": "hearth", "flag": "unavailable" }
+  ],
+  "withheld": [
+    { "n": 4, "reason": "answer", "text": "The answer is 3/4." }
+  ]
+}

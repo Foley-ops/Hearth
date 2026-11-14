@@ -1,0 +1,158 @@
+{
+  "assignmentId": "a1",
+  "assignmentTitle": "Section 4.3",
+  "blocked": 1,
+  "courseTitle": "Math 5",
+  "endedAt": "2026-11-10T17:04:00Z",
+  "feature": "practice_quiz",
+  "helperOff": false,
+  "hints": 0,
+  "id": "practice_quiz",
+  "messages": 5,
+  "minutes": 4,
+  "onDate": "2026-11-10",
+  "startedAt": "2026-11-10T17:00:00Z",
+  "studentId": "eli",
+  "studentName": "Eli",
+  "turns": [
+    {
+      "alsoWithheld": [
+        {
+          "data": {
+            "answers": [
+              "2/6",
+              "denominator",
+              "3/5"
+            ],
+            "kinds": [
+              "short",
+              "choice",
+              "short"
+            ],
+            "why": [
+              "Add the tops; the bottom stays 6.",
+              "The bottom number counts the equal parts.",
+              "One fifth and two fifths make three fifths."
+            ]
+          },
+          "n": 1,
+          "reason": "quiz_key",
+          "text": ""
+        }
+      ],
+      "at": "2026-11-10T17:00:00Z",
+      "data": {
+        "questions": [
+          {
+            "index": 0,
+            "kind": "short",
+            "text": "What is 1/6 + 1/6?"
+          },
+          {
+            "choices": [
+              "numerator",
+              "denominator",
+              "whole number"
+            ],
+            "index": 1,
+            "kind": "choice",
+            "text": "Which part of a fraction tells how many equal parts make the whole?"
+          },
+          {
+            "index": 2,
+            "kind": "short",
+            "text": "What is 1/5 + 2/5?"
+          }
+        ],
+        "title": "Adding fractions"
+      },
+      "flag": null,
+      "itemId": null,
+      "itemLabel": null,
+      "kind": "quiz",
+      "n": 1,
+      "source": "model",
+      "text": "Adding fractions",
+      "who": "helper",
+      "withheld": {
+        "data": {
+          "answer": "3/4",
+          "choices": [],
+          "kind": "short",
+          "why": "answer"
+        },
+        "n": 1,
+        "reason": "quiz_dropped",
+        "text": "What is 1/4 + 2/4?"
+      }
+    },
+    {
+      "alsoWithheld": [],
+      "at": "2026-11-10T17:01:00Z",
+      "data": {
+        "correct": true,
+        "index": 0
+      },
+      "flag": null,
+      "itemId": null,
+      "itemLabel": null,
+      "kind": "quiz_answer",
+      "n": 2,
+      "source": null,
+      "text": "2/6",
+      "who": "student",
+      "withheld": null
+    },
+    {
+      "alsoWithheld": [],
+      "at": "2026-11-10T17:02:00Z",
+      "data": {
+        "correct": false,
+        "index": 1
+      },
+      "flag": null,
+      "itemId": null,
+      "itemLabel": null,
+      "kind": "quiz_answer",
+      "n": 3,
+      "source": null,
+      "text": "numerator",
+      "who": "student",
+      "withheld": null
+    },
+    {
+      "alsoWithheld": [],
+      "at": "2026-11-10T17:02:30Z",
+      "data": {
+        "reason": "I think the numerator one is right",
+        "turn": 1
+      },
+      "flag": null,
+      "itemId": null,
+      "itemLabel": null,
+      "kind": "flag",
+      "n": 4,
+      "source": null,
+      "text": "This looks wrong",
+      "who": "student",
+      "withheld": null
+    },
+    {
+      "alsoWithheld": [],
+      "at": "2026-11-10T17:04:00Z",
+      "data": {
+        "correct": true,
+        "index": 2
+      },
+      "flag": null,
+      "itemId": null,
+      "itemLabel": null,
+      "kind": "quiz_answer",
+      "n": 5,
+      "source": null,
+      "text": "3/5",
+      "who": "student",
+      "withheld": null
+    }
+  ]
+}

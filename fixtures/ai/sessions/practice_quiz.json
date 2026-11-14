@@ -1,0 +1,24 @@
+{
+  "feature": "practice_quiz",
+  "student": "eli",
+  "onAssignment": true,
+  "startedAt": "2026-11-10T17:00:00Z",
+  "endedAt": "2026-11-10T17:04:00Z",
+  "activeSeconds": 240,
+  "hintsUsed": 0,
+  "transcript": [
+    { "n": 1, "who": "helper", "text": "Adding fractions", "at": "2026-11-10T17:00:00Z", "source": "model", "kind": "quiz", "data": { "title": "Adding fractions", "questions": [
+      { "index": 0, "kind": "short", "text": "What is 1/6 + 1/6?" },
+      { "index": 1, "kind": "choice", "text": "Which part of a fraction tells how many equal parts make the whole?", "choices": ["numerator", "denominator", "whole number"] },
+      { "index": 2, "kind": "short", "text": "What is 1/5 + 2/5?" }
+    ] } },
+    { "n": 2, "who": "student", "text": "2/6", "at": "2026-11-10T17:01:00Z", "kind": "quiz_answer", "data": { "index": 0, "correct": true } },
+    { "n": 3, "who": "student", "text": "numerator", "at": "2026-11-10T17:02:00Z", "kind": "quiz_answer", "data": { "index": 1, "correct": false } },
+    { "n": 4, "who": "student", "text": "This looks wrong", "at": "2026-11-10T17:02:30Z", "kind": "flag", "data": { "turn": 1, "reason": "I think the numerator one is right" } },
+    { "n": 5, "who": "student", "text": "3/5", "at": "2026-11-10T17:04:00Z", "kind": "quiz_answer", "data": { "index": 2, "correct": true } }
+  ],
+  "withheld": [
+    { "n": 1, "reason": "quiz_dropped", "text": "What is 1/4 + 2/4?", "data": { "why": "answer", "kind": "short", "choices": [], "answer": "3/4" } },
+    { "n": 1, "reason": "quiz_key", "text": "", "data": { "answers": ["2/6", "denominator", "3/5"], "why": ["Add the tops; the bottom stays 6.", "The bottom number counts the equal parts.", "One fifth and two fifths make three fifths."], "kinds": ["short", "choice", "short"] } }
+  ]
+}
