@@ -1403,6 +1403,55 @@ const ENTRIES: &[Entry] = &[
     ),
 ];
 
+// --- Ask Hearth (S340): the household read tools, run in-process ------------------------------
+
+/// The read tools Ask Hearth uses in-process (S340): the household's own data, read scope only.
+/// No compliance (reading it creates due tasks; Compliance Q&A answers that), no library (not
+/// household data) and no draft tools. The last one is in-process only and never reachable over
+/// MCP: Hearth's own time totals (`ai_features::tools`), so an hours question needs no arithmetic
+/// by the model.
+pub(crate) const ASK_TOOLS: [&str; 8] = [
+    "hearth_list_students",
+    "hearth_get_schedule",
+    "hearth_get_textbook_structure",
+    "hearth_list_assignments",
+    "hearth_get_gradebook",
+    "hearth_get_reading_log",
+    "hearth_get_progress",
+    crate::ai_features::tools::TIME_TOTALS,
+];
+
+/// The model's view of these MCP read tools: the name, description and input schema the MCP layer
+/// publishes. Names that are not read tools are skipped.
+pub(crate) fn tool_specs(names: &[&str]) -> Vec<hearth_core::ai::types::ToolSpec> {
+    names
+        .iter()
+        .filter_map(|n| ENTRIES.iter().find(|e| e.name == *n && e.kind == McpKind::Tool && e.scope == Scope::Read))
+        .map(|e| hearth_core::ai::types::ToolSpec {
+            name: e.name.into(),
+            description: e.description.into(),
+            parameters: serde_json::from_str(e.input_schema).expect("shipped tool schemas parse"),
+        })
+        .collect()
+}
+
+/// Run one of Ask Hearth's MCP read tools as `ctx`'s actor: the handler itself, called directly.
+/// This is not a connected app's call (the ADR-102 gate is for those): Hearth runs a read the
+/// guardian could see on the Gradebook, Progress or Week pages, after `ai.run` checked the
+/// feature's audience. Each handler parses its input strictly and reads only the actor's household.
+pub(crate) async fn call_read_tool(ctx: Ctx, name: &str, args: Value) -> CoreResult<Value> {
+    match name {
+        "hearth_list_students" => list_students(ctx, args).await,
+        "hearth_get_schedule" => get_schedule(ctx, args).await,
+        "hearth_get_textbook_structure" => get_textbook_structure(ctx, args).await,
+        "hearth_list_assignments" => list_assignments(ctx, args).await,
+        "hearth_get_gradebook" => get_gradebook(ctx, args).await,
+        "hearth_get_reading_log" => get_reading_log(ctx, args).await,
+        "hearth_get_progress" => get_progress(ctx, args).await,
+        _ => Err(CoreError::invalid("tool", "Ask Hearth can't use that tool")),
+    }
+}
+
 // --- Connections (S308): ordinary UI commands for the guardian, never reachable by an app ------
 
 async fn conn_list(ctx: Ctx, _v: Value) -> CoreResult<Value> {
@@ -1748,5 +1797,26 @@ mod tests {
         assert!(!grade_matches("4", ["Diagnostic", "Online"]));
         // Not a grade level: matched as text.
         assert!(grade_matches("preschool", ["Preschool–K"]));
+    }
+
+    /// S340: Ask Hearth's tools are the published read tools on household data, plus Hearth's own
+    /// in-process time totals (never an MCP entry): no compliance, library or draft tool.
+    #[test]
+    fn ask_tools_are_read_only_household_tools() {
+        use crate::ai_features::tools::{self, TIME_TOTALS};
+        for name in ASK_TOOLS {
+            match ENTRIES.iter().find(|e| e.name == name) {
+                Some(e) => assert!(e.kind == McpKind::Tool && e.scope == Scope::Read, "{name} is a read tool"),
+                None => assert_eq!(name, TIME_TOTALS, "{name}: only the time totals are in-process only"),
+            }
+            assert!(
+                !["hearth_get_compliance", "hearth_search_library"].contains(&name)
+                    && !name.starts_with("hearth_draft"),
+                "{name}"
+            );
+        }
+        assert_eq!(tool_specs(&ASK_TOOLS).len(), 7);
+        assert_eq!(tools::specs(&ASK_TOOLS).len(), 8);
+        assert!(tool_specs(&["hearth_draft_message", "hearth_apply_draft"]).is_empty(), "only read tools");
     }
 }

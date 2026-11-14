@@ -1,0 +1,7 @@
+{
+  "json": {
+    "answered": true,
+    "answer": "Student A has one Math 5 assignment still to do: Section 4.3.",
+    "citations": [{ "ref": "a1", "note": "still to do" }, { "ref": "c1" }]
+  }
+}

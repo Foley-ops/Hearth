@@ -1723,7 +1723,24 @@
     "sure": "Sure?",
     "readClearly": "Yes",
     "checkByHand": "Check by hand",
-    "unclear": "Unclear words: {n}"
+    "unclear": "Unclear words: {n}",
+    "citations": "Records used",
+    "sources": "Sources",
+    "kind": {
+      "student": "student",
+      "course": "course",
+      "unit": "unit",
+      "structure_node": "section",
+      "assignment": "assignment",
+      "schedule_block": "schedule block",
+      "flag": "flag",
+      "term": "term",
+      "lesson": "lesson",
+      "textbook": "textbook",
+      "book": "book",
+      "reading_entry": "reading",
+      "block_category": "category"
+    }
   },
   "aiLog": {
     "title": "AI log",
@@ -1800,6 +1817,15 @@
       "noStudent": "No student",
       "includeProgress": "Include how the term is going",
       "includeProgressHint": "Sends grades and progress flags (D2)."
+    },
+    "ask": "Ask (AI)",
+    "askTitle": "Ask Hearth",
+    "askLabel": "Ask about your records",
+    "askHint": "AI looks things up in your records and lists the ones it used. Nothing changes. Don't include health or learning details.",
+    "askPlaceholder": "How many hours of math did we do this term?",
+    "answer": {
+      "label": "AI answer",
+      "pending": "AI draft · waiting in your drafts inbox"
     }
   }
 }

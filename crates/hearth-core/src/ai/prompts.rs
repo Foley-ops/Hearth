@@ -67,6 +67,7 @@ pub const BUILTIN: &[(&str, &str)] = &[
     ("report_comments.md", include_str!("../../../../packs/ai/prompts/report_comments.md")),
     ("portfolio_narrative.md", include_str!("../../../../packs/ai/prompts/portfolio_narrative.md")),
     ("course_descriptions.md", include_str!("../../../../packs/ai/prompts/course_descriptions.md")),
+    ("ask_hearth.md", include_str!("../../../../packs/ai/prompts/ask_hearth.md")),
 ];
 /// Their schemas: (path under `packs/ai/prompts`, text).
 pub const SCHEMAS: &[(&str, &str)] = &[
@@ -219,6 +220,8 @@ pub const SCHEMAS: &[(&str, &str)] = &[
         "schemas/course_descriptions.output.json",
         include_str!("../../../../packs/ai/prompts/schemas/course_descriptions.output.json"),
     ),
+    ("schemas/ask_hearth.input.json", include_str!("../../../../packs/ai/prompts/schemas/ask_hearth.input.json")),
+    ("schemas/ask_hearth.output.json", include_str!("../../../../packs/ai/prompts/schemas/ask_hearth.output.json")),
 ];
 
 #[derive(Debug, Clone)]

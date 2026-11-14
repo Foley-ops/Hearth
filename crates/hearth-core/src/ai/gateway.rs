@@ -48,10 +48,13 @@ pub enum PromptInput {
     /// The feature's prompt template (`packs/ai/prompts/<feature>.md`) with this input. The
     /// template also sets the output schema, fallback and length. `images` (`Part::Image` only,
     /// for features that need `Cap::Images`) go in the same user message, before the text.
+    /// `turns` follow that first message: the model's tool calls and Hearth's tool results so far
+    /// (Ask Hearth, S340). Each turn is its own logged call through the gateway.
     Template {
         feature: String,
         input: Value,
         images: Vec<Part>,
+        turns: Vec<Message>,
     },
 }
 
@@ -334,7 +337,7 @@ impl Gateway {
             PromptInput::Messages { system, messages } => {
                 (system.clone(), messages.clone(), call.output.clone(), call.max_tokens, None)
             }
-            PromptInput::Template { feature, input, images } => {
+            PromptInput::Template { feature, input, images, turns } => {
                 let lib = self.prompts();
                 let t =
                     lib.get(feature).ok_or_else(|| CoreError::invalid("prompt", format!("No prompt for {feature}")))?;
@@ -357,7 +360,12 @@ impl Gateway {
                     parts.push(p.clone());
                 }
                 parts.push(Part::Text(t.render(input)?));
-                (None, vec![Message { role: Role::User, parts }], output, t.max_tokens, Some(t.version_tag()))
+                let mut messages = vec![Message { role: Role::User, parts }];
+                if turns.iter().flat_map(|m| &m.parts).any(|p| matches!(p, Part::Image { .. })) {
+                    return Err(CoreError::invalid("turns", "Tool turns carry no photos"));
+                }
+                messages.extend(turns.iter().cloned());
+                (None, messages, output, t.max_tokens, Some(t.version_tag()))
             }
         };
         let (system, messages) = (&system, &messages);
@@ -426,6 +434,13 @@ impl Gateway {
                     break;
                 }
             };
+            // A tool turn: the model asks Hearth to look something up before it answers. The
+            // schema is for the final answer, so it isn't checked here, and nothing is cached
+            // (`answer` never caches a result with tool calls).
+            if !call.tools.is_empty() && !r.tool_calls.is_empty() {
+                ledger::finish(&self.pool, &id, "ok", r.usage).await?;
+                return self.answer(&c, route, r, Value::Null, hash, false).await;
+            }
             let (OutputSpec::Json { fallback, .. }, Some(v)) = (&output, &validator) else {
                 ledger::finish(&self.pool, &id, "ok", r.usage).await?;
                 let text = Value::String(r.text.clone());
@@ -499,12 +514,22 @@ impl Gateway {
         F: FnOnce(AiResult) -> Fut + Send + 'static,
         Fut: std::future::Future<Output = CoreResult<Value>> + Send + 'static,
     {
+        self.start_with_sink(call, move |res, _| finish(res))
+    }
+
+    /// [`Gateway::start`], with the run's sink handed to `finish`, so further calls it makes (Ask
+    /// Hearth's tool turns) belong to the same run: Stop then closes their log rows too.
+    pub fn start_with_sink<F, Fut>(self: &Arc<Self>, call: AiCall, finish: F) -> CoreResult<String>
+    where
+        F: FnOnce(AiResult, RunSink) -> Fut + Send + 'static,
+        Fut: std::future::Future<Output = CoreResult<Value>> + Send + 'static,
+    {
         let (id, sink) = self.runs.open(call.requester.actor())?;
         let gw = self.clone();
         let run = sink.clone();
         let task = tokio::spawn(async move {
             let r = match gw.call(call, Some(&run)).await {
-                Ok(res) => finish(res).await,
+                Ok(res) => finish(res, run.clone()).await,
                 Err(e) => Err(e),
             };
             run.finish(r);
@@ -561,7 +586,9 @@ impl Attempt<'_> {
     }
 
     /// The unmasked request for a model. A schema goes natively to models that passed the probe's
-    /// JSON test, otherwise into the system prompt.
+    /// JSON test, otherwise into the system prompt. With tools, it always goes into the system
+    /// prompt: a local server enforces a native schema with a grammar, which leaves the model no
+    /// way to call a tool first.
     fn request(
         &self,
         route: &RouteRow,
@@ -583,10 +610,14 @@ impl Attempt<'_> {
             timeout: DEFAULT_TIMEOUT,
         };
         if let Some(schema) = schema {
-            if caps.json_schema {
+            if caps.json_schema && tools.is_empty() {
                 req.output = OutputFormat::JsonSchema { name: "output".into(), schema: schema.clone() };
             } else {
-                let note = format!("Answer with JSON only, matching this JSON Schema:\n{schema}");
+                let note = if tools.is_empty() {
+                    format!("Answer with JSON only, matching this JSON Schema:\n{schema}")
+                } else {
+                    format!("When you have what you need, answer with JSON only, matching this JSON Schema:\n{schema}")
+                };
                 req.system = Some(match &req.system {
                     Some(s) => format!("{s}\n\n{note}"),
                     None => note,
@@ -1251,7 +1282,7 @@ pub(crate) mod tests {
 
     fn template_call(g: &G, input: Value) -> AiCall {
         let mut c = call(g, "test_json", "");
-        c.prompt = PromptInput::Template { feature: "test_json".into(), input, images: vec![] };
+        c.prompt = PromptInput::Template { feature: "test_json".into(), input, images: vec![], turns: vec![] };
         c
     }
 
@@ -1273,6 +1304,57 @@ pub(crate) mod tests {
         assert!(matches!(sent.output, OutputFormat::JsonSchema { .. }));
         let text = last_user_text(sent);
         assert!(text.contains("<data>\nStudent A likes trains\n</data>"), "rendered, then masked: {text}");
+    }
+
+    /// S340: a tool call is a turn of its own (logged, never schema-checked, never cached); the
+    /// next call carries the tool turns after the template's message, and with tools the schema
+    /// goes in the system note, never as a native format (a grammar would block the tool call).
+    #[tokio::test]
+    async fn tool_turn_skips_the_schema_and_is_never_cached() {
+        let (g, m) = json_setup(vec![], caps_all(), "test_json").await;
+        let m2 = Arc::new(MockProvider::new("a", Locality::Local).on(
+            "test_json@2",
+            [MockReply::ToolCall { name: "add".into(), args: json!({ "a": 1 }) }, MockReply::Json(json!({ "sum": 5 }))],
+        ));
+        let p = sqlx::query_scalar::<_, String>("SELECT id FROM ai_provider").fetch_one(&g.pool).await.unwrap();
+        g.gw.set_factory(Arc::new(MockFactory::one(&p, m2.clone())));
+        drop(m);
+        g.gw.set_prompts(library());
+        let input = json!({ "grade_label": "5th grade", "problem": { "a": 2, "b": 3 }, "notes": "none" });
+        let mut c = template_call(&g, input);
+        c.tools = vec![ToolSpec {
+            name: "add".into(),
+            description: "Add two numbers".into(),
+            parameters: json!({ "type": "object", "properties": { "a": { "type": "integer" } } }),
+        }];
+        let r = g.gw.call(c.clone(), None).await.unwrap();
+        assert_eq!((r.tool_calls.len(), r.output.clone(), r.cached), (1, Value::Null, false));
+        assert_eq!(r.tool_calls[0].arguments, Some(json!({ "a": 1 })));
+        assert_eq!(outcomes(&g.pool).await, ["ok"]);
+        let cached: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM ai_cache").fetch_one(&g.pool).await.unwrap();
+        assert_eq!(cached, 0, "a tool turn is never cached");
+
+        let PromptInput::Template { turns, .. } = &mut c.prompt else { unreachable!() };
+        turns.push(Message {
+            role: Role::Assistant,
+            parts: vec![Part::ToolUse { id: "call_1".into(), name: "add".into(), input: json!({ "a": 1 }) }],
+        });
+        turns.push(Message {
+            role: Role::User,
+            parts: vec![Part::ToolResult { id: "call_1".into(), content: "5".into(), is_error: false }],
+        });
+        let r2 = g.gw.call(c, None).await.unwrap();
+        assert_eq!(r2.output, json!({ "sum": 5 }), "the final turn is checked against the schema");
+        assert_eq!(outcomes(&g.pool).await, ["ok", "ok"]);
+        let reqs = m2.requests();
+        assert_eq!(reqs.len(), 2);
+        assert_eq!(reqs[1].messages.len(), 3, "the template's message, then the two tool turns");
+        assert!(matches!(reqs[1].messages[1].parts[0], Part::ToolUse { .. }));
+        assert!(matches!(reqs[1].messages[2].parts[0], Part::ToolResult { .. }));
+        for req in &reqs {
+            assert_eq!(req.output, OutputFormat::Text, "with tools, never a native schema");
+            assert!(req.system.as_deref().unwrap().contains("When you have what you need, answer with JSON only"));
+        }
     }
 
     #[tokio::test]
@@ -1535,7 +1617,12 @@ pub(crate) mod tests {
 
     fn vision_call(g: &G, feature: &str, images: Vec<Part>) -> AiCall {
         let mut c = call(g, feature, "");
-        c.prompt = PromptInput::Template { feature: feature.into(), input: json!({ "what": "the answer" }), images };
+        c.prompt = PromptInput::Template {
+            feature: feature.into(),
+            input: json!({ "what": "the answer" }),
+            images,
+            turns: vec![],
+        };
         c
     }
 

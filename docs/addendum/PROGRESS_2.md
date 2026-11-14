@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, answer IDEA.md questions 1–10 and IDEA_ADDENDUM.md questions 11–15.
 
-**Current step:** S339
+**Current step:** S340
 
 ## Starting point (S233)
 
@@ -311,7 +311,7 @@ New deferrals this plan will need (logged when their steps run): the maintainers
 - [x] S336 · Handwriting transcription — 98b001c
 - [x] S337 · Misconception finder — c9dee45
 - [x] S338 · Messages and documents — d469172
-- [ ] S339 · Report-card comments, portfolio captions, term narrative, transcript descriptions
+- [x] S339 · Report-card comments, portfolio captions, term narrative, transcript descriptions — aec4d89
 - [ ] S340 · Ask Hearth
 - [ ] S341 · Compliance Q&A and research explainer
 - [ ] S342 · Resource finder
@@ -609,3 +609,7 @@ A review workflow checked Phase 23 (the MCP server, S303–S314). There was one 
 - S339: "Caption samples (AI)" shows only when some starred submission has no caption; a photo attached to turned-in work is also captioned when the button runs, but an uncaptioned photo alone doesn't show the button (the page can't tell a submission's photo from a note's).
 - S339: A caption draft is applied through `portfolio.star`, so if the guardian removes the sample from the portfolio while the draft waits, accepting the draft stars it again (with the caption). Accepting a `portfolio`/`caption` draft could check that the item (`targetId`) is still starred first.
 - S339: With "All terms" picked on the portfolio page, "Caption samples (AI)" shows for uncaptioned work in any term, but the run covers only the current term (`terms::pick`), so it can refuse with "Every work sample this term already has a caption". Showing the button only for the picked (or current) term's items would match.
+- S340: Ask Hearth cuts every tool list at 40 entries (`truncated: true`), so "how many assignments are overdue this term?" over a long list can only answer "at least 40". A code-computed count, like `hearth_time_totals` for hours, would answer it from the records.
+- S340: The design's test household has Eli's "Section 4.3" in `todo`, but the kit's draft submission moves it to `in_progress` (`submissions::get_or_create_draft`); the S340 tests ask for `in_progress`.
+- S340: The AI log shows each of Ask Hearth's tool turns as its own `ask_hearth` row but not which tool it called, so the guardian can't see which records a lookup read except through the draft's citations. A tool name on the log row would show it.
+- S340: `MAX_LOOKUPS` caps Ask Hearth's tool turns (6), not the tool calls in one turn: a model that asks for many lookups at once runs them all, and each result (up to 24 KB) goes back in the next request, which can outgrow a small local model's context. A per-turn cap (refusing the extra calls as tool errors) would bound it.

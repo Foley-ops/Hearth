@@ -199,6 +199,43 @@ test('inbox: any draft with text shows it, and warning codes become pills', asyn
   expect(await axeViolations(container)).toEqual([]);
 });
 
+test('inbox: an answer lists the records it cites, and a source opens in a new tab (S340)', async () => {
+  signedInGuardian({
+    'draft.list': [
+      draft({
+        id: 'q1',
+        featureKey: 'ask_hearth',
+        targetType: 'documents',
+        payload: {
+          op: 'create',
+          data: {
+            kind: 'ask_hearth',
+            title: 'Ask Hearth: What is left in Math 5?',
+            body: 'One assignment is still to do.',
+            citations: [{ type: 'assignment', id: 'a-real', title: 'Section 4.3' }],
+            sources: [
+              { title: 'Texas Education Agency', url: 'https://tea.texas.gov/' },
+              { title: 'Not a link', url: 'javascript:alert(1)' },
+            ],
+          },
+        },
+      }),
+    ],
+  });
+  const { container } = renderAt(<DraftsInbox names={names} />);
+  const list = await screen.findByRole('list', { name: 'Drafts inbox' });
+  const card = within(list).getByRole('article');
+  expect(within(card).getByText('One assignment is still to do.')).toBeInTheDocument();
+  expect(within(card).getByText('Records used')).toBeInTheDocument();
+  expect(within(card).getByText('assignment · Section 4.3')).toBeInTheDocument();
+  const link = within(card).getByRole('link', { name: 'Texas Education Agency' });
+  expect(link).toHaveAttribute('target', '_blank');
+  expect(link).toHaveAttribute('rel', 'noreferrer');
+  expect(within(card).queryByRole('link', { name: 'Not a link' })).toBeNull();
+  expect(within(card).getByText('Not a link')).toBeInTheDocument();
+  expect(await axeViolations(container)).toEqual([]);
+});
+
 test('inbox: a weekly digest shows its sections and links to its charts', async () => {
   signedInGuardian({
     'draft.list': [

@@ -51,6 +51,7 @@ use serde_json::Value;
 use crate::Ctx;
 use crate::commands::proposals::Proposal;
 
+pub mod ask_hearth;
 pub mod catch_up_plan;
 pub mod chapter_prompts;
 pub mod common;
@@ -82,6 +83,7 @@ pub mod spacing;
 pub mod struggle_playbook;
 pub mod syllabus;
 pub mod text_transform;
+pub mod tools;
 pub mod unit_study;
 pub mod vocabulary;
 pub mod week_plan;
@@ -150,6 +152,13 @@ pub trait AiFeature: Send + Sync + 'static {
         false
     }
 
+    /// The read tools the model may call before it answers (Ask Hearth, S340): names from
+    /// `tools::specs`. Each call runs in-process as `ctx.actor()`, with refs in and refs out
+    /// (`tools::run`), and each turn is its own logged gateway call. Empty for every other feature.
+    fn tools(&self) -> &'static [&'static str] {
+        &[]
+    }
+
     /// Runs on its own (the S317 digest), and the requests for one run. `period` is the
     /// household-local date the run is due, so a run never depends on the wall clock.
     fn schedule(&self) -> Option<Schedule> {
@@ -211,6 +220,8 @@ pub struct Refs {
     by_ref: BTreeMap<String, (&'static str, String)>,
     by_id: BTreeMap<(&'static str, String), String>,
     next: BTreeMap<&'static str, usize>,
+    /// Display titles kept with refs, to show a citation (never sent).
+    titles: BTreeMap<String, String>,
 }
 
 impl Refs {
@@ -235,6 +246,33 @@ impl Refs {
             _ => Err(CoreError::invalid(field, "That isn't one of the records Hearth gave the AI")),
         }
     }
+
+    /// The kind and id behind any ref Hearth handed out (a citation may name a ref of any kind).
+    pub fn get(&self, r: &str) -> Option<(&'static str, &str)> {
+        self.by_ref.get(r.trim()).map(|(k, id)| (*k, id.as_str()))
+    }
+
+    /// The ref already handed out for this id, whatever its kind.
+    pub fn ref_of(&self, id: &str) -> Option<&str> {
+        self.by_id.iter().find(|((_, i), _)| i == id).map(|(_, r)| r.as_str())
+    }
+
+    /// Keep a display title with a ref (never sent; shown with a citation).
+    pub fn set_title(&mut self, r: &str, title: &str) {
+        let t = title.trim();
+        if self.by_ref.contains_key(r) && !t.is_empty() {
+            self.titles.insert(r.to_string(), t.to_string());
+        }
+    }
+
+    pub fn title(&self, r: &str) -> Option<&str> {
+        self.titles.get(r.trim()).map(String::as_str)
+    }
+}
+
+/// A ref letter's record name ("a" → "assignment"), from [`REF_KINDS`].
+pub fn kind_name(kind: &str) -> &'static str {
+    REF_KINDS.iter().find(|(l, _)| *l == kind).map(|(_, n)| *n).unwrap_or("record")
 }
 
 /// The record ref letters (the table above), for `ref_kinds_are_distinct` and S340's id masking.
@@ -299,6 +337,7 @@ pub static CATALOG: &[&'static dyn AiFeature] = &[
     &report_comments::ReportComments,         // S339
     &portfolio_narrative::PortfolioNarrative, // S339
     &course_descriptions::CourseDescriptions, // S339
+    &ask_hearth::AskHearth,                   // S340
 ];
 
 #[cfg(test)]

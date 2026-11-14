@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "ask_hearth output: whether the records answer the question, the answer, and the refs of the records it used",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["answered", "answer", "citations"],
+  "properties": {
+    "answered": { "type": "boolean" },
+    "answer": { "type": "string", "minLength": 1, "maxLength": 2000 },
+    "citations": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["ref"],
+        "properties": {
+          "ref": { "type": "string", "pattern": "^[a-z]{1,2}[0-9]+$" },
+          "note": { "type": "string", "maxLength": 120 }
+        }
+      }
+    }
+  }
+}

@@ -1,4 +1,5 @@
 import { AiCompose } from './AiCompose';
+import { AskHearth } from './AskHearth';
 import { AiLog } from './AiLog';
 import { DraftsInbox } from './DraftsInbox';
 import { useState, type FormEvent } from 'react';
@@ -163,6 +164,7 @@ export function AISettings() {
         {o && tab === 'apps' && <AppsTab hosted={o.hosted} />}
         {tab === 'inbox' && (
           <>
+            <AskHearth />
             <AiCompose />
             <DraftsInbox names={o && names(o)} />
           </>

@@ -3,6 +3,7 @@ import { Link } from 'react-router';
 import { call, type ApiError } from '../../api/call';
 import { useCommand, useMutationCommand } from '../../api/hooks';
 import { Button, Card, Dialog, EmptyState, Pill, TextAreaField, useToast } from '../../components';
+import { Citations } from '../../components/ai/AiAnswer';
 import { has, t } from '../../i18n';
 import { saveFile, type FilePayload } from '../../lib/download';
 import { shortDate } from '../../lib/time';
@@ -187,7 +188,7 @@ function preview(d: DraftView) {
         .map((c) => ({ studentId: text(c?.studentId), title: text(c?.title) }))
         .filter((c): c is { studentId: string; title: string } => !!c.studentId && !!c.title)
     : [];
-  return body || prompt || sections ? { body, prompt, sections, charts } : null;
+  return body || prompt || sections ? { body, prompt, sections, charts, data } : null;
 }
 
 /** One line about what a draft would do: its title, subject or caption, or its fields. A body
@@ -330,6 +331,8 @@ function DraftText({ pv }: { pv: NonNullable<ReturnType<typeof preview>> }) {
       <summary>{t('drafts.showText')}</summary>
       {pv.prompt && <p>{pv.prompt}</p>}
       {pv.body && <p>{pv.body}</p>}
+      {/* The records an answer cites, or the sources it rests on (S340). */}
+      <Citations data={pv.data} />
       {pv.sections?.map((x, n) => (
         <div key={n}>
           {x.heading && <h4>{x.heading}</h4>}

@@ -1,6 +1,7 @@
 //! Running a feature: check who asks and that it may run ([`prepare`]), send it through the
 //! gateway (in the background for the UI, [`start`]; to the end for scheduled runs and evals,
-//! [`run_now`]), then turn the checked answer into pending drafts ([`finish`]).
+//! [`run_now`]), following any read tools the model calls first ([`follow_tools`], Ask Hearth),
+//! then turn the checked answer into pending drafts ([`finish`]).
 
 use std::time::Instant;
 
@@ -9,11 +10,13 @@ use hearth_core::ai::features::FeatureRef;
 use hearth_core::ai::gateway::{self, AiCall, AiResult, OutputSpec, PromptInput};
 use hearth_core::ai::policy::{self, Denial, Requester};
 use hearth_core::ai::pseudo::leftover_label;
+use hearth_core::ai::runs::RunSink;
+use hearth_core::ai::types::{Message, Part, Role};
 use hearth_core::auth::Actor;
 use hearth_core::{CoreError, CoreResult, drafts};
 use serde_json::{Map, Value, json};
 
-use super::{AiFeature, Context, audience_allows, evidence, lookup};
+use super::{AiFeature, Context, audience_allows, evidence, lookup, tools};
 use crate::Ctx;
 use crate::commands::proposals::{self, INBOX, Origin, Proposal};
 
@@ -55,10 +58,15 @@ pub async fn prepare(ctx: &Ctx, key: &str, input: Value, deadline: Option<Instan
         feature: FeatureRef::Spec(spec),
         class: context.class,
         subjects: context.subjects.clone(),
-        prompt: PromptInput::Template { feature: f.template().into(), input: context.prompt.clone(), images },
+        prompt: PromptInput::Template {
+            feature: f.template().into(),
+            input: context.prompt.clone(),
+            images,
+            turns: vec![],
+        },
         // The template decides the output schema, fallback and length.
         output: OutputSpec::Text,
-        tools: vec![],
+        tools: tools::specs(f.tools()),
         max_tokens: 0,
         deadline,
         allow_probe: true,
@@ -72,17 +80,88 @@ pub async fn prepare(ctx: &Ctx, key: &str, input: Value, deadline: Option<Instan
 /// `ai.run`: start a feature in the background; the UI follows it with `ai.run.poll`. Errors
 /// found before the model is called come back from here, not through the run.
 pub async fn start(ctx: Ctx, key: &str, input: Value) -> CoreResult<String> {
-    let Prepared { feature, call, context } = prepare(&ctx, key, input, None).await?;
+    let Prepared { feature, call, mut context } = prepare(&ctx, key, input, None).await?;
     let gw = ctx.app.ai.clone();
-    gw.start(call, move |res| async move { finish(&ctx, feature, &context, res).await })
+    // Tool turns resend the call, so a feature with tools keeps a copy.
+    let again = (!feature.tools().is_empty()).then(|| call.clone());
+    gw.start_with_sink(call, move |res, sink| async move {
+        let res = follow_tools(&ctx, feature, &mut context, Some(&sink), again, res).await?;
+        finish(&ctx, feature, &context, res).await
+    })
 }
 
 /// Run a feature to the end, with the gateway's usual timeout (scheduled runs and evals).
 pub async fn run_now(ctx: &Ctx, key: &str, input: Value) -> CoreResult<Value> {
     let deadline = Some(Instant::now() + gateway::DEFAULT_TIMEOUT);
-    let Prepared { feature, call, context } = prepare(ctx, key, input, deadline).await?;
+    let Prepared { feature, call, mut context } = prepare(ctx, key, input, deadline).await?;
+    let again = (!feature.tools().is_empty()).then(|| call.clone());
     let res = ctx.app.ai.call(call, None).await?;
+    let res = follow_tools(ctx, feature, &mut context, None, again, res).await?;
     finish(ctx, feature, &context, res).await
+}
+
+/// The model's lookups before it answers: each tool call it makes is run in-process
+/// ([`tools::run`]: refs in, refs out), its result (or error) goes back as the next turn, and the
+/// model is called again, at most [`tools::MAX_LOOKUPS`] times. Every turn is its own gateway call
+/// (policy, masking, the leak scan, the budget and the AI log), on the run's sink so Stop closes
+/// it. Tool results join `keep.evidence`, so numbers the answer takes from them are not flagged.
+async fn follow_tools(
+    ctx: &Ctx,
+    f: &dyn AiFeature,
+    c: &mut Context,
+    sink: Option<&RunSink>,
+    call: Option<AiCall>,
+    mut res: AiResult,
+) -> CoreResult<AiResult> {
+    let Some(mut call) = call else { return Ok(res) };
+    let mut turns = 0;
+    while !res.tool_calls.is_empty() {
+        turns += 1;
+        if turns > tools::MAX_LOOKUPS {
+            return Err(CoreError::Unavailable(format!(
+                "{} needed too many lookups. Try a narrower question.",
+                gateway::label(&FeatureRef::Spec(f.spec()))
+            )));
+        }
+        let (mut uses, mut results) = (vec![], vec![]);
+        for tc in &res.tool_calls {
+            // The model's own arguments (refs) go back as it sent them; ids never do.
+            let mut input = tc.arguments.clone().filter(|a| !a.is_null()).unwrap_or_else(|| json!({}));
+            tools::sweep_ids(&mut input, &c.refs);
+            uses.push(Part::ToolUse { id: tc.id.clone(), name: tc.name.clone(), input });
+            let (content, is_error) = match tools::run(ctx, f.tools(), &mut c.refs, tc).await {
+                Ok(v) => {
+                    let text = v.to_string();
+                    push_evidence(c, &text);
+                    (text, false)
+                }
+                // The model may correct itself; nothing is stored.
+                Err(e) => (tools::error_text(&e, &c.refs), true),
+            };
+            results.push(Part::ToolResult { id: tc.id.clone(), content, is_error });
+        }
+        let PromptInput::Template { turns: t, .. } = &mut call.prompt else {
+            return Err(CoreError::Internal("Tool turns need a template prompt".into()));
+        };
+        t.push(Message { role: Role::Assistant, parts: uses });
+        t.push(Message { role: Role::User, parts: results });
+        res = ctx.app.ai.call(call.clone(), sink).await?;
+    }
+    Ok(res)
+}
+
+/// Add a tool result to `keep.evidence` (the numbers an answer may cite).
+fn push_evidence(c: &mut Context, text: &str) {
+    if !c.keep.is_object() {
+        c.keep = json!({});
+    }
+    let list = c.keep.as_object_mut().expect("object").entry("evidence").or_insert_with(|| json!([]));
+    if !list.is_array() {
+        *list = json!([]);
+    }
+    if let Some(a) = list.as_array_mut() {
+        a.push(json!(text));
+    }
 }
 
 /// Every string in a JSON value.
