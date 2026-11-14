@@ -104,6 +104,8 @@ interface Meta {
   afterDate?: string;
   /** The phonics patterns a decodable story was written with, for the guardian to check (S331). */
   patterns?: string[];
+  /** Words a transcription couldn't read (`[?]`), counted by Hearth (S336). */
+  unclear?: number;
 }
 
 const metaOf = (d: DraftView): Meta => (d.payload?.meta ?? {}) as Meta;
@@ -488,6 +490,9 @@ export function DraftsInbox({ names }: { names?: Names }) {
                       </Pill>
                     ))}
                     {m.unstructured && <Pill tone="neutral">{t('drafts.plainText')}</Pill>}
+                    {typeof m.unclear === 'number' && m.unclear > 0 && (
+                      <Pill tone="warn">{t('drafts.unclear', { n: m.unclear })}</Pill>
+                    )}
                     {m.afterDate && /^\d{4}-\d{2}-\d{2}$/.test(m.afterDate) && (
                       <Pill tone="warn">{t('drafts.afterOuting', { date: shortDate(m.afterDate) })}</Pill>
                     )}

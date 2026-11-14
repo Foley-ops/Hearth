@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, answer IDEA.md questions 1–10 and IDEA_ADDENDUM.md questions 11–15.
 
-**Current step:** S335
+**Current step:** S336
 
 ## Starting point (S233)
 
@@ -307,7 +307,7 @@ New deferrals this plan will need (logged when their steps run): the maintainers
 - [x] S332 · Vocabulary and flashcards — b551727
 - [x] S333 · Interest-based word problems and printable worksheets — c50de13
 - [x] S334 · Writing feedback with suggested score — 132177a
-- [ ] S335 · Photo answer reading
+- [x] S335 · Photo answer reading — 4e33e49
 - [ ] S336 · Handwriting transcription
 - [ ] S337 · Misconception finder
 - [ ] S338 · Messages and documents
@@ -596,3 +596,6 @@ A review workflow checked Phase 23 (the MCP server, S303–S314). There was one 
 - S334 (review): The quote check's `norm` does not apply Unicode NFC normalization (`hearth-api` has no `unicode-normalization` dependency), so a quote whose accents are composed differently from the work (rare in browser-typed text) gets a false `quote_not_in_work` warning.
 - S335 (review): The review page's "Read answers from photos (AI)" sends only `{submissionId}`, and a submission with more than 6 readable photos is refused ("Pick at most 6 photos"), but the page has no way to pick photos (`attachmentIds`), so such work can't be read at all. A photo picker on the answers card (or reading the first 6 and warning) would close the gap.
 - S335 (review): `submission.recordAnswers` gives the result to attempt 1 when it is still `unchecked`. For work that was returned and turned in again with the problem still blank, attempt 1 belongs to the first turn-in, so the paper answer from the second turn-in is counted as the first try. Updating the latest unchecked attempt of the current turn-in would be more exact.
+- S336: A transcription that comes back as plain text (the framework's `fallback: text` path) never reaches the feature's mapper, so it has no `meta.unclear` count and the inbox shows no "Unclear words" pill even when the text has `[?]`. A framework hook that lets a fallback feature add meta to its plain document (as `check_plain_text` lets it refuse one) would count them there too.
+- S336: The review page's "Transcribe (AI)" buttons, one per photo, all have the same accessible name (as with S318's "Explain (AI)"), so screen-reader users can't tell which photo each one is for; the same `srLabel` prop on `<AiAction>` (for example "… page 2.jpg") would fix both.
+- S336: A transcription is kept as a document in the drafts inbox only; the review page doesn't show it next to its photo, so after accepting, the guardian finds the text under Settings → AI → Drafts inbox (or in the export). Showing kept transcriptions (`data.attachmentId`) under the photo on the review page would put the text where the work is.

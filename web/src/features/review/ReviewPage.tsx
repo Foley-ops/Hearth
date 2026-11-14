@@ -235,6 +235,10 @@ export function ReviewPage() {
                   sourceId={f.id}
                   context={f.originalName ?? undefined}
                 />
+                {/* A page of turned-in handwritten work, as text for the guardian to read (S336). */}
+                {sub.status !== 'draft' && READABLE.includes(f.mime) && (
+                  <AiAction feature="handwriting" input={{ attachmentId: f.id }} label={t('review.transcribeAI')} />
+                )}
               </li>
             ))}
           </ul>

@@ -56,6 +56,7 @@ pub mod chapter_prompts;
 pub mod common;
 pub mod evidence;
 pub mod flag_explainer;
+pub mod handwriting;
 pub mod images;
 pub mod mastery_review;
 pub mod materials;
@@ -281,6 +282,7 @@ pub static CATALOG: &[&'static dyn AiFeature] = &[
     &worksheet::Worksheet,                    // S333
     &writing_feedback::WritingFeedback,       // S334
     &photo_answers::PhotoAnswers,             // S335
+    &handwriting::Handwriting,                // S336
 ];
 
 #[cfg(test)]

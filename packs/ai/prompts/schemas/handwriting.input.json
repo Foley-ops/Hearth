@@ -1,0 +1,10 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "handwriting input: the course the photographed page of turned-in work is for (the photo itself rides with the prompt)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["course"],
+  "properties": {
+    "course": { "type": "string", "maxLength": 120 }
+  }
+}

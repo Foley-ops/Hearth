@@ -814,3 +814,37 @@ test('inbox: answers read from photos show what is recorded and what to check by
   fireEvent.click(within(card).getByRole('button', { name: /^Accept/ }));
   await waitFor(() => expect(calls).toContainEqual({ command: 'draft.accept', payload: { id: 'p1' } }));
 });
+
+test('inbox: a transcription shows its text and how many words were unclear (S336)', async () => {
+  const body = 'The river was fast after the rain.\nWe saw a [?] heron on the bank.';
+  const doc = (id: string, unclear: number) =>
+    draft({
+      id,
+      featureKey: 'handwriting',
+      promptVersion: 'handwriting@1',
+      targetType: 'documents',
+      payload: {
+        op: 'create',
+        data: {
+          kind: 'transcription',
+          title: `Transcription: Narration (photo ${id === 't1' ? 1 : 2})`,
+          body,
+          studentIds: ['eli'],
+          courseId: 'm5',
+          submissionId: 'sub1',
+          attachmentId: 'f1',
+        },
+        meta: { unclear },
+      },
+    });
+  signedInGuardian({ 'draft.list': [doc('t1', 1), doc('t2', 0)] });
+  const { container } = renderAt(<DraftsInbox names={names} />);
+  const list = await screen.findByRole('list', { name: 'Drafts inbox' });
+  const [one, clear] = within(list).getAllByRole('article');
+  expect(within(one).getByText('Transcription: Narration (photo 1)')).toBeInTheDocument();
+  expect(within(one).getByText('Unclear words: 1')).toBeInTheDocument();
+  expect(within(one).getByText(/We saw a \[\?\] heron/)).toBeInTheDocument();
+  expect(within(one).queryByText(/submissionId|attachmentId/)).toBeNull();
+  expect(within(clear).queryByText(/Unclear words/)).toBeNull();
+  expect(await axeViolations(container)).toEqual([]);
+});

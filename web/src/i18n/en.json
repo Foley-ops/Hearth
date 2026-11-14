@@ -736,7 +736,8 @@
     "feedbackAI": "Suggest feedback (AI)",
     "needRubric": "Save a rubric to get AI feedback.",
     "rubric": "Rubric",
-    "readAnswersAI": "Read answers from photos (AI)"
+    "readAnswersAI": "Read answers from photos (AI)",
+    "transcribeAI": "Transcribe (AI)"
   },
   "kiosk": {
     "title": "Leaving the student window",
@@ -1702,7 +1703,8 @@
     "readAs": "Read as",
     "sure": "Sure?",
     "readClearly": "Yes",
-    "checkByHand": "Check by hand"
+    "checkByHand": "Check by hand",
+    "unclear": "Unclear words: {n}"
   },
   "aiLog": {
     "title": "AI log",

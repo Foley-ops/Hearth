@@ -287,3 +287,62 @@ test('read answers from photos (AI): asks for this submission; the answers table
   expect(calls.some((c) => c.command === 'submission.recordAnswers' || c.command === 'grade.set')).toBe(false);
   expect(await axeViolations(container)).toEqual([]);
 });
+
+const pages = [
+  { id: 'f1', mime: 'image/jpeg', originalName: 'page 1.jpg' },
+  { id: 'f2', mime: 'image/png', originalName: 'page 2.png' },
+  { id: 'f3', mime: 'image/heic', originalName: 'page 3.heic' },
+  { id: 'f4', mime: 'audio/webm', originalName: 'narration.webm' },
+];
+const transcribeOn = {
+  'ai.features': { features: [{ key: 'handwriting', label: 'Handwriting' }], inbox: true },
+  'ai.run': { runId: 'run3' },
+  'ai.run.poll': {
+    seq: 1,
+    done: true,
+    result: { draftIds: ['d3'], summary: 'Transcription: Section 4.3 (photo 2)', status: 'pending' },
+    error: null,
+  },
+};
+
+test('transcribe (AI): one button per readable photo of turned-in work when on; none when off', async () => {
+  const cases: [string, Record<string, unknown>, number][] = [
+    ['off', { 'ai.features': { features: [], inbox: true }, 'submission.get': detail }, 0],
+    ['not turned in', { ...transcribeOn, 'submission.get': { ...detail, status: 'draft' } }, 0],
+    ['on', { ...transcribeOn, 'submission.get': detail }, 2],
+    ['graded', { ...transcribeOn, 'submission.get': { ...detail, status: 'graded' } }, 2],
+  ];
+  for (const [why, mocks, n] of cases) {
+    signedInGuardian({ ...reviewMocks, 'attachment.list': pages, ...mocks });
+    const view = renderRoutes(routes, '/review/sub1');
+    expect(await screen.findByRole('heading', { name: 'Section 4.3' })).toBeInTheDocument();
+    await screen.findByRole('button', { name: 'Zoom in on page 1.jpg' });
+    if (n > 0) await screen.findAllByRole('button', { name: 'Transcribe (AI)' });
+    expect(screen.queryAllByRole('button', { name: 'Transcribe (AI)' }), why).toHaveLength(n);
+    view.unmount();
+  }
+});
+
+test('transcribe (AI): asks for that photo; the work is unchanged', async () => {
+  const calls = signedInGuardian({
+    ...reviewMocks,
+    ...transcribeOn,
+    'submission.get': detail,
+    'attachment.list': pages,
+  });
+  const { container } = renderRoutes(routes, '/review/sub1');
+  const buttons = await screen.findAllByRole('button', { name: 'Transcribe (AI)' });
+  fireEvent.click(buttons[1]);
+  await waitFor(() =>
+    expect(calls).toContainEqual({
+      command: 'ai.run',
+      payload: { feature: 'handwriting', input: { attachmentId: 'f2' } },
+    }),
+  );
+  expect(await screen.findByText(/Draft ready: Transcription: Section 4\.3 \(photo 2\)/)).toBeInTheDocument();
+  expect(screen.getByText('The ratio is three to four.')).toBeInTheDocument();
+  expect(
+    calls.some((c) => /^(submission|comment|grade|attachment)\.(save|add|set|upload|return)/.test(c.command)),
+  ).toBe(false);
+  expect(await axeViolations(container)).toEqual([]);
+});
