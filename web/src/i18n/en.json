@@ -310,8 +310,10 @@
     "noRubric": "No rubric",
     "aiMaterials": "AI materials",
     "topic": "Topic",
-    "topicHint": "What the words are for, such as a science topic.",
-    "vocabularyAI": "Vocabulary and flashcards (AI)"
+    "topicHint": "What to learn or practise, such as a science topic.",
+    "vocabularyAI": "Vocabulary and flashcards (AI)",
+    "wordProblemsAI": "Word problems (AI)",
+    "worksheetAI": "Printable worksheet (AI)"
   },
   "lessons": {
     "eyebrow": "To do · doing · done",
@@ -523,7 +525,8 @@
     "difficulty_harder": "Harder",
     "reviewAI": "Spaced review quiz (AI)",
     "decodableAI": "Decodable story (AI)",
-    "vocabularyAI": "Vocabulary and flashcards (AI)"
+    "vocabularyAI": "Vocabulary and flashcards (AI)",
+    "wordProblemsAI": "Word problems (AI)"
   },
   "reading": {
     "thisTerm": "{n} books this term",
@@ -1631,7 +1634,10 @@
     "setupLabel": "Setup for your AI app",
     "copy": "Copy",
     "done": "Done",
-    "tab_log": "AI log"
+    "tab_log": "AI log",
+    "interestsLabel": "Interests for {name}",
+    "interestsHint": "One per line, up to 10. Used only for interest-based word problems.",
+    "interestsSaved": "Interests saved."
   },
   "drafts": {
     "title": "Drafts inbox",
@@ -1663,7 +1669,8 @@
       "placeholder_name": "Check names",
       "number_not_in_evidence": "Check numbers",
       "general_questions": "General questions",
-      "check_decodable": "Check it decodes"
+      "check_decodable": "Check it decodes",
+      "off_interest": "Check interests"
     },
     "charts": "Charts",
     "changes": "Schedule changes: {n}",
@@ -1672,7 +1679,16 @@
     "replacesRubric": "Replaces the attached rubric: {title}",
     "points": "worth {n}",
     "patterns": "Taught patterns: {list}",
-    "example": "Example: {text}"
+    "example": "Example: {text}",
+    "kept": "Kept documents",
+    "keptHint": "Documents you accepted, ready to print.",
+    "keptNone": "No accepted documents yet.",
+    "showKept": "Show kept documents",
+    "hideKept": "Hide kept documents",
+    "print": "Print (PDF)",
+    "unprintable": "Some symbols can't print and show as ?: {list}",
+    "workedExample": "Worked example",
+    "solution": "Solution: {text}"
   },
   "aiLog": {
     "title": "AI log",

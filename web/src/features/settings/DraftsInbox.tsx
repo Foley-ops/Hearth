@@ -1,9 +1,10 @@
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
-import type { ApiError } from '../../api/call';
+import { call, type ApiError } from '../../api/call';
 import { useCommand, useMutationCommand } from '../../api/hooks';
 import { Button, Card, Dialog, EmptyState, Pill, TextAreaField, useToast } from '../../components';
 import { has, t } from '../../i18n';
+import { saveFile, type FilePayload } from '../../lib/download';
 import { shortDate } from '../../lib/time';
 
 export interface DraftView {
@@ -135,17 +136,43 @@ function vocabularySections(data: Record<string, unknown>) {
   });
 }
 
+/** A worksheet's layout as sections (S333): the worked example, then each section's problems,
+ * numbered on through the sheet as it prints. */
+function worksheetSections(data: Record<string, unknown>) {
+  if (data.kind !== 'worksheet' || !Array.isArray(data.sections)) return undefined;
+  const out: { heading?: string; body?: string }[] = [];
+  const ex = (data.example ?? {}) as { problem?: unknown; solution?: unknown };
+  const problem = text(ex.problem);
+  if (problem) {
+    const solution = text(ex.solution);
+    out.push({
+      heading: t('drafts.workedExample'),
+      body: [problem, solution ? t('drafts.solution', { text: solution }) : undefined].filter(Boolean).join('\n'),
+    });
+  }
+  let n = 0;
+  for (const sec of data.sections as { heading?: unknown; items?: unknown }[]) {
+    const items = Array.isArray(sec?.items)
+      ? (sec.items as unknown[]).filter((i): i is string => typeof i === 'string')
+      : [];
+    out.push({ heading: text(sec?.heading), body: items.map((i) => `${++n}. ${i}`).join('\n') });
+  }
+  return out;
+}
+
 /** A draft's text to read before accepting: its body, sections or prompt (documents, messages,
  * feedback, reading checks), a rubric's criteria, a vocabulary list's cards, or null when it has
  * none. */
 function preview(d: DraftView) {
   const data = d.payload?.data ?? {};
   const cards = d.targetType === 'documents' ? vocabularySections(data) : undefined;
+  const sheet = d.targetType === 'documents' ? worksheetSections(data) : undefined;
   // A vocabulary list's body ("term — meaning" lines) repeats its cards, so the cards show instead.
   const body = cards ? undefined : text(data.body);
   const prompt = text(data.prompt);
   const sections =
     cards ??
+    sheet ??
     (d.targetType === 'rubrics' ? rubricSections(data) : undefined) ??
     (Array.isArray(data.sections)
       ? (data.sections as { heading?: unknown; body?: unknown }[]).map((x) => ({
@@ -189,6 +216,97 @@ function grouped(drafts: DraftView[]): DraftView[] {
   return out;
 }
 
+/** "Show text": a draft's text to read before accepting (or a kept document's, before printing). */
+function DraftText({ pv }: { pv: NonNullable<ReturnType<typeof preview>> }) {
+  return (
+    <details className="draft-text">
+      <summary>{t('drafts.showText')}</summary>
+      {pv.prompt && <p>{pv.prompt}</p>}
+      {pv.body && <p>{pv.body}</p>}
+      {pv.sections?.map((x, n) => (
+        <div key={n}>
+          {x.heading && <h4>{x.heading}</h4>}
+          {x.body && <p>{x.body}</p>}
+        </div>
+      ))}
+      {pv.charts.length > 0 && (
+        <>
+          <h4>{t('drafts.charts')}</h4>
+          <ul className="plain-list">
+            {pv.charts.map((c, n) => (
+              <li key={n}>
+                <Link to={`/progress?student=${encodeURIComponent(c.studentId)}&range=weeks4`}>{c.title}</Link>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
+    </details>
+  );
+}
+
+/** The PDF of an accepted document draft (`draft.pdf`, S333). */
+interface PrintedDraft extends FilePayload {
+  /** Characters the PDF fonts can't show (printed as "?"). */
+  unprintable?: string[];
+}
+
+/** Documents the guardian accepted (worksheets, answer sheets, vocabulary cards, texts), each with
+ * its text and "Print (PDF)". Only accepted documents print; nothing pending ever does (S333). */
+function KeptDocuments() {
+  const accepted = useCommand<DraftView[]>('draft.list', { status: 'accepted' });
+  const edited = useCommand<DraftView[]>('draft.list', { status: 'edited' });
+  const toast = useToast();
+  const [printing, setPrinting] = useState<string | null>(null);
+  const docs = [...(accepted.data ?? []), ...(edited.data ?? [])]
+    .filter((d) => d.targetType === 'documents')
+    .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+  const print = async (d: DraftView) => {
+    setPrinting(d.id);
+    try {
+      const f = await call<PrintedDraft>('draft.pdf', { id: d.id });
+      saveFile(f);
+      if (f.unprintable?.length) {
+        toast.show(t('drafts.unprintable', { list: f.unprintable.join(' ') }), { tone: 'info' });
+      }
+    } catch (e) {
+      toast.show((e as ApiError).message, { tone: 'error' });
+    } finally {
+      setPrinting(null);
+    }
+  };
+  const loading = accepted.isPending || edited.isPending;
+  return (
+    <section className="stack" aria-labelledby="kept-documents">
+      <h3 id="kept-documents">{t('drafts.kept')}</h3>
+      <p className="small muted">{t('drafts.keptHint')}</p>
+      {loading && <p className="muted">{t('common.loading')}</p>}
+      {!loading && docs.length === 0 && <EmptyState>{t('drafts.keptNone')}</EmptyState>}
+      {docs.length > 0 && (
+        <ul className="plain-list stack" aria-label={t('drafts.kept')}>
+          {docs.map((d) => {
+            const title = text(d.payload?.data?.title) ?? d.featureKey;
+            const pv = preview(d);
+            return (
+              <li key={d.id} className="draft-card">
+                <article aria-label={title}>
+                  <h4>{title}</h4>
+                  {pv && <DraftText pv={pv} />}
+                  <p className="small muted">{time(d.createdAt)}</p>
+                  <Button size="small" disabled={printing === d.id} onClick={() => void print(d)}>
+                    {t('drafts.print')}
+                    <span className="visually-hidden">{`: ${title}`}</span>
+                  </Button>
+                </article>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 /** The drafts inbox (AI_INTEGRATION §7, AISettings.dc.html): everything AI or a plugin proposes waits
  * here; accepting applies it through the normal command, editing first if you like. */
 export function DraftsInbox({ names }: { names?: Names }) {
@@ -197,6 +315,7 @@ export function DraftsInbox({ names }: { names?: Names }) {
   const discard = useMutationCommand('draft.discard', INVALIDATE);
   const toast = useToast();
   const [editing, setEditing] = useState<DraftView | null>(null);
+  const [kept, setKept] = useState(false);
   const fail = (e: unknown) => toast.show((e as ApiError).message, { tone: 'error' });
   const drafts = grouped(list.data ?? []);
   const what = (d: DraftView) =>
@@ -291,33 +410,7 @@ export function DraftsInbox({ names }: { names?: Names }) {
                       </ul>
                     </details>
                   )}
-                  {pv && (
-                    <details className="draft-text">
-                      <summary>{t('drafts.showText')}</summary>
-                      {pv.prompt && <p>{pv.prompt}</p>}
-                      {pv.body && <p>{pv.body}</p>}
-                      {pv.sections?.map((x, n) => (
-                        <div key={n}>
-                          {x.heading && <h4>{x.heading}</h4>}
-                          {x.body && <p>{x.body}</p>}
-                        </div>
-                      ))}
-                      {pv.charts.length > 0 && (
-                        <>
-                          <h4>{t('drafts.charts')}</h4>
-                          <ul className="plain-list">
-                            {pv.charts.map((c, n) => (
-                              <li key={n}>
-                                <Link to={`/progress?student=${encodeURIComponent(c.studentId)}&range=weeks4`}>
-                                  {c.title}
-                                </Link>
-                              </li>
-                            ))}
-                          </ul>
-                        </>
-                      )}
-                    </details>
-                  )}
+                  {pv && <DraftText pv={pv} />}
                   <p className="small muted">{meta(d)}</p>
                   <div className="row wrap">
                     <Button
@@ -356,6 +449,12 @@ export function DraftsInbox({ names }: { names?: Names }) {
           })}
         </ul>
       )}
+      <div>
+        <Button size="small" aria-expanded={kept} onClick={() => setKept((v) => !v)}>
+          {kept ? t('drafts.hideKept') : t('drafts.showKept')}
+        </Button>
+      </div>
+      {kept && <KeptDocuments />}
       {editing && <EditDraft d={editing} onClose={() => setEditing(null)} />}
     </Card>
   );

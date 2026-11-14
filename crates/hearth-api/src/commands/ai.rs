@@ -225,6 +225,23 @@ async fn private_terms_set(ctx: Ctx, v: Value) -> CoreResult<Value> {
     ok(json!({ "terms": settings::set_private_terms(ctx.pool(), &actor, &r.terms).await? }))
 }
 
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct InterestsReq {
+    student_id: String,
+    interests: Vec<String>,
+}
+
+/// What a student is into, for interest-based word problems (S333, ADR-131).
+async fn interests_set(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let actor = ctx.actor()?.clone();
+    let r: InterestsReq = parse(v)?;
+    if r.interests.len() > 100 {
+        return Err(CoreError::invalid("interests", "Too many interests"));
+    }
+    ok(json!({ "interests": settings::set_interests(ctx.pool(), &actor, &r.student_id, &r.interests).await? }))
+}
+
 /// The AI log (§7): every model call and refusal, newest first, filtered; metadata only.
 async fn log(ctx: Ctx, v: Value) -> CoreResult<Value> {
     let actor = ctx.actor()?.clone();
@@ -251,6 +268,7 @@ pub fn register(r: &mut Registry) {
     r.add("ai.feature.set", MinRole::Guardian, feature_set);
     r.add("ai.student.set", MinRole::Guardian, student_set);
     r.add("ai.privateTerms.set", MinRole::Guardian, private_terms_set);
+    r.add("ai.student.setInterests", MinRole::Guardian, interests_set);
 }
 
 #[cfg(test)]

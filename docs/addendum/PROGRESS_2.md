@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, answer IDEA.md questions 1–10 and IDEA_ADDENDUM.md questions 11–15.
 
-**Current step:** S332
+**Current step:** S333
 
 ## Starting point (S233)
 
@@ -304,7 +304,7 @@ New deferrals this plan will need (logged when their steps run): the maintainers
 - [x] S329 · Comprehension questions and narration prompts — 96436af
 - [x] S330 · Rubrics — 2aa9f79
 - [x] S331 · Leveled text, scaffolds, decodable text — 77f31af
-- [ ] S332 · Vocabulary and flashcards
+- [x] S332 · Vocabulary and flashcards — b551727
 - [ ] S333 · Interest-based word problems and printable worksheets
 - [ ] S334 · Writing feedback with suggested score
 - [ ] S335 · Photo answer reading
@@ -525,6 +525,10 @@ A review workflow checked Phase 23 (the MCP server, S303–S314). There was one 
 - S331: The hearth-core test `ai::gateway::tests::ten_concurrent_calls_budget_for_three_sends_three` is timing-dependent: it failed once in the full check (7 `denied_budget` rows expected, line 1384) and passed on the rerun. Each call has a 500 ms deadline, so on a loaded machine a call can time out before it reaches the budget check and is logged with another outcome. A later step could give the calls no deadline (or a much longer one) and rely on the mock's Hang being released, so the count depends only on the budget logic.
 - S332: A vocabulary review assignment lists only the words (check-off items); the meanings and examples are in the guardian's `vocabulary` document, which reaches the child only on paper once S333 adds `draft.pdf`. The student portal has no way to show the cards on screen, so a family without a printer reviews the words without their meanings. A later step could show an accepted vocabulary document's cards to its student (read-only) beside the review assignment.
 - S332 (review): Dated AI drafts carry `meta.dueDates` (S328 spaced review, S332 vocabulary reviews; materials C16 says "so the inbox shows the dates"), but `DraftsInbox.tsx` never reads it: a review assignment's card shows only its title ("Word review 1 of 4: …"), so the card itself never shows the code-computed due date. A later step could show "Due <date>" on any draft whose `meta.dueDates` is set.
+- S333: The pseudonymizer skips a label set whose word already appears before a one- or two-letter word in the request (`pseudo.rs` `taken`, case-insensitive), so the phrase "address the student as" in `practice_set.md`, `spaced_review.md` and `vocabulary.md` moves every label in those requests to "Learner A". It is harmless today, because those prompts carry no name, but their fixture READMEs and materials C1 assume "Student A". S333's templates say "write to the student directly" instead. A later step could make the check ignore lower-case "student", or keep that phrasing out of templates that carry a name.
+- S333: PDFs use the standard WinAnsi fonts (`pdf/mod.rs`), so text outside Latin-1 prints as "?": names in other scripts, and math symbols such as √ or π. `draft.pdf` reports these characters and the inbox says which ones. Embedding a Unicode font (for example Noto Sans, under its licence) would fix this for worksheets, cards and the existing transcript and portfolio PDFs.
+- S333 (review): When a student's first name is a word another person in the household shares, the pseudonymizer sends it as `[name]` (never restored), so `word_problems` sends `name: "[name]"` and the template invites the model to use it. The mapper refuses any problem or title holding `[name]` (and the worksheet refuses it in its own text), so nothing unrestored reaches the child, but such a household may see repeated refusals. A later step could leave the name out of the prompt (send "the student") when the gateway can't give it a label.
+- S333: An accepted worksheet prints only from Settings → AI → Drafts inbox → "Show kept documents". The Gradebook row that asked for it has no link back to print it. A later step could add "Print worksheet" on the assignment's row once an accepted worksheet exists for it (its `targetId` is the assignment).
 - DRIFT (found 2026-11-13, fix before gate S345 closes): AI_INTEGRATION §5 lists two Phase 24 features that BUILD_PLAN_2 has no step for, and R25 in IDEA_ADDENDUM requires the §5 uses: **Family rhythm helper** (§5.1, `rhythm_helper`, D1; the key is already in features.rs) and **Placement interpretation** (§5.4, D2; explains placement results from the assessment engine in parent terms; not in features.rs yet). Build both with the S316 framework as part of phase gate 24, before tagging v0.7.0. Narration transcription and voice activity logging (also in §5) are covered by S348 in Phase 25.
 
 - S234/S237: Plugin API v1 has no `assessment` content kind; assessment packs keep the pre-v1 manifest. Proposal for v1.1: add `assessments` (directory of assessment packs) to `provides`.

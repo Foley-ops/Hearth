@@ -73,6 +73,8 @@ pub mod unit_study;
 pub mod vocabulary;
 pub mod week_plan;
 pub mod weekly_digest;
+pub mod word_problems;
+pub mod worksheet;
 
 #[cfg(test)]
 mod dummy;
@@ -263,6 +265,8 @@ pub static CATALOG: &[&'static dyn AiFeature] = &[
     &text_transform::LeveledText,             // S331
     &text_transform::DecodableText,           // S331
     &vocabulary::Vocabulary,                  // S332
+    &word_problems::WordProblems,             // S333
+    &worksheet::Worksheet,                    // S333
 ];
 
 #[cfg(test)]

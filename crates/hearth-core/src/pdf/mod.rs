@@ -57,6 +57,18 @@ fn win_ansi(c: char) -> u8 {
     }
 }
 
+/// The characters of `s` the standard fonts can't show (each printed as `?`), each once, in order.
+/// Whitespace is laid out, never printed, so it is never in the list.
+pub fn unprintable(s: &str) -> Vec<char> {
+    let mut out: Vec<char> = vec![];
+    for c in s.chars() {
+        if c != '?' && !c.is_whitespace() && win_ansi(c) == b'?' && !out.contains(&c) {
+            out.push(c);
+        }
+    }
+    out
+}
+
 fn encode(s: &str) -> Vec<u8> {
     s.chars().map(win_ansi).collect()
 }
@@ -434,5 +446,6 @@ mod tests {
         assert_eq!(jpeg_info(&jpeg), Some((20, 10, 3)));
         assert!(wrap("aaa bbb ccc", 10.0, Font::Regular, 30.0).len() > 1);
         assert_eq!(encode("a–b’c✓"), b"a\x96b\x92c?");
+        assert_eq!(unprintable("√2 is not ? — and π, √ again\n\t"), ['√', 'π']);
     }
 }

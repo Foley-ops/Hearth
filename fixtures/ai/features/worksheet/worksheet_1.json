@@ -1,0 +1,11 @@
+{
+  "json": {
+    "title": "Fractions practice sheet",
+    "instructions": "Show your work.",
+    "example": { "problem": "1/5 + 2/5", "solution": "Same bottoms: add the tops. 3/5" },
+    "sections": [
+      { "heading": "Warm up", "items": ["it1", "it2"] },
+      { "heading": "Word problems", "items": ["it3"] }
+    ]
+  }
+}

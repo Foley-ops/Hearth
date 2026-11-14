@@ -6,6 +6,8 @@ use serde_json::Value;
 use crate::db::Pool;
 use crate::{CoreError, CoreResult, ids, time};
 
+pub mod print;
+
 /// The largest draft payload a plugin or feature may store.
 pub const MAX_PAYLOAD: usize = 256 * 1024;
 

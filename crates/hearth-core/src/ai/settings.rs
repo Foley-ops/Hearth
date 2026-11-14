@@ -80,6 +80,8 @@ pub struct StudentRow {
     pub id: String,
     pub name: String,
     pub features: Vec<StudentFeature>,
+    /// What the student is into (S333), for interest-based word problems.
+    pub interests: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -199,6 +201,7 @@ pub async fn overview(
             .bind(h)
             .fetch_all(pool)
             .await?;
+    let all_interests = interests_of(pool, h).await?;
     let mut students = vec![];
     for (id, name) in studs {
         let mut fs = vec![];
@@ -218,7 +221,8 @@ pub async fn overview(
                 daily_minutes: row.and_then(|r| r.1),
             });
         }
-        students.push(StudentRow { id, name, features: fs });
+        let interests = all_interests.get(&id).cloned().unwrap_or_default();
+        students.push(StudentRow { id, name, features: fs, interests });
     }
 
     let private_terms = settings::get::<Vec<String>>(pool, &pseudo::private_terms_key(h)).await?.unwrap_or_default();
@@ -353,6 +357,56 @@ pub async fn set_private_terms(pool: &Pool, actor: &Actor, terms: &[String]) -> 
     Ok(clean)
 }
 
+/// The most interests a student may have, and their length (S333).
+pub const MAX_INTERESTS: usize = 10;
+const INTEREST_CHARS: std::ops::RangeInclusive<usize> = 2..=40;
+
+/// Where a household's student interests are kept: one setting per household, keyed by its id, so
+/// the household's export and deletion pick it up (materials C3). Its value maps student id → list.
+pub fn interests_key(household_id: &str) -> String {
+    format!("ai:interests:{household_id}")
+}
+
+async fn interests_of(pool: &Pool, household_id: &str) -> CoreResult<std::collections::BTreeMap<String, Vec<String>>> {
+    Ok(settings::get(pool, &interests_key(household_id)).await?.unwrap_or_default())
+}
+
+/// A student's interests (empty when none are set). Callers check the student is in the household.
+pub async fn interests(pool: &Pool, household_id: &str, student_id: &str) -> CoreResult<Vec<String>> {
+    Ok(interests_of(pool, household_id).await?.remove(student_id).unwrap_or_default())
+}
+
+/// Set what a student is into, for interest-based word problems (guardian only): trimmed, blanks
+/// dropped, repeats (ignoring case) dropped, at most 10 of 2 to 40 characters. An empty list
+/// clears them. Another household's student is NotFound.
+pub async fn set_interests(pool: &Pool, actor: &Actor, student_id: &str, list: &[String]) -> CoreResult<Vec<String>> {
+    actor.require_guardian()?;
+    let student = crate::students::get_in(pool, actor, student_id).await?;
+    let mut clean: Vec<String> = vec![];
+    for i in list.iter().map(|i| i.split_whitespace().collect::<Vec<_>>().join(" ")).filter(|i| !i.is_empty()) {
+        if !clean.iter().any(|c| c.to_lowercase() == i.to_lowercase()) {
+            clean.push(i);
+        }
+    }
+    if clean.len() > MAX_INTERESTS || clean.iter().any(|i| !INTEREST_CHARS.contains(&i.chars().count())) {
+        return Err(CoreError::invalid(
+            "interests",
+            format!("Up to {MAX_INTERESTS} interests of 2 to 40 characters each"),
+        ));
+    }
+    let h = &actor.household_id;
+    let mut all = interests_of(pool, h).await?;
+    if clean.is_empty() {
+        all.remove(&student.id);
+    } else {
+        all.insert(student.id.clone(), clean.clone());
+    }
+    settings::set(pool, &interests_key(h), &all).await?;
+    audit::record(pool, Some(actor), "ai.student.interests", &student.id, serde_json::json!({ "count": clean.len() }))
+        .await?;
+    Ok(clean)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -441,5 +495,84 @@ mod tests {
         assert_eq!(terms, ["12 Oak Lane"]);
         assert!(update_model(&pool, &w.actor, "nope", &ModelUpdate::default()).await.is_err());
         assert!(set_provider_budget(&pool, &w.actor, "nope", Some(1)).await.is_err());
+    }
+
+    /// S333: interests are guardian-only, trimmed and deduped (ignoring case), at most 10 of 2 to
+    /// 40 characters; another household's student is NotFound; the overview shows them.
+    #[tokio::test]
+    async fn set_interests_rules() {
+        let pool = open_in_memory().await.unwrap();
+        let w = week(&pool).await;
+        let s = |v: &[&str]| v.iter().map(|x| x.to_string()).collect::<Vec<_>>();
+        let got = set_interests(&pool, &w.actor, &w.eli, &s(&["  horses ", "Horses", "", "baking  bread", "   "]))
+            .await
+            .unwrap();
+        assert_eq!(got, ["horses", "baking bread"]);
+        assert_eq!(interests(&pool, &w.actor.household_id, &w.eli).await.unwrap(), ["horses", "baking bread"]);
+        assert!(interests(&pool, &w.actor.household_id, &w.june).await.unwrap().is_empty());
+
+        let invalid =
+            |r: CoreResult<Vec<String>>| matches!(r, Err(CoreError::Invalid { ref field, .. }) if field == "interests");
+        let eleven: Vec<String> = (0..11).map(|i| format!("topic {i}")).collect();
+        assert!(invalid(set_interests(&pool, &w.actor, &w.eli, &eleven).await));
+        assert!(invalid(set_interests(&pool, &w.actor, &w.eli, &s(&["x"])).await));
+        assert!(invalid(set_interests(&pool, &w.actor, &w.eli, &["y".repeat(41)]).await));
+        let co = Actor { role: crate::auth::Role::Coteacher, ..w.actor.clone() };
+        assert!(matches!(set_interests(&pool, &co, &w.eli, &s(&["chess"])).await, Err(CoreError::Forbidden(_))));
+        let student = Actor { role: crate::auth::Role::Student, student_id: Some(w.eli.clone()), ..w.actor.clone() };
+        assert!(matches!(set_interests(&pool, &student, &w.eli, &s(&["chess"])).await, Err(CoreError::Forbidden(_))));
+        assert_eq!(interests(&pool, &w.actor.household_id, &w.eli).await.unwrap().len(), 2, "unchanged");
+
+        // A sibling household's guardian can't see or set them.
+        let (_, other) = crate::testutil::guardian(&pool).await;
+        assert!(matches!(set_interests(&pool, &other, &w.eli, &s(&["chess"])).await, Err(CoreError::NotFound(_))));
+        assert!(interests(&pool, &other.household_id, &w.eli).await.unwrap().is_empty());
+
+        let o = overview(&pool, &w.actor, "memory", false, chrono::Utc::now()).await.unwrap();
+        let eli = o.students.iter().find(|r| r.id == w.eli).unwrap();
+        assert_eq!(eli.interests, ["horses", "baking bread"]);
+        assert!(o.students.iter().find(|r| r.id == w.june).unwrap().interests.is_empty());
+
+        // An empty list clears them.
+        assert!(set_interests(&pool, &w.actor, &w.eli, &[]).await.unwrap().is_empty());
+        assert!(interests(&pool, &w.actor.household_id, &w.eli).await.unwrap().is_empty());
+    }
+
+    /// Materials C3: on a server with two households, the interests setting carries the
+    /// household's id, so its export holds it (and the other's doesn't) and deleting the household
+    /// removes it.
+    #[tokio::test]
+    async fn interests_follow_the_household_into_export_and_deletion() {
+        let pool = open_in_memory().await.unwrap();
+        let w = week(&pool).await;
+        let (_, b) = crate::testutil::guardian(&pool).await;
+        let b_kid = crate::students::create(
+            &pool,
+            &b,
+            crate::students::NewStudent {
+                display_name: "Ana".into(),
+                birthdate: "2016-01-01".into(),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap()
+        .id;
+        set_interests(&pool, &w.actor, &w.eli, &["horses".into()]).await.unwrap();
+        set_interests(&pool, &b, &b_kid, &["volcanoes".into()]).await.unwrap();
+
+        let mine =
+            serde_json::to_string(&crate::export::snapshot_household(&pool, &w.actor.household_id).await.unwrap())
+                .unwrap();
+        assert!(mine.contains(&interests_key(&w.actor.household_id)) && mine.contains("horses"), "exported");
+        assert!(!mine.contains("volcanoes"), "never the other household's");
+
+        let dir = std::env::temp_dir().join(format!("hearth-interests-{}", crate::ids::new_id()));
+        let blobs = crate::blobs::BlobStore::new(&dir);
+        let name = crate::household::get(&pool, &w.actor.household_id).await.unwrap().name;
+        crate::privacy::delete_household(&pool, &blobs, &w.actor, &name, true).await.unwrap();
+        assert!(settings::get_value(&pool, &interests_key(&w.actor.household_id)).await.unwrap().is_none());
+        assert_eq!(interests(&pool, &b.household_id, &b_kid).await.unwrap(), ["volcanoes"], "B's stay");
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

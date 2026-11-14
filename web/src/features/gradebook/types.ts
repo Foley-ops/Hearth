@@ -23,6 +23,8 @@ export interface Assignment {
   studentId: string;
   lessonId: string | null;
   templateKey: string | null;
+  /** The part of a textbook this work comes from, if any. */
+  structureNodeId?: string | null;
   title: string;
   steps: { id: string; label: string }[];
   answerMode: string;

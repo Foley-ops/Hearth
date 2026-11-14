@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "word_problems output: a title and 1 to 12 original word problems, each with a short answer for the parent and the interest it was built around",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["title", "problems"],
+  "properties": {
+    "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+    "problems": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 12,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["text", "answer", "interest"],
+        "properties": {
+          "text": { "type": "string", "minLength": 3, "maxLength": 500 },
+          "answer": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "interest": { "type": "string", "minLength": 1, "maxLength": 40 }
+        }
+      }
+    }
+  }
+}

@@ -608,3 +608,110 @@ test('inbox: a vocabulary list shows each card with its meaning and example', as
   expect(within(card).queryByText(/cell — The smallest living part/)).toBeNull();
   expect(await axeViolations(container)).toEqual([]);
 });
+
+const worksheetData = {
+  kind: 'worksheet',
+  title: 'Fractions practice sheet',
+  body: 'Show your work.',
+  instructions: 'Show your work.',
+  example: { problem: '1/5 + 2/5', solution: 'Same bottoms: add the tops. 3/5' },
+  sections: [
+    { heading: 'Warm up', items: ['Find 1/2 + 1/4.', 'Find 2/3 - 1/3.'] },
+    { heading: 'Word problems', items: ['Eli shares 3/4 of a pizza.'] },
+  ],
+  assignmentId: 'a1',
+};
+
+test('inbox: a worksheet shows its worked example and every problem, numbered as it prints', async () => {
+  signedInGuardian({
+    'draft.list': [
+      draft({
+        id: 'w1',
+        featureKey: 'worksheet',
+        targetType: 'documents',
+        targetId: 'a1',
+        payload: { op: 'create', data: worksheetData },
+      }),
+    ],
+  });
+  const { container } = renderAt(<DraftsInbox names={names} />);
+  const card = within(await screen.findByRole('list', { name: 'Drafts inbox' })).getByRole('article');
+  expect(within(card).getByText('Fractions practice sheet')).toBeInTheDocument();
+  fireEvent.click(within(card).getByText('Show text'));
+  expect(within(card).getByRole('heading', { name: 'Worked example' })).toBeInTheDocument();
+  expect(within(card).getByText(/Solution: Same bottoms/)).toBeInTheDocument();
+  expect(within(card).getByRole('heading', { name: 'Warm up' })).toBeInTheDocument();
+  expect(within(card).getByText(/1\. Find 1\/2 \+ 1\/4\.\s+2\. Find 2\/3 - 1\/3\./)).toBeInTheDocument();
+  expect(within(card).getByText('3. Eli shares 3/4 of a pizza.')).toBeInTheDocument();
+  expect(await axeViolations(container)).toEqual([]);
+});
+
+test('inbox: word problems off the student’s interests say so', async () => {
+  signedInGuardian({
+    'draft.list': [
+      draft({
+        id: 'p1',
+        featureKey: 'word_problems',
+        targetType: 'assignments',
+        payload: { op: 'create', data: { title: 'Fun fractions' }, meta: { warnings: ['off_interest'] } },
+      }),
+    ],
+  });
+  renderAt(<DraftsInbox names={names} />);
+  const card = within(await screen.findByRole('list', { name: 'Drafts inbox' })).getByRole('article');
+  expect(within(card).getByText('Check interests')).toBeInTheDocument();
+});
+
+test('inbox: kept documents print as PDF; pending drafts and other kinds are not listed', async () => {
+  const pdf = { fileName: 'fractions-practice-sheet.pdf', mime: 'application/pdf', dataBase64: 'JVBERg==' };
+  const calls = signedInGuardian({
+    'draft.list': (p: { status?: string }) =>
+      p.status === 'accepted'
+        ? [
+            draft({
+              id: 'w1',
+              featureKey: 'worksheet',
+              status: 'accepted',
+              targetType: 'documents',
+              payload: { op: 'create', data: worksheetData },
+            }),
+            draft({
+              id: 'x1',
+              status: 'accepted',
+              targetType: 'assignments',
+              payload: { op: 'create', data: { title: 'Practice' } },
+            }),
+          ]
+        : p.status === 'edited'
+          ? [
+              draft({
+                id: 'v1',
+                featureKey: 'vocabulary',
+                status: 'edited',
+                targetType: 'documents',
+                payload: { op: 'create', data: { kind: 'vocabulary', title: 'Words for π', body: 'pi — a number' } },
+              }),
+            ]
+          : [],
+    'draft.pdf': (p: { id: string }) =>
+      p.id === 'v1' ? { ...pdf, fileName: 'words-for.pdf', unprintable: ['π'] } : { ...pdf, unprintable: [] },
+  });
+  const { container } = renderAt(<DraftsInbox names={names} />);
+  expect(await screen.findByText('Inbox clear.')).toBeInTheDocument();
+  expect(calls.some((c) => c.command === 'draft.list' && (c.payload as { status: string }).status === 'accepted')).toBe(
+    false,
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Show kept documents' }));
+  const kept = await screen.findByRole('list', { name: 'Kept documents' });
+  expect(within(kept).getAllByRole('article')).toHaveLength(2);
+  expect(within(kept).queryByText('Practice')).toBeNull();
+
+  fireEvent.click(within(kept).getByRole('button', { name: 'Print (PDF): Fractions practice sheet' }));
+  await waitFor(() => expect(calls).toContainEqual({ command: 'draft.pdf', payload: { id: 'w1' } }));
+  await waitFor(() => expect(vi.mocked(saveFile).mock.calls.at(-1)?.[0].fileName).toBe('fractions-practice-sheet.pdf'));
+
+  fireEvent.click(within(kept).getByRole('button', { name: 'Print (PDF): Words for π' }));
+  await waitFor(() => expect(vi.mocked(saveFile).mock.calls.at(-1)?.[0].fileName).toBe('words-for.pdf'));
+  expect(await screen.findByText("Some symbols can't print and show as ?: π")).toBeInTheDocument();
+  expect(await axeViolations(container)).toEqual([]);
+});

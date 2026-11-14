@@ -231,3 +231,41 @@ test('vocabulary and flashcards (AI): hidden when off; with vocabulary on, each 
   expect(await within(row('Section 1.1')).findByRole('status')).toHaveTextContent('Words for exponents');
   expect(await axeViolations(container)).toEqual([]);
 });
+
+test('word problems (AI): hidden when off; with word_problems on, each chapter and section asks for itself', async () => {
+  const handlers = (on: boolean) => ({
+    'textbook.list': [prealgebra],
+    'structure.get': tree,
+    'ai.features': { features: on ? [{ key: 'word_problems', label: 'Word problems' }] : [], inbox: true },
+    'ai.run': { runId: 'r1' },
+    'ai.run.poll': {
+      seq: 1,
+      done: true,
+      result: { draftIds: ['d1', 'd2'], summary: 'Horse and baking exponents', status: 'pending' },
+      error: null,
+    },
+  });
+  const route = [{ path: '/books/textbooks/:id/structure', element: <StructurePage /> }];
+
+  signedInGuardian(handlers(false));
+  const off = renderRoutes(route, '/books/textbooks/tb1/structure');
+  expect(await screen.findByLabelText('Status of Section 2.2')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Word problems (AI)' })).toBeNull();
+  off.unmount();
+
+  const calls = signedInGuardian(handlers(true));
+  const { container } = renderRoutes(route, '/books/textbooks/tb1/structure');
+  await screen.findAllByRole('button', { name: 'Word problems (AI)' });
+  expect(screen.getAllByRole('button', { name: 'Word problems (AI)' })).toHaveLength(8);
+  expect(screen.queryByRole('button', { name: 'Vocabulary and flashcards (AI)' })).toBeNull();
+  const row = (label: string) => screen.getByLabelText(`Status of ${label}`).closest('.structure-row') as HTMLElement;
+  fireEvent.click(within(row('Section 2.2')).getByRole('button', { name: 'Word problems (AI)' }));
+  await waitFor(() =>
+    expect(calls).toContainEqual({
+      command: 'ai.run',
+      payload: { feature: 'word_problems', input: { nodeId: 's22' } },
+    }),
+  );
+  expect(await within(row('Section 2.2')).findByRole('status')).toHaveTextContent('Horse and baking exponents');
+  expect(await axeViolations(container)).toEqual([]);
+});

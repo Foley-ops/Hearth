@@ -220,3 +220,85 @@ test('vocabulary (AI): hidden when off; when on, it asks for a typed topic in th
   expect(await within(group).findByText(/Draft ready: Words for cells/)).toBeInTheDocument();
   expect(await axeViolations(container)).toEqual([]);
 });
+
+test('word problems (AI): with only word_problems on, the AI materials row asks for the typed topic', async () => {
+  const calls = signedInGuardian({
+    ...base,
+    'gradebook.course': oneRow(),
+    'rubric.list': [],
+    'ai.features': { features: [{ key: 'word_problems', label: 'Word problems' }], inbox: true },
+  });
+  const { container } = renderAt(<GradebookPage />);
+  const group = await screen.findByRole('group', { name: 'AI materials' });
+  expect(within(group).queryByRole('button', { name: 'Vocabulary and flashcards (AI)' })).toBeNull();
+  const button = within(group).getByRole('button', { name: 'Word problems (AI)' });
+  expect(button).toBeDisabled();
+  fireEvent.change(within(group).getByLabelText('Topic'), { target: { value: 'Adding fractions ' } });
+  fireEvent.click(button);
+  await waitFor(() =>
+    expect(calls).toContainEqual({
+      command: 'ai.run',
+      payload: { feature: 'word_problems', input: { studentId: 'eli', courseId: 'm5', topic: 'Adding fractions' } },
+    }),
+  );
+  expect(await axeViolations(container)).toEqual([]);
+});
+
+test('printable worksheet (AI): only on practice Hearth wrote or you typed, never on work from a book', async () => {
+  const item = (id: string, label: string) => ({
+    id,
+    assignmentId: id,
+    position: 1,
+    label,
+    answerMode: 'answer',
+    points: 1,
+  });
+  const row = (a: Assignment) => ({ assignment: a, grade: null, chip: 'todo' as const });
+  const book: Gradebook = {
+    course,
+    rows: [
+      row({ ...asg('typed', 'Typed practice', 'Practice', 3, 'todo'), items: [item('i1', 'Find 1/2 + 1/4.')] }),
+      row({
+        ...asg('pages', 'Section 4.3', 'Practice', 6, 'todo'),
+        templateKey: 'aops-section',
+        items: [item('i2', '4.3.1')],
+      }),
+      row({ ...asg('node', 'From the book', 'Practice', 6, 'todo'), structureNodeId: 'n1', items: [item('i3', '1')] }),
+      row(asg('empty', 'Nothing yet', 'Practice', 0, 'todo')),
+    ],
+    average: { percent: null, letter: null, mastery: null, display: '–' },
+  };
+  signedInGuardian({
+    ...base,
+    'gradebook.course': book,
+    'rubric.list': [],
+    'ai.features': { features: [], inbox: true },
+  });
+  const off = renderAt(<GradebookPage />);
+  await screen.findByText('Typed practice');
+  expect(screen.queryByRole('button', { name: 'Printable worksheet (AI)' })).toBeNull();
+  off.unmount();
+
+  const calls = signedInGuardian({
+    ...base,
+    'gradebook.course': book,
+    'rubric.list': [],
+    'ai.features': { features: [{ key: 'worksheet', label: 'Worksheet' }], inbox: true },
+  });
+  const { container } = renderAt(<GradebookPage />);
+  const tr = (title: string) => screen.getByText(title).closest('tr') as HTMLElement;
+  await screen.findByText('Typed practice');
+  const button = await within(tr('Typed practice')).findByRole('button', { name: 'Printable worksheet (AI)' });
+  expect(screen.getAllByRole('button', { name: 'Printable worksheet (AI)' })).toHaveLength(1);
+  for (const title of ['Section 4.3', 'From the book', 'Nothing yet']) {
+    expect(within(tr(title)).queryByRole('button', { name: 'Printable worksheet (AI)' })).toBeNull();
+  }
+  fireEvent.click(button);
+  await waitFor(() =>
+    expect(calls).toContainEqual({
+      command: 'ai.run',
+      payload: { feature: 'worksheet', input: { assignmentId: 'typed' } },
+    }),
+  );
+  expect(await axeViolations(container)).toEqual([]);
+});

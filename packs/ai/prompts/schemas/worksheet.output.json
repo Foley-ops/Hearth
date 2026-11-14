@@ -1,0 +1,39 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "worksheet output: a title, short student instructions, one new worked example and 1 to 6 sections grouping the problems by ref (each ref exactly once, checked in code); never the problems' text",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["title", "instructions", "sections"],
+  "properties": {
+    "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+    "instructions": { "type": "string", "maxLength": 400 },
+    "example": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["problem", "solution"],
+      "properties": {
+        "problem": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "solution": { "type": "string", "minLength": 1, "maxLength": 600 }
+      }
+    },
+    "sections": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 6,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["heading", "items"],
+        "properties": {
+          "heading": { "type": "string", "minLength": 1, "maxLength": 80 },
+          "items": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 40,
+            "items": { "type": "string", "pattern": "^it[0-9]+$" }
+          }
+        }
+      }
+    }
+  }
+}

@@ -284,6 +284,7 @@ pub const ROWS: &[Row] = &[
     ("ai.feature.set", r#"{"key":"rubric","enabled":false}"#, [A, D, D, D]),
     ("ai.student.set", r#"{"studentId":"$ELI","key":"hint_tutor","enabled":false}"#, [A, D, D, D]),
     ("ai.privateTerms.set", r#"{"terms":[]}"#, [A, D, D, D]),
+    ("ai.student.setInterests", r#"{"studentId":"$ELI","interests":["horses"]}"#, [A, D, D, D]),
     // AI features (S316): adults; each feature's own audience is checked inside (an adult feature
     // here, so the co-teacher row stays allowed once it ships).
     ("ai.features", "{}", [A, A, D, D]),
@@ -292,6 +293,7 @@ pub const ROWS: &[Row] = &[
     ("draft.get", r#"{"id":"missing"}"#, [A, D, D, D]),
     ("draft.accept", r#"{"id":"missing"}"#, [A, D, D, D]),
     ("draft.discard", r#"{"id":"missing"}"#, [A, D, D, D]),
+    ("draft.pdf", r#"{"id":"missing"}"#, [A, D, D, D]),
     ("pack.list", "{}", [A, D, D, D]),
     ("pack.install", r#"{"dataBase64":"bm90IGEgemlw"}"#, [A, D, D, D]),
     ("pack.setEnabled", r#"{"id":"missing","enabled":false}"#, [A, D, D, D]),

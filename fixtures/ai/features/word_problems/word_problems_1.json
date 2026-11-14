@@ -1,0 +1,22 @@
+{
+  "json": {
+    "title": "Horse and baking fractions",
+    "problems": [
+      {
+        "text": "Student A's horse eats 1/3 bale of hay in the morning and 1/6 bale at night. How much hay is that each day?",
+        "answer": "1/2 bale",
+        "interest": "horses"
+      },
+      {
+        "text": "A cake needs 3/4 cup of sugar. You have added 1/8 cup. How much more sugar do you need?",
+        "answer": "5/8 cup",
+        "interest": "baking"
+      },
+      {
+        "text": "Student A rides 2/5 mile, rests, then rides 1/10 mile more. How far is that in all?",
+        "answer": "1/2 mile",
+        "interest": "horses"
+      }
+    ]
+  }
+}

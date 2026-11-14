@@ -114,7 +114,7 @@ function AiMaterials({ node, label }: { node: StructureNode; label: string }) {
   const { isOn } = useAiFeatures();
   const [difficulty, setDifficulty] = useState<Difficulty>('same');
   const practice = isOn('practice_set');
-  if (!practice && !isOn('vocabulary')) return null;
+  if (!practice && !isOn('vocabulary') && !isOn('word_problems')) return null;
   return (
     <>
       {practice && (
@@ -136,6 +136,7 @@ function AiMaterials({ node, label }: { node: StructureNode; label: string }) {
         </>
       )}
       <AiAction feature="vocabulary" input={{ nodeId: node.id }} label={t('structure.vocabularyAI')} />
+      <AiAction feature="word_problems" input={{ nodeId: node.id }} label={t('structure.wordProblemsAI')} />
     </>
   );
 }

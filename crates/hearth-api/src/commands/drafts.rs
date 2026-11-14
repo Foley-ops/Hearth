@@ -292,6 +292,22 @@ async fn accept(ctx: Ctx, v: Value) -> CoreResult<Value> {
     }
 }
 
+/// An accepted document draft as a PDF to print (S333, ADR-131): a worksheet, an answer sheet,
+/// vocabulary cards or a text. A pending draft or any other kind is refused. `unprintable` lists the
+/// characters the PDF fonts can't show (printed as "?").
+async fn pdf(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    use base64::Engine;
+    let r: IdReq = parse(v)?;
+    let d = drafts::get(ctx.pool(), ctx.actor()?, &r.id).await?;
+    let p = drafts::print::pdf(&d)?;
+    ok(json!({
+        "fileName": p.file_name,
+        "mime": "application/pdf",
+        "dataBase64": base64::engine::general_purpose::STANDARD.encode(p.bytes),
+        "unprintable": p.unprintable.iter().map(char::to_string).collect::<Vec<_>>(),
+    }))
+}
+
 async fn discard(ctx: Ctx, v: Value) -> CoreResult<Value> {
     let r: IdReq = parse(v)?;
     ok(drafts::discard(ctx.pool(), ctx.actor()?, &r.id).await?)
@@ -302,6 +318,7 @@ pub fn register(r: &mut Registry) {
     r.add("draft.get", MinRole::Guardian, get);
     r.add("draft.accept", MinRole::Guardian, accept);
     r.add("draft.discard", MinRole::Guardian, discard);
+    r.add("draft.pdf", MinRole::Guardian, pdf);
 }
 
 #[cfg(test)]

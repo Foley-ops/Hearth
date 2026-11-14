@@ -144,12 +144,12 @@ function RubricPicker({ assignment, rubrics }: { assignment: Assignment; rubrics
   );
 }
 
-/** AI materials for a typed topic in the selected course (S332 on). Renders nothing unless one is
- * on; the button waits for a topic. */
+/** AI materials for a typed topic in the selected course (S332 vocabulary, S333 word problems).
+ * Renders nothing unless one is on; the buttons wait for a topic. */
 function AiMaterialsRow({ studentId, courseId }: { studentId: string; courseId: string }) {
   const { isOn } = useAiFeatures();
   const [topic, setTopic] = useState('');
-  if (!isOn('vocabulary')) return null;
+  if (!isOn('vocabulary') && !isOn('word_problems')) return null;
   const typed = topic.trim();
   return (
     <div className="ai-materials" role="group" aria-label={t('gradebook.aiMaterials')}>
@@ -164,6 +164,12 @@ function AiMaterialsRow({ studentId, courseId }: { studentId: string; courseId: 
         feature="vocabulary"
         input={{ studentId, courseId, topic: typed }}
         label={t('gradebook.vocabularyAI')}
+        disabled={!typed}
+      />
+      <AiAction
+        feature="word_problems"
+        input={{ studentId, courseId, topic: typed }}
+        label={t('gradebook.wordProblemsAI')}
         disabled={!typed}
       />
     </div>
@@ -338,6 +344,17 @@ export function GradebookPage() {
                                 label={t('gradebook.rubricAI')}
                                 size="small"
                               />
+                              {/* Worksheets lay out practice Hearth wrote or you typed, never a book's pages (S333). */}
+                              {!row.assignment.templateKey &&
+                                !row.assignment.structureNodeId &&
+                                row.assignment.items.length > 0 && (
+                                  <AiAction
+                                    feature="worksheet"
+                                    input={{ assignmentId: row.assignment.id }}
+                                    label={t('gradebook.worksheetAI')}
+                                    size="small"
+                                  />
+                                )}
                             </div>
                           </div>
                         </td>

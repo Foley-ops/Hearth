@@ -55,6 +55,8 @@ pub const BUILTIN: &[(&str, &str)] = &[
     ("leveled_text.md", include_str!("../../../../packs/ai/prompts/leveled_text.md")),
     ("decodable_text.md", include_str!("../../../../packs/ai/prompts/decodable_text.md")),
     ("vocabulary.md", include_str!("../../../../packs/ai/prompts/vocabulary.md")),
+    ("word_problems.md", include_str!("../../../../packs/ai/prompts/word_problems.md")),
+    ("worksheet.md", include_str!("../../../../packs/ai/prompts/worksheet.md")),
 ];
 /// Their schemas: (path under `packs/ai/prompts`, text).
 pub const SCHEMAS: &[(&str, &str)] = &[
@@ -138,6 +140,13 @@ pub const SCHEMAS: &[(&str, &str)] = &[
     ),
     ("schemas/vocabulary.input.json", include_str!("../../../../packs/ai/prompts/schemas/vocabulary.input.json")),
     ("schemas/vocabulary.output.json", include_str!("../../../../packs/ai/prompts/schemas/vocabulary.output.json")),
+    ("schemas/word_problems.input.json", include_str!("../../../../packs/ai/prompts/schemas/word_problems.input.json")),
+    (
+        "schemas/word_problems.output.json",
+        include_str!("../../../../packs/ai/prompts/schemas/word_problems.output.json"),
+    ),
+    ("schemas/worksheet.input.json", include_str!("../../../../packs/ai/prompts/schemas/worksheet.input.json")),
+    ("schemas/worksheet.output.json", include_str!("../../../../packs/ai/prompts/schemas/worksheet.output.json")),
 ];
 
 #[derive(Debug, Clone)]

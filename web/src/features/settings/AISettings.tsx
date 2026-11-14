@@ -84,7 +84,8 @@ export interface AiOverview {
   providers: Provider[];
   features: Feature[];
   plugins: PluginRow[];
-  students: { id: string; name: string; features: StudentFeature[] }[];
+  /** `interests`: what each student is into, for interest-based word problems (S333). */
+  students: { id: string; name: string; features: StudentFeature[]; interests?: string[] }[];
   privateTerms: string[];
 }
 
@@ -584,9 +585,44 @@ function FeaturesTab({ o }: { o: AiOverview }) {
   );
 }
 
+/** What a student is into, for interest-based word problems (S333): one per line, like the private
+ * words. Shown only once the word problems feature ships. */
+function Interests({ studentId, name, interests }: { studentId: string; name: string; interests: string[] }) {
+  const set = useMutationCommand('ai.student.setInterests', INVALIDATE);
+  const toast = useToast();
+  const [text, setText] = useState(interests.join('\n'));
+  return (
+    <form
+      className="stack"
+      onSubmit={(e) => {
+        e.preventDefault();
+        set.mutate(
+          { studentId, interests: text.split('\n') },
+          {
+            onSuccess: () => toast.show(t('aiSettings.interestsSaved')),
+            onError: (er) => toast.show((er as ApiError).message, { tone: 'error' }),
+          },
+        );
+      }}
+    >
+      <TextAreaField
+        label={t('aiSettings.interestsLabel', { name })}
+        hint={t('aiSettings.interestsHint')}
+        rows={3}
+        value={text}
+        onChange={(e) => setText(e.target.value)}
+      />
+      <div>
+        <Button type="submit">{t('common.save')}</Button>
+      </div>
+    </form>
+  );
+}
+
 function StudentsTab({ o }: { o: AiOverview }) {
   const set = useMutationCommand('ai.student.set', INVALIDATE);
   const toast = useToast();
+  const interests = o.features.some((f) => f.key === 'word_problems' && f.available);
   if (o.students.length === 0) return <EmptyState>{t('aiSettings.noStudents')}</EmptyState>;
   return (
     <div className="stack">
@@ -614,6 +650,7 @@ function StudentsTab({ o }: { o: AiOverview }) {
               </li>
             ))}
           </ul>
+          {interests && <Interests studentId={s.id} name={s.name} interests={s.interests ?? []} />}
         </Card>
       ))}
     </div>

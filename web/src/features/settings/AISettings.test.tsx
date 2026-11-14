@@ -204,6 +204,46 @@ test('students and connected apps', async () => {
   expect(screen.getByText(/Students can never connect an app/)).toBeInTheDocument();
 });
 
+test('interests: hidden until word problems ship; then each student has them, saved one per line', async () => {
+  signedInGuardian({ 'ai.settings': overview(), 'mcp.connection.list': [] });
+  const off = renderAt(<AISettings />);
+  fireEvent.click(await screen.findByRole('tab', { name: 'Students' }));
+  expect(screen.queryByLabelText('Interests for Eli')).toBeNull();
+  off.unmount();
+
+  const o = overview();
+  o.features.push({
+    key: 'word_problems',
+    label: 'Word problems',
+    class: 'D1',
+    tier: 'small',
+    audience: 'adult',
+    available: true,
+    setting: o.features[0].setting,
+  });
+  o.students[0].interests = ['horses'];
+  const calls = signedInGuardian({
+    'ai.settings': o,
+    'mcp.connection.list': [],
+    'ai.student.setInterests': { interests: ['horses', 'baking'] },
+  });
+  const { container } = renderAt(<AISettings />);
+  fireEvent.click(await screen.findByRole('tab', { name: 'Students' }));
+  const box = screen.getByLabelText('Interests for Eli');
+  expect(box).toHaveValue('horses');
+  expect(screen.getByText('One per line, up to 10. Used only for interest-based word problems.')).toBeInTheDocument();
+  fireEvent.change(box, { target: { value: 'horses\nbaking' } });
+  fireEvent.click(within(box.closest('form') as HTMLElement).getByRole('button', { name: 'Save' }));
+  await waitFor(() =>
+    expect(calls).toContainEqual({
+      command: 'ai.student.setInterests',
+      payload: { studentId: 'eli', interests: ['horses', 'baking'] },
+    }),
+  );
+  expect(await screen.findByText('Interests saved.')).toBeInTheDocument();
+  expect(await axeViolations(container)).toEqual([]);
+});
+
 test('private words are saved one per line', async () => {
   const calls = signedInGuardian({ 'ai.settings': overview(), 'ai.privateTerms.set': { terms: [] } });
   renderAt(<AISettings />);
