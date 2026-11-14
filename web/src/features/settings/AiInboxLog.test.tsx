@@ -997,3 +997,50 @@ test('inbox: a rhythm draft shows its name and blocks, and accepting saves it (S
   fireEvent.click(within(card).getByRole('button', { name: /^Accept/ }));
   await waitFor(() => expect(calls).toContainEqual({ command: 'draft.accept', payload: { id: 'r1' } }));
 });
+
+test('log: a speech engine call shows its audio, not tokens, and the CSV has the seconds (S346)', async () => {
+  signedInGuardian({
+    'ai.log': [
+      {
+        ...rows[0],
+        id: 's1',
+        featureKey: 'narration_transcription',
+        dataClass: 'D2',
+        providerId: 'speech:whisper.cpp',
+        provider: 'whisper.cpp on this Hearth',
+        local: true,
+        model: 'ggml-base.en.bin',
+        tokensIn: null,
+        tokensOut: null,
+        costCents: null,
+        audioMs: 4435,
+        outcome: 'ok',
+      },
+      { ...rows[1], id: 's2', featureKey: 'dictation', outcome: 'denied_no_speech' },
+      { ...rows[1], id: 's3', featureKey: 'dictation', outcome: 'speech_failed' },
+    ],
+  });
+  renderAt(<AiLog features={[{ key: 'narration_transcription', label: 'Narration transcription' }]} />);
+  const table = await screen.findByRole('table', { name: 'AI log' });
+  const [, heard, none, failed] = within(table).getAllByRole('row');
+  expect(heard).toHaveTextContent('Local · whisper.cpp on this Hearth · ggml-base.en.bin');
+  expect(heard).toHaveTextContent('4.4 s of audio');
+  expect(none).toHaveTextContent("Refused: speech isn't set up");
+  expect(failed).toHaveTextContent('Failed: speech engine');
+  const download = screen.getByRole('button', { name: 'Download CSV' });
+  await waitFor(() => expect(download).toBeEnabled());
+  fireEvent.click(download);
+  const csv = atob(vi.mocked(saveFile).mock.calls.at(-1)![0].dataBase64).split('\n');
+  expect(csv[0]).toMatch(/Audio \(s\)$/);
+  expect(csv[1]).toMatch(/,4\.4$/);
+});
+
+test('inbox: a draft heard by a speech engine says it was made on this Hearth (S346)', async () => {
+  signedInGuardian({
+    'draft.list': [draft({ providerId: 'speech:whisper.cpp', model: 'ggml-base.en.bin', promptVersion: null })],
+  });
+  renderAt(<DraftsInbox names={names} />);
+  expect(
+    await screen.findByText(/On this computer · whisper\.cpp on this Hearth · ggml-base\.en\.bin/),
+  ).toBeInTheDocument();
+});

@@ -522,7 +522,11 @@ export function DraftsInbox({ names }: { names?: Names }) {
   const meta = (d: DraftView) => {
     const p = d.providerId ? names?.providers[d.providerId] : undefined;
     return [
-      p ? `${p.local ? t('drafts.local') : t('drafts.cloud')} · ${p.label}` : null,
+      p
+        ? `${p.local ? t('drafts.local') : t('drafts.cloud')} · ${p.label}`
+        : d.providerId?.startsWith('speech:')
+          ? `${t('drafts.local')} · ${t('aiSettings.speech.onThis', { engine: d.providerId.slice(7) })}`
+          : null,
       d.model,
       d.promptVersion ? t('drafts.prompt', { v: d.promptVersion.split('@')[1] ?? d.promptVersion }) : null,
       metaOf(d).groupId && metaOf(d).part

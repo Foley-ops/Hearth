@@ -55,6 +55,11 @@ impl App {
     pub fn new_with_secrets(pool: Pool, config: Config, secrets: Arc<dyn hearth_core::ai::SecretStore>) -> Arc<Self> {
         let data_dir = config.data_dir();
         let ai = Arc::new(hearth_core::ai::gateway::Gateway::new(pool.clone(), secrets.clone(), config.server.hosted));
+        // Speech engines on this machine (ADR-146); catalog downloads are the only network use.
+        ai.set_speech(Arc::new(hearth_core::ai::speech::SpeechEngines::from_config(
+            &config,
+            Arc::new(hearth_core::ai::speech::models::HttpSource),
+        )));
         let programs = Arc::new(hearth_core::programs::poller::Poller::from_config(pool.clone(), &config.feeds));
         Arc::new(Self {
             blobs: BlobStore::new(&data_dir),
@@ -95,6 +100,11 @@ impl App {
             fresh.secrets.clone(),
             fresh.config.server.hosted,
         ));
+        // No test app can start a download.
+        fresh.ai.set_speech(Arc::new(hearth_core::ai::speech::SpeechEngines::from_config(
+            &fresh.config,
+            Arc::new(hearth_core::ai::speech::NoNetwork),
+        )));
         app
     }
 }
@@ -103,6 +113,8 @@ impl App {
     /// Background jobs: program feed polling (on start, then every `feeds.poll_hours`) and the
     /// daily backup (checked hourly; one snapshot per day, pruned to `backup.keep_daily`).
     pub fn start_background(self: &Arc<Self>) {
+        // Recordings a crash left in <data_dir>/speech/tmp.
+        self.ai.speech().sweep_tmp();
         let clock = Arc::new(hearth_core::programs::poller::SystemClock);
         self.programs.clone().spawn(clock);
         // Plugin events (Plugin API v1 §7): delivered soon after they are emitted, retried every minute;

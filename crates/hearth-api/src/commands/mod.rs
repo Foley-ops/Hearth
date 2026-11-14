@@ -23,6 +23,7 @@ pub mod privacy;
 pub mod progress;
 pub mod proposals;
 pub mod schedule;
+pub mod speech;
 pub mod terms;
 pub mod today;
 pub mod transcript;
@@ -47,6 +48,7 @@ pub fn register_all(r: &mut Registry) {
     community::register(r);
     compliance::register(r);
     schedule::register(r);
+    speech::register(r);
     courses::register(r);
     drafts::register(r);
     export::register(r);

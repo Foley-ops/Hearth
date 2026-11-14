@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, answer IDEA.md questions 1–10 and IDEA_ADDENDUM.md questions 11–15.
 
-**Current step:** S345
+**Current step:** S346
 
 ## Starting point (S233)
 
@@ -317,7 +317,7 @@ New deferrals this plan will need (logged when their steps run): the maintainers
 - [x] S342 · Resource finder — 1c68dc8
 - [x] S343 · Table-of-contents to structure — 41460c6
 - [x] S344 · Evals CLI — b8482fe
-- [ ] S345 · Phase gate 24 and v0.7.0
+- [x] S345 · Phase gate 24 and v0.7.0 — a58e8bd
 
 ### Phase 25 — Student AI, speech and accessibility
 
@@ -574,6 +574,8 @@ A review workflow checked Phase 24 (guardian AI features, S316–S344, plus the 
 - S345 (placement interpretation): The gateway masks every word of the household's name (three letters or more and not a stop word, `ai::pseudo` household terms) everywhere in a request, prompt keys and template rules included. The test kit and the demo seed are both "Demo Homeschool", so a prompt key `"demo"` and the rule text "only a demo" reached the model as `"[name]"`; the placement explainer now sends `notForPlacement` and its prompt avoids the word. Any household whose name contains an ordinary word (for example "Check", "Test" or "Reading") would have that word masked in every prompt in the same way. A later step could leave template text and JSON keys unmasked and mask only the data.
 - RESOLVED at phase gate 24 (S345): a login that is one run of letters no longer gets the joined-letters check (`a_one_word_login_inside_another_word_does_not_block`); against the demo household `research_explainer` now reaches the model and makes its draft, and fails only on the "Parent" warning (on its output key "forParents"). Original note: S344: Against the demo household, the research explainer case (`hearth-cli ai eval research_explainer`) is stopped with `blocked_pii` before any model call ("Hearth stopped this AI request because it still contained private details"), although the same case passes on the test household. The cause is the leak scan's joined-letters check (`ai::pseudo` `joined`): the demo guardian's login `demo` (four letters or more, so it is scanned with spaces and punctuation removed) is found inside "demographics" in the first study's text (`packs/research/core.json`). So any household whose login is part of an ordinary word would have requests containing that word refused. A later step could match a login only at word boundaries, or only when it is longer. Also against the demo household: the guardian's name "Demo Parent" makes "Parent" a name term, so a draft keeping the template placeholder "[PARENT NAME]" gets the `possible_real_name` warning (`message_draft`, `compliance_letter`).
 - S344: `scripts/check.sh` does not run `hearth-cli ai eval all`; the hearth-api test `evals_pass_against_the_mock` already runs every case on the mock. A later step could add the CLI run to the release checklist, next to the real-provider run in DEFERRED.
+- S346: `settings::set_feature` now stores no cloud allowance for an `ENGINE_ONLY` key (speech.md correction 5). `ENGINE_ONLY` stays empty until S347, so no test covers this rule yet. S347 can add one with `read_aloud`.
+- S346: `HttpSource` (speech model downloads) follows redirects, because Hugging Face's `resolve` URLs redirect to its CDN. It does so over HTTPS only. Until a maintainer pins the catalog's SHA-256s (DEFERRED), the files are checked by ggml magic and size only.
 
 - S234/S237: Plugin API v1 has no `assessment` content kind; assessment packs keep the pre-v1 manifest. Proposal for v1.1: add `assessments` (directory of assessment packs) to `provides`.
 - S238: PLUGIN_API §5 says report layouts "read from approved data" but defines no binding; v1 layouts are static UI documents and data-driven reports come from code plugins (`run_report`). A v1.1 binding (entity, fields, filter, needing `read:` capabilities) would let content packs ship live reports.

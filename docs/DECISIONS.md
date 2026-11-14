@@ -1287,3 +1287,69 @@ Decision:
 - **Entry points:** "Explain this placement (AI)" at the end of the report page's Placement card (finished checks only) and "Explain (AI)" after Delete on each recorded result with a scale score or a percentile; both hidden when the feature is off, for co-teachers (guardian feature) and for students.
 - **Rejected:** a model-produced grade equivalent or norm for outside tests (Hearth does no norm-referenced testing, PROJECT §1); reading the attached score report (would need a vision feature over photos of a child's record); sending item content so the model could explain individual answers; grouping earlier results ignoring case (would disagree with the chart); a new command for the explanation.
 Reason: S345 drift fix. AI_INTEGRATION §5.4 (placement interpretation, D2, local); IDEA_ADDENDUM R25 and non-negotiables 11–15 (off by default, the parent decides, local first, numbers from code); PROJECT §1 and §8.6; framework §8, FC3, FC13, FC14, FC16; ADR-114 (drafts, refs); CLAUDE.md (never store or send test or book content; never invent legal requirements).
+
+## ADR-146: Speech-to-text runs whisper.cpp on this machine; recordings are converted in the browser and never kept by the speech path
+Date: 2026-11-14
+Decision:
+- **Engine.**
+  - Speech-to-text is the `Stt` trait in `hearth_core::ai::speech`. Its one engine is `WhisperCli`: whisper.cpp's `whisper-cli`, run once per job as a sidecar with `-m <model> -f <wav> -of <base> -oj -np -t <threads> -l <en|auto> [--prompt <vocabulary>]`.
+  - The arguments are an array, never a shell line. On Windows the process gets no console window (`CREATE_NO_WINDOW`). It uses `kill_on_drop`, and its deadline is 4× the audio length (30 s to 10 min) or the caller's own.
+  - It runs through tokio's `process` feature. That crate was already in the offline cache (other workspace crates use tokio `full`), so the `spawn_blocking` fallback isn't needed.
+  - One speech-to-text job runs at a time per install (`stt_gate`, a `Semaphore(1)`). S347 adds a separate gate for text-to-speech, so "Hear it" never waits behind a narration.
+  - The binary is taken from `[speech] whisper_bin` (env `HEARTH_SPEECH_WHISPER_BIN`), otherwise `whisper-cli[.exe]` next to Hearth's own exe. The installer bundles it later. On a server it is optional.
+- **Models.**
+  - Models are files in `<data_dir>/speech/models` (or `[speech] models_dir`).
+  - A guardian gets one in one of two ways:
+    - a download from a fixed catalog: whisper.cpp's ggml models on Hugging Face, by catalog id only, never a typed URL. It runs in the background, `speech.status` shows its progress, and anything over 2× the expected size is refused;
+    - an import from an absolute path on this computer (4 GB at most).
+  - Every model is checked for the ggml magic (`lmgg`) and its expected size (±5%, or exact once a SHA-256 is pinned). Once a SHA-256 is pinned, the file must match it; none are pinned yet (DEFERRED).
+  - A failed download deletes its `.part` file. The SHA-256 is kept beside the model file.
+  - Download, import, remove and the household's model choice (`speech.configure`, setting `speech.config:<household>`) are guardian-only and audited.
+  - File names use `[A-Za-z0-9._-]` only, so a file can never land outside the folder. Remove deletes only an installed model (never a fingerprint or `.part` file).
+  - A hosted server refuses download, import and remove: the models are the operator's, shared by every household.
+- **Through the gateway.**
+  - `Gateway::transcribe(SttCall { requester, feature, class, subjects, audio, options, deadline }, sink)` accepts only a feature in `features::LISTENS`; any other is Internal.
+  - It runs `policy::decide` first, with the engine as a local candidate: feature on, audience, student switch, own work only. Only then does it look up an engine (`denied_no_speech` when there is none), so a student or co-teacher never learns whether speech is set up. An engine that isn't local would face `decide` again with its own locality.
+  - Each call gets one `ai_call_log` row through `ledger::begin_engine`:
+    - `provider_id` `speech:whisper.cpp`, labelled "whisper.cpp on this Hearth", `provider_local` 1;
+    - the model file and the new `audio_ms` column (migration `0041_speech`); no tokens;
+    - the outcome: `ok`, `timeout`, `speech_failed`, `cancelled` (Stop through the run's sink, which is cleared once the row finishes) or a denial.
+  - The pseudonymizer, leak scan, cache and budgets don't apply, because nothing leaves the machine. The class is still floored at the feature's and logged.
+  - `Gateway::start_task` runs any job as a run the UI polls (S348's speech features). `start_with_sink` is now built on it, with no change in behaviour.
+- **Shipped.**
+  - `features::shipped(lib, key)` is the one "shipped" rule: a template ships, or the key is in `ENGINE_ONLY` (empty until S347). `settings::available` uses it.
+  - `settings::set_feature` stores no cloud allowance for an engine-only key.
+- **Audio format and storage.**
+  - The engines take 16 kHz mono PCM16 WAV. The browser converts recordings with Web Audio (S348), because the server has no Opus/AAC decoder and ffmpeg would be a download.
+  - The server parses WAV itself, with no new dependency: PCM or EXTENSIBLE-PCM, 16-bit, 8–48 kHz, 1–2 channels, down-mixed and linearly resampled.
+  - Code refuses empty (< 300 ms), too-long and silent (RMS < 120 and peak < 600) audio before any engine runs. `Gateway::transcribe` itself refuses empty and silent audio, however the caller built it, with no AI log row.
+  - `Pcm16k`'s `Debug` prints only its length.
+  - Students' narrations stay what they are: attachments of their work. The converted copy travels in the request and is written to `<data_dir>/speech/tmp` only while the engine reads it.
+  - An RAII guard deletes that copy on every path (error, timeout, Stop, panic), and `App::start_background` sweeps the folder.
+  - Guardian voice logs and dictation are never stored.
+- **Never leaves the machine.**
+  - There is no cloud speech adapter. A future one needs its own ADR and is held to the same class rules: D2 only with the feature's cloud allowance, D3 never.
+  - Catalog downloads are the only network use: `App::new_with_secrets` fetches through `HttpSource` (HTTPS only, 30 min).
+  - `SpeechEngines::none()` and every test app (`App::in_memory_with`) use `NoNetwork`.
+- **Tests.**
+  - `FakeStt` answers with transcripts keyed by the SHA-256 of each fixture's samples. `ai::speech::mock` and `SpeechEngines::fake` are plain `pub`, so hearth-api tests can use them.
+  - The fixture WAVs were synthesized with Windows' built-in SAPI voice; no person's voice is in them.
+  - `contract-440hz.wav` is the Rust/JS WAV contract, with the rule `trunc(clamp(x) × 32767)`.
+  - Downloads go through a `ModelSource` that tests replace (`FixtureSource`, with a test catalog under `#[cfg(test)]`).
+  - The real whisper test runs only when `HEARTH_TEST_WHISPER_BIN` and `HEARTH_TEST_WHISPER_MODEL` are set.
+- **Settings → AI → Providers.**
+  - A "Speech on this Hearth" card goes under "On this computer", and that section now shows even with no local model provider.
+  - The card has the mockup's "Speech: whisper.cpp · narrations, dictation · ✓ Offline" row with Ready or Not set up, a download dialog that names the file, size and host, download progress, import by path, model choice and remove.
+  - On a hosted server it shows only the operator line.
+  - The AI log shows "{n} s of audio" for engine rows, and its CSV gains an "Audio (s)" column.
+  - A draft from a speech engine reads "whisper.cpp on this Hearth".
+- **Rejected:**
+  - recording WAV in the browser (10× larger narrations);
+  - a Rust Opus/AAC decoder (not available offline);
+  - bundling ffmpeg (a download, and its licence);
+  - a cloud speech-to-text adapter;
+  - a typed download URL (SSRF, untrusted sources);
+  - storing converted audio;
+  - checking for the engine before policy (it would tell a student whether speech is set up).
+
+Reason: AI_INTEGRATION §2 (local first, data classes), §4.3 (whisper.cpp), §8; IDEA_ADDENDUM 11–14; CLAUDE.md (local-first, tests never touch the network, anything needing a person goes behind config); BUILD_PLAN_2 S346 (model download is a guardian action).

@@ -1730,7 +1730,34 @@
     "tab_log": "AI log",
     "interestsLabel": "Interests for {name}",
     "interestsHint": "One per line, up to 10. Used only for interest-based word problems.",
-    "interestsSaved": "Interests saved."
+    "interestsSaved": "Interests saved.",
+    "speech": {
+      "title": "Speech on this Hearth",
+      "body": "Turns recordings into text and reads text aloud where Hearth runs. Recordings never leave it.",
+      "stt": "Speech: whisper.cpp",
+      "sttRole": "narrations, dictation",
+      "offline": "Offline",
+      "ready": "Ready · {model}",
+      "notSetUp": "Not set up",
+      "noProgram": "The speech program isn't installed with this Hearth yet.",
+      "noProgramHelp": "Put whisper-cli next to Hearth, or set HEARTH_SPEECH_WHISPER_BIN to where it is.",
+      "noModel": "No speech model yet.",
+      "download": "Download a speech model",
+      "downloadTitle": "Download a speech model",
+      "downloadBody": "Hearth downloads {file} ({size}) from {host} and checks it before using it. Speech needs the internet only for this download.",
+      "downloadGo": "Download",
+      "downloading": "Downloading {model}: {percent}%",
+      "downloaded": "{model} is ready.",
+      "downloadFailed": "The download didn't finish: {error}",
+      "unchecked": "Hearth can't compare this file with a known fingerprint yet; it checks that it is a whisper.cpp model.",
+      "useFile": "Use a model file on this computer",
+      "filePath": "Path to the model file",
+      "import": "Use it",
+      "remove": "Remove",
+      "model": "Speech model",
+      "managed": "On this server, speech is set up by the server operator.",
+      "onThis": "{engine} on this Hearth"
+    }
   },
   "drafts": {
     "title": "Drafts inbox",
@@ -1871,7 +1898,11 @@
     "outcome_not_found": "Not found",
     "outcome_error": "Failed",
     "mcpCall": "AI app: {what}",
-    "mcpAuth": "AI app: connection check"
+    "mcpAuth": "AI app: connection check",
+    "audio": "{seconds} s of audio",
+    "audioColumn": "Audio (s)",
+    "outcome_denied_no_speech": "Refused: speech isn't set up",
+    "outcome_speech_failed": "Failed: speech engine"
   },
   "ai": {
     "working": "Writing a draft…",

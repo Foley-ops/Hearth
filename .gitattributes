@@ -5,3 +5,5 @@ fixtures/feeds/* -text
 *.hpack binary
 *.wasm binary
 *.sqlite binary
+*.wav binary
+fixtures/speech/*.bin binary

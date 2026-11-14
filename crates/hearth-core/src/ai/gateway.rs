@@ -122,6 +122,8 @@ pub struct Gateway {
     factory: RwLock<Arc<dyn ProviderFactory>>,
     hosted: bool,
     prompts: RwLock<Arc<PromptLibrary>>,
+    /// Speech engines on this machine (S346): none until the app sets them.
+    speech: RwLock<Arc<super::speech::SpeechEngines>>,
     pub runs: RunHub,
     /// Tests: change a request after masking, to prove the leak scanner blocks it.
     #[cfg(test)]
@@ -239,6 +241,7 @@ impl Gateway {
             hosted,
             // The shipped templates are checked by tests; a broken one never takes Hearth down.
             prompts: RwLock::new(Arc::new(PromptLibrary::builtin().unwrap_or_default())),
+            speech: RwLock::new(Arc::new(super::speech::SpeechEngines::none())),
             #[cfg(test)]
             tamper: RwLock::new(None),
         }
@@ -252,6 +255,26 @@ impl Gateway {
     /// Use another set of prompt templates (tests).
     pub fn set_prompts(&self, p: PromptLibrary) {
         *self.prompts.write().expect("prompts") = Arc::new(p);
+    }
+
+    /// Use these speech engines (the app sets them from `[speech]`; tests use fakes).
+    pub fn set_speech(&self, s: Arc<super::speech::SpeechEngines>) {
+        *self.speech.write().expect("speech") = s;
+    }
+
+    pub fn speech(&self) -> Arc<super::speech::SpeechEngines> {
+        self.speech.read().expect("speech").clone()
+    }
+
+    /// Turn a recording into text on this machine (ADR-146): the feature's policy, then the engine,
+    /// with one AI log row. A run's `sink` lets Stop close that row.
+    pub async fn transcribe(
+        &self,
+        call: super::speech::SttCall,
+        sink: Option<&RunSink>,
+    ) -> CoreResult<super::speech::Heard> {
+        let engines = self.speech();
+        super::speech::run::transcribe(&self.pool, self.hosted, &engines, call, sink).await
     }
 
     fn prompts(&self) -> Arc<PromptLibrary> {
@@ -524,17 +547,28 @@ impl Gateway {
         F: FnOnce(AiResult, RunSink) -> Fut + Send + 'static,
         Fut: std::future::Future<Output = CoreResult<Value>> + Send + 'static,
     {
-        let (id, sink) = self.runs.open(call.requester.actor())?;
         let gw = self.clone();
+        let actor = call.requester.actor().clone();
+        self.start_task(&actor, move |run| async move {
+            let res = gw.call(call, Some(&run)).await?;
+            finish(res, run).await
+        })
+    }
+
+    /// Run any background job as a run the UI polls (speech features, S348): the run hub's limits,
+    /// owner-only poll and Stop (which aborts the job and closes the log row it set) apply.
+    pub fn start_task<F, Fut>(&self, actor: &crate::auth::Actor, task: F) -> CoreResult<String>
+    where
+        F: FnOnce(RunSink) -> Fut + Send + 'static,
+        Fut: std::future::Future<Output = CoreResult<Value>> + Send + 'static,
+    {
+        let (id, sink) = self.runs.open(actor)?;
         let run = sink.clone();
-        let task = tokio::spawn(async move {
-            let r = match gw.call(call, Some(&run)).await {
-                Ok(res) => finish(res, run.clone()).await,
-                Err(e) => Err(e),
-            };
+        let handle = tokio::spawn(async move {
+            let r = task(run.clone()).await;
             run.finish(r);
         });
-        sink.set_abort(task.abort_handle());
+        sink.set_abort(handle.abort_handle());
         Ok(id)
     }
 }
@@ -1117,9 +1151,17 @@ pub(crate) mod tests {
     /// Only the gateway and the probe seal requests (outside tests).
     #[test]
     fn only_the_gateway_and_probe_seal_requests() {
-        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/ai");
-        for e in std::fs::read_dir(&dir).unwrap() {
-            let path = e.unwrap().path();
+        // Every file under src/ai, sub-modules (speech/) included.
+        let mut files = vec![];
+        let mut dirs = vec![std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/ai")];
+        while let Some(d) = dirs.pop() {
+            for e in std::fs::read_dir(&d).unwrap() {
+                let p = e.unwrap().path();
+                if p.is_dir() { dirs.push(p) } else { files.push(p) }
+            }
+        }
+        assert!(files.iter().any(|p| p.ends_with("speech/run.rs") || p.ends_with("speech\\run.rs")));
+        for path in files {
             let name = path.file_name().unwrap().to_string_lossy().to_string();
             let text = std::fs::read_to_string(&path).unwrap();
             let code = text.split("#[cfg(test)]\nmod tests").next().unwrap();

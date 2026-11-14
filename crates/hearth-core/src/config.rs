@@ -20,6 +20,36 @@ pub struct Config {
     pub community: Community,
     pub plugins: Plugins,
     pub mcp: Mcp,
+    pub speech: Speech,
+}
+
+/// `[speech]`: speech engines on this machine (AI_INTEGRATION §4.3, ADR-146). Optional: without
+/// them, speech features stay hidden and read-aloud uses the device's own voice.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Speech {
+    /// whisper.cpp's `whisper-cli`. Empty: `whisper-cli[.exe]` next to Hearth's own binary.
+    pub whisper_bin: String,
+    /// sherpa-onnx's `sherpa-onnx-offline-tts` (Kokoro, S347). Empty: next to Hearth's own binary.
+    pub tts_bin: String,
+    /// Empty: `<data_dir>/speech/models`.
+    pub models_dir: String,
+    /// CPU threads per job; 0 = min(4, available cores).
+    pub threads: u32,
+    /// Guardians may download catalog models (always off on a hosted server).
+    pub allow_download: bool,
+}
+
+impl Default for Speech {
+    fn default() -> Self {
+        Self {
+            whisper_bin: String::new(),
+            tts_bin: String::new(),
+            models_dir: String::new(),
+            threads: 0,
+            allow_download: true,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]

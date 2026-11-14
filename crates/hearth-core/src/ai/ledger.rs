@@ -57,6 +57,32 @@ async fn insert(pool: &Pool, r: &CallRecord<'_>, outcome: &str) -> CoreResult<Ca
     Ok(CallId(id))
 }
 
+/// Log a speech engine call about to start (ADR-146). An engine is not an `ai_provider` row, so its
+/// label is given here; every engine Hearth ships runs on this machine (`provider_local = 1`).
+/// `audio_ms` is how much audio it carried: never the audio or the words.
+pub async fn begin_engine(pool: &Pool, r: &CallRecord<'_>, label: &str, audio_ms: Option<u64>) -> CoreResult<CallId> {
+    let id = ids::new_id();
+    sqlx::query(
+        "INSERT INTO ai_call_log (id, at, household_id, actor, feature_key, mcp_app_id, data_class, provider_id, model, outcome,
+                                  provider_label, provider_local, audio_ms)
+         VALUES (?,?,?,?,?,?,?,?,?,'started',?,1,?)",
+    )
+    .bind(&id)
+    .bind(time::now_iso())
+    .bind(r.household_id)
+    .bind(&r.actor)
+    .bind(r.feature_key)
+    .bind(r.mcp_app_id)
+    .bind(r.data_class.as_str())
+    .bind(r.provider_id)
+    .bind(r.model)
+    .bind(label)
+    .bind(audio_ms.map(|m| m.min(i64::MAX as u64) as i64))
+    .execute(pool)
+    .await?;
+    Ok(CallId(id))
+}
+
 /// Log a call that is about to reach a provider.
 pub async fn begin(pool: &Pool, r: &CallRecord<'_>) -> CoreResult<CallId> {
     insert(pool, r, "started").await
@@ -232,6 +258,8 @@ pub struct LogRow {
     pub tokens_out: Option<i64>,
     pub cost_cents: Option<i64>,
     pub outcome: String,
+    /// A speech engine call's audio length.
+    pub audio_ms: Option<i64>,
 }
 
 /// What to show: by feature (or `plugin:<id>`, or `app:<id>` for one connected AI app's calls), by
@@ -262,6 +290,7 @@ type LogTuple = (
     Option<i64>,
     Option<i64>,
     String,
+    Option<i64>,
 );
 
 pub async fn list(pool: &Pool, actor: &crate::auth::Actor, f: &LogFilter) -> CoreResult<Vec<LogRow>> {
@@ -288,7 +317,7 @@ pub async fn list(pool: &Pool, actor: &crate::auth::Actor, f: &LogFilter) -> Cor
     };
     let rows: Vec<LogTuple> = sqlx::query_as(
         "SELECT l.id, l.at, l.actor, l.feature_key, l.mcp_app_id, l.data_class, l.provider_id, COALESCE(l.provider_label, p.label), COALESCE(l.provider_local, p.is_local), l.model,
-                l.tokens_in, l.tokens_out, l.cost_cents, l.outcome
+                l.tokens_in, l.tokens_out, l.cost_cents, l.outcome, l.audio_ms
          FROM ai_call_log l LEFT JOIN ai_provider p ON p.id = l.provider_id AND p.household_id = l.household_id
          WHERE l.household_id = ?1
            AND (?2 IS NULL OR l.feature_key = ?2)
@@ -363,6 +392,7 @@ pub async fn list(pool: &Pool, actor: &crate::auth::Actor, f: &LogFilter) -> Cor
             tokens_out: r.11,
             cost_cents: r.12,
             outcome: r.13,
+            audio_ms: r.14,
         })
         .collect())
 }

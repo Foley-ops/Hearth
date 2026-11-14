@@ -21,7 +21,12 @@ export interface LogRow {
   tokensOut: number | null;
   costCents: number | null;
   outcome: string;
+  /** A speech engine call's audio length (S346). */
+  audioMs?: number | null;
 }
+
+/** Seconds of audio, to one decimal. */
+const seconds = (ms: number) => Math.round(ms / 100) / 10;
 
 /** A plain word for an outcome; refusals by reason, anything unfamiliar as it was logged. */
 function outcome(o: string): string {
@@ -71,18 +76,31 @@ export function AiLog({ features }: { features: { key: string; label: string }[]
     t('aiLog.cost'),
     t('aiLog.outcome'),
   ];
+  // Speech engine calls carry audio, not tokens: the screen shows it in the tokens cell, and the
+  // CSV also gets its own column.
+  const tokens = (r: LogRow) =>
+    r.audioMs != null
+      ? t('aiLog.audio', { seconds: seconds(r.audioMs) })
+      : r.tokensIn != null || r.tokensOut != null
+        ? `${r.tokensIn ?? 0} / ${r.tokensOut ?? 0}`
+        : '';
   const cells = (r: LogRow) => [
     r.at,
     r.who,
     label(r.featureKey) || r.mcpAppId || '',
     r.dataClass,
     where(r),
-    r.tokensIn != null || r.tokensOut != null ? `${r.tokensIn ?? 0} / ${r.tokensOut ?? 0}` : '',
+    tokens(r),
     r.costCents != null ? `$${(r.costCents / 100).toFixed(2)}` : '',
     outcome(r.outcome),
   ];
   const download = () => {
-    const bytes = new TextEncoder().encode(toCsv(columns, rows.map(cells)));
+    const bytes = new TextEncoder().encode(
+      toCsv(
+        [...columns, t('aiLog.audioColumn')],
+        rows.map((r) => [...cells(r), r.audioMs != null ? String(seconds(r.audioMs)) : '']),
+      ),
+    );
     let bin = '';
     bytes.forEach((b) => (bin += String.fromCharCode(b)));
     saveFile({ fileName: 'ai-log.csv', mime: 'text/csv', dataBase64: btoa(bin) });

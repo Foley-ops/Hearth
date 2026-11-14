@@ -39,3 +39,10 @@ client_id = ""            # Hearth's client id there
 client_secret = ""        # set with HEARTH_MCP_OAUTH_CLIENT_SECRET; never commit it
 audience = ""             # empty = <public_url>/mcp
 login_claim = ""          # empty = "username", falling back to "sub"
+
+[speech]                  # speech engines on this machine (optional; ADR-146)
+whisper_bin = ""          # whisper.cpp's whisper-cli; empty = next to Hearth's own binary
+tts_bin = ""              # sherpa-onnx-offline-tts (Kokoro); empty = next to Hearth's own binary
+models_dir = ""           # empty = <data_dir>/speech/models
+threads = 0               # CPU threads per job; 0 = min(4, available cores)
+allow_download = true     # guardians may download catalog models (always off on a hosted server)

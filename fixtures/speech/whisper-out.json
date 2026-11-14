@@ -1,0 +1,23 @@
+{
+  "systeminfo": "AVX = 1 | AVX2 = 1 | FMA = 1 | F16C = 1",
+  "model": { "type": "base", "multilingual": false, "vocab": 51864 },
+  "params": { "model": "models/ggml-base.en.bin", "language": "en", "translate": false },
+  "result": { "language": "en" },
+  "transcription": [
+    {
+      "timestamps": { "from": "00:00:00,000", "to": "00:00:02,240" },
+      "offsets": { "from": 0, "to": 2240 },
+      "text": " We did thirty minutes of fractions"
+    },
+    {
+      "timestamps": { "from": "00:00:02,240", "to": "00:00:04,400" },
+      "offsets": { "from": 2240, "to": 4400 },
+      "text": " and an hour nature walk with June."
+    },
+    {
+      "timestamps": { "from": "00:00:04,400", "to": "00:00:05,000" },
+      "offsets": { "from": 4400, "to": 5000 },
+      "text": " [BLANK_AUDIO]"
+    }
+  ]
+}

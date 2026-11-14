@@ -39,6 +39,7 @@ pub mod router;
 pub mod runs;
 pub mod secrets;
 pub mod settings;
+pub mod speech;
 mod sse;
 #[cfg(test)]
 mod testing;

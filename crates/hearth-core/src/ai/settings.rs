@@ -109,7 +109,7 @@ fn audience(s: &FeatureSpec) -> &'static str {
 }
 
 fn available(lib: &PromptLibrary, key: &str) -> bool {
-    lib.get(key).is_some()
+    super::features::shipped(lib, key)
 }
 
 type ModelRow = (String, String, String, Option<String>, String, Option<String>, Option<i64>, Option<i64>);
@@ -245,6 +245,12 @@ pub async fn overview(
 pub async fn set_feature(pool: &Pool, actor: &Actor, key: &str, s: &FeatureSetting) -> CoreResult<()> {
     if s.enabled && !key.starts_with("plugin:") && !available(&PromptLibrary::builtin().unwrap_or_default(), key) {
         return Err(CoreError::invalid("feature", "This AI feature isn't available yet"));
+    }
+    // A feature only a speech engine answers never sends anything off the machine, so it keeps no
+    // cloud allowance (the summary would otherwise count it as one that may).
+    if super::features::ENGINE_ONLY.contains(&key) && s.allow_cloud.is_some() {
+        let local = FeatureSetting { allow_cloud: None, ..s.clone() };
+        return policy::save_setting(pool, actor, key, &local).await;
     }
     policy::save_setting(pool, actor, key, s).await
 }

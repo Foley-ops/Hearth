@@ -6,6 +6,7 @@
 //! off until a guardian turns it on (`ai_feature_setting`), and student features also need turning on
 //! per student.
 
+use super::prompts::PromptLibrary;
 use super::{Cap, DataClass, Tier};
 
 /// Who may run a feature.
@@ -138,6 +139,21 @@ pub static FEATURES: &[FeatureSpec] = &[
     f("dictation", D2, Vision, Student, 25),
 ];
 
+/// Features that turn a recording into text on this machine (speech-to-text, S346, ADR-146).
+pub const LISTENS: &[&str] = &["narration_transcription", "voice_logging", "dictation"];
+/// Features that read text aloud on this machine (text-to-speech, S347).
+pub const SPEAKS: &[&str] = &["read_aloud", "word_help"];
+/// Shipped features whose answer is the speech engine's alone: no chat model and no prompt
+/// template. Each step adds its key when it ships it (S347 read_aloud, S348
+/// narration_transcription, S352 dictation, S355 voice_typing).
+pub const ENGINE_ONLY: &[&str] = &[];
+
+/// A feature is shipped when its template ships or it needs no chat model. The one "shipped" rule:
+/// Settings → AI offers a feature, and lets it be turned on, only then.
+pub fn shipped(lib: &PromptLibrary, key: &str) -> bool {
+    lib.get(key).is_some() || ENGINE_ONLY.contains(&key)
+}
+
 /// Test-only features for the gateway's own tests.
 #[cfg(test)]
 pub static TEST_FEATURES: &[FeatureSpec] = &[
@@ -264,6 +280,20 @@ mod tests {
             assert!(!s.stream && !s.cacheable && s.phase == 25, "{}", s.key);
         }
         assert!(FEATURES.iter().filter(|s| s.class == D2).all(|s| !s.cacheable));
+    }
+
+    /// The speech lists name registered features (`read_aloud` arrives in S347).
+    #[test]
+    fn speech_lists_name_registered_features() {
+        for k in LISTENS.iter().chain(ENGINE_ONLY) {
+            assert!(FEATURES.iter().any(|f| f.key == *k), "{k}");
+        }
+        for k in SPEAKS.iter().filter(|k| **k != "read_aloud") {
+            assert!(FEATURES.iter().any(|f| f.key == *k), "{k}");
+        }
+        let lib = PromptLibrary::builtin().unwrap();
+        assert!(!shipped(&lib, "dictation"), "nothing ships dictation yet");
+        assert!(shipped(&lib, "weekly_digest"), "a template ships it");
     }
 
     #[test]

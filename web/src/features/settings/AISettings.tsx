@@ -2,6 +2,7 @@ import { AiCompose } from './AiCompose';
 import { AskHearth } from './AskHearth';
 import { AiLog } from './AiLog';
 import { DraftsInbox } from './DraftsInbox';
+import { SpeechCard } from './SpeechCard';
 import { useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
@@ -186,14 +187,14 @@ function ProvidersTab({ o }: { o: AiOverview }) {
   return (
     <div className="stack">
       {o.providers.length === 0 && <EmptyState>{t('aiSettings.noProviders')}</EmptyState>}
-      {local.length > 0 && (
-        <section aria-labelledby="ai-local-h" className="stack">
-          <h2 id="ai-local-h">{t('aiSettings.local')}</h2>
-          {local.map((p) => (
-            <ProviderCard key={p.id} p={p} o={o} />
-          ))}
-        </section>
-      )}
+      {/* Shown without local providers too, so speech can be set up on its own (S346). */}
+      <section aria-labelledby="ai-local-h" className="stack">
+        <h2 id="ai-local-h">{t('aiSettings.local')}</h2>
+        {local.map((p) => (
+          <ProviderCard key={p.id} p={p} o={o} />
+        ))}
+        <SpeechCard hosted={o.hosted} />
+      </section>
       {cloud.length > 0 && (
         <section aria-labelledby="ai-cloud-h" className="stack">
           <h2 id="ai-cloud-h">{t('aiSettings.cloud')}</h2>
