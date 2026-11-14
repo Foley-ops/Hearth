@@ -139,6 +139,8 @@ export function ReviewPage() {
   // Problems with no typed answer can be read from the photos of turned-in work (S335).
   const unread = a.items.some((it) => !sub.answers.find((x) => x.assignmentItemId === it.id)?.value?.trim());
   const canRead = sub.status === 'submitted' && unread && photos.some((f) => READABLE.includes(f.mime));
+  // Wrong answers on work from a textbook section can be checked for a shared pattern (S337).
+  const canFindPattern = !!a.structureNodeId && sub.answers.some((x) => x.autoResult === 'incorrect');
   const done = () => {
     void qc.invalidateQueries({
       predicate: (q) => /^(submission|gradebook|grade|assignment)\./.test(String(q.queryKey[0])),
@@ -213,6 +215,9 @@ export function ReviewPage() {
               })}
             </tbody>
           </table>
+          {canFindPattern && (
+            <AiAction feature="misconceptions" input={{ submissionId: sub.id }} label={t('review.misconceptionsAI')} />
+          )}
         </Card>
       )}
 

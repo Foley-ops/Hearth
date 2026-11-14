@@ -737,7 +737,8 @@
     "needRubric": "Save a rubric to get AI feedback.",
     "rubric": "Rubric",
     "readAnswersAI": "Read answers from photos (AI)",
-    "transcribeAI": "Transcribe (AI)"
+    "transcribeAI": "Transcribe (AI)",
+    "misconceptionsAI": "Look for a pattern (AI)"
   },
   "kiosk": {
     "title": "Leaving the student window",

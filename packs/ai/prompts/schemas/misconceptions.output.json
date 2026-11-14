@@ -1,0 +1,31 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "misconceptions output: up to three named patterns, each citing at least two of the given wrong answers by ref, how sure, a short explanation and one thing to try; or why there is no clear pattern",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["patterns", "none"],
+  "properties": {
+    "patterns": {
+      "type": "array",
+      "maxItems": 3,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["name", "explanation", "examples", "sure", "tryThis"],
+        "properties": {
+          "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+          "explanation": { "type": "string", "minLength": 1, "maxLength": 500 },
+          "examples": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 6,
+            "items": { "type": "string", "pattern": "^wa[0-9]+$" }
+          },
+          "sure": { "type": "string", "enum": ["low", "medium", "high"] },
+          "tryThis": { "type": "string", "minLength": 1, "maxLength": 300 }
+        }
+      }
+    },
+    "none": { "type": "string", "maxLength": 300 }
+  }
+}

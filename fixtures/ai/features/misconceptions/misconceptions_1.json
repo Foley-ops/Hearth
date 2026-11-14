@@ -1,0 +1,14 @@
+{
+  "json": {
+    "patterns": [
+      {
+        "name": "Adds the denominators when adding fractions",
+        "explanation": "Both answers look like the tops and the bottoms were added separately.",
+        "examples": ["wa1", "wa2"],
+        "sure": "medium",
+        "tryThis": "Draw both fractions as pieces of the same-size bar before adding."
+      }
+    ],
+    "none": ""
+  }
+}

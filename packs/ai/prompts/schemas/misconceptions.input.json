@@ -1,0 +1,28 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "misconceptions input: the student's grade label (never a name), the textbook section's label and the course title, how many answers in the section were right (a count only: right answers equal the key), and the student's wrong final answers by ref with the problem's label; never problem text, the answer key, the right answers, ids, comments or notes",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["grade", "section", "course", "rightCount", "wrong"],
+  "properties": {
+    "grade": { "type": "string", "minLength": 1, "maxLength": 40 },
+    "section": { "type": "string", "minLength": 1, "maxLength": 200 },
+    "course": { "type": "string", "minLength": 1, "maxLength": 200 },
+    "rightCount": { "type": "string", "pattern": "^[0-9]{1,6}$" },
+    "wrong": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 30,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["ref", "problem", "answer"],
+        "properties": {
+          "ref": { "type": "string", "pattern": "^wa[0-9]+$" },
+          "problem": { "type": "string", "minLength": 1, "maxLength": 40 },
+          "answer": { "type": "string", "minLength": 1, "maxLength": 80 }
+        }
+      }
+    }
+  }
+}

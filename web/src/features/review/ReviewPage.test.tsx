@@ -346,3 +346,50 @@ test('transcribe (AI): asks for that photo; the work is unchanged', async () => 
   ).toBe(false);
   expect(await axeViolations(container)).toEqual([]);
 });
+
+const sectionWork = { ...detail, assignment: { ...detail.assignment, structureNodeId: 'n1' } };
+const patternOn = {
+  'ai.features': { features: [{ key: 'misconceptions', label: 'Misconception finder' }], inbox: true },
+  'ai.run': { runId: 'run4' },
+  'ai.run.poll': {
+    seq: 1,
+    done: true,
+    result: { draftIds: ['d4'], summary: 'Possible patterns: 4.3', status: 'pending' },
+    error: null,
+  },
+};
+
+test('look for a pattern (AI): only with a wrong answer on work from a section, and only when on', async () => {
+  const allRight = detail.answers.map((x) => ({ ...x, autoResult: 'correct' }));
+  const cases: [string, Record<string, unknown>, boolean][] = [
+    ['off', { 'ai.features': { features: [], inbox: true }, 'submission.get': sectionWork }, false],
+    ['not from a section', { ...patternOn, 'submission.get': detail }, false],
+    ['no wrong answer', { ...patternOn, 'submission.get': { ...sectionWork, answers: allRight } }, false],
+    ['on', { ...patternOn, 'submission.get': sectionWork }, true],
+  ];
+  for (const [why, mocks, shown] of cases) {
+    signedInGuardian({ ...reviewMocks, ...mocks });
+    const view = renderRoutes(routes, '/review/sub1');
+    expect(await screen.findByRole('heading', { name: 'Section 4.3' })).toBeInTheDocument();
+    if (shown) await screen.findByRole('button', { name: 'Look for a pattern (AI)' });
+    expect(screen.queryByRole('button', { name: 'Look for a pattern (AI)' }) !== null, why).toBe(shown);
+    view.unmount();
+  }
+});
+
+test('look for a pattern (AI): asks for this submission; the answers and grade are unchanged', async () => {
+  const calls = signedInGuardian({ ...reviewMocks, ...patternOn, 'submission.get': sectionWork });
+  const { container } = renderRoutes(routes, '/review/sub1');
+  fireEvent.click(await screen.findByRole('button', { name: 'Look for a pattern (AI)' }));
+  await waitFor(() =>
+    expect(calls).toContainEqual({
+      command: 'ai.run',
+      payload: { feature: 'misconceptions', input: { submissionId: 'sub1' } },
+    }),
+  );
+  expect(await screen.findByText(/Draft ready: Possible patterns: 4\.3/)).toBeInTheDocument();
+  const rows = within(screen.getByRole('table')).getAllByRole('row');
+  expect(within(rows[2]).getByText('Check this')).toBeInTheDocument();
+  expect(calls.some((c) => /^(submission|grade|comment)\.(save|set|add|return|record)/.test(c.command))).toBe(false);
+  expect(await axeViolations(container)).toEqual([]);
+});

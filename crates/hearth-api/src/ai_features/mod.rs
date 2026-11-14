@@ -60,6 +60,7 @@ pub mod handwriting;
 pub mod images;
 pub mod mastery_review;
 pub mod materials;
+pub mod misconceptions;
 pub mod outing_plan;
 pub mod overnight;
 pub mod photo_answers;
@@ -283,6 +284,7 @@ pub static CATALOG: &[&'static dyn AiFeature] = &[
     &writing_feedback::WritingFeedback,       // S334
     &photo_answers::PhotoAnswers,             // S335
     &handwriting::Handwriting,                // S336
+    &misconceptions::Misconceptions,          // S337
 ];
 
 #[cfg(test)]

@@ -477,6 +477,81 @@ pub async fn return_for_revision(pool: &Pool, actor: &Actor, id: &str, feedback:
     get(pool, actor, id).await
 }
 
+/// One wrong final answer: the problem's **label** (structure, never its text), what the student
+/// wrote, and when the work was turned in.
+#[derive(Debug, Clone, PartialEq)]
+pub struct WrongAnswer {
+    pub problem: String,
+    pub given: String,
+    pub on: Option<String>,
+}
+
+/// A student's checked answers in one textbook section: the section's label ("1.2 Fractions"),
+/// how many final answers matched the key, and the ones that didn't (newest work first).
+#[derive(Debug, Clone, PartialEq)]
+pub struct SectionWork {
+    pub label: String,
+    pub correct: i64,
+    pub wrong: Vec<WrongAnswer>,
+}
+
+/// A student's auto-checked final answers on the work made from one textbook section (the
+/// misconception finder, S337): at most `limit` answers that are wrong, newest turned-in work
+/// first, and only a **count** of the right ones. A right answer's value equals the guardian's
+/// key, so it is never returned; nor is the key itself, or any problem's text (Hearth stores
+/// none). Each answer the auto-check marked is checked again against the key as it is **now**
+/// (the guardian may have fixed a key after the work was turned in), so an answer that now
+/// matches the key is counted as right and never returned, and one whose key was removed is left
+/// out. Drafts are left out. Household-scoped (another household's section is NotFound) and
+/// student-scoped (a student only their own).
+pub async fn wrong_in_section(
+    pool: &Pool,
+    actor: &Actor,
+    student_id: &str,
+    node_id: &str,
+    limit: i64,
+) -> CoreResult<SectionWork> {
+    actor.require_student_scope(student_id)?;
+    let (label, textbook): (String, String) = sqlx::query_as(
+        "SELECT trim(coalesce(n.number, '') || ' ' || coalesce(n.title, '')), n.textbook_id FROM structure_node n
+         JOIN textbook t ON t.id = n.textbook_id JOIN student s ON s.id = t.student_id
+         WHERE n.id = ? AND s.household_id = ?",
+    )
+    .bind(node_id)
+    .bind(&actor.household_id)
+    .fetch_optional(pool)
+    .await?
+    .ok_or_else(|| CoreError::not_found("section"))?;
+    let rows: Vec<(String, String, Option<String>)> = sqlx::query_as(
+        "SELECT i.label, x.value, s.submitted_at FROM submission_answer x
+         JOIN submission s ON s.id = x.submission_id JOIN assignment_item i ON i.id = x.assignment_item_id
+         JOIN assignment a ON a.id = s.assignment_id JOIN student st ON st.id = s.student_id
+         WHERE st.household_id = ?1 AND s.student_id = ?2 AND a.structure_node_id = ?3 AND s.status != 'draft'
+           AND x.auto_result IN ('correct', 'incorrect') AND trim(coalesce(x.value, '')) != ''
+         ORDER BY s.submitted_at DESC, s.id, i.position",
+    )
+    .bind(&actor.household_id)
+    .bind(student_id)
+    .bind(node_id)
+    .fetch_all(pool)
+    .await?;
+    let limit = usize::try_from(limit).unwrap_or(0);
+    let mut key: std::collections::HashMap<String, Option<keys::KeyEntry>> = Default::default();
+    let (mut correct, mut wrong) = (0_i64, vec![]);
+    for (problem, given, on) in rows {
+        if !key.contains_key(&problem) {
+            key.insert(problem.clone(), keys::lookup(pool, &textbook, &problem).await?);
+        }
+        let Some(k) = &key[&problem] else { continue };
+        if normalize::matches(&given, &k.answer, k.require_lowest_terms) {
+            correct += 1;
+        } else if wrong.len() < limit {
+            wrong.push(WrongAnswer { problem, given, on });
+        }
+    }
+    Ok(SectionWork { label, correct, wrong })
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
@@ -788,5 +863,50 @@ pub(crate) mod tests {
                 ("4.3.3", 2, "unchecked", false),
             ]
         );
+    }
+
+    /// S337: the wrong answers in a section are the student's own incorrect values (labels, never
+    /// problem text), newest first; correct answers are only counted (their values are the key);
+    /// drafts don't count; scoped to the household and the student.
+    #[tokio::test]
+    async fn wrong_in_section_returns_wrong_values_and_counts_right_ones() {
+        let pool = open_in_memory().await.unwrap();
+        let fx = fixture(&pool, "auto").await;
+        let node = fx.assignment.row.structure_node_id.clone().unwrap();
+        let e = |l: &str, a: &str| keys::KeyEntry {
+            problem_label: l.into(),
+            answer: a.into(),
+            require_lowest_terms: false,
+        };
+        keys::set(&pool, &fx.w.actor, &fx.textbook, &[e("4.3.1", "1/2"), e("4.3.2", "12"), e("4.3.3", "3")])
+            .await
+            .unwrap();
+        let d = answer(&pool, &fx, ["0.5", "13", "4"]).await;
+        let none = wrong_in_section(&pool, &fx.w.actor, &fx.w.eli, &node, 30).await.unwrap();
+        assert_eq!((none.label.as_str(), none.correct, none.wrong.len()), ("4.3", 0, 0), "a draft doesn't count");
+
+        submit(&pool, &fx.eli, &d.submission.id).await.unwrap();
+        let w = wrong_in_section(&pool, &fx.w.actor, &fx.w.eli, &node, 30).await.unwrap();
+        assert_eq!((w.label.as_str(), w.correct), ("4.3", 1));
+        let got: Vec<(&str, &str)> = w.wrong.iter().map(|x| (x.problem.as_str(), x.given.as_str())).collect();
+        assert_eq!(got, [("4.3.2", "13"), ("4.3.3", "4")]);
+        assert!(w.wrong.iter().all(|x| x.on.is_some()));
+        assert_eq!(wrong_in_section(&pool, &fx.w.actor, &fx.w.eli, &node, 1).await.unwrap().wrong.len(), 1);
+        // The student sees their own; a sibling can't; another household's section is NotFound.
+        assert_eq!(wrong_in_section(&pool, &fx.eli, &fx.w.eli, &node, 30).await.unwrap(), w);
+        let june = Actor { student_id: Some(fx.w.june.clone()), ..fx.eli.clone() };
+        assert!(matches!(wrong_in_section(&pool, &june, &fx.w.eli, &node, 30).await, Err(CoreError::Forbidden(_))));
+        let other = Actor { household_id: "elsewhere".into(), ..fx.w.actor.clone() };
+        assert!(matches!(wrong_in_section(&pool, &other, &fx.w.eli, &node, 30).await, Err(CoreError::NotFound(_))));
+        // Another student's section reads as no work.
+        let june_work = wrong_in_section(&pool, &fx.w.actor, &fx.w.june, &node, 30).await.unwrap();
+        assert_eq!((june_work.correct, june_work.wrong.len()), (0, 0));
+
+        // The guardian fixes 4.3.2's key to "13" after the work was turned in and removes 4.3.3's:
+        // "13" now equals the key, so it is counted as right and never returned (it is the key's
+        // value), and 4.3.3's answer can no longer be called wrong, so it is left out.
+        keys::set(&pool, &fx.w.actor, &fx.textbook, &[e("4.3.2", "13"), e("4.3.3", "")]).await.unwrap();
+        let now = wrong_in_section(&pool, &fx.w.actor, &fx.w.eli, &node, 30).await.unwrap();
+        assert_eq!((now.correct, now.wrong), (2, vec![]));
     }
 }

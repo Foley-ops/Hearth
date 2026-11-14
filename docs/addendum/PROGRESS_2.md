@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, answer IDEA.md questions 1–10 and IDEA_ADDENDUM.md questions 11–15.
 
-**Current step:** S336
+**Current step:** S337
 
 ## Starting point (S233)
 
@@ -308,7 +308,7 @@ New deferrals this plan will need (logged when their steps run): the maintainers
 - [x] S333 · Interest-based word problems and printable worksheets — c50de13
 - [x] S334 · Writing feedback with suggested score — 132177a
 - [x] S335 · Photo answer reading — 4e33e49
-- [ ] S336 · Handwriting transcription
+- [x] S336 · Handwriting transcription — 98b001c
 - [ ] S337 · Misconception finder
 - [ ] S338 · Messages and documents
 - [ ] S339 · Report-card comments, portfolio captions, term narrative, transcript descriptions
@@ -599,3 +599,5 @@ A review workflow checked Phase 23 (the MCP server, S303–S314). There was one 
 - S336: A transcription that comes back as plain text (the framework's `fallback: text` path) never reaches the feature's mapper, so it has no `meta.unclear` count and the inbox shows no "Unclear words" pill even when the text has `[?]`. A framework hook that lets a fallback feature add meta to its plain document (as `check_plain_text` lets it refuse one) would count them there too.
 - S336: The review page's "Transcribe (AI)" buttons, one per photo, all have the same accessible name (as with S318's "Explain (AI)"), so screen-reader users can't tell which photo each one is for; the same `srLabel` prop on `<AiAction>` (for example "… page 2.jpg") would fix both.
 - S336: A transcription is kept as a document in the drafts inbox only; the review page doesn't show it next to its photo, so after accepting, the guardian finds the text under Settings → AI → Drafts inbox (or in the export). Showing kept transcriptions (`data.attachmentId`) under the photo on the review page would put the text where the work is.
+- S337: The review page shows "Look for a pattern (AI)" whenever this work has a wrong answer, but the run needs at least 2 wrong answers across the section's turned-in work, so with only one it refuses after the click ("Hearth needs at least 2 wrong answers in …"). Sending the section's wrong-answer count with `submission.get` (or a small read) would let the page hide the button instead.
+- S337: A kept misconception note lives only in the drafts inbox (and the export); the review page and the Progress page's B3 map don't show it next to the section it is about.
