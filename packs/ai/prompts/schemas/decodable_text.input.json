@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "decodable_text input: the phonics patterns taught so far (titles of lessons marked done, plus any the parent typed), the sight words the parent typed, the story length, the reader's grade label (never a name, age or date of birth) and which story this is; never book text or ids",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["patterns", "sightWords", "length", "level", "round"],
+  "properties": {
+    "patterns": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 60,
+      "items": { "type": "string", "minLength": 1, "maxLength": 60 }
+    },
+    "sightWords": {
+      "type": "array",
+      "maxItems": 40,
+      "items": { "type": "string", "minLength": 1, "maxLength": 30 }
+    },
+    "length": { "type": "string", "enum": ["short", "medium"] },
+    "level": { "type": "string", "minLength": 1, "maxLength": 40 },
+    "round": { "type": "string", "pattern": "^[0-9]{1,4}$" }
+  }
+}

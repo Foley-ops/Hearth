@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { useAiFeatures } from '../../api/ai';
 import { useCommand, useHouseholdToday, useMutationCommand } from '../../api/hooks';
 import type { Student } from '../../api/types';
-import { Button, Dialog, Field, Pill, studentColors } from '../../components';
+import { Button, Dialog, Field, Pill, SegmentedControl, studentColors, TextAreaField } from '../../components';
 import { AiAction } from '../../components/ai/AiAction';
 import { t } from '../../i18n';
 import { shortDate } from '../../lib/time';
@@ -182,11 +182,66 @@ function ChapterPrompts({ entry }: { entry: Entry }) {
   );
 }
 
+/** The passage limits (the server's). */
+const PASSAGE_MIN = 40;
+const PASSAGE_MAX = 6000;
+
+/** "Adapt a passage (AI)" (S331): the guardian pastes their own or a public-domain passage and
+ * gets a leveled rewrite, or scaffolds (words to know and questions) for their own copy, as a
+ * draft in the inbox. Hearth doesn't keep the passage. */
+function AdaptDialog({ student, onClose }: { student: Student; onClose: () => void }) {
+  const [passage, setPassage] = useState('');
+  const [level, setLevel] = useState(student.gradeLabel ?? '');
+  const [mode, setMode] = useState<'level' | 'scaffold'>('level');
+  const n = passage.trim().length;
+  return (
+    <Dialog open title={t('reading.adaptTitle', { name: student.displayName })} onClose={onClose}>
+      <div className="auth-form">
+        <TextAreaField
+          label={t('reading.passage')}
+          hint={t('reading.adaptHint')}
+          rows={8}
+          maxLength={PASSAGE_MAX}
+          value={passage}
+          onChange={(e) => setPassage(e.target.value)}
+        />
+        <Field
+          label={t('reading.readingLevel')}
+          maxLength={40}
+          value={level}
+          onChange={(e) => setLevel(e.target.value)}
+        />
+        <SegmentedControl
+          label={t('reading.adaptMode')}
+          options={[
+            { value: 'level', label: t('reading.leveled') },
+            { value: 'scaffold', label: t('reading.scaffolded') },
+          ]}
+          value={mode}
+          onChange={setMode}
+        />
+        <p className="small muted">{t('reading.adaptModeHint')}</p>
+        <AiAction
+          feature="leveled_text"
+          input={{ passage, level, mode }}
+          label={t('reading.adaptAI')}
+          disabled={n < PASSAGE_MIN || n > PASSAGE_MAX}
+        />
+        <div className="dialog-actions">
+          <Button onClick={onClose}>{t('common.close')}</Button>
+        </div>
+      </div>
+    </Dialog>
+  );
+}
+
 function StudentReading({ student }: { student: Student }) {
   const log = useCommand<Entry[]>('reading.list', { studentId: student.id });
   const stats = useCommand<{ booksFinished: number }>('reading.stats', { studentId: student.id });
   const [logging, setLogging] = useState<Entry | null>(null);
   const [finishing, setFinishing] = useState<Entry | null>(null);
+  const [adapting, setAdapting] = useState(false);
+  const { isOn } = useAiFeatures();
   const c = studentColors(student.color);
   const entries = log.data ?? [];
   const now = entries.filter((e) => e.status === 'reading');
@@ -197,6 +252,11 @@ function StudentReading({ student }: { student: Student }) {
       <div className="card-head">
         <h2 id={titleId}>{student.displayName}</h2>
         <span className="muted small">{t('reading.thisTerm', { n: stats.data?.booksFinished ?? 0 })}</span>
+        {isOn('leveled_text') && (
+          <Button size="small" onClick={() => setAdapting(true)}>
+            {t('reading.adaptOpen')}
+          </Button>
+        )}
       </div>
       {now.map((e) => (
         <div key={e.id} className="reading-now" style={{ background: c.tint, color: c.ink }}>
@@ -246,6 +306,7 @@ function StudentReading({ student }: { student: Student }) {
       })}
       {logging && <LogDialog entry={logging} onClose={() => setLogging(null)} />}
       {finishing && <FinishDialog entry={finishing} onClose={() => setFinishing(null)} />}
+      {adapting && <AdaptDialog student={student} onClose={() => setAdapting(false)} />}
     </section>
   );
 }

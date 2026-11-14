@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, answer IDEA.md questions 1–10 and IDEA_ADDENDUM.md questions 11–15.
 
-**Current step:** S330
+**Current step:** S331
 
 ## Starting point (S233)
 
@@ -302,7 +302,7 @@ New deferrals this plan will need (logged when their steps run): the maintainers
 - [x] S327 · Practice sets — 7e1e500
 - [x] S328 · Spaced review quizzes — e4df9bf
 - [x] S329 · Comprehension questions and narration prompts — 96436af
-- [ ] S330 · Rubrics
+- [x] S330 · Rubrics — 2aa9f79
 - [ ] S331 · Leveled text, scaffolds, decodable text
 - [ ] S332 · Vocabulary and flashcards
 - [ ] S333 · Interest-based word problems and printable worksheets
@@ -521,6 +521,7 @@ A review workflow checked Phase 23 (the MCP server, S303–S314). There was one 
 - S319: The struggle playbook may draft both `smaller_chunks` and `rest` for the same session. Accepting the shorten draft first and then the move works; in the other order the second accept fails and that draft goes back to the inbox (no data is corrupted). A later step could mark the two as alternatives, or rebase the second draft when the first is accepted.
 - S329: The student portal never shows comprehension checks. `StudentBooks.tsx` lists the reading entries but not their `checks`, and no web screen calls `reading.submitCheck`. So a check the guardian adds, by hand or by accepting a chapter-questions or narration draft, does not reach the child in the web UI, although the API (`reading.checks`, `reading.submitCheck`, Member) allows it. A later step could show each waiting check with its prompt on the student's Books page and let them answer it.
 - S330: The Today mockup's grading card says "rubric attached" (Today.dc.html:153), but the Today page does not show it. Assignments now carry `rubricId` (S330), so a later step could add that note to Today's grading items.
+- S331: `leveled_text` has no target record, so `materials::round` can't count discarded runs for it: after a guardian discards an adaptation, asking again with the same passage, level and mode is a cache hit and returns the same text as a new pending draft (changing the level or mode gives a new one). A later step could key a round by the passage's hash (kept only as a hash) so a discard leads to a fresh rewrite.
 - DRIFT (found 2026-11-13, fix before gate S345 closes): AI_INTEGRATION §5 lists two Phase 24 features that BUILD_PLAN_2 has no step for, and R25 in IDEA_ADDENDUM requires the §5 uses: **Family rhythm helper** (§5.1, `rhythm_helper`, D1; the key is already in features.rs) and **Placement interpretation** (§5.4, D2; explains placement results from the assessment engine in parent terms; not in features.rs yet). Build both with the S316 framework as part of phase gate 24, before tagging v0.7.0. Narration transcription and voice activity logging (also in §5) are covered by S348 in Phase 25.
 
 - S234/S237: Plugin API v1 has no `assessment` content kind; assessment packs keep the pre-v1 manifest. Proposal for v1.1: add `assessments` (directory of assessment packs) to `provides`.

@@ -517,7 +517,8 @@
     "difficulty_easier": "Easier",
     "difficulty_same": "Same difficulty",
     "difficulty_harder": "Harder",
-    "reviewAI": "Spaced review quiz (AI)"
+    "reviewAI": "Spaced review quiz (AI)",
+    "decodableAI": "Decodable story (AI)"
   },
   "reading": {
     "thisTerm": "{n} books this term",
@@ -548,7 +549,17 @@
     "chapterShort": "Chapter",
     "modeOf": "How {title} is narrated",
     "oral": "Oral",
-    "written": "Written"
+    "written": "Written",
+    "adaptOpen": "Adapt a passage (AI)",
+    "adaptAI": "Adapt it (AI)",
+    "adaptTitle": "Adapt a passage for {name}",
+    "passage": "Passage",
+    "adaptHint": "Your own writing or a public-domain passage. Don't paste pages from a textbook. Hearth doesn't keep the passage.",
+    "readingLevel": "Reading level",
+    "adaptMode": "What to make",
+    "leveled": "Leveled",
+    "scaffolded": "Scaffolded",
+    "adaptModeHint": "Leveled rewrites the passage for this reader. Scaffolded adds words to know and questions to use with your own copy."
   },
   "answerKey": {
     "title": "Answer key",
@@ -1646,14 +1657,16 @@
       "possible_real_name": "Check names",
       "placeholder_name": "Check names",
       "number_not_in_evidence": "Check numbers",
-      "general_questions": "General questions"
+      "general_questions": "General questions",
+      "check_decodable": "Check it decodes"
     },
     "charts": "Charts",
     "changes": "Schedule changes: {n}",
     "add": "Add: {what}",
     "afterOuting": "For after the outing on {date}",
     "replacesRubric": "Replaces the attached rubric: {title}",
-    "points": "worth {n}"
+    "points": "worth {n}",
+    "patterns": "Taught patterns: {list}"
   },
   "aiLog": {
     "title": "AI log",

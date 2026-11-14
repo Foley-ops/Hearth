@@ -158,3 +158,39 @@ test('spaced review quiz (AI): hidden when off; with spaced_review on, the heade
   expect(await screen.findByText(/Draft ready: Review quiz: exponents/)).toBeInTheDocument();
   expect(await axeViolations(container)).toEqual([]);
 });
+
+test('decodable story (AI): hidden when off; with decodable_text on, the header asks for the textbook', async () => {
+  const handlers = (on: boolean) => ({
+    'textbook.list': [prealgebra],
+    'structure.get': tree,
+    'ai.features': { features: on ? [{ key: 'decodable_text', label: 'Decodable text' }] : [], inbox: true },
+    'ai.run': { runId: 'r1' },
+    'ai.run.poll': {
+      seq: 1,
+      done: true,
+      result: { draftIds: ['d1'], summary: 'Decodable story: Sam and the Cap (Eli)', status: 'pending' },
+      error: null,
+    },
+  });
+  const route = [{ path: '/books/textbooks/:id/structure', element: <StructurePage /> }];
+
+  signedInGuardian(handlers(false));
+  const off = renderRoutes(route, '/books/textbooks/tb1/structure');
+  expect(await screen.findByLabelText('Status of Section 2.2')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Decodable story (AI)' })).toBeNull();
+  off.unmount();
+
+  const calls = signedInGuardian(handlers(true));
+  const { container } = renderRoutes(route, '/books/textbooks/tb1/structure');
+  const button = await screen.findByRole('button', { name: 'Decodable story (AI)' });
+  expect(screen.getAllByRole('button', { name: 'Decodable story (AI)' })).toHaveLength(1);
+  fireEvent.click(button);
+  await waitFor(() =>
+    expect(calls).toContainEqual({
+      command: 'ai.run',
+      payload: { feature: 'decodable_text', input: { textbookId: 'tb1' } },
+    }),
+  );
+  expect(await screen.findByText(/Draft ready: Decodable story: Sam and the Cap/)).toBeInTheDocument();
+  expect(await axeViolations(container)).toEqual([]);
+});

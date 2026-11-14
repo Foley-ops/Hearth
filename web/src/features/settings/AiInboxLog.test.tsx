@@ -540,3 +540,36 @@ test('inbox: a rubric shows its criteria with the points Hearth set, and the rub
   expect(within(card).getByText(/Beginning \(worth 1\): No method yet\./)).toBeInTheDocument();
   expect(await axeViolations(container)).toEqual([]);
 });
+
+test('inbox: a decodable story shows its taught patterns and asks to check it decodes', async () => {
+  signedInGuardian({
+    'draft.list': [
+      draft({
+        id: 's1',
+        featureKey: 'decodable_text',
+        targetType: 'documents',
+        targetId: 'tb1',
+        payload: {
+          op: 'create',
+          data: {
+            kind: 'decodable_text',
+            title: 'Sam and the Cap',
+            body: 'Sam has a cap.',
+            sections: [{ heading: 'Questions', body: '1. What does Sam have?' }],
+          },
+          meta: { patterns: ['Short a', 'Digraph sh'], warnings: ['check_decodable'], summary: 'Decodable story' },
+        },
+      }),
+    ],
+  });
+  const { container } = renderAt(<DraftsInbox names={names} />);
+  const list = await screen.findByRole('list', { name: 'Drafts inbox' });
+  const card = within(list).getByRole('article');
+  expect(within(card).getByText('Sam and the Cap')).toBeInTheDocument();
+  expect(within(card).getByText('Check it decodes')).toBeInTheDocument();
+  expect(within(card).getByText('Taught patterns: Short a, Digraph sh')).toBeInTheDocument();
+  fireEvent.click(within(card).getByText('Show text'));
+  expect(within(card).getByText('Sam has a cap.')).toBeInTheDocument();
+  expect(within(card).getByRole('heading', { name: 'Questions' })).toBeInTheDocument();
+  expect(await axeViolations(container)).toEqual([]);
+});

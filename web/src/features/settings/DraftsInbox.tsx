@@ -101,6 +101,8 @@ interface Meta {
   unstructured?: boolean;
   /** A page for an outing still ahead: for after the outing on this day (`YYYY-MM-DD`, S326). */
   afterDate?: string;
+  /** The phonics patterns a decodable story was written with, for the guardian to check (S331). */
+  patterns?: string[];
 }
 
 const metaOf = (d: DraftView): Meta => (d.payload?.meta ?? {}) as Meta;
@@ -257,6 +259,11 @@ export function DraftsInbox({ names }: { names?: Names }) {
                     line && <p>{line}</p>
                   )}
                   {replaces && <p className="small">{t('drafts.replacesRubric', { title: replaces })}</p>}
+                  {Array.isArray(m.patterns) && m.patterns.length > 0 && (
+                    <p className="small">
+                      {t('drafts.patterns', { list: m.patterns.filter((x) => typeof x === 'string').join(', ') })}
+                    </p>
+                  )}
                   {batch && batch.length > 0 && (
                     <details className="draft-text">
                       <summary>{t('drafts.changes', { n: batch.length })}</summary>

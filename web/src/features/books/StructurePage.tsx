@@ -318,6 +318,9 @@ export function StructurePage() {
           {nodes.length > 0 && (
             <AiAction feature="spaced_review" input={{ textbookId: id }} label={t('structure.reviewAI')} />
           )}
+          {nodes.length > 0 && (
+            <AiAction feature="decodable_text" input={{ textbookId: id }} label={t('structure.decodableAI')} />
+          )}
         </div>
       </header>
       {review && (

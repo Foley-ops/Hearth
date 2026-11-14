@@ -161,3 +161,54 @@ test('only narration on: no questions button, and the chapter defaults to 1 befo
   expect(within(eli).queryByRole('button', { name: 'Chapter questions (AI)' })).toBeNull();
   expect(within(eli).getByLabelText('Chapter of Treasure Island to ask about')).toHaveValue(1);
 });
+
+test('adapt a passage (AI): hidden when off; when on, a dialog sends the passage, level and mode', async () => {
+  const handlers = (on: boolean) => ({
+    'reading.list': [],
+    'reading.stats': { booksFinished: 0 },
+    'ai.features': { features: on ? [{ key: 'leveled_text', label: 'Leveled text' }] : [], inbox: true },
+    'ai.run': { runId: 'run1' },
+    'ai.run.poll': {
+      seq: 1,
+      done: true,
+      result: { draftIds: ['d1'], summary: 'Leveled text: The Lighthouse (easier)', status: 'pending' },
+      error: null,
+    },
+  });
+
+  signedInGuardian(handlers(false));
+  const off = renderAt(<ReadingTab />);
+  const eliOff = await screen.findByRole('region', { name: 'Eli' });
+  expect(await within(eliOff).findByText('Nothing in progress. Add a book to start the log.')).toBeInTheDocument();
+  expect(within(eliOff).queryByRole('button', { name: 'Adapt a passage (AI)' })).toBeNull();
+  off.unmount();
+
+  const calls = signedInGuardian(handlers(true));
+  renderAt(<ReadingTab />);
+  const june = await screen.findByRole('region', { name: 'June' });
+  fireEvent.click(await within(june).findByRole('button', { name: 'Adapt a passage (AI)' }));
+  const dialog = screen.getByRole('dialog', { name: 'Adapt a passage for June' });
+  expect(
+    within(dialog).getByText(/Don't paste pages from a textbook. Hearth doesn't keep the passage./),
+  ).toBeInTheDocument();
+  // The level starts from the student's grade label; the passage must be long enough.
+  expect(within(dialog).getByLabelText('Reading level')).toHaveValue('1st grade');
+  const run = within(dialog).getByRole('button', { name: 'Adapt it (AI)' });
+  fireEvent.change(within(dialog).getByLabelText('Passage'), { target: { value: 'Too short.' } });
+  expect(run).toBeDisabled();
+  const passage = 'The lighthouse stood on a rocky point at the edge of the bay, and its lamp shone all night.';
+  fireEvent.change(within(dialog).getByLabelText('Passage'), { target: { value: passage } });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Scaffolded' }));
+  expect(within(dialog).getByRole('button', { name: 'Scaffolded' })).toHaveAttribute('aria-pressed', 'true');
+  fireEvent.click(run);
+  await waitFor(() =>
+    expect(calls).toContainEqual({
+      command: 'ai.run',
+      payload: { feature: 'leveled_text', input: { passage, level: '1st grade', mode: 'scaffold' } },
+    }),
+  );
+  expect(await within(dialog).findByText(/Draft ready: Leveled text: The Lighthouse \(easier\)/)).toBeInTheDocument();
+  expect(await axeViolations(dialog)).toEqual([]);
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
+  expect(screen.queryByRole('dialog')).toBeNull();
+});

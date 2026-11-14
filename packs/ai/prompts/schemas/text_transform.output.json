@@ -1,0 +1,29 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "text transform output (leveled_text, decodable_text): a title, the text (empty for scaffolds, which never repeat the passage), up to 20 words to know and up to 8 questions",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["title", "glossary", "questions"],
+  "properties": {
+    "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+    "body": { "type": "string", "maxLength": 8000 },
+    "glossary": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["term", "meaning"],
+        "properties": {
+          "term": { "type": "string", "minLength": 1, "maxLength": 60 },
+          "meaning": { "type": "string", "minLength": 1, "maxLength": 200 }
+        }
+      }
+    },
+    "questions": {
+      "type": "array",
+      "maxItems": 8,
+      "items": { "type": "string", "minLength": 1, "maxLength": 300 }
+    }
+  }
+}

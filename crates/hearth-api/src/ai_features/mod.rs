@@ -68,6 +68,7 @@ pub mod spaced_review;
 pub mod spacing;
 pub mod struggle_playbook;
 pub mod syllabus;
+pub mod text_transform;
 pub mod unit_study;
 pub mod week_plan;
 pub mod weekly_digest;
@@ -115,6 +116,14 @@ pub trait AiFeature: Send + Sync + 'static {
     /// `context.refs`; numbers and dates that matter come from `context.keep` or code, never the
     /// answer.
     async fn drafts(&self, ctx: &Ctx, context: &Context, output: &Value) -> CoreResult<Vec<Proposal>>;
+
+    /// A `fallback: text` feature's plain answer, checked before it becomes the one plain document
+    /// (it never reaches [`AiFeature::drafts`]). An `Invalid` refuses it as a mapper's refusal
+    /// would: nothing is stored and the cached answer is forgotten. S331 uses it so a plain answer
+    /// can't keep a pasted passage word for word.
+    fn check_plain_text(&self, _context: &Context, _text: &str) -> CoreResult<()> {
+        Ok(())
+    }
 
     /// Numbers in this feature's prose must come from what it was given (progress features,
     /// report comments). When true, a number in the answer that isn't in the prompt (or in
@@ -250,6 +259,8 @@ pub static CATALOG: &[&'static dyn AiFeature] = &[
     &chapter_prompts::ComprehensionQuestions, // S329
     &chapter_prompts::NarrationPrompts,       // S329
     &rubric::Rubric,                          // S330
+    &text_transform::LeveledText,             // S331
+    &text_transform::DecodableText,           // S331
 ];
 
 #[cfg(test)]

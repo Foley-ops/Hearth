@@ -124,18 +124,17 @@ pub async fn finish(ctx: &Ctx, f: &'static dyn AiFeature, c: &Context, res: AiRe
             Value::Object(m) => Value::Object(m.clone()),
             _ => json!({}),
         };
-        Ok(vec![Proposal::document(f.key(), &label, text, extra)])
+        f.check_plain_text(c, text).map(|()| vec![Proposal::document(f.key(), &label, text, extra)])
     } else {
-        match f.drafts(ctx, c, &res.output).await {
-            Ok(list) if list.is_empty() => {
-                Err(CoreError::Unavailable("The AI's answer had nothing to propose.".into()))
-            }
-            Ok(list) => Ok(list),
-            Err(CoreError::Invalid { field, message }) => Err(CoreError::Unavailable(format!(
-                "The AI's answer couldn't be turned into a draft (output.{field}: {message}). Try again."
-            ))),
-            Err(e) => Err(e),
-        }
+        f.drafts(ctx, c, &res.output).await
+    };
+    let mapped = match mapped {
+        Ok(list) if list.is_empty() => Err(CoreError::Unavailable("The AI's answer had nothing to propose.".into())),
+        Ok(list) => Ok(list),
+        Err(CoreError::Invalid { field, message }) => Err(CoreError::Unavailable(format!(
+            "The AI's answer couldn't be turned into a draft (output.{field}: {message}). Try again."
+        ))),
+        Err(e) => Err(e),
     };
     // 3. A refused answer is not kept.
     let mut list = match mapped {

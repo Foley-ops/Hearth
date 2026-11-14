@@ -52,6 +52,8 @@ pub const BUILTIN: &[(&str, &str)] = &[
     ("comprehension_questions.md", include_str!("../../../../packs/ai/prompts/comprehension_questions.md")),
     ("narration_prompts.md", include_str!("../../../../packs/ai/prompts/narration_prompts.md")),
     ("rubric.md", include_str!("../../../../packs/ai/prompts/rubric.md")),
+    ("leveled_text.md", include_str!("../../../../packs/ai/prompts/leveled_text.md")),
+    ("decodable_text.md", include_str!("../../../../packs/ai/prompts/decodable_text.md")),
 ];
 /// Their schemas: (path under `packs/ai/prompts`, text).
 pub const SCHEMAS: &[(&str, &str)] = &[
@@ -124,6 +126,15 @@ pub const SCHEMAS: &[(&str, &str)] = &[
     ),
     ("schemas/rubric.input.json", include_str!("../../../../packs/ai/prompts/schemas/rubric.input.json")),
     ("schemas/rubric.output.json", include_str!("../../../../packs/ai/prompts/schemas/rubric.output.json")),
+    ("schemas/leveled_text.input.json", include_str!("../../../../packs/ai/prompts/schemas/leveled_text.input.json")),
+    (
+        "schemas/decodable_text.input.json",
+        include_str!("../../../../packs/ai/prompts/schemas/decodable_text.input.json"),
+    ),
+    (
+        "schemas/text_transform.output.json",
+        include_str!("../../../../packs/ai/prompts/schemas/text_transform.output.json"),
+    ),
 ];
 
 #[derive(Debug, Clone)]

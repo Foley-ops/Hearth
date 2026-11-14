@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "leveled_text input: the mode (a rewrite or scaffolds), the reading level the parent chose and the passage the parent pasted (never stored); no student, book, textbook or id",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["mode", "level", "passage"],
+  "properties": {
+    "mode": { "type": "string", "enum": ["level", "scaffold"] },
+    "level": { "type": "string", "minLength": 1, "maxLength": 40 },
+    "passage": { "type": "string", "minLength": 40, "maxLength": 6000 }
+  }
+}
