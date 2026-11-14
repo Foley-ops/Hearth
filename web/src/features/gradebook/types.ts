@@ -33,6 +33,17 @@ export interface Assignment {
   status: 'todo' | 'in_progress' | 'submitted' | 'graded' | 'returned';
   items: Item[];
   courseTitle: string;
+  /** The reusable rubric attached to it (S330), if any. */
+  rubricId?: string | null;
+}
+
+/** A reusable rubric (`rubric.list`, adults): levels best first, points descending. */
+export interface Rubric {
+  id: string;
+  title: string;
+  criteria: { label: string; levels: { label: string; points: number; descriptor: string }[] }[];
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface Grade {

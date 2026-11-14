@@ -304,7 +304,10 @@
     "todo": "To do",
     "doing": "Doing",
     "doneCol": "Done",
-    "seeOnPlanner": "See these lessons on the week planner"
+    "seeOnPlanner": "See these lessons on the week planner",
+    "rubricAI": "Rubric (AI)",
+    "rubricFor": "Rubric for {title}",
+    "noRubric": "No rubric"
   },
   "lessons": {
     "eyebrow": "To do · doing · done",
@@ -1648,7 +1651,9 @@
     "charts": "Charts",
     "changes": "Schedule changes: {n}",
     "add": "Add: {what}",
-    "afterOuting": "For after the outing on {date}"
+    "afterOuting": "For after the outing on {date}",
+    "replacesRubric": "Replaces the attached rubric: {title}",
+    "points": "worth {n}"
   },
   "aiLog": {
     "title": "AI log",

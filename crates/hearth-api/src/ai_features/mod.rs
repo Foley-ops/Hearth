@@ -62,6 +62,7 @@ pub mod overnight;
 pub mod plan;
 pub mod practice_set;
 pub mod project_plan;
+pub mod rubric;
 pub mod run;
 pub mod spaced_review;
 pub mod spacing;
@@ -248,6 +249,7 @@ pub static CATALOG: &[&'static dyn AiFeature] = &[
     &spaced_review::SpacedReview,             // S328
     &chapter_prompts::ComprehensionQuestions, // S329
     &chapter_prompts::NarrationPrompts,       // S329
+    &rubric::Rubric,                          // S330
 ];
 
 #[cfg(test)]

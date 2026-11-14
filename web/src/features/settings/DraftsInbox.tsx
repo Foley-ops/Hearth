@@ -41,6 +41,8 @@ const INVALIDATE = [
   'comment.',
   'submission.',
   'reading.',
+  'rubric.',
+  'gradebook.',
 ];
 
 const time = (iso: string) =>
@@ -103,18 +105,35 @@ interface Meta {
 
 const metaOf = (d: DraftView): Meta => (d.payload?.meta ?? {}) as Meta;
 
+/** A rubric draft's criteria as sections (S330): one per criterion, a line per level with its points. */
+function rubricSections(data: Record<string, unknown>) {
+  if (!Array.isArray(data.criteria)) return undefined;
+  return (data.criteria as { label?: unknown; levels?: unknown }[]).map((c) => ({
+    heading: text(c?.label),
+    body: (Array.isArray(c?.levels) ? (c.levels as { label?: unknown; points?: unknown; descriptor?: unknown }[]) : [])
+      .map((l) => {
+        const points = typeof l?.points === 'number' ? ` (${t('drafts.points', { n: l.points })})` : '';
+        const descriptor = text(l?.descriptor);
+        return `${text(l?.label) ?? ''}${points}${descriptor ? `: ${descriptor}` : ''}`;
+      })
+      .join('\n'),
+  }));
+}
+
 /** A draft's text to read before accepting: its body, sections or prompt (documents, messages,
- * feedback, reading checks), or null when it has none. */
+ * feedback, reading checks), a rubric's criteria, or null when it has none. */
 function preview(d: DraftView) {
   const data = d.payload?.data ?? {};
   const body = text(data.body);
   const prompt = text(data.prompt);
-  const sections = Array.isArray(data.sections)
-    ? (data.sections as { heading?: unknown; body?: unknown }[]).map((x) => ({
-        heading: text(x?.heading),
-        body: text(x?.body),
-      }))
-    : undefined;
+  const sections =
+    (d.targetType === 'rubrics' ? rubricSections(data) : undefined) ??
+    (Array.isArray(data.sections)
+      ? (data.sections as { heading?: unknown; body?: unknown }[]).map((x) => ({
+          heading: text(x?.heading),
+          body: text(x?.body),
+        }))
+      : undefined);
   const charts = Array.isArray(data.charts)
     ? (data.charts as { studentId?: unknown; title?: unknown }[])
         .map((c) => ({ studentId: text(c?.studentId), title: text(c?.title) }))
@@ -203,6 +222,11 @@ export function DraftsInbox({ names }: { names?: Names }) {
                 : (m.summary ?? '')
               : summary(d) || (m.groupId ? '' : (m.summary ?? ''));
             const pv = preview(d);
+            // A rubric for an assignment that already has one replaces it when accepted (S330).
+            const replaces =
+              d.targetType === 'rubrics'
+                ? text((d.payload?.meta?.before as { rubric?: unknown } | undefined)?.rubric)
+                : undefined;
             const warnings = [
               ...new Set(
                 (m.warnings ?? []).filter((w) => has(`drafts.warning.${w}`)).map((w) => t(`drafts.warning.${w}`)),
@@ -232,6 +256,7 @@ export function DraftsInbox({ names }: { names?: Names }) {
                   ) : (
                     line && <p>{line}</p>
                   )}
+                  {replaces && <p className="small">{t('drafts.replacesRubric', { title: replaces })}</p>}
                   {batch && batch.length > 0 && (
                     <details className="draft-text">
                       <summary>{t('drafts.changes', { n: batch.length })}</summary>

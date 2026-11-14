@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "rubric input: one assignment by its title, answer mode, category, step labels and item count (typed by the family), its course's title, the student's grade label (never a name, age or date of birth), how many levels, which version this is, and the parent's optional focus; never the student's work, grades, comments, item text or book text",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["assignment", "course", "level", "levels", "focus", "round"],
+  "properties": {
+    "assignment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["title", "answerMode", "category", "steps", "items"],
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+        "answerMode": { "type": "string", "enum": ["none", "answer", "answer_photo", "photo", "typed", "audio", "checkoff", "upload"] },
+        "category": { "type": "string", "maxLength": 60 },
+        "steps": { "type": "array", "maxItems": 10, "items": { "type": "string", "maxLength": 200 } },
+        "items": { "type": "integer", "minimum": 0, "maximum": 10000 }
+      }
+    },
+    "course": { "type": "string", "minLength": 1, "maxLength": 200 },
+    "level": { "type": "string", "minLength": 1, "maxLength": 40 },
+    "levels": { "type": "string", "pattern": "^[3-5]$" },
+    "focus": { "type": "string", "maxLength": 200 },
+    "round": { "type": "string", "pattern": "^[0-9]{1,4}$" }
+  }
+}

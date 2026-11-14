@@ -95,3 +95,16 @@
   background: var(--color-surface-subtle);
   border: 1px solid var(--color-divider);
 }
+/* S330: rubric picker and "Rubric (AI)" under an assignment's title; nothing shows when both are absent. */
+.rubric-tools {
+  gap: 8px;
+  margin-top: 4px;
+}
+.rubric-tools:empty {
+  display: none;
+}
+.rubric-tools .input.rubric-select {
+  width: auto;
+  min-height: var(--touch-min);
+  max-width: 220px;
+}

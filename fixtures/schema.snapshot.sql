@@ -23,6 +23,7 @@ CREATE INDEX plugin_delivery_pending ON plugin_delivery(status, household_id, pl
 CREATE INDEX plugin_event_seq ON plugin_event(household_id, seq);
 CREATE INDEX progress_flag_by_student ON progress_flag(household_id, student_id, status);
 CREATE INDEX resource_source_pack ON resource(source_pack_id);
+CREATE INDEX rubric_by_household ON rubric(household_id, title);
 CREATE INDEX schedule_block_source_pack ON schedule_block(source_pack_id);
 CREATE INDEX structure_event_by_student ON structure_event(student_id, at);
 CREATE INDEX study_source_pack ON study(source_pack_id);
@@ -81,7 +82,7 @@ CREATE TABLE assignment (id TEXT PRIMARY KEY, course_id TEXT NOT NULL REFERENCES
   range_json TEXT, answer_mode TEXT NOT NULL, grading_mode TEXT NOT NULL CHECK (grading_mode IN ('auto','parent','self')),
   category TEXT, points_possible REAL, due_date TEXT,
   status TEXT NOT NULL DEFAULT 'todo' CHECK (status IN ('todo','in_progress','submitted','graded','returned')),
-  created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL, rubric_id TEXT REFERENCES rubric(id));
 CREATE TABLE assignment_event (id TEXT PRIMARY KEY, assignment_id TEXT NOT NULL REFERENCES assignment(id) ON DELETE CASCADE,
   student_id TEXT NOT NULL REFERENCES student(id),
   kind TEXT NOT NULL CHECK (kind IN ('opened','started','submitted','graded','returned')), at TEXT NOT NULL);
@@ -243,6 +244,8 @@ CREATE TABLE rhythm (id TEXT PRIMARY KEY, household_id TEXT NOT NULL REFERENCES 
 CREATE TABLE rhythm_block (id TEXT PRIMARY KEY, rhythm_id TEXT NOT NULL REFERENCES rhythm(id) ON DELETE CASCADE,
   title TEXT NOT NULL, category_id TEXT NOT NULL REFERENCES block_category(id),
   start_time TEXT NOT NULL, duration_min INTEGER NOT NULL, lanes_json TEXT NOT NULL);
+CREATE TABLE rubric (id TEXT PRIMARY KEY, household_id TEXT NOT NULL REFERENCES household(id),
+  title TEXT NOT NULL, criteria_json TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
 CREATE TABLE schedule_block (id TEXT PRIMARY KEY, household_id TEXT NOT NULL REFERENCES household(id),
   title TEXT NOT NULL, category_id TEXT NOT NULL REFERENCES block_category(id),
   start_at TEXT NOT NULL, duration_min INTEGER NOT NULL CHECK (duration_min > 0),

@@ -1,8 +1,9 @@
-//! course.*, subject.*, unit.*, lesson.*, assignment.* (manual), grade.set, gradebook.course.
+//! course.*, subject.*, unit.*, lesson.*, assignment.* (manual), rubric.*, grade.set, gradebook.course.
 
 use hearth_core::assignments::{self, AssignmentInput, ListFilter};
 use hearth_core::auth::Actor;
 use hearth_core::courses::{self, CourseInput, SubjectInput};
+use hearth_core::grading::rubrics::{self, RubricInput};
 use hearth_core::grading::store::{self, GradeInput};
 use hearth_core::lessons::{self, LessonInput, LessonPatch};
 use hearth_core::{CoreError, CoreResult, students};
@@ -301,6 +302,33 @@ async fn attendance_summary(ctx: Ctx, v: Value) -> CoreResult<Value> {
     ok(hearth_core::attendance::summary(ctx.pool(), &actor.household_id, hh.tz(), &r.student_id, from, to).await?)
 }
 
+// ---- Rubrics (S330): reusable, attached to assignments; never a grade ----
+
+/// The household's rubrics (adults: a co-teacher grades with them too).
+async fn rubric_list(ctx: Ctx, _v: Value) -> CoreResult<Value> {
+    let actor = ctx.actor()?.clone();
+    ok(rubrics::list(ctx.pool(), &actor.household_id).await?)
+}
+
+async fn rubric_save(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let actor = ctx.actor()?.clone();
+    ok(rubrics::save(ctx.pool(), &actor, parse::<RubricInput>(v)?).await?)
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct AttachReq {
+    assignment_id: String,
+    rubric_id: Option<String>,
+}
+
+async fn rubric_attach(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let actor = ctx.actor()?.clone();
+    let r: AttachReq = parse(v)?;
+    rubrics::attach(ctx.pool(), &actor, &r.assignment_id, r.rubric_id.as_deref()).await?;
+    ok(assignments::get(ctx.pool(), &actor.household_id, &r.assignment_id).await?)
+}
+
 pub fn register(r: &mut Registry) {
     r.add("attendance.summary", MinRole::Adult, attendance_summary);
     r.add("grade.reportCard", MinRole::Adult, report_card);
@@ -323,6 +351,9 @@ pub fn register(r: &mut Registry) {
     r.add("assignment.create", MinRole::Guardian, assignment_create);
     r.add("assignment.update", MinRole::Guardian, assignment_update);
     r.add("assignment.delete", MinRole::Guardian, assignment_delete);
+    r.add("rubric.list", MinRole::Adult, rubric_list);
+    r.add("rubric.save", MinRole::Guardian, rubric_save);
+    r.add("rubric.attach", MinRole::Guardian, rubric_attach);
     r.add("grade.set", MinRole::Adult, grade_set);
     r.add("gradebook.course", MinRole::Member, gradebook_course);
 }

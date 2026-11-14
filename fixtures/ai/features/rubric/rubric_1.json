@@ -1,0 +1,25 @@
+{
+  "json": {
+    "title": "Section 4.3 rubric",
+    "criteria": [
+      {
+        "label": "Ideas",
+        "levels": [
+          { "label": "Strong", "descriptor": "Every answer shows a clear method that fits the problem." },
+          { "label": "Good", "descriptor": "Most answers show a method that fits the problem." },
+          { "label": "Developing", "descriptor": "Some answers show a method; others are guesses." },
+          { "label": "Beginning", "descriptor": "Answers are given without a method yet." }
+        ]
+      },
+      {
+        "label": "Organization",
+        "levels": [
+          { "label": "Strong", "descriptor": "Work is neat, in order and easy to follow." },
+          { "label": "Good", "descriptor": "Work is mostly in order with a few jumps." },
+          { "label": "Developing", "descriptor": "Work is hard to follow in places." },
+          { "label": "Beginning", "descriptor": "Steps are missing or out of order." }
+        ]
+      }
+    ]
+  }
+}

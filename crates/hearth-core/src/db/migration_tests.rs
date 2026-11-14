@@ -359,3 +359,28 @@ async fn m0039_mcp_connection() {
         sqlx::query_scalar("SELECT name FROM pragma_table_info('mcp_connection')").fetch_all(&pool).await.unwrap();
     assert!(!cols.iter().any(|c| c == "revoked"), "revoked_at replaces the flag");
 }
+
+/// S330: reusable rubrics. The table exists, and an assignment's `rubric_id` is NULL until a
+/// rubric is attached (old rows keep working).
+#[tokio::test]
+async fn m0040_rubric() {
+    let pool = assert_tables(&["rubric"]).await;
+    household(&pool).await;
+    let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM pragma_table_info('assignment') WHERE name='rubric_id'")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(n, 1, "assignment.rubric_id");
+    sqlx::query("INSERT INTO course (id,household_id,title,grading_scheme,created_at,updated_at) VALUES ('c','h','C','points',?,?)")
+        .bind(NOW).bind(NOW).execute(&pool).await.unwrap();
+    sqlx::query("INSERT INTO student (id,household_id,display_name,birthdate,color,created_at,updated_at) VALUES ('s','h','S','2016-01-01','blue',?,?)")
+        .bind(NOW).bind(NOW).execute(&pool).await.unwrap();
+    sqlx::query("INSERT INTO assignment (id,course_id,student_id,title,steps_json,answer_mode,grading_mode,created_at,updated_at) VALUES ('a','c','s','A','[]','none','parent',?,?)")
+        .bind(NOW).bind(NOW).execute(&pool).await.unwrap();
+    let r: Option<String> =
+        sqlx::query_scalar("SELECT rubric_id FROM assignment WHERE id='a'").fetch_one(&pool).await.unwrap();
+    assert_eq!(r, None);
+    sqlx::query("INSERT INTO rubric (id,household_id,title,criteria_json,created_at,updated_at) VALUES ('r','h','Essay','[]',?,?)")
+        .bind(NOW).bind(NOW).execute(&pool).await.unwrap();
+    sqlx::query("UPDATE assignment SET rubric_id='r' WHERE id='a'").execute(&pool).await.unwrap();
+}

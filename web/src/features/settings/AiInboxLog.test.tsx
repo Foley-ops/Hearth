@@ -500,3 +500,43 @@ test('inbox: a reading check shows its summary, its questions and the general-qu
   expect(within(card).getByText(/Who comes to stay at the inn\?/)).toBeInTheDocument();
   expect(await axeViolations(container)).toEqual([]);
 });
+
+test('inbox: a rubric shows its criteria with the points Hearth set, and the rubric it replaces', async () => {
+  signedInGuardian({
+    'draft.list': [
+      draft({
+        id: 'r1',
+        featureKey: 'rubric',
+        targetType: 'rubrics',
+        targetId: 'a1',
+        payload: {
+          op: 'create',
+          data: {
+            title: 'Section 4.3 rubric',
+            assignmentId: 'a1',
+            criteria: [
+              {
+                label: 'Ideas',
+                levels: [
+                  { label: 'Strong', points: 2, descriptor: 'A clear method every time.' },
+                  { label: 'Beginning', points: 1, descriptor: 'No method yet.' },
+                ],
+              },
+            ],
+          },
+          meta: { summary: 'Rubric for Section 4.3', before: { rubric: 'Old rubric' } },
+        },
+      }),
+    ],
+  });
+  const { container } = renderAt(<DraftsInbox names={names} />);
+  const list = await screen.findByRole('list', { name: 'Drafts inbox' });
+  const card = within(list).getByRole('article');
+  expect(within(card).getByText('Section 4.3 rubric')).toBeInTheDocument();
+  expect(within(card).getByText('Replaces the attached rubric: Old rubric')).toBeInTheDocument();
+  fireEvent.click(within(card).getByText('Show text'));
+  expect(within(card).getByRole('heading', { name: 'Ideas' })).toBeInTheDocument();
+  expect(within(card).getByText(/Strong \(worth 2\): A clear method every time\./)).toBeInTheDocument();
+  expect(within(card).getByText(/Beginning \(worth 1\): No method yet\./)).toBeInTheDocument();
+  expect(await axeViolations(container)).toEqual([]);
+});

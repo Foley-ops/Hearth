@@ -12,6 +12,7 @@ use hearth_core::ai::gateway::Provenance;
 use hearth_core::assignments::{self, AssignmentInput};
 use hearth_core::books::checks::{self, CheckInput};
 use hearth_core::drafts::{self, NewDraft, Source};
+use hearth_core::grading::rubrics::{self, RubricInput};
 use hearth_core::scheduler::blocks::{self, Block, NewBlock};
 use hearth_core::scheduler::conflicts::all_occurrences;
 use hearth_core::scheduler::ops::Scope as MoveScope;
@@ -126,6 +127,26 @@ pub(crate) async fn assignment_create(ctx: &Ctx, data: Value, meta: Value) -> Co
         .map_err(|e| CoreError::Internal(format!("assignment draft data doesn't fit assignment.create: {e}")))?;
     assignments::check(ctx.pool(), ctx.actor()?, &input).await?;
     Ok(Proposal { target_type: "assignments", target_id: None, op: "create", data: compact(data), meta })
+}
+
+// ---- Rubrics ----
+
+/// One `rubrics`/`create` draft (S330): a reusable rubric, attached to an assignment when
+/// `data.assignmentId` is set, checked now exactly as `rubric.save` will check it when the
+/// guardian accepts (`rubrics::check`: the shape, descending points, the household's own
+/// assignment). `data` is the command's request (`RubricInput`), built by the proposer from
+/// validated values; the draft's `target_id` is the assignment.
+pub(crate) async fn rubric_save(ctx: &Ctx, data: Value, meta: Value) -> CoreResult<Proposal> {
+    let input: RubricInput = serde_json::from_value(data.clone())
+        .map_err(|e| CoreError::Internal(format!("rubric draft data doesn't fit rubric.save: {e}")))?;
+    rubrics::check(ctx.pool(), &ctx.actor()?.household_id, &input).await?;
+    Ok(Proposal {
+        target_type: "rubrics",
+        target_id: input.assignment_id.clone(),
+        op: "create",
+        data: compact(data),
+        meta,
+    })
 }
 
 // ---- Reading checks ----

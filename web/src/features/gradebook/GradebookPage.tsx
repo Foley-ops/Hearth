@@ -3,10 +3,12 @@ import { Link } from 'react-router';
 import { useCommand, useMutationCommand } from '../../api/hooks';
 import type { Student } from '../../api/types';
 import { Card, Pill, ProgressBar, studentColors, type Tone } from '../../components';
+import { AiAction } from '../../components/ai/AiAction';
+import { useSession } from '../../app/session';
 import { t } from '../../i18n';
 import { shortDate } from '../../lib/time';
 import type { Term } from '../settings/TermsSettings';
-import type { Board, Course, Gradebook } from './types';
+import type { Assignment, Board, Course, Gradebook, Rubric } from './types';
 import './gradebook.css';
 
 export const SCHEME_LABEL: Record<Course['gradingScheme'], string> = {
@@ -113,6 +115,34 @@ function ScoreCell({ row, scheme }: { row: Gradebook['rows'][number]; scheme: Co
   );
 }
 
+/** Attach one of the household's saved rubrics to an assignment, or none (guardians; S330). Shown
+ * only once at least one rubric exists; works with AI off. */
+function RubricPicker({ assignment, rubrics }: { assignment: Assignment; rubrics: Rubric[] }) {
+  const attach = useMutationCommand('rubric.attach', ['gradebook.', 'assignment.']);
+  if (rubrics.length === 0) return null;
+  const id = `rubric-${assignment.id}`;
+  return (
+    <>
+      <label htmlFor={id} className="visually-hidden">
+        {t('gradebook.rubricFor', { title: assignment.title })}
+      </label>
+      <select
+        id={id}
+        className="input rubric-select"
+        value={assignment.rubricId ?? ''}
+        onChange={(e) => attach.mutate({ assignmentId: assignment.id, rubricId: e.target.value || null })}
+      >
+        <option value="">{t('gradebook.noRubric')}</option>
+        {rubrics.map((r) => (
+          <option key={r.id} value={r.id}>
+            {r.title}
+          </option>
+        ))}
+      </select>
+    </>
+  );
+}
+
 export function gradeText(row: Gradebook['rows'][number], scheme: Course['gradingScheme']): string {
   const g = row.grade;
   if (!g) return '';
@@ -183,6 +213,8 @@ export function GradebookPage() {
   const today = new Date().toISOString().slice(0, 10);
   const term = (terms.data ?? []).find((x) => x.startDate <= today && today <= x.endDate);
   const sc = studentColors(student?.color ?? 'blue');
+  const guardian = useSession().data?.me?.role === 'guardian';
+  const rubrics = useCommand<Rubric[]>('rubric.list', {}, { enabled: guardian });
 
   return (
     <main className="page">
@@ -270,6 +302,15 @@ export function GradebookPage() {
                             <span className="muted small">
                               {row.assignment.templateKey ? t('gradebook.fromBook') : ''}
                             </span>
+                            <div className="row wrap rubric-tools">
+                              {guardian && <RubricPicker assignment={row.assignment} rubrics={rubrics.data ?? []} />}
+                              <AiAction
+                                feature="rubric"
+                                input={{ assignmentId: row.assignment.id }}
+                                label={t('gradebook.rubricAI')}
+                                size="small"
+                              />
+                            </div>
                           </div>
                         </td>
                         <td>{row.assignment.category ?? ''}</td>

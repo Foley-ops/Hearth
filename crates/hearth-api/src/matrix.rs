@@ -87,6 +87,14 @@ pub const ROWS: &[Row] = &[
     ("assignment.create", "{}", [A, D, D, D]),
     ("assignment.update", r#"{"id":"$ELI_ASSIGNMENT"}"#, [A, D, D, D]),
     ("assignment.delete", r#"{"id":"$ELI_ASSIGNMENT"}"#, [A, D, D, D]),
+    // Rubrics (S330): adults read them; only guardians save or attach.
+    ("rubric.list", "{}", [A, A, D, D]),
+    (
+        "rubric.save",
+        r#"{"title":"Essay","criteria":[{"label":"Ideas","levels":[{"label":"Strong","points":2,"descriptor":"Clear"},{"label":"Weak","points":1,"descriptor":"Unclear"}]}],"assignmentId":"$ELI_ASSIGNMENT"}"#,
+        [A, D, D, D],
+    ),
+    ("rubric.attach", r#"{"assignmentId":"$ELI_ASSIGNMENT","rubricId":null}"#, [A, D, D, D]),
     ("grade.set", r#"{"assignmentId":"$ELI_ASSIGNMENT","score":5}"#, [A, A, D, D]),
     ("grade.reportCard", r#"{"studentId":"$ELI"}"#, [A, A, D, D]),
     ("attendance.summary", r#"{"studentId":"$ELI"}"#, [A, A, D, D]),

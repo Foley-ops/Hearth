@@ -1,7 +1,7 @@
-import { fireEvent, screen, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { expect, test } from 'vitest';
 import { axeViolations } from '../../test/axe';
-import { renderAt, signedInGuardian } from '../../test/render';
+import { fixtures, mockApi, renderAt, signedInGuardian } from '../../test/render';
 import { GradebookPage } from './GradebookPage';
 import type { Assignment, Course, Gradebook } from './types';
 
@@ -81,4 +81,99 @@ test('typing a score updates the course average', async () => {
     maxScore: 20,
   });
   expect(await axeViolations(container)).toEqual([]);
+});
+
+const oneRow = (rubricId: string | null = null): Gradebook => ({
+  course,
+  rows: [{ assignment: { ...asg('p1', 'Section 4.3', 'Practice', 6, 'todo'), rubricId }, grade: null, chip: 'todo' }],
+  average: { percent: null, letter: null, mastery: null, display: '–' },
+});
+const essay = {
+  id: 'rb1',
+  title: 'Essay rubric',
+  criteria: [{ label: 'Ideas', levels: [{ label: 'Strong', points: 2, descriptor: '' }] }],
+  createdAt: '2026-11-13T00:00:00Z',
+  updatedAt: '2026-11-13T00:00:00Z',
+};
+const base = {
+  'term.list': [],
+  'course.list': [course],
+  'lesson.board': { todo: [], inProgress: [], done: [] },
+  'ai.run': { runId: 'run1' },
+  'ai.run.poll': {
+    seq: 1,
+    done: true,
+    result: { draftIds: ['d1'], summary: 'Rubric for Section 4.3', status: 'pending' },
+    error: null,
+  },
+};
+
+test('rubric (AI): hidden when off, with nothing else on the row; when on, it asks for this assignment', async () => {
+  signedInGuardian({
+    ...base,
+    'gradebook.course': oneRow(),
+    'rubric.list': [],
+    'ai.features': { features: [], inbox: true },
+  });
+  const off = renderAt(<GradebookPage />);
+  const row = (await screen.findByText('Section 4.3')).closest('tr') as HTMLElement;
+  expect(within(row).queryByRole('button', { name: 'Rubric (AI)' })).toBeNull();
+  expect(within(row).queryByLabelText('Rubric for Section 4.3')).toBeNull();
+  off.unmount();
+
+  const calls = signedInGuardian({
+    ...base,
+    'gradebook.course': oneRow(),
+    'rubric.list': [],
+    'ai.features': { features: [{ key: 'rubric', label: 'Rubric' }], inbox: true },
+  });
+  const { container } = renderAt(<GradebookPage />);
+  const on = (await screen.findByText('Section 4.3')).closest('tr') as HTMLElement;
+  fireEvent.click(await within(on).findByRole('button', { name: 'Rubric (AI)' }));
+  await waitFor(() =>
+    expect(calls).toContainEqual({ command: 'ai.run', payload: { feature: 'rubric', input: { assignmentId: 'p1' } } }),
+  );
+  expect(await within(on).findByText(/Draft ready: Rubric for Section 4.3/)).toBeInTheDocument();
+  expect(await axeViolations(container)).toEqual([]);
+});
+
+test('a saved rubric can be attached to an assignment, or removed, without AI', async () => {
+  const calls = signedInGuardian({
+    ...base,
+    'gradebook.course': oneRow('rb1'),
+    'rubric.list': [essay],
+    'rubric.attach': {},
+    'ai.features': { features: [], inbox: true },
+  });
+  const { container } = renderAt(<GradebookPage />);
+  const picker = await screen.findByLabelText('Rubric for Section 4.3');
+  expect(picker).toHaveValue('rb1');
+  expect(within(picker).getByRole('option', { name: 'No rubric' })).toBeInTheDocument();
+  fireEvent.change(picker, { target: { value: '' } });
+  await waitFor(() =>
+    expect(calls).toContainEqual({ command: 'rubric.attach', payload: { assignmentId: 'p1', rubricId: null } }),
+  );
+  fireEvent.change(picker, { target: { value: 'rb1' } });
+  await waitFor(() =>
+    expect(calls).toContainEqual({ command: 'rubric.attach', payload: { assignmentId: 'p1', rubricId: 'rb1' } }),
+  );
+  expect(screen.queryByRole('button', { name: 'Rubric (AI)' })).toBeNull();
+  expect(await axeViolations(container)).toEqual([]);
+});
+
+test('a co-teacher gets no rubric picker (guardians attach rubrics)', async () => {
+  const me = { ...fixtures.me, role: 'coteacher', user: { ...fixtures.me.user, role: 'coteacher' } };
+  const calls = mockApi({
+    'auth.status': { setupNeeded: false, signedIn: true, me, studentTiles: [], householdName: 'Demo Homeschool' },
+    'student.list': fixtures.students,
+    ...base,
+    'gradebook.course': oneRow('rb1'),
+    'rubric.list': [essay],
+    'ai.features': { features: [{ key: 'rubric', label: 'Rubric' }], inbox: false },
+  });
+  renderAt(<GradebookPage />);
+  const row = (await screen.findByText('Section 4.3')).closest('tr') as HTMLElement;
+  expect(await within(row).findByRole('button', { name: 'Rubric (AI)' })).toBeInTheDocument();
+  expect(within(row).queryByLabelText('Rubric for Section 4.3')).toBeNull();
+  expect(calls.some((c) => c.command === 'rubric.list')).toBe(false);
 });

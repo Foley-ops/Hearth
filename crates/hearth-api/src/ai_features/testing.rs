@@ -42,6 +42,7 @@ const COUNTABLE: &[&str] = &[
     "answer_key",
     "reading_entry",
     "comprehension_check",
+    "rubric",
     "textbook",
     "structure_node",
     "term",
@@ -372,6 +373,7 @@ impl AiKit {
             "portfolio_item",
             "reading_entry",
             "comprehension_check",
+            "rubric",
             "textbook",
         ] {
             out.push((t, self.count(t).await.to_string()));
@@ -391,6 +393,14 @@ impl AiKit {
         .await
         .unwrap();
         out.push(("block_exception changes", exceptions.unwrap_or_default()));
+        // Attaching a rubric changes an assignment in place (S330), which a count can't see.
+        let rubrics: Option<String> = sqlx::query_scalar(
+            "SELECT group_concat(id || '|' || coalesce(rubric_id, ''), ',') FROM (SELECT * FROM assignment ORDER BY id)",
+        )
+        .fetch_one(&self.k.app.pool)
+        .await
+        .unwrap();
+        out.push(("assignment rubrics", rubrics.unwrap_or_default()));
         out
     }
 }

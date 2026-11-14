@@ -24,6 +24,8 @@ pub fn command_for(target_type: &str, op: &str) -> CoreResult<Option<&'static st
         ("portfolio", "create") => Some("portfolio.star"),
         // Comprehension questions or a narration prompt on a reading entry (S329, ADR-127).
         ("reading_checks", "create") => Some("reading.addCheck"),
+        // A reusable rubric, saved and attached to the assignment (S330, ADR-128).
+        ("rubrics", "create") => Some("rubric.save"),
         // From connected AI apps (ADR-106).
         ("schedule", "move") => Some("schedule.moveOccurrence"),
         ("assignments", "generate") => Some("assignment.generateCommit"),
@@ -375,6 +377,10 @@ mod tests {
         assert_eq!(command_for("reading_checks", "create").unwrap(), Some("reading.addCheck"));
         assert!(command_for("reading_checks", "update").is_err());
         assert!(applyable("reading_checks", "batch").is_err());
+        // S330: a rubric is only ever saved (and attached), through rubric.save; never a grade.
+        assert_eq!(command_for("rubrics", "create").unwrap(), Some("rubric.save"));
+        assert!(command_for("rubrics", "delete").is_err());
+        assert!(command_for("rubrics", "grade").is_err());
     }
 
     /// S316 (FC2): accepting an edited document keeps the guardian's text, not the AI's.

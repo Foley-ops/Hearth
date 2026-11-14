@@ -36,6 +36,10 @@ pub struct AssignmentRow {
     pub status: String,
     pub created_at: String,
     pub updated_at: String,
+    /// The reusable rubric attached to it (S330, `grading::rubrics`), if any. Only `rubric.save`
+    /// and `rubric.attach` set it; `update` never clears it.
+    #[sqlx(default)]
+    pub rubric_id: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow, PartialEq)]
