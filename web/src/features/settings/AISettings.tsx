@@ -515,6 +515,8 @@ function FeaturesTab({ o }: { o: AiOverview }) {
     s: Setting,
     photos = false,
     engine: 'listen' | 'speak' | null = null,
+    /** A feature that hears a recording here and sends only the words (voice logging, S348). */
+    said = false,
   ) => (
     <tr key={key}>
       <th scope="row">
@@ -555,6 +557,7 @@ function FeaturesTab({ o }: { o: AiOverview }) {
       <td>
         <p className="small">{t(`aiSettings.class_${cls}`)}</p>
         {photos && <p className="small">{t('ai.photosAsTaken')}</p>}
+        {said && <p className="small">{t('aiSettings.features.dataSaid')}</p>}
         {engine ? (
           <p className="small">{t('aiSettings.features.dataNeverLeaves')}</p>
         ) : (
@@ -601,6 +604,7 @@ function FeaturesTab({ o }: { o: AiOverview }) {
                   f.setting,
                   f.class === 'D2' && (f.needs ?? []).includes('images'),
                   f.engineOnly ? (f.speech ?? 'speak') : null,
+                  !f.engineOnly && f.speech === 'listen',
                 ),
               )}
             </tbody>

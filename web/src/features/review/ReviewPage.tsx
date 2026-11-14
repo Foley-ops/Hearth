@@ -7,6 +7,7 @@ import type { Student } from '../../api/types';
 import { Button, Card, Dialog, EmptyState, Field, Pill, useToast, type Tone } from '../../components';
 import { AiAction } from '../../components/ai/AiAction';
 import { t } from '../../i18n';
+import { attachmentForSpeech, NARRATION_MAX_MS } from '../../lib/speech/wav';
 import type { Course } from '../gradebook/types';
 import { StarButton } from '../portfolio/PortfolioPage';
 import type { Attachment, SubmissionDetail } from '../student/AssignmentDetail';
@@ -248,7 +249,21 @@ export function ReviewPage() {
             ))}
           </ul>
           {audio.map((f) => (
-            <audio key={f.id} controls src={attachmentUrl(f.id)} aria-label={f.originalName ?? t('review.recording')} />
+            <div key={f.id} className="recording-row">
+              <audio controls src={attachmentUrl(f.id)} aria-label={f.originalName ?? t('review.recording')} />
+              {/* A recording of turned-in work, as text for the guardian to read, heard on this
+                  Hearth (S348). The browser converts the recording it plays to 16 kHz WAV first. */}
+              {sub.status !== 'draft' && (
+                <AiAction
+                  feature="narration_transcription"
+                  label={t('review.transcribeAI')}
+                  input={async () => ({
+                    attachmentId: f.id,
+                    audio: await attachmentForSpeech(attachmentUrl(f.id), NARRATION_MAX_MS),
+                  })}
+                />
+              )}
+            </div>
           ))}
           {other.map((f) => (
             <a key={f.id} href={attachmentUrl(f.id)} className="file-chip">

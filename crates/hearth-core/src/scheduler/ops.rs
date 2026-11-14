@@ -265,6 +265,30 @@ pub async fn set_status(
     Ok(())
 }
 
+/// Log something already done as a one-off block marked done (`schedule.logDone`; voice logging,
+/// S348, ADR-148; usable by hand). Guardians only. No repeat rule, no program source or rhythm key,
+/// and the start must not be in the future. It is `blocks::create` (same checks and audit) then
+/// [`set_status`] (same audit and events); if marking it done fails, the new block is removed again.
+/// Attendance follows from the done block, so nothing else is written.
+pub async fn log_done(pool: &Pool, actor: &Actor, mut b: NewBlock) -> CoreResult<Block> {
+    actor.require_guardian()?;
+    if b.rrule.as_deref().is_some_and(|r| !r.trim().is_empty()) {
+        return Err(CoreError::invalid("rrule", "A logged block happens once"));
+    }
+    b.rrule = None;
+    b.source = None;
+    b.rhythm_apply_key = None;
+    if parse_iso(&b.start_at)? > chrono::Utc::now() {
+        return Err(CoreError::invalid("startAt", "You can only log what has already happened"));
+    }
+    let block = blocks::create(pool, actor, b).await?;
+    if let Err(e) = set_status(pool, actor, &block.row.id, &block.row.start_at, "done").await {
+        let _ = blocks::delete(pool, actor, &block.row.id).await;
+        return Err(e);
+    }
+    blocks::get(pool, &actor.household_id, &block.row.id).await
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -442,5 +466,45 @@ mod tests {
                 ("2026-11-09T15:00:00Z".to_string(), "skipped".to_string())
             ]
         );
+    }
+    /// S348: a logged block is a one-off already marked done, counted by attendance; a repeat rule,
+    /// a future start, a co-teacher and a bad category are refused, and nothing is created.
+    #[tokio::test]
+    async fn log_done_creates_a_done_one_off() {
+        let pool = open_in_memory().await.unwrap();
+        let w = week(&pool).await;
+        let hid = w.actor.household_id.clone();
+        let tz: Tz = "America/Chicago".parse().unwrap();
+        let walk = NewBlock {
+            title: "Nature walk".into(),
+            category_id: w.cat_together.clone(),
+            start_at: "2026-11-10T16:00:00Z".into(),
+            duration_min: 60,
+            together: true,
+            ..Default::default()
+        };
+        let b = log_done(&pool, &w.actor, walk.clone()).await.unwrap();
+        assert_eq!((b.row.status.as_str(), b.row.rrule.as_deref(), b.row.source.as_str()), ("done", None, "local"));
+        assert!(b.together);
+        let day = chrono::NaiveDate::from_ymd_opt(2026, 11, 10).unwrap();
+        let s = crate::attendance::summary(&pool, &hid, tz, &w.eli, day, day).await.unwrap();
+        assert_eq!((s.days, s.minutes), (1, 60));
+
+        let count = || async {
+            sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM schedule_block").fetch_one(&pool).await.unwrap()
+        };
+        let before = count().await;
+        let weekly = NewBlock { rrule: Some("FREQ=WEEKLY;BYDAY=TU".into()), ..walk.clone() };
+        let e = log_done(&pool, &w.actor, weekly).await.unwrap_err();
+        assert!(matches!(&e, CoreError::Invalid { field, .. } if field == "rrule"), "{e:?}");
+        let later = format_iso(chrono::Utc::now() + Duration::hours(2));
+        let e = log_done(&pool, &w.actor, NewBlock { start_at: later, ..walk.clone() }).await.unwrap_err();
+        assert!(matches!(&e, CoreError::Invalid { field, .. } if field == "startAt"), "{e:?}");
+        let co = Actor { role: crate::auth::Role::Coteacher, user_id: "co".into(), ..w.actor.clone() };
+        let e = log_done(&pool, &co, walk.clone()).await.unwrap_err();
+        assert!(matches!(e, CoreError::Forbidden(_)), "{e:?}");
+        let e = log_done(&pool, &w.actor, NewBlock { category_id: "nope".into(), ..walk }).await.unwrap_err();
+        assert!(matches!(&e, CoreError::Invalid { field, .. } if field == "categoryId"), "{e:?}");
+        assert_eq!(count().await, before, "nothing was created");
     }
 }

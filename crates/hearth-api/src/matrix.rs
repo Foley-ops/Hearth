@@ -58,6 +58,8 @@ pub const ROWS: &[Row] = &[
         r#"{"blockId":"$ELI_BLOCK","occurrenceStart":"2026-11-10T15:00:00Z","status":"done"}"#,
         [A, A, A, D],
     ),
+    // Voice logging (S348): something already done, logged as a done one-off block.
+    ("schedule.logDone", "{}", [A, D, D, D]),
     ("schedule.deleteBlock", r#"{"id":"$ELI_BLOCK"}"#, [A, D, D, D]),
     ("schedule.shiftForward", r#"{"studentId":"$ELI","fromDate":"2026-11-10"}"#, [A, D, D, D]),
     ("schedule.conflicts", r#"{"from":"2026-11-09T00:00:00Z","to":"2026-11-14T00:00:00Z"}"#, [A, A, D, D]),

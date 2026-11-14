@@ -4,7 +4,7 @@
 use chrono::{DateTime, NaiveDate, Utc};
 use hearth_core::CoreError;
 use hearth_core::ai::DataClass;
-use hearth_core::ai::features::{Audience, FEATURES};
+use hearth_core::ai::features::{Audience, ENGINE_ONLY, FEATURES, LISTENS};
 use hearth_core::ai::mock::MockReply;
 use hearth_core::ai::prompts::{self, PromptLibrary, Template};
 use hearth_core::ai::validate::{self, Fallback};
@@ -221,11 +221,14 @@ async fn audience_checked_before_context() {
     let co = a.k.as_actor(&a.k.coteacher, "ai.features", json!({})).await.unwrap();
     let keys: Vec<&str> = co["features"].as_array().unwrap().iter().map(|f| f["key"].as_str().unwrap()).collect();
     // Only the adult-audience features (the syllabus from S321, and the dummy), every one on, that
-    // the kit's model can serve (it has no image support, so the vision dummy stays hidden).
+    // the kit's model can serve (it has no image support, so the vision dummy stays hidden). The kit
+    // has no speech engine, so an engine-only feature (narration transcription) stays hidden too.
     let adult: Vec<&str> = all()
         .iter()
         .filter(|f| {
-            f.spec().audience == Audience::Adult && f.spec().needs.iter().all(|c| ADULT.spec().needs.contains(c))
+            f.spec().audience == Audience::Adult
+                && f.spec().needs.iter().all(|c| ADULT.spec().needs.contains(c))
+                && f.asks_model()
         })
         .map(|f| f.key())
         .collect();
@@ -404,6 +407,12 @@ fn catalog_matches_templates() {
             FEATURES.iter().find(|s| s.key == f.key()).unwrap_or_else(|| panic!("{} is not in FEATURES", f.key()));
         assert!(std::ptr::eq(spec, f.spec()) || spec == f.spec(), "{}: its spec is FEATURES' row", f.key());
         assert!(adult(spec.audience), "{}: only guardian and adult features are in the catalog", f.key());
+        // An engine-only feature (S348) ships no template: the speech engine alone answers it.
+        if !f.asks_model() {
+            assert!(ENGINE_ONLY.contains(&f.key()), "{}: a feature that asks no model is engine-only", f.key());
+            assert!(lib.get(f.template()).is_none(), "{}: an engine-only feature has no template", f.key());
+            continue;
+        }
         let t = lib.get(f.template()).unwrap_or_else(|| panic!("{} has no template", f.key()));
         assert_eq!(t.tier, spec.tier, "{}", f.key());
         assert_eq!(t.data_class, spec.class, "{}: the template declares the feature's class", f.key());
@@ -445,11 +454,29 @@ fn check_fixture(f: &dyn AiFeature, t: &Template) {
 #[test]
 fn every_feature_has_a_valid_fixture() {
     let lib = PromptLibrary::builtin().unwrap();
-    for f in CATALOG {
+    // An engine-only feature has no template and no model fixture: its fixtures are the speech
+    // recordings its own tests use (`fixtures/speech`).
+    for f in CATALOG.iter().filter(|f| f.asks_model()) {
         check_fixture(*f, lib.get(f.template()).unwrap());
     }
     // The framework's own dummy, so this test is never empty.
     check_fixture(&ADULT, &dummy::template(ADULT.spec()));
+}
+
+/// S348: every catalog feature that listens is one the gateway lets transcribe (`LISTENS`), and
+/// every adult listening feature is in the catalog.
+#[test]
+fn speech_features_declare_listens() {
+    for f in CATALOG {
+        assert_eq!(f.listens(), LISTENS.contains(&f.key()), "{}", f.key());
+        assert!(f.asks_model() || f.listens(), "{}: a feature that asks no model must listen", f.key());
+    }
+    for k in LISTENS {
+        let spec = FEATURES.iter().find(|s| s.key == *k).unwrap();
+        if matches!(spec.audience, Audience::Guardian | Audience::Adult) {
+            assert!(CATALOG.iter().any(|f| f.key() == *k), "{k} listens but has no AiFeature");
+        }
+    }
 }
 
 /// Check 16: Context builders never read what must never be sent (outside tests and comments).

@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, answer IDEA.md questions 1–10 and IDEA_ADDENDUM.md questions 11–15.
 
-**Current step:** S347
+**Current step:** S348
 
 ## Starting point (S233)
 
@@ -322,7 +322,7 @@ New deferrals this plan will need (logged when their steps run): the maintainers
 ### Phase 25 — Student AI, speech and accessibility
 
 - [x] S346 · Speech-to-text service — 177f091
-- [ ] S347 · Text-to-speech service
+- [x] S347 · Text-to-speech service — ea89608
 - [ ] S348 · Narration transcription and voice logging
 - [ ] S349 · Tutor session model
 - [ ] S350 · Hint tutor
@@ -576,6 +576,9 @@ A review workflow checked Phase 24 (guardian AI features, S316–S344, plus the 
 - S344: `scripts/check.sh` does not run `hearth-cli ai eval all`; the hearth-api test `evals_pass_against_the_mock` already runs every case on the mock. A later step could add the CLI run to the release checklist, next to the real-provider run in DEFERRED.
 - S346: `settings::set_feature` now stores no cloud allowance for an `ENGINE_ONLY` key (speech.md correction 5). `ENGINE_ONLY` stays empty until S347, so no test covers this rule yet. S347 can add one with `read_aloud`.
 - S346: `HttpSource` (speech model downloads) follows redirects, because Hugging Face's `resolve` URLs redirect to its CDN. It does so over HTTPS only. Until a maintainer pins the catalog's SHA-256s (DEFERRED), the files are checked by ggml magic and size only.
+- S348: "Tell what happened" recordings (YoungToday, `reading_entry` attachments) have no player on the guardian side, so "A grown-up will listen later" has nowhere to listen. The server accepts them for narration transcription (test N3), but no screen offers "Transcribe (AI)" for them. A small player with "Transcribe (AI)" on the Books → Reading entry row is a candidate drift fix for gate 25 (speech.md §8).
+- S348: The pseudonymizer masks the test Kit co-teacher's display name "Co" inside "Co-op" (the category label reaches the model as "Teacher B-op"), because a hyphen is a word boundary. Harmless (the label is only context and is restored in answers), and it comes from the Kit's two-letter name, but a short adult display name would do the same in a real household. A later step could skip names under three letters inside hyphenated words.
+- S348: `ai_features::run::finish` gives every draft of a group the first draft's `data.title` (or the feature label) as `meta.summary` when the mapper sets none. Voice logging sets its summary on every draft itself; a later step could make `finish` use the first draft's own `meta.summary` for the group.
 
 - S234/S237: Plugin API v1 has no `assessment` content kind; assessment packs keep the pre-v1 manifest. Proposal for v1.1: add `assessments` (directory of assessment packs) to `provides`.
 - S238: PLUGIN_API §5 says report layouts "read from approved data" but defines no binding; v1 layouts are static UI documents and data-driven reports come from code plugins (`run_report`). A v1.1 binding (entity, fields, filter, needing `read:` capabilities) would let content packs ship live reports.

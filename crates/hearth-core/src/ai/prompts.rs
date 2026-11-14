@@ -74,6 +74,7 @@ pub const BUILTIN: &[(&str, &str)] = &[
     ("research_explainer.md", include_str!("../../../../packs/ai/prompts/research_explainer.md")),
     ("resource_finder.md", include_str!("../../../../packs/ai/prompts/resource_finder.md")),
     ("toc_to_structure.md", include_str!("../../../../packs/ai/prompts/toc_to_structure.md")),
+    ("voice_logging.md", include_str!("../../../../packs/ai/prompts/voice_logging.md")),
 ];
 /// Their schemas: (path under `packs/ai/prompts`, text).
 pub const SCHEMAS: &[(&str, &str)] = &[
@@ -269,6 +270,11 @@ pub const SCHEMAS: &[(&str, &str)] = &[
     (
         "schemas/toc_to_structure.output.json",
         include_str!("../../../../packs/ai/prompts/schemas/toc_to_structure.output.json"),
+    ),
+    ("schemas/voice_logging.input.json", include_str!("../../../../packs/ai/prompts/schemas/voice_logging.input.json")),
+    (
+        "schemas/voice_logging.output.json",
+        include_str!("../../../../packs/ai/prompts/schemas/voice_logging.output.json"),
     ),
 ];
 

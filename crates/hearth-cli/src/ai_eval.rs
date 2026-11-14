@@ -51,9 +51,11 @@ pub struct Outcome {
 pub async fn run(args: EvalArgs) -> Result<Outcome> {
     evals::allowed(&args.provider, std::env::var_os("CI").is_some())?;
     let keys: Vec<&'static str> = if args.feature == "all" {
-        CATALOG.iter().map(|f| f.key()).collect()
+        // An engine-only feature (narration transcription) asks no model: nothing to evaluate.
+        CATALOG.iter().filter(|f| f.asks_model()).map(|f| f.key()).collect()
     } else {
         match CATALOG.iter().find(|f| f.key() == args.feature) {
+            Some(f) if !f.asks_model() => bail!("{} asks no model, so it has no evals", args.feature),
             Some(f) => vec![f.key()],
             None => bail!("unknown AI feature {:?} (use a feature key or `all`)", args.feature),
         }

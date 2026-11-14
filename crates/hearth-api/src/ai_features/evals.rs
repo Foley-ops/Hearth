@@ -813,7 +813,9 @@ mod tests {
 
     #[test]
     fn every_feature_has_an_eval_case() {
-        for f in CATALOG {
+        // An engine-only feature asks no model, so it has nothing to evaluate (its own tests use
+        // the speech fixtures).
+        for f in CATALOG.iter().filter(|f| f.asks_model()) {
             let cases = load_cases(&root(), f.key()).unwrap_or_else(|e| panic!("{}: {e}", f.key()));
             assert!(!cases.is_empty(), "{} has no cases/*.json", f.key());
         }
@@ -887,7 +889,7 @@ mod tests {
     #[tokio::test]
     async fn evals_pass_against_the_mock() {
         let mut problems = vec![];
-        for f in CATALOG {
+        for f in CATALOG.iter().filter(|f| f.asks_model()) {
             let a = AiKit::new(f.key()).await;
             let r = match run_feature(&a.k.app, &a.k.guardian, f.key(), &root(), &mock(), None).await {
                 Ok(r) => r,

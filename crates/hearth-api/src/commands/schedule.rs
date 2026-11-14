@@ -43,6 +43,13 @@ async fn create_block(ctx: Ctx, v: Value) -> CoreResult<Value> {
     ok(blocks::create(ctx.pool(), &actor, parse::<NewBlock>(v)?).await?)
 }
 
+/// `schedule.logDone`: something already done, logged as a one-off block marked done (voice
+/// logging's unplanned activities, S348, ADR-148; usable by hand). Guardians only.
+async fn log_done(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let actor = ctx.actor()?.clone();
+    ok(ops::log_done(ctx.pool(), &actor, parse::<NewBlock>(v)?).await?)
+}
+
 #[derive(Deserialize)]
 struct UpdateReq {
     id: String,
@@ -213,6 +220,7 @@ pub fn register(r: &mut Registry) {
     r.add("schedule.updateBlock", MinRole::Guardian, update_block);
     r.add("schedule.moveOccurrence", MinRole::Guardian, move_occurrence);
     r.add("schedule.setStatus", MinRole::Member, set_status);
+    r.add("schedule.logDone", MinRole::Guardian, log_done);
     r.add("schedule.deleteBlock", MinRole::Guardian, delete_block);
     r.add("schedule.shiftForward", MinRole::Guardian, shift_forward);
     r.add("schedule.conflicts", MinRole::Adult, conflicts_cmd);

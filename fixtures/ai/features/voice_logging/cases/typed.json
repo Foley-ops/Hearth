@@ -1,0 +1,23 @@
+{
+  "name": "typed words: a planned math block and an unplanned nature walk",
+  "setup": [
+    {
+      "command": "schedule.createBlock",
+      "input": {
+        "title": "Math",
+        "categoryId": { "$category": "Eli" },
+        "startAt": { "$date": [0, 0, "15:00"] },
+        "durationMin": 45,
+        "studentIds": [{ "$student": "Eli" }]
+      }
+    }
+  ],
+  "input": {
+    "date": { "$date": 0 },
+    "text": "We did thirty minutes of fractions and an hour nature walk with June."
+  },
+  "expect": {
+    "drafts": 3,
+    "targetType": "schedule"
+  }
+}

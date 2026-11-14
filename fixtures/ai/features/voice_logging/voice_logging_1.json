@@ -1,0 +1,8 @@
+{
+  "json": {
+    "activities": [
+      { "title": "Fractions", "block": "o1", "category": null, "students": ["s1"], "together": false, "said": "thirty minutes" },
+      { "title": "Nature walk", "block": null, "category": "g3", "students": [], "together": true, "said": "an hour" }
+    ]
+  }
+}

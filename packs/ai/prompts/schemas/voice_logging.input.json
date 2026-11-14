@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "voice_logging input: the day, the household's students, that day's planned blocks not done yet and the categories, as refs, and what the guardian said (typed, or heard on this Hearth)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["date", "students", "planned", "categories", "said"],
+  "properties": {
+    "date": { "type": "string", "maxLength": 40 },
+    "students": {
+      "type": "array",
+      "maxItems": 12,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["ref", "name"],
+        "properties": {
+          "ref": { "type": "string", "pattern": "^s[0-9]+$" },
+          "name": { "type": "string", "maxLength": 60 }
+        }
+      }
+    },
+    "planned": {
+      "type": "array",
+      "maxItems": 40,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["ref", "title", "students", "together", "minutes", "category"],
+        "properties": {
+          "ref": { "type": "string", "pattern": "^o[0-9]+$" },
+          "title": { "type": "string", "maxLength": 120 },
+          "students": { "type": "array", "maxItems": 12, "items": { "type": "string", "pattern": "^s[0-9]+$" } },
+          "together": { "type": "boolean" },
+          "minutes": { "type": "integer", "minimum": 1, "maximum": 600 },
+          "category": { "type": ["string", "null"], "pattern": "^g[0-9]+$" }
+        }
+      }
+    },
+    "categories": {
+      "type": "array",
+      "maxItems": 40,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["ref", "label", "kind"],
+        "properties": {
+          "ref": { "type": "string", "pattern": "^g[0-9]+$" },
+          "label": { "type": "string", "maxLength": 60 },
+          "kind": { "type": "string", "maxLength": 20 }
+        }
+      }
+    },
+    "said": { "type": "string", "maxLength": 4000 }
+  }
+}

@@ -8,6 +8,8 @@ use std::time::Duration;
 
 use hearth_core::ai::mock::{MockFactory, MockProvider};
 use hearth_core::ai::policy::{FeatureSetting, save_setting};
+use hearth_core::ai::speech::SpeechEngines;
+use hearth_core::ai::speech::mock::{FakeStt, FakeTts};
 use hearth_core::ai::types::ChatRequest;
 use hearth_core::ai::{DataClass, Locality};
 use hearth_core::auth::Actor;
@@ -24,6 +26,7 @@ pub(crate) const MODEL: &str = super::evals::MOCK_MODEL;
 /// Tables `AiKit::count` may count (what accepting a draft could touch, and the AI's own tables).
 const COUNTABLE: &[&str] = &[
     "ai_draft",
+    "attachment",
     "ai_call_log",
     "ai_cache",
     "lesson",
@@ -48,6 +51,18 @@ const COUNTABLE: &[&str] = &[
     "structure_node",
     "term",
 ];
+
+/// `fixtures/speech`: the spoken WAVs and what each says (`FakeStt::from_fixtures`).
+pub(crate) fn speech_fixtures() -> PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/speech")
+}
+
+/// A fixture recording as the browser sends it: base64 of its 16 kHz WAV.
+pub(crate) fn speech_b64(file: &str) -> String {
+    use base64::Engine;
+    let bytes = std::fs::read(speech_fixtures().join(file)).unwrap_or_else(|_| panic!("fixtures/speech/{file}"));
+    base64::engine::general_purpose::STANDARD.encode(bytes)
+}
 
 pub(crate) fn fixtures(key: &str) -> PathBuf {
     std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/ai/features").join(key)
@@ -111,6 +126,8 @@ pub(crate) struct AiKit {
     key: String,
     providers: Vec<String>,
     locality: Locality,
+    /// The fake speech-to-text engine, once `with_speech` or `with_stt` set one.
+    stt: Option<Arc<FakeStt>>,
 }
 
 impl AiKit {
@@ -127,9 +144,29 @@ impl AiKit {
         k.app.ai.set_prompts(dummy::library());
         let locality = if url.starts_with("https://") { Locality::Cloud } else { Locality::Local };
         let mock = Arc::new(MockProvider::new("mock", locality));
-        let mut a = AiKit { k, mock, key: key.into(), providers: vec![provider], locality };
+        let mut a = AiKit { k, mock, key: key.into(), providers: vec![provider], locality, stt: None };
         a.mock_with(|m| m);
         a
+    }
+
+    /// Speech engines that are always ready (S348): `FakeStt` answering by fixture recording
+    /// (`fixtures/speech/transcripts.json`) and `FakeTts`.
+    pub fn with_speech(self) -> Self {
+        self.with_stt(FakeStt::from_fixtures(&speech_fixtures()))
+    }
+
+    /// The same with this speech-to-text fake (a queued reply, a slow one).
+    pub fn with_stt(mut self, stt: FakeStt) -> Self {
+        let stt = Arc::new(stt);
+        let engines = SpeechEngines::fake(Some(stt.clone()), Some(Arc::new(FakeTts::new())));
+        self.k.app.ai.set_speech(Arc::new(engines));
+        self.stt = Some(stt);
+        self
+    }
+
+    /// The fake speech-to-text engine (`with_speech` first).
+    pub fn stt(&self) -> &FakeStt {
+        self.stt.as_deref().expect("with_speech() first")
     }
 
     /// Replace the mock (it still reads this feature's fixtures): `a.mock_with(|m| m.on(..))`.

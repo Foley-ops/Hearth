@@ -799,7 +799,10 @@
     "rubric": "Rubric",
     "readAnswersAI": "Read answers from photos (AI)",
     "transcribeAI": "Transcribe (AI)",
-    "misconceptionsAI": "Look for a pattern (AI)"
+    "misconceptionsAI": "Look for a pattern (AI)",
+    "recordingUnreadable": "This browser can't read this recording. Try Hearth in Chrome, Edge or Firefox, or on the computer Hearth runs on.",
+    "recordingTooLong": "Hearth transcribes recordings up to {minutes} minutes long.",
+    "recordingEmpty": "The recording is empty."
   },
   "kiosk": {
     "title": "Leaving the student window",
@@ -975,7 +978,8 @@
     "actLook": "Look",
     "digest": "This week's digest",
     "digestRead": "Read it in the drafts inbox",
-    "digestAI": "Write the digest now (AI)"
+    "digestAI": "Write the digest now (AI)",
+    "voiceLog": "Log by voice (AI)"
   },
   "capture": {
     "title": "Add a note or photo",
@@ -1772,7 +1776,8 @@
       "runsSpeech": "Local · whisper.cpp"
     },
     "features": {
-      "dataNeverLeaves": "Recordings and text stay on this Hearth"
+      "dataNeverLeaves": "Recordings and text stay on this Hearth",
+      "dataSaid": "What you said, as text (recordings stay here)"
     }
   },
   "drafts": {
@@ -1811,7 +1816,8 @@
       "score_in_comment": "Check for scores",
       "photo_skipped": "A photo was skipped",
       "pages_out_of_order": "Check pages",
-      "rhythm_overlap": "Check overlaps"
+      "rhythm_overlap": "Check overlaps",
+      "minutes_not_heard": "Check minutes"
     },
     "charts": "Charts",
     "changes": "Schedule changes: {n}",
@@ -1862,7 +1868,15 @@
     "page": "p. {from}",
     "pages": "pp. {from}–{to}",
     "rhythmBlocks": "Blocks in this rhythm: {n}",
-    "rhythmApply": "Accepting saves it under Day rhythms. Apply it from the week planner when you're ready."
+    "rhythmApply": "Accepting saves it under Day rhythms. Apply it from the week planner when you're ready.",
+    "markDone": "Mark done: {title}",
+    "logDone": "Log as done: {title} · {minutes} min",
+    "lengthAsSaid": "Change {title} to {said} min, as you said",
+    "lengthDiffers": "You said {said} min; the plan had {planned}.",
+    "countsAttendance": "Counts toward attendance",
+    "startPlaceholder": "Time is a placeholder",
+    "heard": "You said: “{text}”",
+    "notLogged": "Hearth couldn't tell how long these took: {list}. Add them by hand."
   },
   "aiLog": {
     "title": "AI log",
@@ -1956,5 +1970,21 @@
   },
   "readAloud": {
     "stop": "Stop reading"
+  },
+  "voiceLog": {
+    "title": "What did you do today?",
+    "body": "Say or type what you did, like “30 minutes of fractions and a nature walk for an hour.” Hearth suggests done blocks for you to accept.",
+    "day": "Day",
+    "today": "Today",
+    "record": "Record",
+    "stop": "Stop",
+    "again": "Record again",
+    "recorded": "Recorded {seconds} s",
+    "orType": "Or type it",
+    "type": "Type what you did",
+    "go": "Make drafts",
+    "noPrivate": "Say what you did and for how long, not grades, health or behavior notes.",
+    "local": "Your recording is turned into text on this Hearth and deleted. Only the words go to the AI model.",
+    "tooLong": "Keep it under 2 minutes."
   }
 }

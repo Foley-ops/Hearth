@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "voice_logging output: the activities the guardian said were done, each pointing at a planned block or a category by ref, with the words said about time copied (minutes come from code)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["activities"],
+  "properties": {
+    "activities": {
+      "type": "array",
+      "maxItems": 12,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["title", "block", "category", "students", "together", "said"],
+        "properties": {
+          "title": { "type": "string", "minLength": 1, "maxLength": 80 },
+          "block": { "type": ["string", "null"], "pattern": "^o[0-9]+$" },
+          "category": { "type": ["string", "null"], "pattern": "^g[0-9]+$" },
+          "students": { "type": "array", "maxItems": 12, "items": { "type": "string", "pattern": "^s[0-9]+$" } },
+          "together": { "type": "boolean" },
+          "said": { "type": ["string", "null"], "maxLength": 40 }
+        }
+      }
+    }
+  }
+}

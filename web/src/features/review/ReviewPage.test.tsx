@@ -393,3 +393,109 @@ test('look for a pattern (AI): asks for this submission; the answers and grade a
   expect(calls.some((c) => /^(submission|grade|comment)\.(save|set|add|return|record)/.test(c.command))).toBe(false);
   expect(await axeViolations(container)).toEqual([]);
 });
+
+// S348: narration transcription under each recording of turned-in work.
+const narrationOn = {
+  'ai.features': {
+    features: [{ key: 'narration_transcription', label: 'Narration transcription', listen: true }],
+    inbox: true,
+  },
+  'ai.run': { runId: 'run5' },
+  'ai.run.poll': {
+    seq: 1,
+    done: true,
+    result: { draftIds: ['d5'], summary: 'Transcription: Section 4.3 (recording 1)', status: 'pending' },
+    error: null,
+  },
+};
+
+/** Web Audio that decodes anything to `seconds` of sound, or fails to decode. */
+function stubAudio(seconds: number | 'unreadable') {
+  const rate = 48_000;
+  const n = seconds === 'unreadable' ? 0 : Math.round(seconds * rate);
+  const decoded = { length: n, duration: n / rate, sampleRate: rate, getChannelData: () => new Float32Array(n) };
+  class Ctx {
+    decodeAudioData() {
+      return seconds === 'unreadable' ? Promise.reject(new Error('EncodingError')) : Promise.resolve(decoded);
+    }
+    close() {
+      return Promise.resolve();
+    }
+  }
+  class Offline {
+    destination = {};
+    length: number;
+    constructor(_c: number, length: number) {
+      this.length = length;
+    }
+    createBufferSource() {
+      return { buffer: null, connect() {}, start() {} };
+    }
+    startRendering() {
+      return Promise.resolve({ getChannelData: () => new Float32Array(this.length).fill(0.25) });
+    }
+  }
+  vi.stubGlobal('AudioContext', Ctx);
+  vi.stubGlobal('OfflineAudioContext', Offline);
+  const fetchMock = vi.fn().mockResolvedValue(new Response(new Blob(['webm bytes'], { type: 'audio/webm' })));
+  vi.stubGlobal('fetch', fetchMock);
+  return fetchMock;
+}
+
+test('transcribe a recording (AI): only under recordings of turned-in work, and only when on', async () => {
+  const cases: [string, Record<string, unknown>, number][] = [
+    ['off', { 'ai.features': { features: [], inbox: true }, 'submission.get': detail }, 0],
+    ['not turned in', { ...narrationOn, 'submission.get': { ...detail, status: 'draft' } }, 0],
+    ['on', { ...narrationOn, 'submission.get': detail }, 1],
+  ];
+  for (const [why, mocks, n] of cases) {
+    signedInGuardian({ ...reviewMocks, 'attachment.list': pages, ...mocks });
+    const view = renderRoutes(routes, '/review/sub1');
+    expect(await screen.findByRole('heading', { name: 'Section 4.3' })).toBeInTheDocument();
+    await screen.findByLabelText('narration.webm');
+    if (n > 0) await screen.findAllByRole('button', { name: 'Transcribe (AI)' });
+    expect(screen.queryAllByRole('button', { name: 'Transcribe (AI)' }), why).toHaveLength(n);
+    view.unmount();
+  }
+  vi.unstubAllGlobals();
+});
+
+test('transcribe a recording (AI): fetches the recording, converts it and asks with it', async () => {
+  const fetchMock = stubAudio(2);
+  const calls = signedInGuardian({
+    ...reviewMocks,
+    ...narrationOn,
+    'submission.get': detail,
+    'attachment.list': pages,
+  });
+  const { container } = renderRoutes(routes, '/review/sub1');
+  fireEvent.click(await screen.findByRole('button', { name: 'Transcribe (AI)' }));
+  await waitFor(() => expect(calls.some((c) => c.command === 'ai.run')).toBe(true));
+  expect(fetchMock).toHaveBeenCalledWith('/api/attachment/f4', { credentials: 'same-origin' });
+  const run = calls.find((c) => c.command === 'ai.run')!;
+  expect(run.payload.feature).toBe('narration_transcription');
+  expect(Object.keys(run.payload.input).sort()).toEqual(['attachmentId', 'audio']);
+  expect(run.payload.input.attachmentId).toBe('f4');
+  // 2 s at 16 kHz: a 44-byte header and 64,000 bytes of samples, as base64.
+  const wav = atob(run.payload.input.audio);
+  expect(wav.slice(0, 4)).toBe('RIFF');
+  expect(wav.length).toBe(44 + 64_000);
+  expect(await screen.findByText(/Draft ready: Transcription: Section 4\.3 \(recording 1\)/)).toBeInTheDocument();
+  expect(await axeViolations(container)).toEqual([]);
+  vi.unstubAllGlobals();
+});
+
+test('transcribe a recording (AI): a recording this browser cannot read shows why, and nothing is asked', async () => {
+  stubAudio('unreadable');
+  const calls = signedInGuardian({
+    ...reviewMocks,
+    ...narrationOn,
+    'submission.get': detail,
+    'attachment.list': pages,
+  });
+  renderRoutes(routes, '/review/sub1');
+  fireEvent.click(await screen.findByRole('button', { name: 'Transcribe (AI)' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent("This browser can't read this recording");
+  expect(calls.some((c) => c.command === 'ai.run')).toBe(false);
+  vi.unstubAllGlobals();
+});

@@ -7,3 +7,4 @@ fixtures/feeds/* -text
 *.sqlite binary
 *.wav binary
 fixtures/speech/*.bin binary
+*.webm binary

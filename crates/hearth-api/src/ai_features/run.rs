@@ -11,36 +11,44 @@ use hearth_core::ai::gateway::{self, AiCall, AiResult, OutputSpec, PromptInput};
 use hearth_core::ai::policy::{self, Denial, Requester};
 use hearth_core::ai::pseudo::leftover_label;
 use hearth_core::ai::runs::RunSink;
+use hearth_core::ai::speech::run::NOT_SET_UP;
+use hearth_core::ai::speech::{Heard, SttCall};
 use hearth_core::ai::types::{Message, Part, Role};
 use hearth_core::auth::Actor;
 use hearth_core::{CoreError, CoreResult, drafts};
 use serde_json::{Map, Value, json};
 
-use super::{AiFeature, Context, audience_allows, evidence, lookup, tools};
+use super::{AiFeature, Context, SpeechAudio, audience_allows, evidence, lookup, tools};
 use crate::Ctx;
 use crate::commands::proposals::{self, INBOX, Origin, Proposal};
 
 /// A feature ready to send: its call and the context its answer is mapped with.
 pub struct Prepared {
     pub feature: &'static dyn AiFeature,
-    pub call: AiCall,
+    /// `None` when a recording must be heard first (the prompt needs the words), or when the
+    /// feature asks no model (its answer is the speech engine's alone).
+    pub call: Option<AiCall>,
     pub context: Context,
+    /// The recording to hear first, taken out of the context (it is never kept with it).
+    pub audio: Option<SpeechAudio>,
 }
 
 /// Everything checked before a model is called, in this order: a known feature, the audience
-/// (before anything is read), a shipped template, the feature switched on (a refusal is logged),
-/// then the context, which is never D3. `deadline`: `None` for UI runs (Stop cancels them).
+/// (before anything is read), a shipped template (an engine-only feature needs none), the feature
+/// switched on (a refusal is logged), then the context, which is never D3, and, for a recording, a
+/// speech engine that can hear it (a refusal is logged). `deadline`: `None` for UI runs (Stop
+/// cancels them).
 pub async fn prepare(ctx: &Ctx, key: &str, input: Value, deadline: Option<Instant>) -> CoreResult<Prepared> {
     let f = lookup(key).ok_or_else(|| CoreError::invalid("feature", "Unknown AI feature"))?;
     let spec = f.spec();
     let actor = ctx.actor()?.clone();
     audience_allows(&actor, spec)?;
-    if ctx.app.ai.prompt_tag(f.template()).is_none() {
+    if f.asks_model() && ctx.app.ai.prompt_tag(f.template()).is_none() {
         return Err(CoreError::invalid("feature", "This AI feature isn't available yet"));
     }
     let setting = policy::load_setting(ctx.pool(), &actor.household_id, spec.key).await?;
+    let who = Requester::User(actor.clone()).log_actor();
     if !setting.enabled {
-        let who = Requester::User(actor.clone()).log_actor();
         ctx.app.ai.record_refusal(&actor.household_id, who, spec.key, spec.class, Denial::FeatureOff.outcome()).await?;
         return Err(Denial::FeatureOff.into_core(&gateway::label(&FeatureRef::Spec(spec))));
     }
@@ -51,11 +59,37 @@ pub async fn prepare(ctx: &Ctx, key: &str, input: Value, deadline: Option<Instan
     if !context.images.is_empty() && !spec.needs.contains(&hearth_core::ai::Cap::Images) {
         return Err(CoreError::Internal("Only a feature that needs images may send photos".into()));
     }
-    // The photos go with the call only; the context kept for the answer doesn't hold them.
+    if context.audio.is_some() && !f.listens() {
+        return Err(CoreError::Internal("Only a feature that listens may send a recording".into()));
+    }
+    if context.audio.is_none() && !f.asks_model() {
+        return Err(CoreError::Internal("A feature that asks no model needs a recording".into()));
+    }
+    // A run that can only fail is never started (the gateway checks again, after its policy).
+    if context.audio.is_some() && ctx.app.ai.speech().stt_for(ctx.pool(), &actor.household_id).await.is_none() {
+        let class = context.class.max(spec.class);
+        ctx.app.ai.record_refusal(&actor.household_id, who, spec.key, class, "denied_no_speech").await?;
+        return Err(CoreError::Unavailable(NOT_SET_UP.into()));
+    }
+    // The photos and the recording go with the call only; the context kept for the answer holds
+    // neither.
     let images = std::mem::take(&mut context.images);
-    let call = AiCall {
-        requester: Requester::User(actor),
-        feature: FeatureRef::Spec(spec),
+    let audio = context.audio.take();
+    let call = (audio.is_none() && f.asks_model()).then(|| call_for(f, &actor, &context, images, deadline));
+    Ok(Prepared { feature: f, call, context, audio })
+}
+
+/// The model call for a feature's prompt (built after hearing, for a speech feature).
+fn call_for(
+    f: &'static dyn AiFeature,
+    actor: &Actor,
+    context: &Context,
+    images: Vec<Part>,
+    deadline: Option<Instant>,
+) -> AiCall {
+    AiCall {
+        requester: Requester::User(actor.clone()),
+        feature: FeatureRef::Spec(f.spec()),
         class: context.class,
         subjects: context.subjects.clone(),
         prompt: PromptInput::Template {
@@ -73,27 +107,81 @@ pub async fn prepare(ctx: &Ctx, key: &str, input: Value, deadline: Option<Instan
         // Every feature answers in JSON, which never streams (ADR-114).
         stream: false,
         restore: true,
+    }
+}
+
+/// What an engine-only feature's run answers: the words heard, as a model's output would be.
+fn engine_result(h: Heard) -> AiResult {
+    AiResult {
+        output: json!({ "text": h.transcript.text }),
+        tool_calls: vec![],
+        provenance: h.provenance,
+        cached: false,
+        repaired: false,
+    }
+}
+
+/// Hear the recording on this machine (the gateway's policy, the engine and one AI log row, on the
+/// run's sink so Stop cancels it), then hand the words to the feature. `Some`: the feature asks no
+/// model, and this is its answer.
+async fn hear(
+    ctx: &Ctx,
+    f: &'static dyn AiFeature,
+    c: &mut Context,
+    audio: SpeechAudio,
+    sink: Option<&RunSink>,
+) -> CoreResult<Option<AiResult>> {
+    let call = SttCall {
+        requester: Requester::User(ctx.actor()?.clone()),
+        feature: f.spec(),
+        class: c.class,
+        subjects: c.subjects.clone(),
+        audio: audio.pcm,
+        options: audio.options,
+        deadline: None,
     };
-    Ok(Prepared { feature: f, call, context })
+    let heard = ctx.app.ai.transcribe(call, sink).await?;
+    f.heard(c, &heard)?;
+    Ok((!f.asks_model()).then(|| engine_result(heard)))
 }
 
 /// `ai.run`: start a feature in the background; the UI follows it with `ai.run.poll`. Errors
 /// found before the model is called come back from here, not through the run.
 pub async fn start(ctx: Ctx, key: &str, input: Value) -> CoreResult<String> {
-    let Prepared { feature, call, mut context } = prepare(&ctx, key, input, None).await?;
+    let Prepared { feature, call, mut context, audio } = prepare(&ctx, key, input, None).await?;
     let gw = ctx.app.ai.clone();
-    // Tool turns resend the call, so a feature with tools keeps a copy.
-    let again = (!feature.tools().is_empty()).then(|| call.clone());
-    gw.start_with_sink(call, move |res, sink| async move {
+    if let Some(call) = call {
+        // Tool turns resend the call, so a feature with tools keeps a copy.
+        let again = (!feature.tools().is_empty()).then(|| call.clone());
+        return gw.start_with_sink(call, move |res, sink| async move {
+            let res = follow_tools(&ctx, feature, &mut context, Some(&sink), again, res).await?;
+            finish(&ctx, feature, &context, res).await
+        });
+    }
+    // A speech feature: hear first, then (if it asks one) the model, all in one run.
+    let actor = ctx.actor()?.clone();
+    gw.start_task(&actor, move |sink| async move {
+        if let Some(a) = audio
+            && let Some(res) = hear(&ctx, feature, &mut context, a, Some(&sink)).await?
+        {
+            return finish(&ctx, feature, &context, res).await;
+        }
+        let call = call_for(feature, ctx.actor()?, &context, vec![], None);
+        let again = (!feature.tools().is_empty()).then(|| call.clone());
+        let res = ctx.app.ai.call(call, Some(&sink)).await?;
         let res = follow_tools(&ctx, feature, &mut context, Some(&sink), again, res).await?;
         finish(&ctx, feature, &context, res).await
     })
 }
 
-/// Run a feature to the end, with the gateway's usual timeout (scheduled runs and evals).
+/// Run a feature to the end, with the gateway's usual timeout (scheduled runs and evals). A
+/// recording is heard only in a run the UI follows (`start`): evals use typed words.
 pub async fn run_now(ctx: &Ctx, key: &str, input: Value) -> CoreResult<Value> {
     let deadline = Some(Instant::now() + gateway::DEFAULT_TIMEOUT);
-    let Prepared { feature, call, mut context } = prepare(ctx, key, input, deadline).await?;
+    let Prepared { feature, call, mut context, .. } = prepare(ctx, key, input, deadline).await?;
+    let Some(call) = call else {
+        return Err(CoreError::Internal("A recording is heard only in a run the UI follows".into()));
+    };
     let again = (!feature.tools().is_empty()).then(|| call.clone());
     let res = ctx.app.ai.call(call, None).await?;
     let res = follow_tools(ctx, feature, &mut context, None, again, res).await?;
@@ -326,22 +414,34 @@ pub async fn finish(ctx: &Ctx, f: &'static dyn AiFeature, c: &Context, res: AiRe
 }
 
 /// `ai.features`: the features this person may run right now (shipped, on, for their role, and
-/// some model of the household can serve it). Students never reach this (`MinRole::Adult`).
+/// some model of the household can serve it). Students never reach this (`MinRole::Adult`). An
+/// engine-only feature needs no model but a ready speech engine; every feature that listens says
+/// whether it can hear now (`listen`), so the UI offers the mic only where it works.
 pub async fn available(ctx: &Ctx) -> CoreResult<Value> {
     let actor = ctx.actor()?.clone();
     let routes = hearth_core::ai::router::load_routes(ctx.pool(), &actor.household_id).await?;
+    let stt_ready = ctx.app.ai.speech().stt_for(ctx.pool(), &actor.household_id).await.is_some();
     let mut out = vec![];
     for f in super::all() {
         let spec = f.spec();
-        if audience_allows(&actor, spec).is_err() || ctx.app.ai.prompt_tag(f.template()).is_none() {
+        let shipped = !f.asks_model() || ctx.app.ai.prompt_tag(f.template()).is_some();
+        if audience_allows(&actor, spec).is_err() || !shipped {
             continue;
         }
         // An unprobed model counts: the gateway checks it on first use.
-        let servable = routes.iter().any(|r| r.caps.as_ref().is_none_or(|c| c.missing(spec.needs).is_empty()));
+        let servable = if f.asks_model() {
+            routes.iter().any(|r| r.caps.as_ref().is_none_or(|c| c.missing(spec.needs).is_empty()))
+        } else {
+            stt_ready
+        };
         if !servable || !policy::load_setting(ctx.pool(), &actor.household_id, spec.key).await?.enabled {
             continue;
         }
-        out.push(json!({ "key": spec.key, "label": gateway::label(&FeatureRef::Spec(spec)) }));
+        let mut row = json!({ "key": spec.key, "label": gateway::label(&FeatureRef::Spec(spec)) });
+        if f.listens() {
+            row["listen"] = json!(stt_ready);
+        }
+        out.push(row);
     }
     Ok(json!({ "features": out, "inbox": actor.is_guardian() }))
 }

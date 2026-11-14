@@ -9,6 +9,7 @@ import { t } from '../../i18n';
 import { timeRange } from '../../lib/time';
 import { DigestCard } from './DigestCard';
 import { QuickCapture } from './QuickCapture';
+import { VoiceLog } from './VoiceLog';
 import './today.css';
 
 interface Slot {
@@ -160,6 +161,7 @@ export function TodayPage() {
         </div>
         <div className="row wrap">
           <Button onClick={() => navigate('/books?tab=reading')}>{t('today.logReading')}</Button>
+          <VoiceLog today={s.date} />
           <Button onClick={() => setCapture(true)}>{t('today.addNote')}</Button>
           <Link className="btn btn-primary" to="/week">
             {t('today.openWeek')}

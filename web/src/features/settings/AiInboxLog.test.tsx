@@ -1044,3 +1044,102 @@ test('inbox: a draft heard by a speech engine says it was made on this Hearth (S
     await screen.findByText(/On this computer · whisper\.cpp on this Hearth · ggml-base\.en\.bin/),
   ).toBeInTheDocument();
 });
+
+test('inbox: a voice log says what each draft does, what was heard and what counts (S348)', async () => {
+  const group = { groupId: 'g1', of: 3, summary: 'Voice log · Saturday, November 14' };
+  const calls = signedInGuardian({
+    'draft.list': [
+      draft({
+        id: 'v1',
+        featureKey: 'voice_logging',
+        targetType: 'schedule',
+        targetId: 'b1',
+        promptVersion: 'voice_logging@1',
+        payload: {
+          op: 'status',
+          data: { blockId: 'b1', occurrenceStart: '2026-11-14T14:00:00Z', status: 'done' },
+          meta: {
+            ...group,
+            part: 1,
+            title: 'Math',
+            planned: 45,
+            said: 30,
+            note: 'lengthDiffers',
+            counts: true,
+            heard: 'We did thirty minutes of fractions and an hour nature walk.',
+            unclear: ['Baking'],
+          },
+        },
+      }),
+      draft({
+        id: 'v2',
+        featureKey: 'voice_logging',
+        targetType: 'schedule',
+        targetId: 'b1',
+        promptVersion: 'voice_logging@1',
+        payload: {
+          op: 'move',
+          data: {
+            blockId: 'b1',
+            occurrenceStart: '2026-11-14T14:00:00Z',
+            newStart: '2026-11-14T14:00:00Z',
+            newDuration: 30,
+          },
+          meta: {
+            ...group,
+            part: 2,
+            title: 'Math',
+            said: 30,
+            planned: 45,
+            lengthOnly: true,
+            before: { title: 'Math', start: '2026-11-14T14:00:00Z' },
+          },
+        },
+      }),
+      draft({
+        id: 'v3',
+        featureKey: 'voice_logging',
+        targetType: 'schedule',
+        promptVersion: 'voice_logging@1',
+        payload: {
+          op: 'log',
+          data: {
+            title: 'Nature walk',
+            categoryId: 'c1',
+            startAt: '2026-11-14T18:00:00Z',
+            durationMin: 60,
+            together: true,
+          },
+          meta: {
+            ...group,
+            part: 3,
+            title: 'Nature walk',
+            minutes: 60,
+            counts: false,
+            startIsPlaceholder: true,
+            warnings: ['minutes_not_heard'],
+          },
+        },
+      }),
+    ],
+    'draft.accept': { ok: true },
+  });
+  const { container } = renderAt(<DraftsInbox names={{ ...names, features: { voice_logging: 'Voice logging' } }} />);
+  expect(await screen.findByText('Voice log · Saturday, November 14')).toBeInTheDocument();
+  expect(screen.getByText('Mark done: Math')).toBeInTheDocument();
+  expect(screen.getByText('You said 30 min; the plan had 45.')).toBeInTheDocument();
+  expect(screen.getByText('Change Math to 30 min, as you said')).toBeInTheDocument();
+  expect(screen.getByText('Log as done: Nature walk · 60 min')).toBeInTheDocument();
+  expect(
+    screen.getByText('You said: “We did thirty minutes of fractions and an hour nature walk.”'),
+  ).toBeInTheDocument();
+  expect(screen.getByText("Hearth couldn't tell how long these took: Baking. Add them by hand.")).toBeInTheDocument();
+  expect(screen.getAllByText('Counts toward attendance')).toHaveLength(1);
+  expect(screen.getByText('Time is a placeholder')).toBeInTheDocument();
+  expect(screen.getByText('Check minutes')).toBeInTheDocument();
+  // The heard words show once, on the group's first draft.
+  expect(screen.getAllByText(/You said: “/)).toHaveLength(1);
+  fireEvent.click(screen.getAllByRole('button', { name: 'Accept: Voice logging' })[0]);
+  await waitFor(() => expect(calls.some((c) => c.command === 'draft.accept')).toBe(true));
+  expect(await axeViolations(container)).toEqual([]);
+});

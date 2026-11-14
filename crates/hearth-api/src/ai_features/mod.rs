@@ -42,6 +42,7 @@ use std::collections::BTreeMap;
 
 use async_trait::async_trait;
 use hearth_core::ai::features::{Audience, FeatureSpec};
+use hearth_core::ai::speech::{Heard, Pcm16k, SttOptions};
 use hearth_core::ai::types::Part;
 use hearth_core::ai::{Cap, DataClass, Tier};
 use hearth_core::auth::Actor;
@@ -52,6 +53,7 @@ use crate::Ctx;
 use crate::commands::proposals::Proposal;
 
 pub mod ask_hearth;
+pub mod audio;
 pub mod catch_up_plan;
 pub mod chapter_prompts;
 pub mod common;
@@ -69,6 +71,7 @@ pub mod mastery_review;
 pub mod materials;
 pub mod message_draft;
 pub mod misconceptions;
+pub mod narration_transcription;
 pub mod outing_plan;
 pub mod overnight;
 pub mod photo_answers;
@@ -86,6 +89,7 @@ pub mod rubric;
 pub mod run;
 pub mod spaced_review;
 pub mod spacing;
+pub mod spoken;
 pub mod struggle_playbook;
 pub mod syllabus;
 pub mod text_transform;
@@ -93,6 +97,7 @@ pub mod toc_to_structure;
 pub mod tools;
 pub mod unit_study;
 pub mod vocabulary;
+pub mod voice_logging;
 pub mod week_plan;
 pub mod weekly_digest;
 pub mod word_problems;
@@ -167,6 +172,27 @@ pub trait AiFeature: Send + Sync + 'static {
         &[]
     }
 
+    /// Speech features (S348, ADR-148): the request may carry a recording (16 kHz WAV, checked by
+    /// [`audio::from_base64`]), which the gateway's speech-to-text turns into text on this machine,
+    /// inside the run, before any model is asked. `context()` puts it in [`Context::audio`]. Every
+    /// feature that listens is in `features::LISTENS`.
+    fn listens(&self) -> bool {
+        false
+    }
+
+    /// The words heard → the prompt (a feature that asks a model) or `keep` (one that doesn't).
+    /// An `Err` ends the run with that error; nothing is stored.
+    fn heard(&self, _c: &mut Context, _h: &Heard) -> CoreResult<()> {
+        Ok(())
+    }
+
+    /// False when the answer is the speech engine's alone (narration transcription,
+    /// `features::ENGINE_ONLY`): no template ships, no chat model is called, and `drafts()` gets
+    /// `{"text": <the words heard>}`.
+    fn asks_model(&self) -> bool {
+        true
+    }
+
     /// Runs on its own (the S317 digest), and the requests for one run. `period` is the
     /// household-local date the run is due, so a run never depends on the wall clock.
     fn schedule(&self) -> Option<Schedule> {
@@ -196,11 +222,21 @@ pub struct Context {
     /// Photos sent with the prompt, before its text (`Part::Image`, checked by [`images`]); only
     /// for features that need `Cap::Images`. Sent once: the context kept for `drafts()` drops them.
     pub images: Vec<Part>,
+    /// A recording to transcribe first, on this machine (speech features, S348). Taken out like
+    /// `images`: the context kept for `drafts()` never holds it, and it is never stored.
+    pub audio: Option<SpeechAudio>,
+}
+
+/// A checked recording and how to hear it (the vocabulary stays on this machine).
+#[derive(Debug, Clone)]
+pub struct SpeechAudio {
+    pub pcm: Pcm16k,
+    pub options: SttOptions,
 }
 
 impl Context {
     pub fn new(prompt: Value, class: DataClass, subjects: Vec<String>, refs: Refs) -> Context {
-        Context { prompt, class, subjects, refs, keep: Value::Null, images: vec![] }
+        Context { prompt, class, subjects, refs, keep: Value::Null, images: vec![], audio: None }
     }
 
     pub fn with_images(mut self, images: Vec<Part>) -> Context {
@@ -210,6 +246,11 @@ impl Context {
 
     pub fn with_keep(mut self, keep: Value) -> Context {
         self.keep = keep;
+        self
+    }
+
+    pub fn with_audio(mut self, audio: SpeechAudio) -> Context {
+        self.audio = Some(audio);
         self
     }
 }
@@ -315,43 +356,45 @@ pub const TEXT_FALLBACK: &[&str] = &["weekly_digest", "flag_explainer", "leveled
 
 /// Every feature Hearth ships, one line per Phase 24 step.
 pub static CATALOG: &[&'static dyn AiFeature] = &[
-    &weekly_digest::WeeklyDigest,             // S317
-    &flag_explainer::FlagExplainer,           // S318
-    &struggle_playbook::StrugglePlaybook,     // S319
-    &mastery_review::MasteryReview,           // S320
-    &placement_explainer::PlacementExplainer, // S345 (drift: AI_INTEGRATION §5.4)
-    &syllabus::Syllabus,                      // S321
-    &week_plan::WeekPlan,                     // S322
-    &catch_up_plan::CatchUpPlan,              // S323
-    &project_plan::ProjectPlan,               // S324
-    &unit_study::UnitStudy,                   // S325
-    &outing_plan::OutingPlan,                 // S326
-    &rhythm_helper::RhythmHelper,             // S345 (drift: AI_INTEGRATION §5.1)
-    &practice_set::PracticeSet,               // S327
-    &spaced_review::SpacedReview,             // S328
-    &chapter_prompts::ComprehensionQuestions, // S329
-    &chapter_prompts::NarrationPrompts,       // S329
-    &rubric::Rubric,                          // S330
-    &text_transform::LeveledText,             // S331
-    &text_transform::DecodableText,           // S331
-    &vocabulary::Vocabulary,                  // S332
-    &word_problems::WordProblems,             // S333
-    &worksheet::Worksheet,                    // S333
-    &writing_feedback::WritingFeedback,       // S334
-    &photo_answers::PhotoAnswers,             // S335
-    &handwriting::Handwriting,                // S336
-    &misconceptions::Misconceptions,          // S337
-    &message_draft::MessageDraft,             // S338
-    &compliance_letter::ComplianceLetter,     // S338
-    &coop_agenda::CoopAgenda,                 // S338
-    &report_comments::ReportComments,         // S339
-    &portfolio_narrative::PortfolioNarrative, // S339
-    &course_descriptions::CourseDescriptions, // S339
-    &ask_hearth::AskHearth,                   // S340
-    &compliance_qa::ComplianceQa,             // S341
-    &research_explainer::ResearchExplainer,   // S341
-    &resource_finder::ResourceFinder,         // S342
-    &toc_to_structure::TocToStructure,        // S343
+    &weekly_digest::WeeklyDigest,                     // S317
+    &flag_explainer::FlagExplainer,                   // S318
+    &struggle_playbook::StrugglePlaybook,             // S319
+    &mastery_review::MasteryReview,                   // S320
+    &placement_explainer::PlacementExplainer,         // S345 (drift: AI_INTEGRATION §5.4)
+    &syllabus::Syllabus,                              // S321
+    &week_plan::WeekPlan,                             // S322
+    &catch_up_plan::CatchUpPlan,                      // S323
+    &project_plan::ProjectPlan,                       // S324
+    &unit_study::UnitStudy,                           // S325
+    &outing_plan::OutingPlan,                         // S326
+    &rhythm_helper::RhythmHelper,                     // S345 (drift: AI_INTEGRATION §5.1)
+    &practice_set::PracticeSet,                       // S327
+    &spaced_review::SpacedReview,                     // S328
+    &chapter_prompts::ComprehensionQuestions,         // S329
+    &chapter_prompts::NarrationPrompts,               // S329
+    &rubric::Rubric,                                  // S330
+    &text_transform::LeveledText,                     // S331
+    &text_transform::DecodableText,                   // S331
+    &vocabulary::Vocabulary,                          // S332
+    &word_problems::WordProblems,                     // S333
+    &worksheet::Worksheet,                            // S333
+    &writing_feedback::WritingFeedback,               // S334
+    &photo_answers::PhotoAnswers,                     // S335
+    &handwriting::Handwriting,                        // S336
+    &misconceptions::Misconceptions,                  // S337
+    &message_draft::MessageDraft,                     // S338
+    &compliance_letter::ComplianceLetter,             // S338
+    &coop_agenda::CoopAgenda,                         // S338
+    &report_comments::ReportComments,                 // S339
+    &portfolio_narrative::PortfolioNarrative,         // S339
+    &course_descriptions::CourseDescriptions,         // S339
+    &ask_hearth::AskHearth,                           // S340
+    &compliance_qa::ComplianceQa,                     // S341
+    &research_explainer::ResearchExplainer,           // S341
+    &resource_finder::ResourceFinder,                 // S342
+    &toc_to_structure::TocToStructure,                // S343
+    &narration_transcription::NarrationTranscription, // S348
+    &voice_logging::VoiceLogging,                     // S348
 ];
 
 #[cfg(test)]

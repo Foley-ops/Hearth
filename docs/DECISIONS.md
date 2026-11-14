@@ -1402,3 +1402,37 @@ Decision:
   - caching spoken text.
 
 Reason: AI_INTEGRATION §4.3 (Kokoro), §5.7 (read-aloud and word help) and §5.8 (accessibility); IDEA_ADDENDUM 11, 13 and 14; CLAUDE.md (local-first, no feature requires a phone, anything needing a person goes behind config); BUILD_PLAN_2 S347 (Kokoro behind a `Tts` trait, browser speech synthesis fallback).
+
+## ADR-148: Narration transcription and voice logging: engine-only features in the S316 framework; done blocks through `schedule.setStatus` and the new `schedule.logDone`
+Date: 2026-11-14
+Decision:
+- **Framework.**
+  - `AiFeature` gains `listens()`, `heard()` and `asks_model()`, and `Context` gains `audio` (`SpeechAudio { pcm, options }`), taken out like `images`, so the context kept for the answer never holds it.
+  - A listening feature's recording is checked in code first (`ai_features::audio::from_base64`: a base64 length cap, a readable 16-bit PCM WAV, not empty, at most 5 minutes for a narration or 2 for a voice log, not silent). It is transcribed inside the run (`Gateway::start_task`), on the run's sink, so Stop cancels it. The words then either become the answer (`asks_model() == false`) or go into the prompt, and the model call is built only then (`Prepared.call` is `None` whenever audio is present). `run_now` (evals, scheduled runs) refuses a recording; evals use typed words.
+  - `prepare` checks a speech engine is ready before starting a run that can only fail (logged `denied_no_speech`); the gateway checks again after its policy.
+  - Engine-only features (`features::ENGINE_ONLY`) have no template. They count as shipped, and `ai.features` offers them when the speech engine is ready, even with no chat model. Every listening feature's row says whether it can hear now (`listen`), so the UI shows the mic only where it works.
+  - `narration_transcription` and `voice_logging` move from the vision tier to small: "V" in §5.3 and §5.6 meant a speech model, and tier only orders chat models. `voice_logging` is registered `uncached`: its start times follow the clock, and the cache would keep a model answer made from the guardian's own words.
+- **Narration transcription.**
+  - Accepts one recording of turned-in work (`submission`, not a draft) or of a reading entry (any status: the story card records while reading). Never a note's (sensitive), textbook's or assessment's file; a photo is "not a recording".
+  - The server can't decode the stored WebM/Opus or MP4/AAC, so the guardian's or co-teacher's browser converts the attachment it already plays and sends the 16 kHz WAV with the request. That audio is trusted like the rest of an adult's request; the draft's `audioSha256` (of the 16 kHz samples) names exactly what was heard. The engine's vocabulary (the student's first name, the course or the book and author) stays on this machine.
+  - The words become one pending `documents` draft of kind `transcription` (as handwriting, ADR-135), titled by code, with paragraphs split by code at pauses of 1.5 s or more, and `meta {seconds, engine}`. No chat model sees it. Nothing heard is the run's error, not an empty draft.
+  - Accepting it writes nothing. Nothing about the child's work changes.
+- **Voice logging.**
+  - Takes a recording (2 minutes at most) or typed words (2,000 characters at most), exactly one, for today or one of the 14 days before it.
+  - The model only splits the words into activities and points at refs: that day's planned occurrences not yet done or skipped, of the household's own blocks (`o`), the categories (`g`) and the students (`s`). It never sees block notes, ids or real names (the gateway masks the names, including any said aloud). It copies the words said about time.
+  - Code turns those words into minutes (`ai_features::spoken::minutes`: digits and number words, halves and quarters, "an hour and a half", 1 to 480; vague amounts are none) and checks they were said (`said_in`), so the model never produces a number that is logged. A phrase that wasn't said counts as not said and adds the warning `minutes_not_heard`.
+  - Code sets start times (stacked back from now, rounded down to 5 minutes, so the last one ends now and none starts before local midnight; on a past day, forward from 09:00) and the attendance flag (`attendance::counts_toward`, the rule `attendance::summary` itself uses).
+  - A planned occurrence becomes a `schedule`/`status` draft (`schedule.setStatus`, done). When the length said differs from the plan by 10 minutes or more, the inbox says so and a second `schedule`/`move` draft changes only that occurrence's length (speech.md correction 34), so accepting "done" alone records the plan's length and the guardian chooses.
+  - An unplanned activity with a length becomes a `schedule`/`log` draft, checked with `proposals::schedule_change` exactly as the command will check it, applied by the new **`schedule.logDone`**: a guardian command composed of `blocks::create` and `set_status`. It creates a one-off block that is already done, refuses a repeat rule or a future start, and removes the block again if marking it done fails. An activity without a length (or with no students in a household of several) is listed for the guardian to add by hand; when nothing is usable the run's error names them and nothing is stored.
+  - Attendance follows from the done blocks, so nothing else is written.
+  - The words are D1 as registered. The dialog asks for what was done, not grades or health; detecting D2/D3 in speech is deferred.
+- **The web.** `web/src/lib/speech/wav.ts` converts any recording the browser can play (Web Audio decode, then an `OfflineAudioContext` at 16 kHz, or a JS resample where that fails; never a 44.1 or 48 kHz WAV) and encodes it byte for byte like `fixtures/speech/contract-440hz.wav`. `useMicRecorder` is shared by the student `Recorder` (no length cap, so narrations are never cut off) and the Today voice log (2 minutes). `useAiRun().start` and `<AiAction>` take an input builder, whose `SpeechAudioError` shows as the error with no run started.
+- **Rejected:**
+  - a model-produced duration;
+  - a batch draft (each activity is accepted or discarded on its own);
+  - `schedule.createBlock` and a separate status draft (no block id before accept);
+  - storing the voice recording, or a second copy of a narration;
+  - transcribing automatically on submit (the guardian asks);
+  - a `test_listen` dummy (core's test features aren't visible to hearth-api, and `LISTENS` can't grow under `cfg(test)`); N1 and N5 prove the engine-only path with no chat model.
+
+Reason: AI_INTEGRATION §5.3 (narration transcription, D2, V), §5.6 (voice activity logging, D1, V) and §2; IDEA_ADDENDUM 12 and 15; CLAUDE.md (local-first, AI never finalizes, every number computed in code); attendance derived from done blocks (PROJECT, attendance.rs).

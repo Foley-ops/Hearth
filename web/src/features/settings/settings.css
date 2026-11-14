@@ -186,3 +186,10 @@
 .draft-text p {
   white-space: pre-wrap;
 }
+
+/* What a voice log heard (S348), quoted on its group's first draft */
+.draft-heard {
+  margin: 4px 0;
+  padding-left: 10px;
+  border-left: 3px solid var(--color-border);
+}

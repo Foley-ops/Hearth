@@ -108,11 +108,49 @@ interface Meta {
   afterDate?: string;
   /** The phonics patterns a decodable story was written with, for the guardian to check (S331). */
   patterns?: string[];
-  /** Words a transcription couldn't read (`[?]`), counted by Hearth (S336). */
-  unclear?: number;
+  /** Words a transcription couldn't read (`[?]`), counted by Hearth (S336); for a voice log, the
+   * activities Hearth couldn't tell the length of (S348). */
+  unclear?: number | string[];
+  /** Voice logging (S348): the block's title, the plan's and the said minutes (code), whether it
+   * counts toward attendance, and what was heard (on the group's head). */
+  title?: string;
+  planned?: number;
+  said?: number | null;
+  minutes?: number;
+  note?: string;
+  counts?: boolean;
+  heard?: string;
+  startIsPlaceholder?: boolean;
+  lengthOnly?: boolean;
   /** A suggested day rhythm's blocks, earliest first (`HH:MM`; `fixed`: the co-op block code
    * added; S345). */
   blocks?: { start: string; end: string; title: string; who: string; fixed?: boolean }[];
+}
+
+/** A voice log's draft (S348): what accepting it does, in words. */
+function voiceLine(d: DraftView): string | null {
+  const m = (d.payload?.meta ?? {}) as Meta;
+  const op = d.payload?.op;
+  if (d.targetType !== 'schedule') return null;
+  if (op === 'status') return t('drafts.markDone', { title: m.title ?? '' });
+  if (op === 'log') return t('drafts.logDone', { title: m.title ?? '', minutes: m.minutes ?? 0 });
+  if (op === 'move' && m.lengthOnly) return t('drafts.lengthAsSaid', { title: m.title ?? '', said: m.said ?? 0 });
+  return null;
+}
+
+/** What a voice log heard, what it couldn't log, and the plan-versus-said line. */
+function VoiceDetails({ d, head }: { d: DraftView; head: boolean }) {
+  const m = (d.payload?.meta ?? {}) as Meta;
+  const unclear = Array.isArray(m.unclear) ? m.unclear.filter((x) => typeof x === 'string') : [];
+  return (
+    <>
+      {m.note === 'lengthDiffers' && typeof m.said === 'number' && (
+        <p className="small">{t('drafts.lengthDiffers', { said: m.said, planned: m.planned ?? 0 })}</p>
+      )}
+      {head && m.heard && <blockquote className="small draft-heard">{t('drafts.heard', { text: m.heard })}</blockquote>}
+      {head && unclear.length > 0 && <p className="small">{t('drafts.notLogged', { list: unclear.join(', ') })}</p>}
+    </>
+  );
 }
 
 /** One node of a structure draft's pack (`hearth-structure/1`, S343). */
@@ -559,6 +597,8 @@ export function DraftsInbox({ names }: { names?: Names }) {
                 : (m.summary ?? '')
               : summary(d) || (m.groupId ? '' : (m.summary ?? ''));
             const pv = preview(d);
+            const voice = d.featureKey === 'voice_logging' ? voiceLine(d) : null;
+            const voiceHead = !m.groupId || startsGroup;
             // A rubric for an assignment that already has one replaces it when accepted (S330).
             const replaces =
               d.targetType === 'rubrics'
@@ -585,17 +625,22 @@ export function DraftsInbox({ names }: { names?: Names }) {
                     {typeof m.unclear === 'number' && m.unclear > 0 && (
                       <Pill tone="warn">{t('drafts.unclear', { n: m.unclear })}</Pill>
                     )}
+                    {voice && m.counts && <Pill tone="success">{t('drafts.countsAttendance')}</Pill>}
+                    {voice && m.startIsPlaceholder && <Pill tone="neutral">{t('drafts.startPlaceholder')}</Pill>}
                     {m.afterDate && /^\d{4}-\d{2}-\d{2}$/.test(m.afterDate) && (
                       <Pill tone="warn">{t('drafts.afterOuting', { date: shortDate(m.afterDate) })}</Pill>
                     )}
                   </div>
-                  {diff ? (
+                  {voice ? (
+                    <p>{voice}</p>
+                  ) : diff ? (
                     <p>
                       {t('drafts.before', { what: diff.before })} → {t('drafts.after', { what: diff.after })}
                     </p>
                   ) : (
                     line && <p>{line}</p>
                   )}
+                  {voice !== null && <VoiceDetails d={d} head={voiceHead} />}
                   {replaces && <p className="small">{t('drafts.replacesRubric', { title: replaces })}</p>}
                   {Array.isArray(m.patterns) && m.patterns.length > 0 && (
                     <p className="small">

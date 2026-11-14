@@ -6,6 +6,8 @@ import { useCommand } from './hooks';
 export interface AiFeatureOn {
   key: string;
   label: string;
+  /** A feature that listens (S348): whether speech-to-text can hear a recording now. */
+  listen?: boolean;
 }
 
 export interface AiFeaturesResult {
@@ -18,8 +20,16 @@ export interface AiFeaturesResult {
  * household without AI get none, so every AI entry point stays hidden. */
 export function useAiFeatures() {
   const q = useCommand<AiFeaturesResult>('ai.features', {}, { staleTime: 60_000, retry: false });
-  const on = new Set((q.data?.features ?? []).map((f) => f.key));
-  return { isOn: (key: string) => on.has(key), inbox: q.data?.inbox ?? false, loading: q.isPending };
+  const list = q.data?.features ?? [];
+  const on = new Set(list.map((f) => f.key));
+  const hears = new Set(list.filter((f) => f.listen).map((f) => f.key));
+  return {
+    isOn: (key: string) => on.has(key),
+    /** On, and speech-to-text is ready to hear a recording for it. */
+    listens: (key: string) => hears.has(key),
+    inbox: q.data?.inbox ?? false,
+    loading: q.isPending,
+  };
 }
 
 /** What a finished run gives a guardian (anyone else gets only a count). */
@@ -96,17 +106,32 @@ export function useAiRun(onDone?: (r: AiRunResult) => void) {
   // id arrives, and a later start never picks up an earlier one's answer.
   const attempt = useRef(0);
 
-  const start = (feature: string, input: unknown) => {
+  /** `input` may be a function that builds it (a recording converted first, S348): what it throws
+   * is shown as the error, and no run starts. */
+  const start = (feature: string, input: unknown | (() => Promise<unknown>)) => {
     const mine = ++attempt.current;
     setState({ status: 'running' });
     setRunId(null);
-    call<{ runId: string }>('ai.run', { feature, input }).then(
-      (r) => {
-        if (attempt.current === mine) setRunId(r.runId);
-        else call('ai.run.cancel', { runId: r.runId }).catch(() => undefined);
+    const launch = (i: unknown) =>
+      call<{ runId: string }>('ai.run', { feature, input: i }).then(
+        (r) => {
+          if (attempt.current === mine) setRunId(r.runId);
+          else call('ai.run.cancel', { runId: r.runId }).catch(() => undefined);
+        },
+        (e) => {
+          if (attempt.current === mine) setState({ status: 'error', error: (e as ApiError).message });
+        },
+      );
+    if (typeof input !== 'function') {
+      void launch(input);
+      return;
+    }
+    (input as () => Promise<unknown>)().then(
+      (i) => {
+        if (attempt.current === mine) void launch(i);
       },
-      (e) => {
-        if (attempt.current === mine) setState({ status: 'error', error: (e as ApiError).message });
+      (e: unknown) => {
+        if (attempt.current === mine) setState({ status: 'error', error: (e as Error).message });
       },
     );
   };

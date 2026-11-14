@@ -142,3 +142,8 @@
   -webkit-box-orient: vertical;
   overflow: hidden;
 }
+
+/* Log by voice (S348): touch-sized mic buttons */
+.voice-log-mic .btn {
+  min-height: 44px;
+}

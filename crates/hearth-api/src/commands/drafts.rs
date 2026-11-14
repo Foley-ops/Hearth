@@ -17,6 +17,10 @@ pub fn command_for(target_type: &str, op: &str) -> CoreResult<Option<&'static st
     let c = match (target_type, op) {
         ("schedule", "create") => Some("schedule.createBlock"),
         ("schedule", "update") => Some("schedule.updateBlock"),
+        // A planned block the guardian said was done (voice logging, S348).
+        ("schedule", "status") => Some("schedule.setStatus"),
+        // Something done that wasn't planned: a one-off block logged as done (ADR-148).
+        ("schedule", "log") => Some("schedule.logDone"),
         ("assignments", "create") => Some("assignment.create"),
         ("assignments", "update") => Some("assignment.update"),
         ("lessons", "create") => Some("lesson.create"),
@@ -419,6 +423,14 @@ mod tests {
         assert!(command_for("structure", "update").is_err());
         assert!(command_for("structure", "delete").is_err());
         assert!(applyable("structure", "batch").is_err());
+    }
+
+    #[test]
+    fn command_for_maps_voice_log_drafts() {
+        assert_eq!(command_for("schedule", "status").unwrap(), Some("schedule.setStatus"));
+        assert_eq!(command_for("schedule", "log").unwrap(), Some("schedule.logDone"));
+        assert!(applyable("schedule", "status").is_ok() && applyable("schedule", "log").is_ok());
+        assert!(!batch_ops("schedule").contains(&"status") && !batch_ops("schedule").contains(&"log"));
     }
 
     #[test]

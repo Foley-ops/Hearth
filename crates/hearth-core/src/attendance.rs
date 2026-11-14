@@ -44,6 +44,13 @@ async fn course_subjects(pool: &Pool, table: &str, id: &str) -> CoreResult<Vec<S
     Ok(json.and_then(|j| serde_json::from_str(&j).ok()).unwrap_or_default())
 }
 
+/// Whether a done block of a category of `kind`, mapped to `mapped_subjects`, counts toward
+/// attendance: academic and together blocks always do; any other kind only where the guardian mapped
+/// it to a compliance subject. The one rule: [`summary`] uses it, and voice logging (S348) shows it.
+pub fn counts_toward(kind: &str, mapped_subjects: &[String]) -> bool {
+    kind == "academic" || kind == "together" || !mapped_subjects.is_empty()
+}
+
 /// Attendance for `student_id` between `from` and `to` (inclusive, household-local dates).
 pub async fn summary(
     pool: &Pool,
@@ -71,8 +78,7 @@ pub async fn summary(
         let cat = o.category_id.as_ref().and_then(|c| cats.get(c));
         let mapped: Vec<String> =
             cat.and_then(|c| serde_json::from_str(&c.compliance_subjects_json).ok()).unwrap_or_default();
-        let academic = cat.is_some_and(|c| c.kind == "academic" || c.kind == "together");
-        if !academic && mapped.is_empty() {
+        if !counts_toward(cat.map_or("", |c| c.kind.as_str()), &mapped) {
             continue; // life blocks count only where mapped
         }
         let mut subjects = mapped;
@@ -107,6 +113,19 @@ mod tests {
     use crate::scheduler::blocks::{self, NewBlock};
     use crate::scheduler::ops;
     use crate::scheduler::testkit::week;
+
+    /// S348: the rule voice logging shows is the one the summary applies.
+    #[test]
+    fn counts_toward_matches_summary() {
+        let none: Vec<String> = vec![];
+        let science = vec!["science".to_string()];
+        assert!(counts_toward("academic", &none));
+        assert!(counts_toward("together", &none));
+        assert!(!counts_toward("life", &none));
+        assert!(counts_toward("life", &science));
+        assert!(!counts_toward("meal", &none));
+        assert!(!counts_toward("", &none), "no category: not counted");
+    }
 
     #[tokio::test]
     async fn days_and_hours_from_done_blocks() {

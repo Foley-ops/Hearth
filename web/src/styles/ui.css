@@ -472,6 +472,17 @@ table.table td {
   border-radius: 8px;
   border: 1px solid var(--color-border);
 }
+/* A recording on the review page, with Transcribe (AI) under it (S348) */
+.recording-row {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+  margin-top: 10px;
+}
+.recording-row audio {
+  max-width: 100%;
+}
 .file-chip {
   padding: 8px;
   border-radius: 8px;

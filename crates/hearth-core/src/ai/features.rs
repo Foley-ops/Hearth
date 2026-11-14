@@ -57,6 +57,13 @@ const fn needs(mut s: FeatureSpec, caps: &'static [Cap]) -> FeatureSpec {
     s
 }
 
+/// Never answered from the cache: an answer that depends on the clock, or that would keep a model
+/// answer derived from the guardian's own words (voice logging, S348).
+const fn uncached(mut s: FeatureSpec) -> FeatureSpec {
+    s.cacheable = false;
+    s
+}
+
 use Audience::{Adult, Guardian, Plugin, Student};
 use DataClass::{D0, D1, D2};
 use Tier::{Long, Small, Vision};
@@ -110,7 +117,8 @@ pub static FEATURES: &[FeatureSpec] = &[
     needs(f("photo_answers", D2, Vision, Adult, 24), &[Cap::Images]),
     needs(f("handwriting", D2, Vision, Adult, 24), &[Cap::Images]),
     f("misconceptions", D2, Small, Adult, 24),
-    f("narration_transcription", D2, Vision, Adult, 24),
+    // "V" in §5.3 and §5.6 means a speech model; tier orders only chat models (S348).
+    f("narration_transcription", D2, Small, Adult, 24),
     // §5.4 Progress (guardian-only, like the Progress page)
     f("weekly_digest", D2, Small, Guardian, 24),
     f("flag_explainer", D2, Small, Guardian, 24),
@@ -129,7 +137,7 @@ pub static FEATURES: &[FeatureSpec] = &[
     f("compliance_qa", D1, Small, Guardian, 24),
     f("research_explainer", D0, Small, Adult, 24),
     f("resource_finder", D0, Small, Adult, 24),
-    f("voice_logging", D1, Vision, Adult, 24),
+    uncached(f("voice_logging", D1, Small, Adult, 24)),
     needs(f("toc_to_structure", D1, Vision, Adult, 24), &[Cap::Images]),
     // §5.7 Student-facing (opt-in per student, guarded)
     f("hint_tutor", D2, Small, Student, 25),
@@ -150,7 +158,7 @@ pub const SPEAKS: &[&str] = &["read_aloud", "word_help"];
 /// Shipped features whose answer is the speech engine's alone: no chat model and no prompt
 /// template. Each step adds its key when it ships it (S347 read_aloud, S348
 /// narration_transcription, S352 dictation, S355 voice_typing).
-pub const ENGINE_ONLY: &[&str] = &["read_aloud"];
+pub const ENGINE_ONLY: &[&str] = &["read_aloud", "narration_transcription"];
 
 /// A feature is shipped when its template ships or it needs no chat model. The one "shipped" rule:
 /// Settings → AI offers a feature, and lets it be turned on, only then.
@@ -300,6 +308,18 @@ mod tests {
         assert!(lib.get("read_aloud").is_none() && shipped(&lib, "read_aloud"), "Kokoro alone answers it");
         let r = lookup("read_aloud").unwrap();
         assert_eq!((r.class, r.audience, r.phase), (D2, Audience::Adult, 25));
+        assert!(lib.get("narration_transcription").is_none() && shipped(&lib, "narration_transcription"));
+    }
+
+    /// S348: the speech features order chat models like any small feature; voice logging is never
+    /// cached (its start times follow the clock, and the cache would keep an answer made from the
+    /// guardian's words).
+    #[test]
+    fn speech_feature_tiers_and_cache() {
+        let n = lookup("narration_transcription").unwrap();
+        assert_eq!((n.class, n.tier, n.cacheable), (D2, Small, false));
+        let v = lookup("voice_logging").unwrap();
+        assert_eq!((v.class, v.tier, v.cacheable, v.audience), (D1, Small, false, Audience::Adult));
     }
 
     #[test]

@@ -17,7 +17,9 @@ export function AiAction({
   onDone,
 }: {
   feature: string;
-  input: Record<string, unknown>;
+  /** The request, or a function that builds it when pressed (a recording converted for
+   * speech-to-text, S348); what it throws (a `SpeechAudioError`) shows as the error. */
+  input: Record<string, unknown> | (() => Promise<Record<string, unknown>>);
   label: string;
   size?: 'small' | 'normal';
   variant?: 'secondary' | 'primary';
