@@ -194,3 +194,40 @@ test('decodable story (AI): hidden when off; with decodable_text on, the header 
   expect(await screen.findByText(/Draft ready: Decodable story: Sam and the Cap/)).toBeInTheDocument();
   expect(await axeViolations(container)).toEqual([]);
 });
+
+test('vocabulary and flashcards (AI): hidden when off; with vocabulary on, each chapter and section asks for itself', async () => {
+  const handlers = (on: boolean) => ({
+    'textbook.list': [prealgebra],
+    'structure.get': tree,
+    'ai.features': { features: on ? [{ key: 'vocabulary', label: 'Vocabulary' }] : [], inbox: true },
+    'ai.run': { runId: 'r1' },
+    'ai.run.poll': {
+      seq: 1,
+      done: true,
+      result: { draftIds: ['d1', 'd2'], summary: 'Words for exponents', status: 'pending' },
+      error: null,
+    },
+  });
+  const route = [{ path: '/books/textbooks/:id/structure', element: <StructurePage /> }];
+
+  signedInGuardian(handlers(false));
+  const off = renderRoutes(route, '/books/textbooks/tb1/structure');
+  expect(await screen.findByLabelText('Status of Section 2.2')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Vocabulary and flashcards (AI)' })).toBeNull();
+  off.unmount();
+
+  const calls = signedInGuardian(handlers(true));
+  const { container } = renderRoutes(route, '/books/textbooks/tb1/structure');
+  await screen.findAllByRole('button', { name: 'Vocabulary and flashcards (AI)' });
+  // Three chapters and five sections: one button each; practice_set is off, so no difficulty.
+  expect(screen.getAllByRole('button', { name: 'Vocabulary and flashcards (AI)' })).toHaveLength(8);
+  expect(screen.queryByLabelText('Difficulty for practice on Section 2.2')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Practice like this (AI)' })).toBeNull();
+  const row = (label: string) => screen.getByLabelText(`Status of ${label}`).closest('.structure-row') as HTMLElement;
+  fireEvent.click(within(row('Section 1.1')).getByRole('button', { name: 'Vocabulary and flashcards (AI)' }));
+  await waitFor(() =>
+    expect(calls).toContainEqual({ command: 'ai.run', payload: { feature: 'vocabulary', input: { nodeId: 's11' } } }),
+  );
+  expect(await within(row('Section 1.1')).findByRole('status')).toHaveTextContent('Words for exponents');
+  expect(await axeViolations(container)).toEqual([]);
+});

@@ -113,23 +113,29 @@ type Difficulty = 'easier' | 'same' | 'harder';
 function AiMaterials({ node, label }: { node: StructureNode; label: string }) {
   const { isOn } = useAiFeatures();
   const [difficulty, setDifficulty] = useState<Difficulty>('same');
-  if (!isOn('practice_set')) return null;
+  const practice = isOn('practice_set');
+  if (!practice && !isOn('vocabulary')) return null;
   return (
     <>
-      <label className="visually-hidden" htmlFor={`difficulty-${node.id}`}>
-        {t('structure.difficultyOf', { label })}
-      </label>
-      <select
-        id={`difficulty-${node.id}`}
-        className="input status"
-        value={difficulty}
-        onChange={(e) => setDifficulty(e.target.value as Difficulty)}
-      >
-        <option value="easier">{t('structure.difficulty_easier')}</option>
-        <option value="same">{t('structure.difficulty_same')}</option>
-        <option value="harder">{t('structure.difficulty_harder')}</option>
-      </select>
-      <AiAction feature="practice_set" input={{ nodeId: node.id, difficulty }} label={t('structure.practiceAI')} />
+      {practice && (
+        <>
+          <label className="visually-hidden" htmlFor={`difficulty-${node.id}`}>
+            {t('structure.difficultyOf', { label })}
+          </label>
+          <select
+            id={`difficulty-${node.id}`}
+            className="input status"
+            value={difficulty}
+            onChange={(e) => setDifficulty(e.target.value as Difficulty)}
+          >
+            <option value="easier">{t('structure.difficulty_easier')}</option>
+            <option value="same">{t('structure.difficulty_same')}</option>
+            <option value="harder">{t('structure.difficulty_harder')}</option>
+          </select>
+          <AiAction feature="practice_set" input={{ nodeId: node.id, difficulty }} label={t('structure.practiceAI')} />
+        </>
+      )}
+      <AiAction feature="vocabulary" input={{ nodeId: node.id }} label={t('structure.vocabularyAI')} />
     </>
   );
 }

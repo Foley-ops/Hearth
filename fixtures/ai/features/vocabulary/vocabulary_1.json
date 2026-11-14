@@ -1,0 +1,22 @@
+{
+  "json": {
+    "title": "Words for cells",
+    "cards": [
+      {
+        "term": "cell",
+        "meaning": "The smallest living part of a plant or an animal.",
+        "example": "You are made of millions of cells, each too small to see without a microscope."
+      },
+      {
+        "term": "nucleus",
+        "meaning": "The center of a cell that tells the rest of it what to do.",
+        "example": "The nucleus sits near the middle, like a control room."
+      },
+      {
+        "term": "membrane",
+        "meaning": "The thin skin around a cell that lets some things in and keeps others out.",
+        "example": "Water passes through the membrane, but bigger things stay outside."
+      }
+    ]
+  }
+}

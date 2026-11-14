@@ -1,0 +1,13 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "vocabulary input: what the words are for (a textbook part by its structure titles, or a topic the guardian typed), the level (a grade label or the parent's choice; never a name, age or date of birth), how many words and which set this is; never book text, problems or answers",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["source", "level", "count", "round"],
+  "properties": {
+    "source": { "type": "string", "minLength": 1, "maxLength": 300 },
+    "level": { "type": "string", "minLength": 1, "maxLength": 40 },
+    "count": { "type": "string", "pattern": "^[0-9]{1,4}$" },
+    "round": { "type": "string", "pattern": "^[0-9]{1,4}$" }
+  }
+}

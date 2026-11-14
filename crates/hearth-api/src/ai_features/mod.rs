@@ -70,6 +70,7 @@ pub mod struggle_playbook;
 pub mod syllabus;
 pub mod text_transform;
 pub mod unit_study;
+pub mod vocabulary;
 pub mod week_plan;
 pub mod weekly_digest;
 
@@ -261,6 +262,7 @@ pub static CATALOG: &[&'static dyn AiFeature] = &[
     &rubric::Rubric,                          // S330
     &text_transform::LeveledText,             // S331
     &text_transform::DecodableText,           // S331
+    &vocabulary::Vocabulary,                  // S332
 ];
 
 #[cfg(test)]

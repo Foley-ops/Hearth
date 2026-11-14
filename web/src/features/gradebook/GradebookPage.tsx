@@ -2,7 +2,8 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 import { useCommand, useMutationCommand } from '../../api/hooks';
 import type { Student } from '../../api/types';
-import { Card, Pill, ProgressBar, studentColors, type Tone } from '../../components';
+import { useAiFeatures } from '../../api/ai';
+import { Card, Field, Pill, ProgressBar, studentColors, type Tone } from '../../components';
 import { AiAction } from '../../components/ai/AiAction';
 import { useSession } from '../../app/session';
 import { t } from '../../i18n';
@@ -143,6 +144,32 @@ function RubricPicker({ assignment, rubrics }: { assignment: Assignment; rubrics
   );
 }
 
+/** AI materials for a typed topic in the selected course (S332 on). Renders nothing unless one is
+ * on; the button waits for a topic. */
+function AiMaterialsRow({ studentId, courseId }: { studentId: string; courseId: string }) {
+  const { isOn } = useAiFeatures();
+  const [topic, setTopic] = useState('');
+  if (!isOn('vocabulary')) return null;
+  const typed = topic.trim();
+  return (
+    <div className="ai-materials" role="group" aria-label={t('gradebook.aiMaterials')}>
+      <Field
+        label={t('gradebook.topic')}
+        hint={t('gradebook.topicHint')}
+        value={topic}
+        maxLength={120}
+        onChange={(e) => setTopic(e.target.value)}
+      />
+      <AiAction
+        feature="vocabulary"
+        input={{ studentId, courseId, topic: typed }}
+        label={t('gradebook.vocabularyAI')}
+        disabled={!typed}
+      />
+    </div>
+  );
+}
+
 export function gradeText(row: Gradebook['rows'][number], scheme: Course['gradingScheme']): string {
   const g = row.grade;
   if (!g) return '';
@@ -271,6 +298,7 @@ export function GradebookPage() {
             actions={<span className="muted small">{weightsText(course)}</span>}
             className="assignments-card"
           >
+            <AiMaterialsRow key={`${student.id}:${course.id}`} studentId={student.id} courseId={course.id} />
             {/* Scrolls sideways on phones, so it takes keyboard focus. */}
             <div
               className="table-wrap"

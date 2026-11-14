@@ -573,3 +573,38 @@ test('inbox: a decodable story shows its taught patterns and asks to check it de
   expect(within(card).getByRole('heading', { name: 'Questions' })).toBeInTheDocument();
   expect(await axeViolations(container)).toEqual([]);
 });
+
+test('inbox: a vocabulary list shows each card with its meaning and example', async () => {
+  signedInGuardian({
+    'draft.list': [
+      draft({
+        id: 'v1',
+        featureKey: 'vocabulary',
+        targetType: 'documents',
+        targetId: 'n1',
+        payload: {
+          op: 'create',
+          data: {
+            kind: 'vocabulary',
+            title: 'Words for cells',
+            body: 'cell — The smallest living part.\nnucleus — The center of a cell.',
+            cards: [
+              { term: 'cell', meaning: 'The smallest living part.', example: 'You have many cells.' },
+              { term: 'nucleus', meaning: 'The center of a cell.', example: '' },
+            ],
+          },
+          meta: { summary: 'Words for cells' },
+        },
+      }),
+    ],
+  });
+  const { container } = renderAt(<DraftsInbox names={names} />);
+  const list = await screen.findByRole('list', { name: 'Drafts inbox' });
+  const card = within(list).getByRole('article');
+  fireEvent.click(within(card).getByText('Show text'));
+  expect(within(card).getByRole('heading', { name: 'cell' })).toBeInTheDocument();
+  expect(within(card).getByRole('heading', { name: 'nucleus' })).toBeInTheDocument();
+  expect(within(card).getByText(/Example: You have many cells\./)).toBeInTheDocument();
+  expect(within(card).queryByText(/cell — The smallest living part/)).toBeNull();
+  expect(await axeViolations(container)).toEqual([]);
+});

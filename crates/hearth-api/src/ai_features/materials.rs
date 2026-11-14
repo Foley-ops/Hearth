@@ -13,7 +13,7 @@ use hearth_core::ai::pseudo::leftover_label;
 use hearth_core::books::{structure, textbooks};
 use hearth_core::drafts;
 use hearth_core::students::{self, Student};
-use hearth_core::{CoreError, CoreResult};
+use hearth_core::{CoreError, CoreResult, courses};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
@@ -119,6 +119,35 @@ pub(crate) async fn skill_from_node(ctx: &Ctx, node_id: &str) -> CoreResult<Skil
         forbidden,
         student,
     })
+}
+
+/// The longest topic a guardian may type for a material that isn't about a textbook.
+pub(crate) const TOPIC_MAX: usize = 120;
+
+/// What a material is about when the guardian types a topic instead of picking a textbook part.
+pub(crate) struct Topic {
+    pub student: Student,
+    pub course_id: String,
+    /// Trimmed, 1 to [`TOPIC_MAX`] characters.
+    pub topic: String,
+}
+
+/// A typed topic for one of the household's students in one of its courses: the student through
+/// `students::get_in` (another household's is NotFound), the course through `courses::get` scoped
+/// to the actor's household (NotFound likewise), and the student must be enrolled in it.
+pub(crate) async fn skill_from_topic(ctx: &Ctx, student_id: &str, course_id: &str, topic: &str) -> CoreResult<Topic> {
+    let topic = topic.trim();
+    if topic.is_empty() || topic.chars().count() > TOPIC_MAX {
+        return Err(CoreError::invalid("topic", format!("Type a topic of 1 to {TOPIC_MAX} characters")));
+    }
+    let actor = ctx.actor()?;
+    let student = students::get_in(ctx.pool(), actor, student_id).await?;
+    let course = courses::get(ctx.pool(), &actor.household_id, course_id).await?;
+    if !course.student_ids.contains(&student.id) {
+        let name = student.display_name.split_whitespace().next().unwrap_or("This student");
+        return Err(CoreError::invalid("courseId", format!("{name} isn't in that course")));
+    }
+    Ok(Topic { student, course_id: course.row.id, topic: topic.to_string() })
 }
 
 /// The level a prompt names: the student's grade label, or "school-age". Never a name, an age or

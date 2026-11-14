@@ -177,3 +177,46 @@ test('a co-teacher gets no rubric picker (guardians attach rubrics)', async () =
   expect(within(row).queryByLabelText('Rubric for Section 4.3')).toBeNull();
   expect(calls.some((c) => c.command === 'rubric.list')).toBe(false);
 });
+
+test('vocabulary (AI): hidden when off; when on, it asks for a typed topic in the selected course', async () => {
+  signedInGuardian({
+    ...base,
+    'gradebook.course': oneRow(),
+    'rubric.list': [],
+    'ai.features': { features: [], inbox: true },
+  });
+  const off = renderAt(<GradebookPage />);
+  await screen.findByText('Section 4.3');
+  expect(screen.queryByRole('group', { name: 'AI materials' })).toBeNull();
+  expect(screen.queryByLabelText('Topic')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Vocabulary and flashcards (AI)' })).toBeNull();
+  off.unmount();
+
+  const calls = signedInGuardian({
+    ...base,
+    'ai.run.poll': {
+      seq: 1,
+      done: true,
+      result: { draftIds: ['d1', 'd2'], summary: 'Words for cells', status: 'pending' },
+      error: null,
+    },
+    'gradebook.course': oneRow(),
+    'rubric.list': [],
+    'ai.features': { features: [{ key: 'vocabulary', label: 'Vocabulary' }], inbox: true },
+  });
+  const { container } = renderAt(<GradebookPage />);
+  const group = await screen.findByRole('group', { name: 'AI materials' });
+  const button = within(group).getByRole('button', { name: 'Vocabulary and flashcards (AI)' });
+  expect(button).toBeDisabled();
+  fireEvent.change(within(group).getByLabelText('Topic'), { target: { value: '  Cells ' } });
+  expect(button).toBeEnabled();
+  fireEvent.click(button);
+  await waitFor(() =>
+    expect(calls).toContainEqual({
+      command: 'ai.run',
+      payload: { feature: 'vocabulary', input: { studentId: 'eli', courseId: 'm5', topic: 'Cells' } },
+    }),
+  );
+  expect(await within(group).findByText(/Draft ready: Words for cells/)).toBeInTheDocument();
+  expect(await axeViolations(container)).toEqual([]);
+});

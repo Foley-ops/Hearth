@@ -5,12 +5,21 @@
 //! is **due** when one of those review days fell in the last week, today included. The choice
 //! never uses first-try accuracy or mastery bands: those are progress data (D2), and choosing the
 //! weakest sections would tell the model which ones the child struggles with in a D1 prompt.
+//!
+//! A new word list comes back for review on expanding intervals after it is made
+//! ([`VOCAB_SPACING`], S332), each moved onto a school day by the household's calendar
+//! ([`review_dates`]). The model never chooses a date.
 
-use chrono::{Duration, NaiveDate};
+use chrono::{Duration, NaiveDate, Weekday};
+use hearth_core::CoreResult;
 use hearth_core::analytics::textbooks::Section;
+use hearth_core::templates::pacing;
+use hearth_core::terms::SchoolCalendar;
 
 /// Days after a section is done on which it comes back for review (S328).
 pub const REVIEW_SPACING: [i64; 5] = [2, 7, 21, 45, 90];
+/// Days after a word list is made on which it comes back for review (S332): expanding intervals.
+pub const VOCAB_SPACING: [i64; 4] = [1, 3, 7, 14];
 /// A review day counts as due for this many days, today included.
 pub const DUE_WINDOW: i64 = 7;
 /// At most this many sections in one quiz.
@@ -64,6 +73,30 @@ pub fn review_picks(sections: &[Section], today: NaiveDate) -> Vec<Pick> {
         .into_iter()
         .map(|(i, interval)| Pick { node_id: sections[i].node_id.clone(), label: sections[i].label.clone(), interval })
         .collect()
+}
+
+/// The school day on or after `today + offset` for each offset, strictly increasing: a review that
+/// lands on a weekend, a non-school weekday or a break moves to the next school day, and one that
+/// would fall on (or before) the previous review's day moves to the school day after it. `days`
+/// are the school weekdays and `has_terms` whether the household has any term (without one, every
+/// school weekday counts), as `common::school_days` gives them. With terms but no school day ahead
+/// it is Invalid ("No school days ahead…"), so a caller learns that before any model call.
+pub fn review_dates(
+    cal: &SchoolCalendar,
+    has_terms: bool,
+    days: &[Weekday],
+    today: NaiveDate,
+    offsets: &[i64],
+) -> CoreResult<Vec<NaiveDate>> {
+    let mut out: Vec<NaiveDate> = Vec::with_capacity(offsets.len());
+    for o in offsets {
+        let mut from = today + Duration::days(*o);
+        if let Some(last) = out.last() {
+            from = from.max(*last + Duration::days(1));
+        }
+        out.push(pacing::due_dates(cal, has_terms, from, days, 1)?[0]);
+    }
+    Ok(out)
 }
 
 #[cfg(test)]
@@ -142,5 +175,56 @@ mod tests {
     fn nothing_done_picks_nothing() {
         assert!(review_picks(&[], d(TODAY)).is_empty());
         assert!(review_picks(&[sec(1, None), sec(2, None)], d(TODAY)).is_empty());
+    }
+
+    /// A Monday-to-Friday term from `a` to `b`, with breaks.
+    fn calendar(a: &str, b: &str, breaks: &[(&str, &str)]) -> SchoolCalendar {
+        use hearth_core::terms::{Term, TermBreak, TermWithBreaks};
+        let term = TermWithBreaks {
+            term: Term {
+                id: "fall".into(),
+                household_id: "h".into(),
+                name: "Fall".into(),
+                start_date: a.into(),
+                end_date: b.into(),
+                school_days: "MO,TU,WE,TH,FR".into(),
+                created_at: String::new(),
+                updated_at: String::new(),
+            },
+            breaks: breaks
+                .iter()
+                .map(|(s, e)| TermBreak {
+                    id: "b".into(),
+                    term_id: "fall".into(),
+                    name: "Thanksgiving".into(),
+                    start_date: (*s).into(),
+                    end_date: (*e).into(),
+                })
+                .collect(),
+        };
+        SchoolCalendar::from_terms(&[term]).unwrap()
+    }
+
+    const MON_FRI: [Weekday; 5] = [Weekday::Mon, Weekday::Tue, Weekday::Wed, Weekday::Thu, Weekday::Fri];
+
+    #[test]
+    fn review_dates_are_school_days_in_order() {
+        // A list made on Friday 2026-11-13: +1 is Saturday → Monday 16; +3 is Monday 16 again →
+        // Tuesday 17; +7 is Friday 20; +14 is Friday 27, in the Thanksgiving break → Monday 30.
+        let friday = d(TODAY);
+        assert_eq!(friday.format("%a").to_string(), "Fri");
+        let cal = calendar("2026-08-24", "2026-12-18", &[("2026-11-23", "2026-11-27")]);
+        let dates = review_dates(&cal, true, &MON_FRI, friday, &VOCAB_SPACING).unwrap();
+        assert_eq!(dates, [d("2026-11-16"), d("2026-11-17"), d("2026-11-20"), d("2026-11-30")]);
+        assert!(dates.windows(2).all(|w| w[0] < w[1]), "strictly increasing");
+        assert!(dates.iter().all(|x| cal.is_school_day(*x) && x.format("%a").to_string() != "Sat"));
+        // No term at all: every weekday counts, so the 14-day review stays on Friday 27.
+        let none = SchoolCalendar::from_terms(&[]).unwrap();
+        let dates = review_dates(&none, false, &MON_FRI, friday, &VOCAB_SPACING).unwrap();
+        assert_eq!(dates, [d("2026-11-16"), d("2026-11-17"), d("2026-11-20"), d("2026-11-27")]);
+        // A term that ends before the last review: no school day ahead, refused (before any call).
+        let short = calendar("2026-08-24", "2026-11-20", &[]);
+        let e = review_dates(&short, true, &MON_FRI, friday, &VOCAB_SPACING).unwrap_err();
+        assert!(matches!(&e, hearth_core::CoreError::Invalid { field, .. } if field == "days"), "{e:?}");
     }
 }

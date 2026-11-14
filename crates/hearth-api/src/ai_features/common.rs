@@ -2,7 +2,7 @@
 //! local date, and the school calendar the generators pace by. Everything here reads through
 //! household-scoped hearth-core functions.
 
-use chrono::{DateTime, Datelike, Duration, NaiveDate, Utc, Weekday};
+use chrono::{DateTime, Datelike, NaiveDate, Utc, Weekday};
 use hearth_core::analytics::lifecycle::{self, StoredFlag};
 use hearth_core::students::Student;
 use hearth_core::templates::pacing;
@@ -114,15 +114,7 @@ pub fn school_days_in(
 pub async fn school_days_after(ctx: &Ctx, offsets: &[i64]) -> CoreResult<Vec<NaiveDate>> {
     let today = local_today(ctx, Utc::now()).await?;
     let (cal, has, days) = school_days(ctx, today).await?;
-    let mut out: Vec<NaiveDate> = Vec::with_capacity(offsets.len());
-    for o in offsets {
-        let mut from = today + Duration::days(*o);
-        if let Some(last) = out.last() {
-            from = from.max(*last + Duration::days(1));
-        }
-        out.push(next_school_days(&cal, has, from, &days, 1)?[0]);
-    }
-    Ok(out)
+    super::spacing::review_dates(&cal, has, &days, today, offsets)
 }
 
 /// A date range for titles: "Nov 9–13", "Nov 30 – Dec 4", "Dec 28, 2026 – Jan 1, 2027".

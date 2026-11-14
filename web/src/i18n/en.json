@@ -307,7 +307,11 @@
     "seeOnPlanner": "See these lessons on the week planner",
     "rubricAI": "Rubric (AI)",
     "rubricFor": "Rubric for {title}",
-    "noRubric": "No rubric"
+    "noRubric": "No rubric",
+    "aiMaterials": "AI materials",
+    "topic": "Topic",
+    "topicHint": "What the words are for, such as a science topic.",
+    "vocabularyAI": "Vocabulary and flashcards (AI)"
   },
   "lessons": {
     "eyebrow": "To do · doing · done",
@@ -518,7 +522,8 @@
     "difficulty_same": "Same difficulty",
     "difficulty_harder": "Harder",
     "reviewAI": "Spaced review quiz (AI)",
-    "decodableAI": "Decodable story (AI)"
+    "decodableAI": "Decodable story (AI)",
+    "vocabularyAI": "Vocabulary and flashcards (AI)"
   },
   "reading": {
     "thisTerm": "{n} books this term",
@@ -1666,7 +1671,8 @@
     "afterOuting": "For after the outing on {date}",
     "replacesRubric": "Replaces the attached rubric: {title}",
     "points": "worth {n}",
-    "patterns": "Taught patterns: {list}"
+    "patterns": "Taught patterns: {list}",
+    "example": "Example: {text}"
   },
   "aiLog": {
     "title": "AI log",

@@ -122,13 +122,30 @@ function rubricSections(data: Record<string, unknown>) {
   }));
 }
 
+/** A vocabulary list's cards as sections (S332): the word, its meaning and the example sentence, so
+ * the guardian reads everything the cards will say before accepting. */
+function vocabularySections(data: Record<string, unknown>) {
+  if (data.kind !== 'vocabulary' || !Array.isArray(data.cards)) return undefined;
+  return (data.cards as { term?: unknown; meaning?: unknown; example?: unknown }[]).map((c) => {
+    const example = text(c?.example)?.trim();
+    return {
+      heading: text(c?.term),
+      body: [text(c?.meaning), example ? t('drafts.example', { text: example }) : undefined].filter(Boolean).join('\n'),
+    };
+  });
+}
+
 /** A draft's text to read before accepting: its body, sections or prompt (documents, messages,
- * feedback, reading checks), a rubric's criteria, or null when it has none. */
+ * feedback, reading checks), a rubric's criteria, a vocabulary list's cards, or null when it has
+ * none. */
 function preview(d: DraftView) {
   const data = d.payload?.data ?? {};
-  const body = text(data.body);
+  const cards = d.targetType === 'documents' ? vocabularySections(data) : undefined;
+  // A vocabulary list's body ("term — meaning" lines) repeats its cards, so the cards show instead.
+  const body = cards ? undefined : text(data.body);
   const prompt = text(data.prompt);
   const sections =
+    cards ??
     (d.targetType === 'rubrics' ? rubricSections(data) : undefined) ??
     (Array.isArray(data.sections)
       ? (data.sections as { heading?: unknown; body?: unknown }[]).map((x) => ({

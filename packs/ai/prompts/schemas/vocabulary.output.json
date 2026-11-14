@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "vocabulary output: a title and 1 to 20 flashcards, each a term, a plain meaning and one new example sentence",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["title", "cards"],
+  "properties": {
+    "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+    "cards": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["term", "meaning", "example"],
+        "properties": {
+          "term": { "type": "string", "minLength": 1, "maxLength": 60 },
+          "meaning": { "type": "string", "minLength": 1, "maxLength": 200 },
+          "example": { "type": "string", "maxLength": 200 }
+        }
+      }
+    }
+  }
+}

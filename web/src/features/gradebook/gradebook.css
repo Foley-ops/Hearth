@@ -108,3 +108,14 @@
   min-height: var(--touch-min);
   max-width: 220px;
 }
+/* S332: "AI materials" for a typed topic, above the selected course's assignments (only while on). */
+.ai-materials {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 8px 12px;
+}
+.ai-materials .field {
+  flex: 1 1 220px;
+  min-width: 0;
+}
