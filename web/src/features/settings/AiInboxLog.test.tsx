@@ -474,3 +474,29 @@ test('inbox: an outing’s portfolio page says it is for after the outing', asyn
   expect(within(past).queryByText(/For after the outing/)).toBeNull();
   expect(await axeViolations(container)).toEqual([]);
 });
+
+test('inbox: a reading check shows its summary, its questions and the general-questions pill', async () => {
+  signedInGuardian({
+    'draft.list': [
+      draft({
+        id: 'c1',
+        featureKey: 'comprehension_questions',
+        targetType: 'reading_checks',
+        targetId: 'r1',
+        payload: {
+          op: 'create',
+          data: { entryId: 'r1', kind: 'questions', prompt: 'Remember\n1. Who comes to stay at the inn?' },
+          meta: { chapter: 3, summary: 'Chapter 3 questions: Treasure Island (Eli)', warnings: ['general_questions'] },
+        },
+      }),
+    ],
+  });
+  const { container } = renderAt(<DraftsInbox names={names} />);
+  const list = await screen.findByRole('list', { name: 'Drafts inbox' });
+  const card = within(list).getByRole('article');
+  expect(within(card).getByText('Chapter 3 questions: Treasure Island (Eli)')).toBeInTheDocument();
+  expect(within(card).getByText('General questions')).toBeInTheDocument();
+  fireEvent.click(within(card).getByText('Show text'));
+  expect(within(card).getByText(/Who comes to stay at the inn\?/)).toBeInTheDocument();
+  expect(await axeViolations(container)).toEqual([]);
+});

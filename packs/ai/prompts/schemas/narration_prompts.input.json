@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "narration_prompts input: the book's title (and author, when known), the chapter number and the title the parent typed (or empty), oral or written, the reader's grade label (never a name, age or date of birth) and which set this is; never book text or ids",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["book", "chapter", "chapterTitle", "level", "round", "mode"],
+  "properties": {
+    "book": { "type": "string", "minLength": 1, "maxLength": 300 },
+    "chapter": { "type": "string", "pattern": "^[0-9]{1,4}$" },
+    "chapterTitle": { "type": "string", "maxLength": 120 },
+    "level": { "type": "string", "minLength": 1, "maxLength": 40 },
+    "round": { "type": "string", "pattern": "^[0-9]{1,4}$" },
+    "mode": { "type": "string", "enum": ["oral", "written"] }
+  }
+}

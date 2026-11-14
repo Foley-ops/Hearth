@@ -1,7 +1,9 @@
 import { useState, type FormEvent } from 'react';
+import { useAiFeatures } from '../../api/ai';
 import { useCommand, useHouseholdToday, useMutationCommand } from '../../api/hooks';
 import type { Student } from '../../api/types';
 import { Button, Dialog, Field, Pill, studentColors } from '../../components';
+import { AiAction } from '../../components/ai/AiAction';
 import { t } from '../../i18n';
 import { shortDate } from '../../lib/time';
 import type { Check, ReadingEntry } from './types';
@@ -113,6 +115,73 @@ function FinishDialog({ entry, onClose }: { entry: Entry; onClose: () => void })
   );
 }
 
+/** The highest chapter an AI request may name (the server's limit). */
+const MAX_CHAPTER = 500;
+
+/** "Chapter questions (AI)" and "Narration prompts (AI)" for one chapter of a book being read
+ * (S329). Renders nothing unless one of the two is on; the answer becomes a draft check in the
+ * guardian's inbox, and nothing reaches the student until it is accepted. */
+function ChapterPrompts({ entry }: { entry: Entry }) {
+  const { isOn } = useAiFeatures();
+  const [chapter, setChapter] = useState(String(Math.max(1, entry.chaptersRead || 0)));
+  const [mode, setMode] = useState<'oral' | 'written'>('oral');
+  const questions = isOn('comprehension_questions');
+  const narration = isOn('narration_prompts');
+  if (!questions && !narration) return null;
+  const n = Number(chapter);
+  const valid = Number.isInteger(n) && n >= 1 && n <= MAX_CHAPTER;
+  const title = entry.book.title;
+  return (
+    <div className="row wrap chapter-prompts">
+      <span className="small" aria-hidden="true">
+        {t('reading.chapterShort')}
+      </span>
+      <label className="visually-hidden" htmlFor={`chapter-${entry.id}`}>
+        {t('reading.chapterOf', { title })}
+      </label>
+      <input
+        id={`chapter-${entry.id}`}
+        className="input chapter-input"
+        type="number"
+        min={1}
+        max={MAX_CHAPTER}
+        value={chapter}
+        onChange={(e) => setChapter(e.target.value)}
+      />
+      {questions && (
+        <AiAction
+          feature="comprehension_questions"
+          input={{ entryId: entry.id, chapter: n }}
+          label={t('reading.questionsAI')}
+          disabled={!valid}
+        />
+      )}
+      {narration && (
+        <>
+          <label className="visually-hidden" htmlFor={`mode-${entry.id}`}>
+            {t('reading.modeOf', { title })}
+          </label>
+          <select
+            id={`mode-${entry.id}`}
+            className="input chapter-mode"
+            value={mode}
+            onChange={(e) => setMode(e.target.value as 'oral' | 'written')}
+          >
+            <option value="oral">{t('reading.oral')}</option>
+            <option value="written">{t('reading.written')}</option>
+          </select>
+          <AiAction
+            feature="narration_prompts"
+            input={{ entryId: entry.id, chapter: n, mode }}
+            label={t('reading.narrationAI')}
+            disabled={!valid}
+          />
+        </>
+      )}
+    </div>
+  );
+}
+
 function StudentReading({ student }: { student: Student }) {
   const log = useCommand<Entry[]>('reading.list', { studentId: student.id });
   const stats = useCommand<{ booksFinished: number }>('reading.stats', { studentId: student.id });
@@ -156,6 +225,7 @@ function StudentReading({ student }: { student: Student }) {
               {t('reading.finish')}
             </Button>
           </div>
+          <ChapterPrompts entry={e} />
         </div>
       ))}
       {now.length === 0 && <p className="muted small">{t('reading.nothingNow')}</p>}

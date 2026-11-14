@@ -135,10 +135,22 @@ pub(crate) fn level(s: &Student) -> String {
 /// (a new input hash, a real model call, new material), while a repeat with the drafts still
 /// pending, or after they were accepted, is the same prompt and so a cache hit.
 pub(crate) async fn round(ctx: &Ctx, key: &str, target_id: &str) -> CoreResult<i64> {
+    round_where(ctx, key, target_id, |_| true).await
+}
+
+/// [`round`], counting only the discarded runs whose drafts' `meta` passes `about` (S329 counts a
+/// reading entry's runs for one chapter only, so a discard on chapter 1 never changes chapter 9's
+/// prompt and its cache entry; materials C8).
+pub(crate) async fn round_where(
+    ctx: &Ctx,
+    key: &str,
+    target_id: &str,
+    about: impl Fn(&Value) -> bool,
+) -> CoreResult<i64> {
     let h = &ctx.actor()?.household_id;
     let mut hashes: Vec<String> = vec![];
-    for (hash, status, _) in drafts::decided_runs(ctx.pool(), h, key, target_id).await? {
-        if status == "discarded" && !hashes.contains(&hash) {
+    for (hash, status, meta) in drafts::decided_runs(ctx.pool(), h, key, target_id).await? {
+        if status == "discarded" && about(&meta) && !hashes.contains(&hash) {
             hashes.push(hash);
         }
     }

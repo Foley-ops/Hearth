@@ -10,6 +10,7 @@
 use chrono::Duration;
 use hearth_core::ai::gateway::Provenance;
 use hearth_core::assignments::{self, AssignmentInput};
+use hearth_core::books::checks::{self, CheckInput};
 use hearth_core::drafts::{self, NewDraft, Source};
 use hearth_core::scheduler::blocks::{self, Block, NewBlock};
 use hearth_core::scheduler::conflicts::all_occurrences;
@@ -125,6 +126,26 @@ pub(crate) async fn assignment_create(ctx: &Ctx, data: Value, meta: Value) -> Co
         .map_err(|e| CoreError::Internal(format!("assignment draft data doesn't fit assignment.create: {e}")))?;
     assignments::check(ctx.pool(), ctx.actor()?, &input).await?;
     Ok(Proposal { target_type: "assignments", target_id: None, op: "create", data: compact(data), meta })
+}
+
+// ---- Reading checks ----
+
+/// One `reading_checks`/`create` draft (S329): questions or a narration prompt on a reading entry,
+/// checked now exactly as `reading.addCheck` will check it when the guardian accepts
+/// (`checks::check`: an adult, the household's own entry, a known kind, questions written out).
+/// `data` is the command's request (`{entryId, kind, prompt}`), built by the proposer; the draft's
+/// `target_id` is the entry.
+pub(crate) async fn reading_check(ctx: &Ctx, data: Value, meta: Value) -> CoreResult<Proposal> {
+    let input: CheckInput = serde_json::from_value(data.clone())
+        .map_err(|e| CoreError::Internal(format!("reading check draft data doesn't fit reading.addCheck: {e}")))?;
+    checks::check(ctx.pool(), ctx.actor()?, &input).await?;
+    Ok(Proposal {
+        target_type: "reading_checks",
+        target_id: Some(input.entry_id.clone()),
+        op: "create",
+        data: compact(data),
+        meta,
+    })
 }
 
 /// An `assignment.generateCommit` request as a proposer builds it (the MCP draft tool's input

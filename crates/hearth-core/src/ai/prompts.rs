@@ -49,6 +49,8 @@ pub const BUILTIN: &[(&str, &str)] = &[
     ("outing_plan.md", include_str!("../../../../packs/ai/prompts/outing_plan.md")),
     ("practice_set.md", include_str!("../../../../packs/ai/prompts/practice_set.md")),
     ("spaced_review.md", include_str!("../../../../packs/ai/prompts/spaced_review.md")),
+    ("comprehension_questions.md", include_str!("../../../../packs/ai/prompts/comprehension_questions.md")),
+    ("narration_prompts.md", include_str!("../../../../packs/ai/prompts/narration_prompts.md")),
 ];
 /// Their schemas: (path under `packs/ai/prompts`, text).
 pub const SCHEMAS: &[(&str, &str)] = &[
@@ -102,6 +104,22 @@ pub const SCHEMAS: &[(&str, &str)] = &[
     (
         "schemas/spaced_review.output.json",
         include_str!("../../../../packs/ai/prompts/schemas/spaced_review.output.json"),
+    ),
+    (
+        "schemas/comprehension_questions.input.json",
+        include_str!("../../../../packs/ai/prompts/schemas/comprehension_questions.input.json"),
+    ),
+    (
+        "schemas/comprehension_questions.output.json",
+        include_str!("../../../../packs/ai/prompts/schemas/comprehension_questions.output.json"),
+    ),
+    (
+        "schemas/narration_prompts.input.json",
+        include_str!("../../../../packs/ai/prompts/schemas/narration_prompts.input.json"),
+    ),
+    (
+        "schemas/narration_prompts.output.json",
+        include_str!("../../../../packs/ai/prompts/schemas/narration_prompts.output.json"),
     ),
 ];
 

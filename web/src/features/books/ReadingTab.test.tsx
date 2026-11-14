@@ -77,3 +77,87 @@ test('reading now, finished rows with check status, and logging a session', asyn
   });
   expect(await axeViolations(container)).toEqual([]);
 });
+
+const readingNow = (chaptersRead: number) => ({
+  id: 'r1',
+  studentId: 'eli',
+  bookId: 'b1',
+  status: 'reading',
+  startedOn: '2026-11-01',
+  finishedOn: null,
+  rating: null,
+  readTogether: false,
+  book: book('b1', 'Treasure Island', 304),
+  minutes: 140,
+  pagesRead: 120,
+  chaptersRead,
+  daysToFinish: null,
+  sessions: [],
+  checks: [],
+});
+
+test('chapter questions and narration prompts (AI): hidden when off; when on, they ask for the chapter', async () => {
+  const handlers = (on: string[]) => ({
+    'reading.list': (p: { studentId: string }) => (p.studentId === 'eli' ? [readingNow(2)] : []),
+    'reading.stats': { booksFinished: 0 },
+    'ai.features': { features: on.map((key) => ({ key, label: key })), inbox: true },
+    'ai.run': { runId: 'run1' },
+    'ai.run.poll': {
+      seq: 1,
+      done: true,
+      result: { draftIds: ['d1'], summary: 'Chapter 4 questions: Treasure Island', status: 'pending' },
+      error: null,
+    },
+  });
+
+  signedInGuardian(handlers([]));
+  const off = renderAt(<ReadingTab />);
+  const eliOff = await screen.findByRole('region', { name: 'Eli' });
+  expect(await within(eliOff).findByText('Treasure Island')).toBeInTheDocument();
+  expect(within(eliOff).queryByLabelText('Chapter of Treasure Island to ask about')).toBeNull();
+  expect(within(eliOff).queryByRole('button', { name: 'Chapter questions (AI)' })).toBeNull();
+  expect(within(eliOff).queryByRole('button', { name: 'Narration prompts (AI)' })).toBeNull();
+  off.unmount();
+
+  const calls = signedInGuardian(handlers(['comprehension_questions', 'narration_prompts']));
+  const { container } = renderAt(<ReadingTab />);
+  const eli = await screen.findByRole('region', { name: 'Eli' });
+  const chapter = await within(eli).findByLabelText('Chapter of Treasure Island to ask about');
+  expect(chapter).toHaveValue(2);
+  fireEvent.change(chapter, { target: { value: '4' } });
+  fireEvent.click(within(eli).getByRole('button', { name: 'Chapter questions (AI)' }));
+  await waitFor(() =>
+    expect(calls).toContainEqual({
+      command: 'ai.run',
+      payload: { feature: 'comprehension_questions', input: { entryId: 'r1', chapter: 4 } },
+    }),
+  );
+  expect(await within(eli).findByText(/Draft ready: Chapter 4 questions: Treasure Island/)).toBeInTheDocument();
+
+  fireEvent.change(within(eli).getByLabelText('How Treasure Island is narrated'), { target: { value: 'written' } });
+  fireEvent.click(within(eli).getByRole('button', { name: 'Narration prompts (AI)' }));
+  await waitFor(() =>
+    expect(calls).toContainEqual({
+      command: 'ai.run',
+      payload: { feature: 'narration_prompts', input: { entryId: 'r1', chapter: 4, mode: 'written' } },
+    }),
+  );
+
+  // A chapter outside 1–500 can't be asked for.
+  fireEvent.change(chapter, { target: { value: '0' } });
+  expect(within(eli).getByRole('button', { name: 'Chapter questions (AI)' })).toBeDisabled();
+  expect(await axeViolations(container)).toEqual([]);
+});
+
+test('only narration on: no questions button, and the chapter defaults to 1 before any chapter is logged', async () => {
+  signedInGuardian({
+    'reading.list': (p: { studentId: string }) => (p.studentId === 'eli' ? [readingNow(0)] : []),
+    'reading.stats': { booksFinished: 0 },
+    'ai.features': { features: [{ key: 'narration_prompts', label: 'Narration prompts' }], inbox: true },
+  });
+  renderAt(<ReadingTab />);
+  const eli = await screen.findByRole('region', { name: 'Eli' });
+  expect(await within(eli).findByRole('button', { name: 'Narration prompts (AI)' })).toBeInTheDocument();
+  expect(within(eli).queryByRole('button', { name: 'Chapter questions (AI)' })).toBeNull();
+  expect(within(eli).getByLabelText('Chapter of Treasure Island to ask about')).toHaveValue(1);
+});

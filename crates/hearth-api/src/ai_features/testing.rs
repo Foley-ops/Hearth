@@ -41,6 +41,7 @@ const COUNTABLE: &[&str] = &[
     "grade",
     "answer_key",
     "reading_entry",
+    "comprehension_check",
     "textbook",
     "structure_node",
     "term",
@@ -370,6 +371,7 @@ impl AiKit {
             "grade",
             "portfolio_item",
             "reading_entry",
+            "comprehension_check",
             "textbook",
         ] {
             out.push((t, self.count(t).await.to_string()));

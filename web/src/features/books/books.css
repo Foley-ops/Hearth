@@ -165,6 +165,15 @@
   flex-direction: column;
   gap: 4px;
 }
+.chapter-prompts {
+  align-items: center;
+}
+.chapter-prompts .input.chapter-input {
+  width: 80px;
+}
+.chapter-prompts .input.chapter-mode {
+  width: auto;
+}
 .finished-row {
   display: flex;
   align-items: center;

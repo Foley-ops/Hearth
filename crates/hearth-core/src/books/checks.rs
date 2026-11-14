@@ -42,8 +42,10 @@ async fn get(pool: &Pool, actor: &Actor, id: &str) -> CoreResult<Check> {
     Ok(c)
 }
 
-/// Guardian attaches a check to a reading entry.
-pub async fn add(pool: &Pool, actor: &Actor, c: CheckInput) -> CoreResult<Check> {
+/// What `add` checks before writing: an adult, an entry of the actor's household, a known kind,
+/// and questions written out. AI drafts run it when they are proposed (ADR-106), so a draft the
+/// inbox holds is one `reading.addCheck` will take.
+pub async fn check(pool: &Pool, actor: &Actor, c: &CheckInput) -> CoreResult<()> {
     actor.require_adult()?;
     get_entry(pool, actor, &c.entry_id).await?;
     if !KINDS.contains(&c.kind.as_str()) {
@@ -52,6 +54,12 @@ pub async fn add(pool: &Pool, actor: &Actor, c: CheckInput) -> CoreResult<Check>
     if c.kind == "questions" && c.prompt.as_deref().is_none_or(|p| p.trim().is_empty()) {
         return Err(CoreError::invalid("prompt", "Write the questions"));
     }
+    Ok(())
+}
+
+/// Guardian attaches a check to a reading entry.
+pub async fn add(pool: &Pool, actor: &Actor, c: CheckInput) -> CoreResult<Check> {
+    check(pool, actor, &c).await?;
     let id = new_id();
     sqlx::query("INSERT INTO comprehension_check (id,reading_entry_id,kind,prompt,submission_id) VALUES (?,?,?,?,?)")
         .bind(&id)

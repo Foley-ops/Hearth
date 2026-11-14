@@ -51,6 +51,7 @@ use crate::Ctx;
 use crate::commands::proposals::Proposal;
 
 pub mod catch_up_plan;
+pub mod chapter_prompts;
 pub mod common;
 pub mod evidence;
 pub mod flag_explainer;
@@ -233,18 +234,20 @@ pub const TEXT_FALLBACK: &[&str] = &["weekly_digest", "flag_explainer", "leveled
 
 /// Every feature Hearth ships, one line per Phase 24 step.
 pub static CATALOG: &[&'static dyn AiFeature] = &[
-    &weekly_digest::WeeklyDigest,         // S317
-    &flag_explainer::FlagExplainer,       // S318
-    &struggle_playbook::StrugglePlaybook, // S319
-    &mastery_review::MasteryReview,       // S320
-    &syllabus::Syllabus,                  // S321
-    &week_plan::WeekPlan,                 // S322
-    &catch_up_plan::CatchUpPlan,          // S323
-    &project_plan::ProjectPlan,           // S324
-    &unit_study::UnitStudy,               // S325
-    &outing_plan::OutingPlan,             // S326
-    &practice_set::PracticeSet,           // S327
-    &spaced_review::SpacedReview,         // S328
+    &weekly_digest::WeeklyDigest,             // S317
+    &flag_explainer::FlagExplainer,           // S318
+    &struggle_playbook::StrugglePlaybook,     // S319
+    &mastery_review::MasteryReview,           // S320
+    &syllabus::Syllabus,                      // S321
+    &week_plan::WeekPlan,                     // S322
+    &catch_up_plan::CatchUpPlan,              // S323
+    &project_plan::ProjectPlan,               // S324
+    &unit_study::UnitStudy,                   // S325
+    &outing_plan::OutingPlan,                 // S326
+    &practice_set::PracticeSet,               // S327
+    &spaced_review::SpacedReview,             // S328
+    &chapter_prompts::ComprehensionQuestions, // S329
+    &chapter_prompts::NarrationPrompts,       // S329
 ];
 
 #[cfg(test)]

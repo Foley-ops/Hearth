@@ -40,6 +40,7 @@ const INVALIDATE = [
   'portfolio.',
   'comment.',
   'submission.',
+  'reading.',
 ];
 
 const time = (iso: string) =>
@@ -194,7 +195,13 @@ export function DraftsInbox({ names }: { names?: Names }) {
             const startsGroup = !!m.groupId && (i === 0 || metaOf(drafts[i - 1]).groupId !== m.groupId);
             const batch = batchLines(d);
             // A batch's own summary is its line, unless it heads its group and shows there already.
-            const line = batch ? (startsGroup ? '' : (m.summary ?? '')) : summary(d);
+            // A draft with no title of its own (a reading check, S329) shows its summary, unless its
+            // group's heading already does.
+            const line = batch
+              ? startsGroup
+                ? ''
+                : (m.summary ?? '')
+              : summary(d) || (m.groupId ? '' : (m.summary ?? ''));
             const pv = preview(d);
             const warnings = [
               ...new Set(

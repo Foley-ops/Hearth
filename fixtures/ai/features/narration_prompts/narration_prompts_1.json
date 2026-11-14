@@ -1,0 +1,7 @@
+{
+  "json": {
+    "knowsChapter": true,
+    "prompts": ["Tell back what happened at the inn, in order."],
+    "discussion": ["How do you think Jim felt that night?"]
+  }
+}

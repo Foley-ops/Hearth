@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "narration_prompts output: whether the model knows the chapter, 1 to 4 narration prompts and up to 5 discussion questions",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["knowsChapter", "prompts", "discussion"],
+  "properties": {
+    "knowsChapter": { "type": "boolean" },
+    "prompts": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 4,
+      "items": { "type": "string", "minLength": 3, "maxLength": 300 }
+    },
+    "discussion": {
+      "type": "array",
+      "maxItems": 5,
+      "items": { "type": "string", "minLength": 3, "maxLength": 300 }
+    }
+  }
+}

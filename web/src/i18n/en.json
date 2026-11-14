@@ -538,7 +538,14 @@
     "finish": "Finished",
     "finishTitle": "Finished · {title}",
     "finishedOn": "Finished on",
-    "rating": "Rating (1–5)"
+    "rating": "Rating (1–5)",
+    "questionsAI": "Chapter questions (AI)",
+    "narrationAI": "Narration prompts (AI)",
+    "chapterOf": "Chapter of {title} to ask about",
+    "chapterShort": "Chapter",
+    "modeOf": "How {title} is narrated",
+    "oral": "Oral",
+    "written": "Written"
   },
   "answerKey": {
     "title": "Answer key",
@@ -1635,7 +1642,8 @@
     "warning": {
       "possible_real_name": "Check names",
       "placeholder_name": "Check names",
-      "number_not_in_evidence": "Check numbers"
+      "number_not_in_evidence": "Check numbers",
+      "general_questions": "General questions"
     },
     "charts": "Charts",
     "changes": "Schedule changes: {n}",

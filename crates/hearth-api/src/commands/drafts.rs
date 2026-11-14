@@ -22,6 +22,8 @@ pub fn command_for(target_type: &str, op: &str) -> CoreResult<Option<&'static st
         ("lessons", "create") => Some("lesson.create"),
         ("lessons", "update") => Some("lesson.update"),
         ("portfolio", "create") => Some("portfolio.star"),
+        // Comprehension questions or a narration prompt on a reading entry (S329, ADR-127).
+        ("reading_checks", "create") => Some("reading.addCheck"),
         // From connected AI apps (ADR-106).
         ("schedule", "move") => Some("schedule.moveOccurrence"),
         ("assignments", "generate") => Some("assignment.generateCommit"),
@@ -369,6 +371,10 @@ mod tests {
         assert!(command_for("feedback", "update").is_err());
         assert!(command_for("feedback", "grade").is_err());
         assert!(command_for("schedule", "delete").is_err());
+        // S329: a reading check is only ever added, through reading.addCheck.
+        assert_eq!(command_for("reading_checks", "create").unwrap(), Some("reading.addCheck"));
+        assert!(command_for("reading_checks", "update").is_err());
+        assert!(applyable("reading_checks", "batch").is_err());
     }
 
     /// S316 (FC2): accepting an edited document keeps the guardian's text, not the AI's.
