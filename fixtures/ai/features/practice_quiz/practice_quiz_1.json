@@ -1,0 +1,32 @@
+{
+  "json": {
+    "questions": [
+      {
+        "kind": "choice",
+        "text": "Which fraction is the same as two sixths?",
+        "choices": ["1/3", "1/2", "2/3"],
+        "answer": "1/3",
+        "why": "Two sixths and one third are the same amount."
+      },
+      {
+        "kind": "choice",
+        "text": "What is the bottom number of a fraction called?",
+        "choices": ["numerator", "denominator", "whole"],
+        "answer": "denominator",
+        "why": "The denominator tells how many equal parts make the whole."
+      },
+      {
+        "kind": "short",
+        "text": "What is 1/5 + 2/5?",
+        "answer": "3/5",
+        "why": "When the bottoms are the same, add the tops."
+      },
+      {
+        "kind": "short",
+        "text": "Write one half as a fraction.",
+        "answer": "1/2",
+        "why": "One of two equal parts is one half."
+      }
+    ]
+  }
+}

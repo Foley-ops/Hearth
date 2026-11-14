@@ -304,9 +304,9 @@ async fn younger_students_get_neither() {
         let e = set_student(&t.pool, &t.g, &t.june, key, &on).await.unwrap_err();
         assert!(matches!(&e, CoreError::Invalid { message, .. } if message.contains("Younger-student mode")), "{e:?}");
     }
-    // Read-aloud (word help) is allowed for a younger student; it just doesn't ship yet.
-    let e = set_student(&t.pool, &t.g, &t.june, "word_help", &on).await.unwrap_err();
-    assert!(matches!(&e, CoreError::Invalid { message, .. } if message.contains("isn't available yet")), "{e:?}");
+    // Read-aloud (word help) and dictation are allowed for a younger student (S352 ships both).
+    set_student(&t.pool, &t.g, &t.june, "word_help", &on).await.unwrap();
+    set_student(&t.pool, &t.g, &t.june, "dictation", &on).await.unwrap();
 }
 
 /// (4) Limits are checked and default to 20 minutes and 3 hints.
@@ -512,10 +512,13 @@ async fn no_helper_on_tests_or_during_an_assessment() {
     assert_eq!(t.status(&t.answers).await.hint_tutor.unwrap().offer.why, Some("assessment"));
     assert!(limits::assessment_active(&t.pool, &t.eli, now()).await.unwrap());
     assert!(!limits::assessment_active(&t.pool, &t.june, now()).await.unwrap(), "only Eli's");
-    // Dictation is a medium helper: it stays during an assessment (it is refused here only
-    // because it doesn't ship yet).
+    // Dictation is a medium helper: it stays during an assessment (here it waits only for a
+    // speech-to-text engine).
     t.on(&t.eli, "dictation").await;
-    assert_eq!(t.refused("dictation", &t.answers).await, Some(Refusal::NotAvailable));
+    assert_eq!(t.refused("dictation", &t.answers).await, Some(Refusal::NoSpeech));
+    let stt = Arc::new(crate::ai::speech::mock::FakeStt::new());
+    t.gw.set_speech(Arc::new(crate::ai::speech::SpeechEngines::fake(Some(stt), None)));
+    assert!(t.refused("dictation", &t.answers).await.is_none(), "dictation stays during an assessment");
     sqlx::query("UPDATE assessment_attempt SET status='complete'").execute(&t.pool).await.unwrap();
     assert!(t.refused("hint_tutor", &t.answers).await.is_none(), "finished");
 }
@@ -791,7 +794,7 @@ async fn guardian_lists_conversations() {
         assert!(matches!(list(&t.pool, &who, &ListFilter::default()).await, Err(CoreError::Forbidden(_))));
     }
     // The overview counts them for the Students tab.
-    let o = crate::ai::settings::overview(&t.pool, &t.g, "memory", false, now()).await.unwrap();
+    let o = crate::ai::settings::overview(&t.pool, &t.gw, &t.g, "memory", false, now()).await.unwrap();
     let eli = o.students.iter().find(|s| s.id == t.eli).unwrap();
     assert_eq!((eli.conversations, eli.blocked, eli.younger), (2, 1, false));
 }
@@ -952,4 +955,31 @@ fn tutor_never_reads_sensitive_sources() {
         checked += 1;
     }
     assert!(checked >= 4, "mod, gate, limits, session");
+}
+
+/// S352: two writers of the `word_help` day session (a word lookup and a read-aloud, which takes
+/// no lock) both land, numbered in the transaction, each withheld entry still on its own turn.
+#[tokio::test]
+async fn append_next_numbers_turns_when_written() {
+    let t = setup().await;
+    let s = session::open_today(&t.pool, &t.eli, "word_help", None, now()).await.unwrap();
+    // Both start from the same (stale) row.
+    let spoken = Turn::new(s.next_n(), Who::Student, "Add the tops.", now());
+    let (_, first) = session::append_next(&t.pool, &s, &[spoken], &[], now()).await.unwrap();
+    assert_eq!(first, 1);
+    let asked = Turn::new(s.next_n(), Who::Student, "fraction", now());
+    let reply = Turn::new(s.next_n() + 1, Who::Helper, "I can't explain that word. Ask a grown-up.", now());
+    let held = Withheld { n: reply.n, reason: "answer".into(), text: "It is 3/4.".into(), data: None };
+    assert!(
+        session::append(&t.pool, &s, &[asked.clone(), reply.clone()], std::slice::from_ref(&held), now())
+            .await
+            .is_err()
+    );
+    let (row, first) = session::append_next(&t.pool, &s, &[asked, reply], &[held], now()).await.unwrap();
+    assert_eq!(first, 2);
+    let ns: Vec<u32> = row.turns().iter().map(|t| t.n).collect();
+    assert_eq!(ns, [1, 2, 3]);
+    let g = read(&t.pool, &t.g, &row.id, now()).await.unwrap();
+    assert_eq!(g["turns"][2]["withheld"]["text"], json!("It is 3/4."), "the withheld entry moved with its turn");
+    assert!(g["turns"][1].get("withheld").is_none_or(|w| w.is_null()));
 }

@@ -6,8 +6,8 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::features::{Audience, FEATURES, FeatureSpec, YOUNG_HELPERS};
-use super::gateway;
+use super::features::{Audience, FEATURES, FeatureSpec, STUDENT_HELPERS, YOUNG_HELPERS};
+use super::gateway::{self, Gateway};
 use super::ledger;
 use super::policy::{self, FeatureSetting};
 use super::prompts::PromptLibrary;
@@ -75,8 +75,13 @@ pub struct PluginRow {
 #[serde(rename_all = "camelCase")]
 pub struct StudentFeature {
     pub key: String,
+    /// The Students tab's name ([`student_label`]: "Read-aloud" for word help).
     pub label: String,
     pub available: bool,
+    /// Something on this Hearth can serve it for this student now: a probed model the policy lets
+    /// answer her (`tutor::limits::servable`), or, for dictation, speech-to-text. False shows "Not
+    /// set up yet: student helpers use a model on this computer".
+    pub ready: bool,
     pub enabled: bool,
     /// `None` means the default (20 minutes); only the minute-capped helpers have one.
     pub daily_minutes: Option<i64>,
@@ -84,6 +89,8 @@ pub struct StudentFeature {
     pub hints_per_problem: Option<i64>,
     /// The household switch (`ai_feature_setting.enabled`): a helper needs it and the student's.
     pub household_on: bool,
+    /// Younger-student mode keeps this helper off (it isn't in `YOUNG_HELPERS`).
+    pub young_blocked: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -127,6 +134,38 @@ fn available(lib: &PromptLibrary, key: &str) -> bool {
     super::features::shipped(lib, key)
 }
 
+/// A student helper's name in the Students tab: word help is the mockup's "Read-aloud" (its switch
+/// also turns on the natural voice); every other key keeps the AI log's label.
+pub fn student_label(key: &str) -> String {
+    match key {
+        "word_help" => "Read-aloud".to_string(),
+        k => super::features::lookup(k)
+            .map(|s| gateway::label(&super::features::FeatureRef::Spec(s)))
+            .unwrap_or_else(|| k.to_string()),
+    }
+}
+
+/// Whether something here could serve a helper for this student if it were on: speech-to-text for
+/// dictation, else a probed model the policy lets answer her (no probe is started).
+async fn helper_ready(
+    pool: &Pool,
+    gw: &Gateway,
+    household_id: &str,
+    spec: &FeatureSpec,
+    student_id: &str,
+) -> CoreResult<bool> {
+    if spec.key == "dictation" {
+        return Ok(gw.speech().stt_for(pool, household_id).await.is_some());
+    }
+    let student = Actor {
+        user_id: String::new(),
+        role: crate::auth::Role::Student,
+        household_id: household_id.to_string(),
+        student_id: Some(student_id.to_string()),
+    };
+    crate::tutor::limits::servable(pool, gw, &student, spec, student_id).await
+}
+
 /// `listen` for a speech-to-text feature, `speak` for a text-to-speech one.
 fn speech_kind(key: &str) -> Option<&'static str> {
     if super::features::LISTENS.contains(&key) {
@@ -140,9 +179,10 @@ fn speech_kind(key: &str) -> Option<&'static str> {
 
 type ModelRow = (String, String, String, Option<String>, String, Option<String>, Option<i64>, Option<i64>);
 
-/// Everything Settings → AI shows.
+/// Everything Settings → AI shows. The gateway answers whether each student helper could be served.
 pub async fn overview(
     pool: &Pool,
+    gw: &Gateway,
     actor: &Actor,
     secrets_kind: &str,
     hosted: bool,
@@ -235,13 +275,15 @@ pub async fn overview(
     .await?;
     let all_interests = interests_of(pool, h).await?;
     let mut household_on = std::collections::BTreeMap::new();
-    for s in FEATURES.iter().filter(|s| s.audience == Audience::Student) {
+    let helpers: Vec<&FeatureSpec> =
+        STUDENT_HELPERS.iter().filter_map(|k| FEATURES.iter().find(|s| s.key == *k)).collect();
+    for s in &helpers {
         household_on.insert(s.key, policy::load_setting(pool, h, s.key).await?.enabled);
     }
     let mut students = vec![];
     for (id, name, younger) in studs {
         let mut fs = vec![];
-        for s in FEATURES.iter().filter(|s| s.audience == Audience::Student) {
+        for s in helpers.iter().copied() {
             let row: Option<(bool, Option<i64>, Option<i64>)> = sqlx::query_as(
                 "SELECT enabled, daily_minutes, hints_per_problem FROM ai_student_setting WHERE student_id=? AND feature_key=?",
             )
@@ -249,14 +291,17 @@ pub async fn overview(
             .bind(s.key)
             .fetch_optional(pool)
             .await?;
+            let shipped = available(&lib, s.key);
             fs.push(StudentFeature {
                 key: s.key.to_string(),
-                label: gateway::label(&super::features::FeatureRef::Spec(s)),
-                available: available(&lib, s.key),
+                label: student_label(s.key),
+                available: shipped,
+                ready: shipped && helper_ready(pool, gw, h, s, &id).await?,
                 enabled: row.is_some_and(|r| r.0),
                 daily_minutes: row.and_then(|r| r.1),
                 hints_per_problem: row.and_then(|r| r.2),
                 household_on: household_on.get(s.key).copied().unwrap_or(false),
+                young_blocked: younger && !YOUNG_HELPERS.contains(&s.key),
             });
         }
         // Counted like the conversation list: sessions with at least one turn.
@@ -543,6 +588,10 @@ mod tests {
     use crate::db::open_in_memory;
     use crate::scheduler::testkit::week;
 
+    fn gw(pool: &Pool) -> Gateway {
+        Gateway::new(pool.clone(), std::sync::Arc::new(MemorySecrets::default()), false)
+    }
+
     #[tokio::test]
     async fn overview_lists_everything_off_by_default() {
         let pool = open_in_memory().await.unwrap();
@@ -588,7 +637,7 @@ mod tests {
             .execute(&pool)
             .await
             .unwrap();
-        let o = overview(&pool, &w.actor, "memory", false, chrono::Utc::now()).await.unwrap();
+        let o = overview(&pool, &gw(&pool), &w.actor, "memory", false, chrono::Utc::now()).await.unwrap();
         assert_eq!(o.providers.len(), 1);
         let pr = &o.providers[0];
         assert_eq!((pr.monthly_budget_cents, pr.spent_cents), (Some(500), 5));
@@ -600,7 +649,7 @@ mod tests {
         assert!(o.students[0].features.iter().all(|f| !f.enabled));
         let co = Actor { role: crate::auth::Role::Coteacher, ..w.actor.clone() };
         assert!(matches!(
-            overview(&pool, &co, "memory", false, chrono::Utc::now()).await,
+            overview(&pool, &gw(&pool), &co, "memory", false, chrono::Utc::now()).await,
             Err(CoreError::Forbidden(_))
         ));
     }
@@ -611,7 +660,12 @@ mod tests {
         let w = week(&pool).await;
         let on = StudentHelper { enabled: true, ..Default::default() };
         let minutes = |m| StudentHelper { daily_minutes: Some(m), ..Default::default() };
-        assert!(set_student(&pool, &w.actor, &w.eli, "practice_quiz", &on).await.is_err(), "not available yet");
+        // A helper whose template doesn't ship can't be turned on (every helper ships from S352).
+        let none = PromptLibrary::default();
+        let e = set_student_with(&pool, &w.actor, &w.eli, "practice_quiz", &on, &none).await.unwrap_err();
+        assert!(matches!(&e, CoreError::Invalid { message, .. } if message.contains("isn't available yet")), "{e:?}");
+        set_student(&pool, &w.actor, &w.eli, "practice_quiz", &on).await.unwrap();
+        set_student(&pool, &w.actor, &w.eli, "practice_quiz", &minutes(15)).await.unwrap();
         set_student(&pool, &w.actor, &w.eli, "hint_tutor", &on).await.unwrap();
         set_student(&pool, &w.actor, &w.eli, "hint_tutor", &minutes(20)).await.unwrap();
         let off = StudentHelper::default();
@@ -636,7 +690,7 @@ mod tests {
         set_feature(&pool, &w.actor, "read_aloud", &s).await.unwrap();
         let stored = policy::load_setting(&pool, &w.actor.household_id, "read_aloud").await.unwrap();
         assert!(stored.enabled && stored.allow_cloud.is_none(), "{stored:?}");
-        let o = overview(&pool, &w.actor, "memory", false, chrono::Utc::now()).await.unwrap();
+        let o = overview(&pool, &gw(&pool), &w.actor, "memory", false, chrono::Utc::now()).await.unwrap();
         let row = o.features.iter().find(|f| f.key == "read_aloud").unwrap();
         assert_eq!(
             (row.available, row.engine_only, row.speech, row.class, row.audience),
@@ -680,7 +734,7 @@ mod tests {
         assert!(matches!(set_interests(&pool, &other, &w.eli, &s(&["chess"])).await, Err(CoreError::NotFound(_))));
         assert!(interests(&pool, &other.household_id, &w.eli).await.unwrap().is_empty());
 
-        let o = overview(&pool, &w.actor, "memory", false, chrono::Utc::now()).await.unwrap();
+        let o = overview(&pool, &gw(&pool), &w.actor, "memory", false, chrono::Utc::now()).await.unwrap();
         let eli = o.students.iter().find(|r| r.id == w.eli).unwrap();
         assert_eq!(eli.interests, ["horses", "baking bread"]);
         assert!(o.students.iter().find(|r| r.id == w.june).unwrap().interests.is_empty());

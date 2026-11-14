@@ -339,6 +339,32 @@ pub async fn append_with(
     hint: Option<&HintShown<'_>>,
     now: UtcTime,
 ) -> CoreResult<SessionRow> {
+    Ok(write(pool, row, turns, withheld, hint, false, now).await?.0)
+}
+
+/// [`append`] for a session two uses can write at once (the `word_help` day session holds word
+/// help's lookups and the read-aloud turns, which take no lock): the turns are numbered in the
+/// transaction from the session's last, in their order, and each withheld entry follows its turn.
+/// Returns the session and the number the first new turn got.
+pub async fn append_next(
+    pool: &Pool,
+    row: &SessionRow,
+    turns: &[Turn],
+    withheld: &[Withheld],
+    now: UtcTime,
+) -> CoreResult<(SessionRow, u32)> {
+    write(pool, row, turns, withheld, None, true, now).await
+}
+
+async fn write(
+    pool: &Pool,
+    row: &SessionRow,
+    turns: &[Turn],
+    withheld: &[Withheld],
+    hint: Option<&HintShown<'_>>,
+    renumber: bool,
+    now: UtcTime,
+) -> CoreResult<(SessionRow, u32)> {
     let mut tx = pool.begin().await?;
     let (transcript, held, last_at, active): (String, String, Option<String>, i64) =
         sqlx::query_as("SELECT transcript_json, withheld_json, last_at, active_seconds FROM tutor_session WHERE id=?")
@@ -349,6 +375,17 @@ pub async fn append_with(
     let mut all: Vec<Turn> = serde_json::from_str(&transcript).unwrap_or_default();
     let mut kept: Vec<Withheld> = serde_json::from_str(&held).unwrap_or_default();
     let mut last_n = all.iter().map(|t| t.n).max().unwrap_or(0);
+    let first = last_n + 1;
+    // Renumbered: each turn and its withheld entries move by the same amount, in order.
+    let (turns, withheld): (Vec<Turn>, Vec<Withheld>) = if renumber {
+        let new_n = |old: u32| turns.iter().position(|t| t.n == old).map(|i| first + i as u32);
+        let ts = turns.iter().enumerate().map(|(i, t)| Turn { n: first + i as u32, ..t.clone() }).collect();
+        let ws = withheld.iter().map(|w| Withheld { n: new_n(w.n).unwrap_or(w.n), ..w.clone() }).collect();
+        (ts, ws)
+    } else {
+        (turns.to_vec(), withheld.to_vec())
+    };
+    let (turns, withheld) = (turns.as_slice(), withheld.as_slice());
     let mut prev = last_at.as_deref().map(time::parse_iso).transpose()?;
     let mut seconds = active;
     for t in turns {
@@ -410,7 +447,7 @@ pub async fn append_with(
             .fetch_one(&mut *tx)
             .await?;
     tx.commit().await?;
-    Ok(updated)
+    Ok((updated, first))
 }
 
 /// Mark a session as answering. A second use while one is answering is a Conflict; a lock older
@@ -446,6 +483,15 @@ pub async fn end(pool: &Pool, row: &SessionRow, at: UtcTime) -> CoreResult<Sessi
         .bind(&row.id)
         .fetch_one(pool)
         .await?)
+}
+
+/// What Hearth withheld from a session's student (blocked replies, dropped quiz questions, the
+/// quiz key), for the server's own checks (a quiz answer against its key). Never part of a
+/// student's read.
+pub async fn withheld(pool: &Pool, row: &SessionRow) -> CoreResult<Vec<Withheld>> {
+    let held: String =
+        sqlx::query_scalar("SELECT withheld_json FROM tutor_session WHERE id=?").bind(&row.id).fetch_one(pool).await?;
+    Ok(serde_json::from_str(&held).unwrap_or_default())
 }
 
 /// The session as its student sees it.

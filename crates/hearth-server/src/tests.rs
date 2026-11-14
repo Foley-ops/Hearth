@@ -358,3 +358,16 @@ async fn ai_run_takes_photo_sized_bodies() {
     let (s, _) = post(&c, &base, "student.create", body(3 * 1024 * 1024), Some(&csrf)).await;
     assert_eq!(s, 413, "other commands keep the default limit");
 }
+
+/// S352: a minute of dictation (about 2.6 MB of base64 WAV) fits `helper.dictate`'s own limit.
+#[tokio::test]
+async fn dictation_takes_a_minute_of_audio() {
+    let (base, c) = spawn().await;
+    let csrf = signed_in(&base, &c).await;
+    let body = |n: usize| json!({ "audioBase64": "A".repeat(n), "field": "typed" });
+    let (s, v) = post(&c, &base, "helper.dictate", body(3 * 1024 * 1024), Some(&csrf)).await;
+    assert_ne!(s, 413, "{v}");
+    assert!(v["error"]["code"].is_string(), "the command answered (a guardian is refused): {v}");
+    let (s, _) = post(&c, &base, "helper.dictate", body(SPEECH_LIMIT + 1), Some(&csrf)).await;
+    assert_eq!(s, 413);
+}

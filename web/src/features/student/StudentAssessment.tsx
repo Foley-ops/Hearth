@@ -4,6 +4,7 @@ import { call, upload, type ApiError } from '../../api/call';
 import { useCommand } from '../../api/hooks';
 import { Button, Card, EmptyState, Pill, useToast } from '../../components';
 import { t } from '../../i18n';
+import { useHearOff } from './helpers/HelperBar';
 
 export interface AttemptView {
   id: string;
@@ -19,6 +20,9 @@ export interface AttemptView {
   finishedAt: string | null;
   adaptive?: boolean;
   ability?: { theta: number; se: number; items: number } | null;
+  subject?: string;
+  /** "Hear it" may stay on while she takes it: not on a reading or ELA check (S352). */
+  readAloud?: boolean;
 }
 
 export type ItemKind = 'multiple_choice' | 'numeric' | 'short_text' | 'upload' | 'read_aloud';
@@ -190,6 +194,7 @@ export function StudentAssessment() {
   const q = useCommand<Delivery>('assessment.current', { attemptId });
   const [fresh, setFresh] = useState<Delivery | null>(null);
   const d = fresh ?? q.data;
+  useHearOff(d?.attempt.readAloud === false);
   if (!d) return null;
   const { attempt, section } = d;
   return (

@@ -303,6 +303,15 @@ pub const ROWS: &[Row] = &[
     ("tutor.sessions", r#"{"studentId":"$ELI"}"#, [A, D, D, D]),
     ("tutor.setOff", r#"{"targetType":"assignment","targetId":"$ELI_ASSIGNMENT","off":false}"#, [A, D, D, D]),
     ("tutor.offList", "{}", [A, D, D, D]),
+    // The portal's helpers (S352, ADR-152): students only. Off for everyone in the Kit, so a
+    // student's own call is Unavailable (allowed) and a sibling's session or work is Forbidden.
+    // Eli's quiz answer on a hint session is Invalid; his flag is Unavailable (no helper on).
+    ("helper.status", "{}", [D, D, A, A]),
+    ("helper.wordHelp", r#"{"word":"fraction","from":"page"}"#, [D, D, A, A]),
+    ("helper.quiz.start", r#"{"assignmentId":"$ELI_ASSIGNMENT"}"#, [D, D, A, D]),
+    ("helper.quiz.answer", r#"{"sessionId":"$ELI_TUTOR","index":0,"response":"1"}"#, [D, D, A, D]),
+    ("helper.flag", r#"{"sessionId":"$ELI_TUTOR","turn":2}"#, [D, D, A, D]),
+    ("helper.dictate", r#"{"audioBase64":"AAAA","field":"typed"}"#, [D, D, A, A]),
     // Speech engines on this Hearth (S346): guardians only.
     ("speech.status", "{}", [A, D, D, D]),
     ("speech.configure", r#"{"sttModel":null}"#, [A, D, D, D]),
@@ -312,10 +321,10 @@ pub const ROWS: &[Row] = &[
     ("speech.voice.import", r#"{"dir":"missing"}"#, [A, D, D, D]),
     ("speech.voice.try", "{}", [A, D, D, D]),
     // Read-aloud (S347): anyone may ask whether it works for them. `speech.speak` picks the feature
-    // from the actor: read_aloud (off in the Kit: Unavailable) for adults, word_help (off for the
-    // student: Forbidden) for a student, until S352 puts it behind the student gate.
+    // from the actor: read_aloud (off in the Kit: Unavailable) for adults; for a student, word_help
+    // behind the student gate (S352; off in the Kit: Unavailable).
     ("speech.available", "{}", [A, A, A, A]),
-    ("speech.speak", r#"{"text":"Hello"}"#, [A, A, D, D]),
+    ("speech.speak", r#"{"text":"Hello"}"#, [A, A, A, A]),
     // AI features (S316): adults; each feature's own audience is checked inside (an adult feature
     // here, so the co-teacher row stays allowed once it ships).
     ("ai.features", "{}", [A, A, D, D]),

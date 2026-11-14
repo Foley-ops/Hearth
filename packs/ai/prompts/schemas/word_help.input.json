@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "word_help input: one word (1 to 3 letters-only words), the guardian-written sentence it came from or \"(none)\", and the reader's age band (computed in code; never a name, a grade, a birthdate or an id)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["word", "sentence", "level"],
+  "properties": {
+    "word": { "type": "string", "minLength": 1, "maxLength": 40 },
+    "sentence": { "type": "string", "minLength": 1, "maxLength": 200 },
+    "level": {
+      "type": "string",
+      "enum": ["just learning to read (about 5 to 7)", "in the middle grades (about 8 to 11)", "older (12 or more)"]
+    }
+  }
+}

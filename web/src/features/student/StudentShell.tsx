@@ -8,6 +8,7 @@ import { useSession } from '../../app/session';
 import { Avatar, Button } from '../../components';
 import { t } from '../../i18n';
 import { isKiosk, KioskUnlock } from './Kiosk';
+import { HearOffCtx, HelperBar } from './helpers/HelperBar';
 import './student.css';
 
 export type StudentLayout = 'desktop' | 'tablet' | 'phone' | 'young';
@@ -85,6 +86,8 @@ export function StudentShell() {
   const me = s?.me;
   const simplified = me?.student?.simplifiedMode ?? false;
   const layout = useLayout(simplified);
+  // A reading or ELA check turns "Hear it" off while it shows (S352).
+  const [hearOff, setHearOff] = useState(false);
   // "My progress" shows only when a guardian turned it on (PROGRESS_ANALYTICS §6).
   const progress = useCommand<{ enabled: boolean }>(
     'progress.studentView',
@@ -163,8 +166,11 @@ export function StudentShell() {
             <SignOut label={t('portal.signOut')} />
           </div>
         </header>
+        <HelperBar hearOff={hearOff} />
         <main className="portal-main">
-          <Outlet />
+          <HearOffCtx.Provider value={setHearOff}>
+            <Outlet />
+          </HearOffCtx.Provider>
         </main>
       </div>
     </Ctx.Provider>

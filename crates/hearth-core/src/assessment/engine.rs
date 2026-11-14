@@ -218,6 +218,19 @@ pub struct AttemptView {
     pub adaptive: bool,
     /// Adaptive attempts: `{ theta, se, items }`.
     pub ability: Option<Value>,
+    /// The pack's subject.
+    pub subject: String,
+    /// The student portal may offer "Hear it" while she takes it: not on a reading or ELA check,
+    /// whose questions would be read to her (S352, ADR-152).
+    pub read_aloud: bool,
+}
+
+/// Whether read-aloud stays on during an assessment of `subject`: off for reading and ELA.
+pub fn read_aloud_allowed(subject: &str) -> bool {
+    let s = subject.trim().to_lowercase().replace(['_', '-', '/', '&', ','], " ");
+    let words: Vec<&str> = s.split_whitespace().collect();
+    let reading = ["reading", "ela", "english", "phonics", "literacy"];
+    !(words.iter().any(|w| reading.contains(w)) || s.contains("language arts"))
 }
 
 /// `current_section` of an adaptive attempt.
@@ -255,6 +268,8 @@ impl AttemptRow {
             finished_at: self.finished_at.clone(),
             adaptive: self.current_section.as_deref() == Some(ADAPTIVE) || self.ability_json.is_some(),
             ability: self.ability_json.as_deref().and_then(|a| serde_json::from_str(a).ok()),
+            subject: pack.subject.clone(),
+            read_aloud: read_aloud_allowed(&pack.subject),
         }
     }
 }
@@ -698,6 +713,21 @@ async fn advance(pool: &Pool, attempt_id: &str, pack: &AssessmentPack) -> CoreRe
 
 #[cfg(test)]
 pub(crate) mod tests {
+    #[test]
+    fn read_aloud_is_off_for_reading_checks() {
+        for (subject, on) in [
+            ("math", true),
+            ("Science", true),
+            ("reading", false),
+            ("ELA", false),
+            ("English language arts", false),
+            ("early_reading", false),
+            ("Relationships", true),
+        ] {
+            assert_eq!(super::read_aloud_allowed(subject), on, "{subject}");
+        }
+    }
+
     use super::*;
     use crate::assessment::pack::tests::fixture;
     use crate::db::open_in_memory;

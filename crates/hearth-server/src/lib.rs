@@ -30,6 +30,12 @@ const IMPORT_LIMIT: usize = 1024 * 1024 * 1024;
 /// 3.75 MB each, base64-encoded, plus the request. Every other command keeps the 2 MB default.
 pub const AI_RUN_LIMIT: usize = 28 * 1024 * 1024;
 
+/// A minute of 16 kHz WAV is about 2.6 MB in base64, more than the default: the speech commands
+/// (`helper.dictate`, S352) get their own limit.
+pub const SPEECH_LIMIT: usize = 4 * 1024 * 1024;
+/// Commands that carry a recording inline.
+const SPEECH_COMMANDS: &[&str] = &["helper.dictate"];
+
 #[derive(Clone)]
 pub struct ServerState {
     pub app: Arc<App>,
@@ -280,6 +286,13 @@ pub fn router(state: ServerState) -> Router {
         .route("/community", get(community_page))
         .route("/community/", get(community_page))
         .route("/community/{*rest}", get(community_page));
+    for cmd in SPEECH_COMMANDS {
+        let name = cmd.to_string();
+        r = r.route(
+            &format!("/api/{cmd}"),
+            post(move |s, h, b| api(s, Path(name.clone()), h, b)).layer(DefaultBodyLimit::max(SPEECH_LIMIT)),
+        );
+    }
     if let Some(dir) = web_dir {
         let index = dir.join("index.html");
         let serve = tower_http::services::ServeDir::new(&dir).fallback(tower_http::services::ServeFile::new(index));

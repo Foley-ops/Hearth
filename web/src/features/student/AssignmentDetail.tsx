@@ -14,6 +14,9 @@ import { Recorder } from './Recorder';
 import { useActiveTime } from './useActiveTime';
 import { HelperPanel, whyText } from './helpers/HelperPanel';
 import { useTutorStatus } from './helpers/useTutor';
+import { useHelpers } from './helpers/useHelpers';
+import { PracticeQuiz } from './helpers/PracticeQuiz';
+import { DictateButton } from './helpers/DictateButton';
 
 export interface SubmissionDetail {
   id: string;
@@ -45,8 +48,9 @@ const PHOTO_MODES = ['photo', 'answer_photo', 'upload'];
 /** Answer modes the hint tutor helps with (problems with answers). */
 const HINT_MODES = ['answer', 'answer_photo', 'photo'];
 
-/** The one helper panel open on this page (S352 adds word help and the quiz). */
-type OpenHelper = { kind: 'hint'; itemId: string } | { kind: 'coach' };
+/** The one helper panel open on this page (the hint tutor, the writing coach or the practice quiz;
+ * word help opens under the helper bar, on every page). */
+type OpenHelper = { kind: 'hint'; itemId: string } | { kind: 'coach' } | { kind: 'quiz' };
 
 export function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
   const params = useParams();
@@ -54,6 +58,8 @@ export function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
   const { me, layout } = useStudent();
   // The younger layout never shows the AI helpers (they're off in younger-student mode anyway).
   const helper = useTutorStatus(id, layout !== 'young' && !!id);
+  // The portal's own helpers on this work (S352): the practice quiz and dictation.
+  const helpers = useHelpers(id, layout !== 'young' && !!id);
   const [open, setOpen] = useState<OpenHelper | null>(null);
   const qc = useQueryClient();
   const toast = useToast();
@@ -124,27 +130,31 @@ export function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
   const openItem = open?.kind === 'hint' ? hintFor(open.itemId) : undefined;
   const coach = layout !== 'young' && typedMode ? helper.data?.writingCoach : null;
   const coachOpen = open?.kind === 'coach' && !!coach?.on;
-  const panel =
-    coachOpen && coach ? (
-      <HelperPanel
-        key="coach"
-        assignmentId={id}
-        feature="writing_coach"
-        offer={coach}
-        session={helper.data?.sessions.find((s) => s.feature === 'writing_coach' && !s.ended)}
-        onClose={() => setOpen(null)}
-      />
-    ) : hint && openItem ? (
-      <HelperPanel
-        key={openItem.itemId}
-        assignmentId={id}
-        feature="hint_tutor"
-        offer={hint}
-        item={openItem}
-        session={helper.data?.sessions.find((s) => s.feature === 'hint_tutor' && !s.ended)}
-        onClose={() => setOpen(null)}
-      />
-    ) : null;
+  const quiz = layout !== 'young' && helpers.status?.quizReady ? helpers.entry('practice_quiz') : undefined;
+  const quizOpen = open?.kind === 'quiz' && !!quiz?.on;
+  const dictation = layout !== 'young' && editable && helpers.on('dictation');
+  const panel = quizOpen ? (
+    <PracticeQuiz key="quiz" assignmentId={id} onClose={() => setOpen(null)} />
+  ) : coachOpen && coach ? (
+    <HelperPanel
+      key="coach"
+      assignmentId={id}
+      feature="writing_coach"
+      offer={coach}
+      session={helper.data?.sessions.find((s) => s.feature === 'writing_coach' && !s.ended)}
+      onClose={() => setOpen(null)}
+    />
+  ) : hint && openItem ? (
+    <HelperPanel
+      key={openItem.itemId}
+      assignmentId={id}
+      feature="hint_tutor"
+      offer={hint}
+      item={openItem}
+      session={helper.data?.sessions.find((s) => s.feature === 'hint_tutor' && !s.ended)}
+      onClose={() => setOpen(null)}
+    />
+  ) : null;
 
   const card = (
     <Card as="section" className="assignment-card">
@@ -155,6 +165,18 @@ export function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
         </div>
         <Pill tone={tone}>{label}</Pill>
       </div>
+      {quiz && (
+        <div className="small helper-entry">
+          <Pill tone="primary">{t('helper.label')}</Pill>
+          {quiz.on ? (
+            <Button className="helper-btn" aria-pressed={quizOpen} onClick={() => setOpen({ kind: 'quiz' })}>
+              {t('helper.quiz')}
+            </Button>
+          ) : (
+            <span className="muted">{whyText(quiz.why)}</span>
+          )}
+        </div>
+      )}
       {a.steps.length > 0 && (
         <ol className="step-list">
           {a.steps.map((s) => (
@@ -272,7 +294,14 @@ export function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
         </div>
       )}
       <Thumbs files={photos} editable={editable} onChange={() => void files.refetch()} />
-      {typedMode && <TypedEditor submissionId={sub.id} initial={sub.textBody ?? ''} disabled={!editable} />}
+      {typedMode && (
+        <TypedEditor
+          submissionId={sub.id}
+          initial={sub.textBody ?? ''}
+          disabled={!editable}
+          extra={dictation ? <DictateButton assignmentId={id} /> : undefined}
+        />
+      )}
       {coach && (
         <div className="small helper-entry">
           <Pill tone="primary">{t('helper.label')}</Pill>

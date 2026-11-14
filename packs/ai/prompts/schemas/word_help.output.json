@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "word_help output: what the word means and one example sentence (both empty for a word not to explain; Hearth checks both in code before the child sees them)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["meaning", "example"],
+  "properties": {
+    "meaning": { "type": "string", "maxLength": 200 },
+    "example": { "type": "string", "maxLength": 160 }
+  }
+}

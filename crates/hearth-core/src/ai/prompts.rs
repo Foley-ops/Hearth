@@ -77,6 +77,8 @@ pub const BUILTIN: &[(&str, &str)] = &[
     ("voice_logging.md", include_str!("../../../../packs/ai/prompts/voice_logging.md")),
     ("hint_tutor.md", include_str!("../../../../packs/ai/prompts/hint_tutor.md")),
     ("writing_coach.md", include_str!("../../../../packs/ai/prompts/writing_coach.md")),
+    ("word_help.md", include_str!("../../../../packs/ai/prompts/word_help.md")),
+    ("practice_quiz.md", include_str!("../../../../packs/ai/prompts/practice_quiz.md")),
 ];
 /// Their schemas: (path under `packs/ai/prompts`, text).
 pub const SCHEMAS: &[(&str, &str)] = &[
@@ -284,6 +286,13 @@ pub const SCHEMAS: &[(&str, &str)] = &[
     (
         "schemas/writing_coach.output.json",
         include_str!("../../../../packs/ai/prompts/schemas/writing_coach.output.json"),
+    ),
+    ("schemas/word_help.input.json", include_str!("../../../../packs/ai/prompts/schemas/word_help.input.json")),
+    ("schemas/word_help.output.json", include_str!("../../../../packs/ai/prompts/schemas/word_help.output.json")),
+    ("schemas/practice_quiz.input.json", include_str!("../../../../packs/ai/prompts/schemas/practice_quiz.input.json")),
+    (
+        "schemas/practice_quiz.output.json",
+        include_str!("../../../../packs/ai/prompts/schemas/practice_quiz.output.json"),
     ),
 ];
 

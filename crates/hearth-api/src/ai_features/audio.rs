@@ -14,6 +14,8 @@ pub const MAX_AUDIO_B64: usize = 26_000_000;
 pub const NARRATION_MAX_MS: u64 = 5 * 60_000;
 /// The longest voice log.
 pub const VOICE_LOG_MAX_MS: u64 = 2 * 60_000;
+/// The longest dictation clip (S352; S355's voice typing too).
+pub const DICTATION_MAX_MS: u64 = 60_000;
 
 /// A recording sent inline as base64 (never stored) → its checked 16 kHz samples: the length cap,
 /// then the decode, then `wav::speech_input` (a readable PCM WAV, not empty, at most `max_ms`, not

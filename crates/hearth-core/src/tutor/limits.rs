@@ -15,8 +15,8 @@ use crate::db::Pool;
 use crate::time::{self, UtcTime};
 use crate::{CoreError, CoreResult, assignments, audit, courses, household};
 
-/// Helpers with a daily minute cap; the others count uses (S352 adds the practice quiz).
-pub const MINUTE_HELPERS: &[&str] = &["hint_tutor", "writing_coach"];
+/// Helpers with a daily minute cap; the others count uses (word help, dictation).
+pub const MINUTE_HELPERS: &[&str] = &["hint_tutor", "writing_coach", "practice_quiz"];
 /// Word lookups a day (turns of kind `word`).
 pub const WORD_HELP_DAILY: i64 = 40;
 /// Practice quizzes started a day.
@@ -162,9 +162,10 @@ pub async fn assessment_active(pool: &Pool, student_id: &str, now: UtcTime) -> C
     Ok(n > 0)
 }
 
-/// Whether some model on this Hearth would answer this student for this helper now, without a
-/// probe (students never start one): the household's routes through the policy as the student,
-/// counting only probed models.
+/// Whether some model on this Hearth would answer this student for this helper, without a probe
+/// (students never start one): the household's routes through the policy as the student, counting
+/// only probed models. The household switch is taken as on (the gate checks it first, and the
+/// Students tab asks before the first switch-on creates it).
 pub async fn servable(
     pool: &Pool,
     gw: &Gateway,
@@ -176,7 +177,8 @@ pub async fn servable(
     if rows.is_empty() {
         return Ok(false);
     }
-    let setting = policy::load_setting(pool, &actor.household_id, spec.key).await?;
+    let setting =
+        policy::FeatureSetting { enabled: true, ..policy::load_setting(pool, &actor.household_id, spec.key).await? };
     let requester = Requester::User(actor.clone());
     let subjects = [student_id.to_string()];
     let base = PolicyInput {

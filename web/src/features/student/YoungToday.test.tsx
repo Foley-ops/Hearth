@@ -182,3 +182,96 @@ test('younger student: Hear it says so when this device has no on-device voice',
   expect(await screen.findByText('This device can’t read aloud.')).toBeInTheDocument();
   expect(spoken).toEqual([]);
 });
+
+test('younger student: "What\'s this word?" with Read-aloud on; the meaning shows big and is read aloud', async () => {
+  const spoken: string[] = [];
+  vi.stubGlobal('speechSynthesis', {
+    cancel() {},
+    getVoices: () => [{ localService: true, lang: 'en-US', default: true, name: 'Local' }],
+    speak: (u: { text: string }) => spoken.push(u.text),
+  });
+  vi.stubGlobal(
+    'SpeechSynthesisUtterance',
+    class {
+      text: string;
+      constructor(text: string) {
+        this.text = text;
+      }
+    },
+  );
+  const calls = mockApi({
+    'auth.status': studentStatus('june'),
+    'speech.available': { read: false, listen: false },
+    'helper.status': { helpers: [{ key: 'word_help', on: true, why: null, left: 40 }], assessment: false },
+    'helper.wordHelp': {
+      word: 'practice',
+      meaning: 'Doing something again and again to get better at it.',
+      example: 'I practice piano every day.',
+      message: null,
+      sessionId: 'w1',
+      turn: 2,
+    },
+    'schedule.listRange': blocks,
+    'assignment.list': [assignment],
+    'reading.list': [story],
+  });
+  const { container } = renderRoutes(routes, '/student/today');
+  const step = await screen.findByText('Do practice pages 34 to 37');
+  const word = await screen.findByRole('button', { name: "What's this word?" });
+  expect(word).toHaveClass('young-btn');
+  fireEvent.click(word);
+  expect(word).toHaveAttribute('aria-pressed', 'true');
+  const node = step.firstChild as Text;
+  (document as { caretRangeFromPoint?: unknown }).caretRangeFromPoint = () => {
+    const r = document.createRange();
+    r.setStart(node, 5);
+    return r;
+  };
+  fireEvent.click(step, { clientX: 5, clientY: 5 });
+  const bubble = await screen.findByRole('region', { name: '“practice”' });
+  expect(bubble).toHaveClass('young-bubble');
+  expect(calls.find((c) => c.command === 'helper.wordHelp')?.payload).toEqual({
+    word: 'practice',
+    from: 'page',
+    sentence: 'Do practice pages 34 to 37',
+    assignmentId: 'a1',
+  });
+  expect(screen.getByText('Doing something again and again to get better at it.')).toBeInTheDocument();
+  await waitFor(() =>
+    expect(spoken.at(-1)).toBe('Doing something again and again to get better at it. I practice piano every day.'),
+  );
+  expect(screen.getByRole('button', { name: 'Hear what “practice” means' })).toBeInTheDocument();
+  delete (document as { caretRangeFromPoint?: unknown }).caretRangeFromPoint;
+  expect(await axeViolations(container)).toEqual([]);
+});
+
+test('younger student: no word help when Read-aloud is off, and Hear it still works', async () => {
+  const spoken: string[] = [];
+  vi.stubGlobal('speechSynthesis', {
+    cancel() {},
+    getVoices: () => [{ localService: true, lang: 'en-US', default: true, name: 'Local' }],
+    speak: (u: { text: string }) => spoken.push(u.text),
+  });
+  vi.stubGlobal(
+    'SpeechSynthesisUtterance',
+    class {
+      text: string;
+      constructor(text: string) {
+        this.text = text;
+      }
+    },
+  );
+  mockApi({
+    'auth.status': studentStatus('june'),
+    'speech.available': { read: false, listen: false },
+    'helper.status': { helpers: [], assessment: false },
+    'schedule.listRange': blocks,
+    'assignment.list': [assignment],
+    'reading.list': [story],
+  });
+  renderRoutes(routes, '/student/today');
+  expect(await screen.findByText('Do practice pages 34 to 37')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: "What's this word?" })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Hear it: today’s plan' }));
+  expect(spoken[0]).toContain('Do practice pages 34 to 37');
+});

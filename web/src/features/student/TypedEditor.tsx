@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from 'react';
 import { call, upload, type ApiError } from '../../api/call';
 import { useToast } from '../../components';
 import { t } from '../../i18n';
@@ -36,15 +36,26 @@ function exec(cmd: string) {
   if (typeof document.execCommand === 'function') document.execCommand(cmd);
 }
 
-/** Rich-text editor for typed work: bold, italic, numbered list; autosaves. */
+/** Puts text into the typed work (at the caret, else at the end) and saves it. */
+const InsertCtx = createContext<((text: string) => void) | null>(null);
+
+/** For controls in the editor's `extra` slot (dictation's "Add it", S352). */
+export function useEditorInsert() {
+  return useContext(InsertCtx);
+}
+
+/** Rich-text editor for typed work: bold, italic, numbered list; autosaves. `extra` adds controls
+ * under the toolbar that can put text into the work through `useEditorInsert`. */
 export function TypedEditor({
   submissionId,
   initial,
   disabled,
+  extra,
 }: {
   submissionId: string;
   initial: string;
   disabled?: boolean;
+  extra?: ReactNode;
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const toast = useToast();
@@ -67,6 +78,23 @@ export function TypedEditor({
       setState('dirty');
       toast.show((err as ApiError).message, { tone: 'error' });
     }
+  };
+  /** Put `text` at the caret when it is in the editor, else at the end, then save. */
+  const insert = (text: string) => {
+    const el = ref.current;
+    if (!el || disabled || !text.trim()) return;
+    const sel = typeof window.getSelection === 'function' ? window.getSelection() : null;
+    const inside = !!sel?.anchorNode && el.contains(sel.anchorNode);
+    const before = el.innerHTML;
+    if (inside && typeof document.execCommand === 'function') document.execCommand('insertText', false, text);
+    if (el.innerHTML === before) {
+      const last = el.lastChild;
+      const sep = (el.textContent ?? '').trim() && !/\s$/.test(el.textContent ?? '') ? ' ' : '';
+      if (last && last.nodeType === Node.ELEMENT_NODE) (last as HTMLElement).append(sep + text);
+      else el.append(sep + text);
+    }
+    setWords(wordCount(sanitize(el.innerHTML)));
+    void save();
   };
   useEffect(() => {
     if (state !== 'dirty') return;
@@ -123,6 +151,7 @@ export function TypedEditor({
           />
         </label>
       </div>
+      {extra && <InsertCtx.Provider value={insert}>{extra}</InsertCtx.Provider>}
       <span id="typed-label" className="field-label">
         {t('student.typedLabel')}
       </span>

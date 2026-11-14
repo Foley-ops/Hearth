@@ -78,7 +78,7 @@ fn key_of(v: Option<String>) -> CoreResult<Option<ApiKey>> {
 async fn settings_get(ctx: Ctx, _v: Value) -> CoreResult<Value> {
     let actor = ctx.actor()?.clone();
     let hosted = ctx.app.config.server.hosted;
-    ok(settings::overview(ctx.pool(), &actor, ctx.app.secrets.kind(), hosted, chrono::Utc::now()).await?)
+    ok(settings::overview(ctx.pool(), &ctx.app.ai, &actor, ctx.app.secrets.kind(), hosted, chrono::Utc::now()).await?)
 }
 
 #[derive(Deserialize)]
@@ -442,10 +442,9 @@ mod tests {
         )
         .await
         .unwrap();
-        assert!(
-            k.guardian("ai.feature.set", json!({ "key": "practice_quiz", "enabled": true })).await.is_err(),
-            "not shipped yet"
-        );
+        // Every feature ships its template from S352; an unknown key is still refused.
+        let unknown = k.guardian("ai.feature.set", json!({ "key": "no_such_feature", "enabled": true })).await;
+        assert!(matches!(unknown, Err(CoreError::Invalid { .. })), "{unknown:?}");
         k.guardian("ai.feature.set", json!({ "key": "rubric", "enabled": false })).await.unwrap();
         let s = k.guardian("ai.settings", json!({})).await.unwrap();
         assert_eq!(s["secrets"], json!("memory"));

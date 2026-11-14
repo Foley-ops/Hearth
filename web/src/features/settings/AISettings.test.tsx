@@ -734,3 +734,73 @@ test('students: younger-student mode and the conversations link', async () => {
   expect(screen.queryByRole('link', { name: /Read conversations \(0/ })).toBeNull();
   expect(await axeViolations(container)).toEqual([]);
 });
+
+/** S352: every helper in the mockup's order (the quiz last), the server's labels, readiness and
+ * younger-student mode. */
+test('students: all five helpers, "Not set up yet", and younger-student mode', async () => {
+  const o = overview();
+  const helpers = (younger: boolean) =>
+    [
+      ['hint_tutor', 'Hint tutor'],
+      ['writing_coach', 'Writing coach'],
+      ['word_help', 'Read-aloud'],
+      ['dictation', 'Dictation'],
+      ['practice_quiz', 'Practice quiz'],
+    ].map(([key, label]) => ({
+      key,
+      label,
+      available: true,
+      ready: key !== 'dictation',
+      enabled: false,
+      dailyMinutes: null,
+      hintsPerProblem: null,
+      householdOn: true,
+      youngBlocked: younger && !['word_help', 'dictation'].includes(key),
+    }));
+  o.students = [
+    { id: 'eli', name: 'Eli', younger: false, conversations: 0, blocked: 0, features: helpers(false) },
+    { id: 'june', name: 'June', younger: true, conversations: 0, blocked: 0, features: helpers(true) },
+  ];
+  const calls = signedInGuardian({ 'ai.settings': o, 'mcp.connection.list': [], 'ai.student.set': { ok: true } });
+  const { container } = renderAt(<AISettings />);
+  fireEvent.click(await screen.findByRole('tab', { name: 'Students' }));
+  const eliSwitches = screen.getAllByRole('switch').filter((s) => s.getAttribute('aria-label')?.endsWith('for Eli'));
+  expect(eliSwitches.map((s) => s.getAttribute('aria-label'))).toEqual([
+    'Hint tutor for Eli',
+    'Writing coach for Eli',
+    'Read-aloud for Eli',
+    'Dictation for Eli',
+    'Practice quiz for Eli',
+  ]);
+  expect(
+    screen.getAllByText('Reads pages and instructions out loud with a natural voice, and explains words'),
+  ).toHaveLength(2);
+  // Dictation has no speech-to-text here yet: Eli's row says so (June's too).
+  expect(screen.getAllByText('Not set up yet')).toHaveLength(2);
+  expect(screen.getAllByText('Student helpers use a model on this computer.')).toHaveLength(2);
+  // June: every row shows; only Read-aloud and Dictation can be turned on.
+  for (const h of ['Hint tutor', 'Writing coach', 'Practice quiz'])
+    expect(screen.getByRole('switch', { name: `${h} for June` })).toBeDisabled();
+  for (const h of ['Read-aloud', 'Dictation'])
+    expect(screen.getByRole('switch', { name: `${h} for June` })).toBeEnabled();
+  expect(screen.getByText('Younger-student mode: voice and read-aloud only.')).toBeInTheDocument();
+  // The quiz has a daily time limit like the tutor and the coach.
+  fireEvent.click(screen.getByRole('button', { name: 'Change limits' }));
+  const quizMinutes = screen.getByLabelText('Minutes a day for Practice quiz (Eli)');
+  fireEvent.change(quizMinutes, { target: { value: '10' } });
+  fireEvent.blur(quizMinutes);
+  await waitFor(() =>
+    expect(calls).toContainEqual({
+      command: 'ai.student.set',
+      payload: { studentId: 'eli', key: 'practice_quiz', enabled: false, dailyMinutes: 10, hintsPerProblem: null },
+    }),
+  );
+  fireEvent.click(screen.getByRole('switch', { name: 'Read-aloud for June' }));
+  await waitFor(() =>
+    expect(calls).toContainEqual({
+      command: 'ai.student.set',
+      payload: { studentId: 'june', key: 'word_help', enabled: true, dailyMinutes: null, hintsPerProblem: null },
+    }),
+  );
+  expect(await axeViolations(container)).toEqual([]);
+});

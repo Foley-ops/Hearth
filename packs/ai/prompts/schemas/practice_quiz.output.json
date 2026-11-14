@@ -1,0 +1,26 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "practice_quiz output: 3 to 5 self-check questions, each choice (3 or 4 choices) or short, with its answer and a one-sentence why (Hearth checks every one in code; the student sees the answer and why only after answering)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["questions"],
+  "properties": {
+    "questions": {
+      "type": "array",
+      "minItems": 3,
+      "maxItems": 5,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["kind", "text", "answer", "why"],
+        "properties": {
+          "kind": { "type": "string", "enum": ["choice", "short"] },
+          "text": { "type": "string", "minLength": 1, "maxLength": 240 },
+          "choices": { "type": "array", "maxItems": 4, "items": { "type": "string", "minLength": 1, "maxLength": 80 } },
+          "answer": { "type": "string", "minLength": 1, "maxLength": 60 },
+          "why": { "type": "string", "maxLength": 160 }
+        }
+      }
+    }
+  }
+}

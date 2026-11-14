@@ -1,0 +1,112 @@
+/* Student helpers in the portal (S352): the helper row under the portal bar, word help's card, the
+   practice quiz and dictation. Targets are at least 44 px outside the young layout and 56 px in it
+   (UI_SPEC accessibility). */
+
+.portal-helpers {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 24px;
+  border-bottom: 1px solid var(--color-border);
+  background: var(--color-surface);
+}
+.portal-word:empty {
+  display: none;
+}
+.portal-word {
+  padding: 12px 24px 0;
+}
+.helper-btn,
+.portal-helpers .btn,
+.quiz-panel .btn,
+.word-card .btn,
+.dictate .btn {
+  min-height: 44px;
+  min-width: 44px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+.portal-helpers .btn[aria-pressed='true'] {
+  background: var(--color-primary-tint);
+  border-color: var(--color-primary);
+}
+.word-card .word-meaning {
+  font-size: 18px;
+  line-height: 1.5;
+}
+
+/* Practice quiz */
+.quiz-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+.quiz-q fieldset {
+  border: 0;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.quiz-q legend {
+  font-weight: 600;
+  margin-bottom: 4px;
+  padding: 0;
+}
+.quiz-choice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-button);
+  cursor: pointer;
+}
+.quiz-choice input {
+  width: 20px;
+  height: 20px;
+}
+.quiz-result.right {
+  color: var(--color-ink-strong);
+  font-weight: 600;
+}
+.quiz-q .input {
+  min-height: 44px;
+}
+
+/* Dictation */
+.dictate {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.dictate-heard {
+  padding: 8px 12px;
+  border-radius: var(--radius-button);
+  background: var(--color-ground);
+  overflow-wrap: anywhere;
+}
+
+/* The younger layout: 56 px targets. */
+.student-app.young .helper-btn,
+.student-app.young .word-card .btn,
+.student-app.young .young-word .btn {
+  min-height: 56px;
+  font-size: 18px;
+}
+.young-word {
+  font-size: 20px;
+}
+.young-bubble {
+  border-radius: 20px;
+  padding: 16px 20px;
+  font-size: 20px;
+  line-height: 1.5;
+}

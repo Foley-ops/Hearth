@@ -19,6 +19,9 @@
 //!   questions about it. Code checks every reply ([`check::coach`]) and shows one of Hearth's own
 //!   questions ([`safe::question`]) in place of one that rewrites more than one of her sentences,
 //!   can't be read, tells instead of asking, runs long or names someone. It never counts as a hint.
+//! - **Word help, the practice quiz and dictation (S352, ADR-152)** live in `hearth-api`'s
+//!   `student_ai`; they go through this gate and these sessions, and every student-visible model
+//!   text they show passes [`keys::reveals_any`] against the student's open answer keys.
 //! - **Students only, own work; never MCP.** Guardians read conversations; co-teachers don't.
 
 use std::time::{Duration, Instant};
@@ -40,6 +43,7 @@ use crate::{CoreError, CoreResult};
 pub mod check;
 pub(crate) mod context;
 pub mod gate;
+pub mod keys;
 pub mod limits;
 pub mod safe;
 pub mod session;
@@ -49,6 +53,9 @@ mod check_tests;
 #[cfg(test)]
 mod tests;
 
+/// The S122 compare (by exact value, else normalized text), for answers to a helper's own questions.
+pub use crate::answers::normalize::matches as same_answer;
+pub use keys::{OpenKeys, open_keys, reveals_any};
 pub use session::{
     GuardianSession, GuardianTurn, ListFilter, SessionRow, SessionSummary, Source, StudentSession, StudentTurn, Turn,
     Who, Withheld,

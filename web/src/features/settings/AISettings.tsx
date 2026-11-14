@@ -91,6 +91,10 @@ interface StudentFeature {
   hintsPerProblem?: number | null;
   /** The household switch: a helper needs it and the student's (S349). */
   householdOn?: boolean;
+  /** Something here can serve it for this student (a probed local model; dictation: speech-to-text). */
+  ready?: boolean;
+  /** Younger-student mode keeps it off (S352). */
+  youngBlocked?: boolean;
 }
 export interface StudentRow {
   id: string;
@@ -118,7 +122,7 @@ const INVALIDATE = ['ai.', 'draft.', 'tutor.'];
 /** The helpers younger-student mode allows: voice and read-aloud (`YOUNG_HELPERS`). */
 const YOUNG_HELPERS = ['word_help', 'dictation'];
 /** Helpers with a daily minute limit (`MINUTE_HELPERS`). */
-const MINUTE_HELPERS = ['hint_tutor', 'writing_coach'];
+const MINUTE_HELPERS = ['hint_tutor', 'writing_coach', 'practice_quiz'];
 const DEFAULT_MINUTES = 20;
 const DEFAULT_HINTS = 3;
 const TABS = ['providers', 'features', 'students', 'apps', 'inbox', 'log'] as const;
@@ -729,7 +733,7 @@ function StudentCard({ s, interests }: { s: StudentRow; interests: boolean }) {
     <Card title={s.name}>
       <ul className="plain-list stack">
         {s.features.map((f) => {
-          const youngBlocked = younger && !YOUNG_HELPERS.includes(f.key);
+          const youngBlocked = f.youngBlocked ?? (younger && !YOUNG_HELPERS.includes(f.key));
           return (
             <li key={f.key} className="stack">
               <div className="row wrap">
@@ -743,6 +747,12 @@ function StudentCard({ s, interests }: { s: StudentRow; interests: boolean }) {
                   <strong>{f.label}</strong> <span className="small muted">{t(`aiSettings.helper_${f.key}`)}</span>
                 </span>
                 {!f.available && <Pill tone="neutral">{t('aiSettings.notYet')}</Pill>}
+                {f.available && f.ready === false && !youngBlocked && (
+                  <span className="row">
+                    <Pill tone="neutral">{t('aiSettings.notReady')}</Pill>
+                    <span className="small muted">{t('aiSettings.notReadyHint')}</span>
+                  </span>
+                )}
               </div>
               {f.enabled && f.householdOn === false && <p className="small muted">{t('aiSettings.householdOff')}</p>}
             </li>

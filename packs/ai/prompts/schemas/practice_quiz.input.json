@@ -1,0 +1,15 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "practice_quiz input: the student's level (grade label or \"school-age\"), how many questions, which quiz on this part this is, and the book's title, chapter label and part label (structure only: Hearth stores no book text; all strings, code cuts each to its length)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["level", "count", "round", "book", "chapter", "part"],
+  "properties": {
+    "level": { "type": "string", "minLength": 1, "maxLength": 40 },
+    "count": { "type": "string", "pattern": "^[3-5]$" },
+    "round": { "type": "string", "pattern": "^[0-9]{1,3}$" },
+    "book": { "type": "string", "minLength": 1, "maxLength": 200 },
+    "chapter": { "type": "string", "minLength": 1, "maxLength": 200 },
+    "part": { "type": "string", "minLength": 1, "maxLength": 200 }
+  }
+}

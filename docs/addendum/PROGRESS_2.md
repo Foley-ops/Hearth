@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, answer IDEA.md questions 1–10 and IDEA_ADDENDUM.md questions 11–15.
 
-**Current step:** S351
+**Current step:** S352
 
 ## Starting point (S233)
 
@@ -326,7 +326,7 @@ New deferrals this plan will need (logged when their steps run): the maintainers
 - [x] S348 · Narration transcription and voice logging — eee1d82
 - [x] S349 · Tutor session model — ee778af
 - [x] S350 · Hint tutor — f912a81
-- [ ] S351 · Writing coach
+- [x] S351 · Writing coach — e951346
 - [ ] S352 · Read-aloud, word help, practice quiz, dictation
 - [ ] S353 · Guardian transcript viewer
 - [ ] S354 · Assisted flag in analytics
@@ -685,3 +685,9 @@ A review workflow checked Phase 24 (guardian AI features, S316–S344, plus the 
 - S351: The coach's echo rule compares words, not meaning: a rewrite that keeps the student's ideas in new words ("The thunder shook our windows" for "It was very loud") passes when it is one sentence plus a question. The prompt forbids it, the guardian reads every reply, and a meaning check would need a model, while the checkers are code only (ADR-150, ADR-151).
 - S351: `tutor.status` doesn't check the draft (too short or too long), so "Ask the writing coach" shows for an empty draft and the refusal comes back in the panel ("Write a little first, then ask the coach."). Passing the saved word count to status would let the button say so up front.
 - S351 review: the coach reads the last *saved* draft. Asking right after typing can reach the server before the editor's blur save lands, and in Safari a button press doesn't blur the editor, which leaves the 3 s autosave; the coach may then read the save before. Having `TypedEditor` expose a flush that `HelperPanel` awaits before `tutor.ask` would close it.
+- S352: Word help's card shows under the helper row on every portal page (word help is portal-level), not in the assignment page's one-panel slot, so a word card and a hint or quiz panel can be open at once. Folding word help into `AssignmentDetail`'s `open` state on assignment pages would keep one panel at a time there.
+- S352: The student's Kokoro read-aloud adds one `read_aloud` turn per piece the web reads (`useReadAloud` splits long text into 400-character pieces, one `speech.speak` each), so reading a long page aloud fills the day session (30 student turns, then a new session) with pieces. One turn per "Hear it" would need the web to say which pieces belong together.
+- S352: "Hear it" in the helper row shows only while word help can run (a probed model on this computer), because both are behind the one Read-aloud switch and `helper.status` lists a helper only when it can run. The device voice needs no model; S355's `showReadAloud` preference shows the button without it.
+- S352: The younger layout's "What's this word?" works on the current task's steps only; the day tiles and the story card are not tappable for word help.
+- S352: Dictation adds the words at the editor's caret when the caret is in it, else at the end of the last line; nothing shows where the words will go before "Add it".
+- S352: A practice quiz the student leaves half-done counts its minutes like the others, but it is ended only when the next quiz on that work starts, an answer comes after 30 idle minutes, or the day changes; until then the guardian's list shows it as open.

@@ -13,6 +13,7 @@ pub mod compliance;
 pub mod courses;
 pub mod drafts;
 pub mod export;
+pub mod helpers;
 pub mod library;
 pub mod mcp;
 pub mod pack;
@@ -46,6 +47,7 @@ pub fn register_all(r: &mut Registry) {
     today::register(r);
     transcript::register(r);
     tutor::register(r);
+    helpers::register(r);
     categories::register(r);
     community::register(r);
     compliance::register(r);

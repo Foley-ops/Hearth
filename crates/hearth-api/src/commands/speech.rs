@@ -7,12 +7,16 @@
 //! - Read-aloud (any member): `speech.available` says only whether read-aloud and dictation work for
 //!   the person asking, and `speech.speak` reads text aloud with Kokoro. The server picks the
 //!   feature from who asks (`read_aloud` for an adult, `word_help` for a student), so a student can
-//!   never name one.
+//!   never name one. A student's goes through the student gate (S352: her Read-aloud switch,
+//!   younger-student mode, Kokoro ready; it stays on during an assessment) and is kept in her
+//!   `word_help` day session as a `read_aloud` turn for the guardian.
 
 use hearth_core::ai::DataClass;
 use hearth_core::ai::features::{self, Audience, LISTENS};
 use hearth_core::ai::policy::{self, Requester};
-use hearth_core::ai::speech::{SpeechChoice, TtsCall, models};
+use hearth_core::ai::speech::{SpeechChoice, Spoken, TtsCall, models};
+use hearth_core::tutor::gate;
+use hearth_core::tutor::session::{self, Turn, Who};
 use hearth_core::{CoreError, CoreResult};
 use serde::{Deserialize, Deserializer};
 use serde_json::{Value, json};
@@ -102,12 +106,16 @@ async fn remove(ctx: Ctx, v: Value) -> CoreResult<Value> {
 /// `{}` → `{read, listen}` for **this** person, and nothing about why.
 /// - An adult: `read` when Read-aloud (`read_aloud`) is on and Kokoro is ready; `listen` when an
 ///   adult speech-to-text feature is on and whisper.cpp is ready.
-/// - A student: both false until S352 puts the student helpers (`word_help`, `dictation`) behind
-///   the student gate; the web then reads aloud with the device's own voice.
+/// - A student: the student gate without logging, as `helper.status` computes it: `read` when her
+///   Read-aloud switch (`word_help`) passes with Kokoro ready, `listen` when dictation passes with
+///   speech-to-text ready. Otherwise the web reads aloud with the device's own voice.
 async fn available(ctx: Ctx, _v: Value) -> CoreResult<Value> {
     let actor = ctx.actor()?.clone();
     if actor.is_student() {
-        return ok(json!({ "read": false, "listen": false }));
+        let (pool, gw, now) = (ctx.pool(), &ctx.app.ai, chrono::Utc::now());
+        let read = gate::evaluate_read_aloud(pool, gw, &actor, now).await?.is_ok();
+        let listen = gate::evaluate(pool, gw, &actor, "dictation", gate::Target::None, now).await?.is_ok();
+        return ok(json!({ "read": read, "listen": listen }));
     }
     let (pool, h) = (ctx.pool(), actor.household_id.as_str());
     let engines = ctx.app.ai.speech();
@@ -132,29 +140,61 @@ struct SpeakReq {
 
 /// `{text, voice?, speed?}` → `Spoken` (`{audio: base64 WAV, mime, ms, voice}`): read text aloud
 /// with Kokoro on this Hearth. There is no feature field: an adult gets `read_aloud`, a student
-/// `word_help` (D2, their own id), and the gateway's policy decides.
+/// `word_help` (D2, their own id) behind the student gate, and the gateway's policy decides.
 async fn speak(ctx: Ctx, v: Value) -> CoreResult<Value> {
     let actor = ctx.actor()?.clone();
     let r: SpeakReq = parse(v)?;
-    let (key, subjects) = match (actor.is_student(), &actor.student_id) {
-        (true, Some(s)) => ("word_help", vec![s.clone()]),
-        (true, None) => return Err(CoreError::Forbidden("Students only read their own".into())),
-        (false, _) => ("read_aloud", vec![]),
-    };
-    let spec = features::lookup(key).ok_or_else(|| CoreError::Internal(format!("{key} isn't registered")))?;
-    // A student's page may hold their work: D2, whatever the helper's own class.
-    let class = if actor.is_student() { DataClass::D2 } else { spec.class };
+    if actor.is_student() {
+        return ok(speak_for_student(&ctx, actor, r).await?);
+    }
+    let spec =
+        features::lookup("read_aloud").ok_or_else(|| CoreError::Internal("read_aloud isn't registered".into()))?;
     let call = TtsCall {
         requester: Requester::User(actor),
         feature: spec,
-        class,
-        subjects,
+        class: spec.class,
+        subjects: vec![],
         text: r.text,
         voice: r.voice,
         speed: r.speed.unwrap_or(1.0),
         deadline: None,
     };
     ok(ctx.app.ai.synthesize(call).await?)
+}
+
+/// The most of a read-aloud kept in the transcript.
+const READ_ALOUD_KEPT: usize = 1_000;
+
+/// A student's read-aloud with Kokoro: the student gate for her Read-aloud switch (logged), then
+/// the engine as her (D2, her own id: a page may hold her work), then a `read_aloud` turn in her
+/// `word_help` day session.
+async fn speak_for_student(ctx: &Ctx, actor: hearth_core::auth::Actor, r: SpeakReq) -> CoreResult<Spoken> {
+    let (pool, gw, now) = (ctx.pool(), &ctx.app.ai, chrono::Utc::now());
+    let g = match gate::check_read_aloud(pool, gw, &actor, now).await? {
+        Ok(g) => g,
+        Err(refusal) => return Err(CoreError::Unavailable(refusal.message())),
+    };
+    let spec = features::lookup(gate::READ_ALOUD_KEY)
+        .ok_or_else(|| CoreError::Internal("word_help isn't registered".into()))?;
+    let text: String = r.text.chars().take(READ_ALOUD_KEPT).collect();
+    let call = TtsCall {
+        requester: Requester::User(actor.clone()),
+        feature: spec,
+        class: DataClass::D2,
+        subjects: vec![g.student_id.clone()],
+        text: r.text,
+        voice: r.voice,
+        speed: r.speed.unwrap_or(1.0),
+        deadline: None,
+    };
+    let spoken = gw.synthesize(call).await?;
+    let row = session::open_today(pool, &g.student_id, gate::READ_ALOUD_KEY, None, now).await?;
+    let mut t = Turn::new(row.next_n(), Who::Student, text.trim(), now);
+    t.kind = Some("read_aloud".into());
+    t.data = Some(json!({ "voice": spoken.voice, "ms": spoken.ms }));
+    // Numbered when written: word help or another piece may be writing the same day session.
+    session::append_next(pool, &row, &[t], &[], chrono::Utc::now()).await?;
+    Ok(spoken)
 }
 
 #[derive(Deserialize)]
@@ -332,9 +372,10 @@ mod tests {
         assert!(hearth_core::ai::speech::wav::read(&wav, "audio").is_ok());
         // Co-teachers read aloud too (an adult feature).
         k.as_actor(&k.coteacher, "speech.speak", json!({ "text": "Hi" })).await.unwrap();
-        // A student gets word_help, which is off for them: Forbidden, and they can't name a feature.
+        // A student gets word_help behind the student gate (S352), off in the Kit: Unavailable, and
+        // they can't name a feature.
         let e = k.as_student(&k.eli, "speech.speak", json!({ "text": "Hello" })).await.unwrap_err();
-        assert!(matches!(e, CoreError::Forbidden(_)), "{e:?}");
+        assert!(matches!(e, CoreError::Unavailable(ref m) if m == "The helper isn't turned on for you."), "{e:?}");
         let e = k.as_student(&k.eli, "speech.speak", json!({ "text": "Hello", "feature": "read_aloud" })).await;
         assert!(matches!(e, Err(CoreError::Invalid { .. })), "{e:?}");
         assert_eq!(tts.calls(), 2, "only the adults' calls reached the engine");
@@ -347,7 +388,7 @@ mod tests {
                 ("read_aloud", "denied_no_speech"),
                 ("read_aloud", "ok"),
                 ("read_aloud", "ok"),
-                ("word_help", "denied_student_off"),
+                ("word_help", "denied_feature_off"),
             ]
         );
         assert_eq!(rows[4].1, eli);

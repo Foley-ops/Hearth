@@ -17,6 +17,11 @@
 //! From step 3 on, [`check`] writes every refusal to the AI log (nothing was sent); [`evaluate`]
 //! computes the same without logging, for status. A student sees the same words whichever switch
 //! is off, so she learns nothing about the settings.
+//!
+//! The natural voice behind the Read-aloud switch (`word_help`, S352) has its own use
+//! ([`check_read_aloud`]): steps 1–5 as for word help, then Kokoro ready in place of a chat model,
+//! and nothing else. It changes the medium, not the content, so it stays on during an assessment,
+//! and it counts nothing.
 
 use chrono::NaiveDate;
 
@@ -107,7 +112,7 @@ impl Refusal {
         match self {
             Refusal::FeatureOff | Refusal::StudentOff | Refusal::Younger => NOT_ON.into(),
             Refusal::NotAvailable => "The helper isn't ready on this computer yet. Ask your parent.".into(),
-            Refusal::NoSpeech => "Dictation isn't ready on this computer yet. Ask your parent.".into(),
+            Refusal::NoSpeech => "Speech isn't ready on this computer yet. Ask your parent.".into(),
             Refusal::HelperOff => "Your parent turned the helper off for this work.".into(),
             Refusal::TestOrQuiz => "The helper is off for quizzes and tests.".into(),
             Refusal::Assessment => "The helper is off while you're taking an assessment.".into(),
@@ -205,6 +210,16 @@ pub async fn own_session(gw: &Gateway, actor: &Actor, row: &SessionRow) -> CoreR
     Ok(())
 }
 
+/// What the student uses: a helper, or the natural voice behind the Read-aloud switch.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Use {
+    Helper,
+    ReadAloud,
+}
+
+/// The switch the natural voice is behind (the Students tab's "Read-aloud").
+pub const READ_ALOUD_KEY: &str = "word_help";
+
 /// The gate, with every refusal from the scope check on written to the AI log.
 pub async fn check(
     pool: &Pool,
@@ -214,7 +229,42 @@ pub async fn check(
     target: Target<'_>,
     now: UtcTime,
 ) -> CoreResult<Result<Gate, Refusal>> {
-    match run(pool, gw, actor, key, target, now).await {
+    logged(pool, gw, actor, key, target, Use::Helper, now).await
+}
+
+/// The gate for the natural voice (Kokoro) a student reads with, logged like [`check`].
+pub async fn check_read_aloud(
+    pool: &Pool,
+    gw: &Gateway,
+    actor: &Actor,
+    now: UtcTime,
+) -> CoreResult<Result<Gate, Refusal>> {
+    logged(pool, gw, actor, READ_ALOUD_KEY, Target::None, Use::ReadAloud, now).await
+}
+
+/// [`check_read_aloud`] without logging (`speech.available`).
+pub async fn evaluate_read_aloud(
+    pool: &Pool,
+    gw: &Gateway,
+    actor: &Actor,
+    now: UtcTime,
+) -> CoreResult<Result<Gate, Refusal>> {
+    match run(pool, gw, actor, READ_ALOUD_KEY, Target::None, Use::ReadAloud, now).await {
+        Err(Stop::Error(e) | Stop::Sibling(e)) => Err(e),
+        Ok(r) => Ok(r),
+    }
+}
+
+async fn logged(
+    pool: &Pool,
+    gw: &Gateway,
+    actor: &Actor,
+    key: &str,
+    target: Target<'_>,
+    using: Use,
+    now: UtcTime,
+) -> CoreResult<Result<Gate, Refusal>> {
+    match run(pool, gw, actor, key, target, using, now).await {
         Err(Stop::Error(e)) => Err(e),
         Err(Stop::Sibling(e)) => {
             record(gw, actor, key, "denied_not_own_work").await?;
@@ -237,7 +287,7 @@ pub async fn evaluate(
     target: Target<'_>,
     now: UtcTime,
 ) -> CoreResult<Result<Gate, Refusal>> {
-    match run(pool, gw, actor, key, target, now).await {
+    match run(pool, gw, actor, key, target, Use::Helper, now).await {
         Err(Stop::Error(e) | Stop::Sibling(e)) => Err(e),
         Ok(r) => Ok(r),
     }
@@ -267,6 +317,7 @@ async fn run(
     actor: &Actor,
     key: &str,
     target: Target<'_>,
+    using: Use,
     now: UtcTime,
 ) -> Result<Result<Gate, Refusal>, Stop> {
     // 1–2. Who asks, and for what.
@@ -318,6 +369,14 @@ async fn run(
     if gw.prompt_tag(key).is_none() && !ENGINE_ONLY.contains(&key) {
         return Ok(Err(Refusal::NotAvailable));
     }
+    if using == Use::ReadAloud {
+        // Kokoro on this machine, not a chat model; nothing else applies to a voice.
+        if gw.speech().tts_for(pool, h).await.is_none() {
+            return Ok(Err(Refusal::NoSpeech));
+        }
+        let today = limits::student_day(pool, &own, now).await?;
+        return Ok(Ok(Gate { student_id: own, today, limits: l, seconds_used: 0, assignment: None, submission: None }));
+    }
     if key == "dictation" {
         if gw.speech().stt_for(pool, h).await.is_none() {
             return Ok(Err(Refusal::NoSpeech));
@@ -359,7 +418,7 @@ async fn run(
         let fits = match key {
             "hint_tutor" => HINT_MODES.contains(&a.row.answer_mode.as_str()) && !a.items.is_empty(),
             "writing_coach" => a.row.answer_mode == "typed",
-            "practice_quiz" => quiz_node(pool, a).await?,
+            "practice_quiz" => quiz_ready(pool, a).await?,
             _ => true,
         };
         if !fits {
@@ -384,7 +443,7 @@ async fn run(
 }
 
 /// A practice quiz needs a titled chapter, section or lesson step to quiz on.
-async fn quiz_node(pool: &Pool, a: &Assignment) -> CoreResult<bool> {
+pub async fn quiz_ready(pool: &Pool, a: &Assignment) -> CoreResult<bool> {
     let Some(node) = &a.row.structure_node_id else { return Ok(false) };
     let n: i64 = sqlx::query_scalar(
         "SELECT COUNT(*) FROM structure_node WHERE id=? AND kind IN ('chapter','section','lesson_step')

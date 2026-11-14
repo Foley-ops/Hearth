@@ -139,12 +139,14 @@ pub static FEATURES: &[FeatureSpec] = &[
     f("resource_finder", D0, Small, Adult, 24),
     uncached(f("voice_logging", D1, Small, Adult, 24)),
     needs(f("toc_to_structure", D1, Vision, Adult, 24), &[Cap::Images]),
-    // §5.7 Student-facing (opt-in per student, guarded)
+    // §5.7 Student-facing (opt-in per student, guarded), in the Students tab's order (the
+    // mockup's, the quiz last). "V" in §5.7 means a speech model; tier orders only chat models, so
+    // word help (a short text answer) and dictation (the speech engine alone) are Small (S352).
     f("hint_tutor", D2, Small, Student, 25),
     f("writing_coach", D2, Small, Student, 25),
-    f("word_help", D0, Vision, Student, 25),
+    f("word_help", D0, Small, Student, 25),
+    f("dictation", D2, Small, Student, 25),
     f("practice_quiz", D1, Small, Student, 25),
-    f("dictation", D2, Vision, Student, 25),
     // §5.8 Accessibility: read-aloud for adults with Kokoro on this machine (S347). A page read
     // aloud may hold student work, so D2; it never leaves the machine anyway. Students use
     // `word_help` (§5.7 "Read-aloud and word help").
@@ -158,7 +160,7 @@ pub const SPEAKS: &[&str] = &["read_aloud", "word_help"];
 /// Shipped features whose answer is the speech engine's alone: no chat model and no prompt
 /// template. Each step adds its key when it ships it (S347 read_aloud, S348
 /// narration_transcription, S352 dictation, S355 voice_typing).
-pub const ENGINE_ONLY: &[&str] = &["read_aloud", "narration_transcription"];
+pub const ENGINE_ONLY: &[&str] = &["read_aloud", "narration_transcription", "dictation"];
 
 /// Every student helper (§5.7), in the order Settings → AI lists them (the mockup's, the quiz last).
 pub const STUDENT_HELPERS: &[&str] = &["hint_tutor", "writing_coach", "word_help", "dictation", "practice_quiz"];
@@ -282,8 +284,8 @@ mod tests {
             ("hint_tutor", D2),
             ("writing_coach", D2),
             ("word_help", D0),
-            ("practice_quiz", D1),
             ("dictation", D2),
+            ("practice_quiz", D1),
             // §5.8 Accessibility
             ("read_aloud", D2),
         ];
@@ -309,7 +311,7 @@ mod tests {
             assert!(FEATURES.iter().any(|f| f.key == *k), "{k}");
         }
         let lib = PromptLibrary::builtin().unwrap();
-        assert!(!shipped(&lib, "dictation"), "nothing ships dictation yet");
+        assert!(lib.get("dictation").is_none() && shipped(&lib, "dictation"), "whisper.cpp alone answers it");
         assert!(shipped(&lib, "weekly_digest"), "a template ships it");
         assert!(lib.get("read_aloud").is_none() && shipped(&lib, "read_aloud"), "Kokoro alone answers it");
         let r = lookup("read_aloud").unwrap();
@@ -326,18 +328,19 @@ mod tests {
         assert_eq!((n.class, n.tier, n.cacheable), (D2, Small, false));
         let v = lookup("voice_logging").unwrap();
         assert_eq!((v.class, v.tier, v.cacheable, v.audience), (D1, Small, false, Audience::Adult));
+        // S352: word help is a short text answer and dictation the speech engine alone.
+        let w = lookup("word_help").unwrap();
+        assert_eq!((w.class, w.tier, w.audience), (D0, Small, Audience::Student));
+        let d = lookup("dictation").unwrap();
+        assert_eq!((d.class, d.tier, d.audience), (D2, Small, Audience::Student));
     }
 
     /// S349: the student helper lists name exactly the student features, and younger-student mode
     /// allows only voice and read-aloud.
     #[test]
     fn student_helper_lists() {
-        let mut student: Vec<&str> =
-            FEATURES.iter().filter(|s| s.audience == Audience::Student).map(|s| s.key).collect();
-        let mut listed = STUDENT_HELPERS.to_vec();
-        student.sort();
-        listed.sort();
-        assert_eq!(student, listed);
+        let student: Vec<&str> = FEATURES.iter().filter(|s| s.audience == Audience::Student).map(|s| s.key).collect();
+        assert_eq!(student, STUDENT_HELPERS, "the registry's order is the Students tab's");
         assert!(YOUNG_HELPERS.iter().all(|k| STUDENT_HELPERS.contains(k)));
         assert!(!YOUNG_HELPERS.contains(&"hint_tutor") && !YOUNG_HELPERS.contains(&"practice_quiz"));
     }
