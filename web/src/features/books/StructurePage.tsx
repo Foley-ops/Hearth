@@ -315,6 +315,9 @@ export function StructurePage() {
               onChange={(e) => e.target.files?.[0] && void importPack(e.target.files[0])}
             />
           </label>
+          {nodes.length > 0 && (
+            <AiAction feature="spaced_review" input={{ textbookId: id }} label={t('structure.reviewAI')} />
+          )}
         </div>
       </header>
       {review && (

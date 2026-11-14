@@ -513,7 +513,8 @@
     "difficultyOf": "Difficulty for practice on {label}",
     "difficulty_easier": "Easier",
     "difficulty_same": "Same difficulty",
-    "difficulty_harder": "Harder"
+    "difficulty_harder": "Harder",
+    "reviewAI": "Spaced review quiz (AI)"
   },
   "reading": {
     "thisTerm": "{n} books this term",

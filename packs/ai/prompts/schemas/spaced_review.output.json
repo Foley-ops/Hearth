@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "spaced_review output: a title and 1 to 12 original problems, each tagged with the ref of the part it reviews, with a short answer for the parent",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["title", "problems"],
+  "properties": {
+    "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+    "problems": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 12,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["section", "text", "answer"],
+        "properties": {
+          "section": { "type": "string", "pattern": "^n[0-9]+$", "maxLength": 8 },
+          "text": { "type": "string", "minLength": 3, "maxLength": 500 },
+          "answer": { "type": "string", "minLength": 1, "maxLength": 200 }
+        }
+      }
+    }
+  }
+}

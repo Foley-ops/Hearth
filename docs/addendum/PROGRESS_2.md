@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, answer IDEA.md questions 1–10 and IDEA_ADDENDUM.md questions 11–15.
 
-**Current step:** S327
+**Current step:** S328
 
 ## Starting point (S233)
 
@@ -299,7 +299,7 @@ New deferrals this plan will need (logged when their steps run): the maintainers
 - [x] S324 · Project planner — 8327a43
 - [x] S325 · Unit study builder — 7617617
 - [x] S326 · Outing planner — 2a47645
-- [ ] S327 · Practice sets
+- [x] S327 · Practice sets — 7e1e500
 - [ ] S328 · Spaced review quizzes
 - [ ] S329 · Comprehension questions and narration prompts
 - [ ] S330 · Rubrics
@@ -576,3 +576,6 @@ A review workflow checked Phase 23 (the MCP server, S303–S314). There was one 
 - S327: The drafts inbox shows an `assignments`/`create` draft by its title only, so a practice set's problems are readable before accepting only on the answer sheet's "Show text" (which lists each problem with its answer) or in the Edit dialog's JSON. Showing an assignment draft's item labels under "Show text" would make the set itself plain.
 - S327: `round` counts only discarded runs (materials C8), so asking for practice on a section again after accepting a set is the same prompt, a cache hit, and (the accepted drafts no longer pending) stores the same problems again as new drafts. A guardian who wants more practice after accepting gets a duplicate set until they discard one. Counting accepted runs too for `practice_set` (but not for S329's chapter prompts) would give fresh material.
 - S327: The answer sheet is a document draft the guardian can read, edit and copy, but it can't be printed until S333's `draft.pdf`.
+- S328: The drafts inbox doesn't show a spaced review quiz's `meta.sections` and `meta.spacing` (which sections are in it and the interval that made each due), so the guardian sees only the quiz's title and the answer sheet. A line such as "Reviews 1.1 (7 days after done), 1.2 (2 days)" on the draft would make the schedule visible.
+- S328: Nothing records that a section's review was given, so the same sections stay due for the whole 7-day window. Asking again the same week is the same prompt; while the quiz is pending it is a cache hit returning it, but after it is accepted the cache hit stores the same quiz again as new drafts (as with S327's practice sets). Recording the review (or counting accepted runs in `round`) would move the schedule on.
+- S328: The quiz is due on the next school day after the day it was drafted; if the guardian accepts it later, the due date can already be past (materials C16 keeps it editable and never re-dates it silently).

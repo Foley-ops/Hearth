@@ -1,0 +1,11 @@
+{
+  "json": {
+    "title": "Review quiz: fractions",
+    "problems": [
+      { "section": "n1", "text": "You pour 1/4 cup of juice and then 1/8 cup more. How much juice is that?", "answer": "3/8 cup" },
+      { "section": "n1", "text": "Find 1/3 + 1/6.", "answer": "1/2" },
+      { "section": "n2", "text": "Find 5/6 - 1/3.", "answer": "1/2" },
+      { "section": "n2", "text": "A ribbon is 7/8 yard long. You cut off 1/4 yard. How much is left?", "answer": "5/8 yard" }
+    ]
+  }
+}

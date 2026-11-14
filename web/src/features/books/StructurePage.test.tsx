@@ -120,3 +120,41 @@ test('practice like this (AI): hidden when off; with practice_set on, each chapt
   );
   expect(await axeViolations(container)).toEqual([]);
 });
+
+test('spaced review quiz (AI): hidden when off; with spaced_review on, the header asks for the textbook', async () => {
+  const handlers = (on: boolean) => ({
+    'textbook.list': [prealgebra],
+    'structure.get': tree,
+    'ai.features': { features: on ? [{ key: 'spaced_review', label: 'Spaced review quizzes' }] : [], inbox: true },
+    'ai.run': { runId: 'r1' },
+    'ai.run.poll': {
+      seq: 1,
+      done: true,
+      result: { draftIds: ['d1', 'd2'], summary: 'Review quiz: exponents', status: 'pending' },
+      error: null,
+    },
+  });
+  const route = [{ path: '/books/textbooks/:id/structure', element: <StructurePage /> }];
+
+  signedInGuardian(handlers(false));
+  const off = renderRoutes(route, '/books/textbooks/tb1/structure');
+  expect(await screen.findByLabelText('Status of Section 2.2')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Spaced review quiz (AI)' })).toBeNull();
+  off.unmount();
+
+  const calls = signedInGuardian(handlers(true));
+  const { container } = renderRoutes(route, '/books/textbooks/tb1/structure');
+  const button = await screen.findByRole('button', { name: 'Spaced review quiz (AI)' });
+  // One for the book, in the header; the rows keep only what practice_set adds (off here).
+  expect(screen.getAllByRole('button', { name: 'Spaced review quiz (AI)' })).toHaveLength(1);
+  expect(screen.queryByRole('button', { name: 'Practice like this (AI)' })).toBeNull();
+  fireEvent.click(button);
+  await waitFor(() =>
+    expect(calls).toContainEqual({
+      command: 'ai.run',
+      payload: { feature: 'spaced_review', input: { textbookId: 'tb1' } },
+    }),
+  );
+  expect(await screen.findByText(/Draft ready: Review quiz: exponents/)).toBeInTheDocument();
+  expect(await axeViolations(container)).toEqual([]);
+});

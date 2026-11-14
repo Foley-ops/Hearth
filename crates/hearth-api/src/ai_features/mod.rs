@@ -62,6 +62,8 @@ pub mod plan;
 pub mod practice_set;
 pub mod project_plan;
 pub mod run;
+pub mod spaced_review;
+pub mod spacing;
 pub mod struggle_playbook;
 pub mod syllabus;
 pub mod unit_study;
@@ -242,6 +244,7 @@ pub static CATALOG: &[&'static dyn AiFeature] = &[
     &unit_study::UnitStudy,               // S325
     &outing_plan::OutingPlan,             // S326
     &practice_set::PracticeSet,           // S327
+    &spaced_review::SpacedReview,         // S328
 ];
 
 #[cfg(test)]

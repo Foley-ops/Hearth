@@ -1,0 +1,146 @@
+//! Spacing schedules, computed in code (materials §1.2 and C4): which finished sections of a book
+//! are due for review today. Pure: no reads, no clock (the caller passes the household's date).
+//!
+//! A section is reviewed a fixed number of days after it was marked done ([`REVIEW_SPACING`]). It
+//! is **due** when one of those review days fell in the last week, today included. The choice
+//! never uses first-try accuracy or mastery bands: those are progress data (D2), and choosing the
+//! weakest sections would tell the model which ones the child struggles with in a D1 prompt.
+
+use chrono::{Duration, NaiveDate};
+use hearth_core::analytics::textbooks::Section;
+
+/// Days after a section is done on which it comes back for review (S328).
+pub const REVIEW_SPACING: [i64; 5] = [2, 7, 21, 45, 90];
+/// A review day counts as due for this many days, today included.
+pub const DUE_WINDOW: i64 = 7;
+/// At most this many sections in one quiz.
+pub const MAX_PICKS: usize = 4;
+/// Fewer due sections than this are topped up with the most recently finished others.
+pub const MIN_PICKS: usize = 2;
+
+/// One section chosen for review.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Pick {
+    pub node_id: String,
+    pub label: String,
+    /// The spacing interval (days after done) that made it due, or `None` for a top-up.
+    pub interval: Option<i64>,
+}
+
+/// The latest review day of `done_on` in `[today - DUE_WINDOW + 1, today]`, with its interval.
+fn due_on(done_on: NaiveDate, today: NaiveDate) -> Option<(NaiveDate, i64)> {
+    let from = today - Duration::days(DUE_WINDOW - 1);
+    REVIEW_SPACING
+        .iter()
+        .map(|i| (done_on + Duration::days(*i), *i))
+        .filter(|(d, _)| *d >= from && *d <= today)
+        .max_by_key(|(d, _)| *d)
+}
+
+/// The finished sections to review today, in book order (`sections` is in book order):
+/// - due sections (a review day in the last [`DUE_WINDOW`] days), the longest-waiting review day
+///   first, then book order, at most [`MAX_PICKS`];
+/// - when fewer than [`MIN_PICKS`] are due, topped up with the most recently finished other
+///   sections (undated ones last, in book order);
+/// - nothing done, nothing picked.
+pub fn review_picks(sections: &[Section], today: NaiveDate) -> Vec<Pick> {
+    let done: Vec<(usize, &Section)> = sections.iter().enumerate().filter(|(_, s)| s.done).collect();
+    let mut due: Vec<(NaiveDate, usize, i64)> =
+        done.iter().filter_map(|(i, s)| due_on(s.done_on?, today).map(|(d, iv)| (d, *i, iv))).collect();
+    due.sort_by_key(|(d, i, _)| (*d, *i));
+    due.truncate(MAX_PICKS);
+    let mut chosen: Vec<(usize, Option<i64>)> = due.iter().map(|(_, i, iv)| (*i, Some(*iv))).collect();
+    if chosen.len() < MIN_PICKS {
+        let mut others: Vec<&(usize, &Section)> =
+            done.iter().filter(|(i, _)| !chosen.iter().any(|(c, _)| c == i)).collect();
+        // Most recently done first; a section with no date (done before Hearth kept dates) last.
+        others.sort_by_key(|(i, s)| (std::cmp::Reverse(s.done_on), *i));
+        for (i, _) in others.into_iter().take(MIN_PICKS - chosen.len()) {
+            chosen.push((*i, None));
+        }
+    }
+    chosen.sort_by_key(|(i, _)| *i);
+    chosen
+        .into_iter()
+        .map(|(i, interval)| Pick { node_id: sections[i].node_id.clone(), label: sections[i].label.clone(), interval })
+        .collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn d(s: &str) -> NaiveDate {
+        NaiveDate::parse_from_str(s, "%Y-%m-%d").unwrap()
+    }
+
+    const TODAY: &str = "2026-11-13";
+
+    /// A section done `ago` days before today (`None`: not done; `Some(None)`: done, no date).
+    fn sec(n: usize, done: Option<Option<i64>>) -> Section {
+        Section {
+            node_id: format!("n{n}"),
+            label: format!("1.{n}"),
+            done: done.is_some(),
+            done_on: done.flatten().map(|ago| d(TODAY) - Duration::days(ago)),
+            active_minutes: None,
+            first_opened: None,
+            last_submitted: None,
+            first_try_correct: 0,
+            first_try_total: 0,
+        }
+    }
+
+    fn ids(p: &[Pick]) -> Vec<(&str, Option<i64>)> {
+        p.iter().map(|p| (p.node_id.as_str(), p.interval)).collect()
+    }
+
+    #[test]
+    fn review_picks_follow_the_spacing_schedule() {
+        // Done 7 days ago (review day today, the 7-day interval) and 2 days ago (the 2-day
+        // interval, today) are due; 5 days ago (2-day review 3 days ago) is due too.
+        let s = [sec(1, Some(Some(7))), sec(2, Some(Some(2))), sec(3, Some(Some(5)))];
+        assert_eq!(ids(&review_picks(&s, d(TODAY))), [("n1", Some(7)), ("n2", Some(2)), ("n3", Some(2))]);
+        // Done 15 days ago (reviews 13 and 8 days ago, the next in 6 days) and 30 days ago
+        // (reviews 28, 23 and 9 days ago, the next in 15 days) are not due.
+        let s = [sec(1, Some(Some(15))), sec(2, Some(Some(30))), sec(3, Some(Some(7))), sec(4, Some(Some(2)))];
+        assert_eq!(ids(&review_picks(&s, d(TODAY))), [("n3", Some(7)), ("n4", Some(2))]);
+        // The week's edge: a review day 6 days ago is due, 7 days ago is not.
+        assert_eq!(ids(&review_picks(&[sec(1, Some(Some(13)))], d(TODAY)))[0], ("n1", Some(7)), "13 = 7 + 6");
+        let picks = review_picks(&[sec(1, Some(Some(14))), sec(2, Some(Some(51)))], d(TODAY));
+        assert_eq!(ids(&picks), [("n1", None), ("n2", Some(45))], "14 = 7 + 7 is a top-up; 51 = 45 + 6 is due");
+        // A section not done is never picked, whatever its dates.
+        assert!(review_picks(&[sec(1, None), sec(2, None)], d(TODAY)).is_empty());
+    }
+
+    #[test]
+    fn oldest_due_first_and_top_up_to_two() {
+        // Six due sections: the four whose review day came first, then book order on a tie; the
+        // quiz lists them in book order.
+        let s = [
+            sec(1, Some(Some(2))),  // review today
+            sec(2, Some(Some(8))),  // 7-day review yesterday
+            sec(3, Some(Some(27))), // 21-day review 6 days ago
+            sec(4, Some(Some(4))),  // 2-day review 2 days ago
+            sec(5, Some(Some(50))), // 45-day review 5 days ago
+            sec(6, Some(Some(7))),  // 7-day review today
+        ];
+        assert_eq!(
+            ids(&review_picks(&s, d(TODAY))),
+            [("n2", Some(7)), ("n3", Some(21)), ("n4", Some(2)), ("n5", Some(45))]
+        );
+        // One due section: topped up with the most recently done other one, then undated ones.
+        let s = [sec(1, Some(None)), sec(2, Some(Some(40))), sec(3, Some(Some(2))), sec(4, Some(Some(17)))];
+        assert_eq!(ids(&review_picks(&s, d(TODAY))), [("n3", Some(2)), ("n4", None)]);
+        // Nothing due: the two most recently done; undated ones only when nothing dated is left.
+        let s = [sec(1, Some(None)), sec(2, Some(Some(40))), sec(3, None)];
+        assert_eq!(ids(&review_picks(&s, d(TODAY))), [("n1", None), ("n2", None)]);
+        assert_eq!(ids(&review_picks(&[sec(1, Some(None))], d(TODAY))), [("n1", None)]);
+    }
+
+    #[test]
+    fn nothing_done_picks_nothing() {
+        assert!(review_picks(&[], d(TODAY)).is_empty());
+        assert!(review_picks(&[sec(1, None), sec(2, None)], d(TODAY)).is_empty());
+    }
+}

@@ -55,6 +55,22 @@ fn node_label(n: &structure::Node) -> String {
     [number, title.map(String::from)].into_iter().flatten().collect::<Vec<_>>().join(" ")
 }
 
+/// The originality list for a book: its title and every structure title and label in it (the only
+/// book content Hearth has; it never stores book text or problems).
+pub(crate) fn originality_list(book_title: &str, all: &[structure::Node]) -> Vec<String> {
+    let mut forbidden = vec![book_title.trim().to_string()];
+    for n in all {
+        if let Some(t) = n.title.as_deref().map(str::trim).filter(|t| !t.is_empty()) {
+            forbidden.push(t.to_string());
+        }
+        let l = node_label(n);
+        if !l.is_empty() {
+            forbidden.push(l);
+        }
+    }
+    forbidden
+}
+
 /// The textbook part `node_id`, read as the actor: `structure::get_node` checks the household
 /// through the textbook (another household's node is NotFound), then the textbook, its student and
 /// the book's structure (titles and numbers only; Hearth stores no book text).
@@ -92,16 +108,7 @@ pub(crate) async fn skill_from_node(ctx: &Ctx, node_id: &str) -> CoreResult<Skil
         l if l.is_empty() => "This part of the book".to_string(),
         l => l,
     };
-    let mut forbidden = vec![tb.book.title.trim().to_string()];
-    for n in &all {
-        if let Some(t) = n.title.as_deref().map(str::trim).filter(|t| !t.is_empty()) {
-            forbidden.push(t.to_string());
-        }
-        let l = node_label(n);
-        if !l.is_empty() {
-            forbidden.push(l);
-        }
-    }
+    let forbidden = originality_list(&tb.book.title, &all);
     Ok(Skill {
         course_id: tb.row.course_id.clone(),
         node_id: node.id.clone(),
