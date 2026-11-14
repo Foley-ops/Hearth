@@ -1,0 +1,25 @@
+{
+  "json": {
+    "summary": "Your story about a storm at sea is easy to follow.",
+    "criteria": [
+      {
+        "criterion": "rc1",
+        "level": 1,
+        "comment": "Your main idea is clear from the first line.",
+        "evidence": ["The storm came at night"]
+      },
+      {
+        "criterion": "rc2",
+        "level": 2,
+        "comment": "Your events are in order; add a word like 'later' to link them.",
+        "evidence": ["Then the boat rocked hard"]
+      },
+      {
+        "criterion": "rc3",
+        "level": 3,
+        "comment": "Start each sentence with a capital letter.",
+        "evidence": ["we ran inside"]
+      }
+    ]
+  }
+}

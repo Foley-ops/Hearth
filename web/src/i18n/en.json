@@ -732,7 +732,10 @@
     "returnTitle": "Return for revision",
     "whatToFix": "What should be fixed?",
     "return": "Return for revision",
-    "returned": "Returned for revision."
+    "returned": "Returned for revision.",
+    "feedbackAI": "Suggest feedback (AI)",
+    "needRubric": "Save a rubric to get AI feedback.",
+    "rubric": "Rubric"
   },
   "kiosk": {
     "title": "Leaving the student window",
@@ -1670,7 +1673,9 @@
       "number_not_in_evidence": "Check numbers",
       "general_questions": "General questions",
       "check_decodable": "Check it decodes",
-      "off_interest": "Check interests"
+      "off_interest": "Check interests",
+      "quote_not_in_work": "Check quotes",
+      "score_in_comment": "Check for scores"
     },
     "charts": "Charts",
     "changes": "Schedule changes: {n}",
@@ -1688,7 +1693,9 @@
     "print": "Print (PDF)",
     "unprintable": "Some symbols can't print and show as ?: {list}",
     "workedExample": "Worked example",
-    "solution": "Solution: {text}"
+    "solution": "Solution: {text}",
+    "suggestedScore": "Suggested score: {score} of {max}. You set the grade.",
+    "criteria": "Rubric lines ({n})"
   },
   "aiLog": {
     "title": "AI log",

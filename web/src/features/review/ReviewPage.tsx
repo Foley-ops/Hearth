@@ -9,6 +9,7 @@ import { t } from '../../i18n';
 import type { Course } from '../gradebook/types';
 import { StarButton } from '../portfolio/PortfolioPage';
 import type { Attachment, SubmissionDetail } from '../student/AssignmentDetail';
+import { WritingFeedbackAction } from './WritingFeedbackAction';
 
 interface Comment {
   id: string;
@@ -264,6 +265,7 @@ export function ReviewPage() {
               {t('review.addComment')}
             </Button>
           </div>
+          <WritingFeedbackAction sub={sub} />
         </Card>
       )}
 

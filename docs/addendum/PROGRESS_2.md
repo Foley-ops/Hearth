@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, answer IDEA.md questions 1–10 and IDEA_ADDENDUM.md questions 11–15.
 
-**Current step:** S333
+**Current step:** S334
 
 ## Starting point (S233)
 
@@ -305,7 +305,7 @@ New deferrals this plan will need (logged when their steps run): the maintainers
 - [x] S330 · Rubrics — 2aa9f79
 - [x] S331 · Leveled text, scaffolds, decodable text — 77f31af
 - [x] S332 · Vocabulary and flashcards — b551727
-- [ ] S333 · Interest-based word problems and printable worksheets
+- [x] S333 · Interest-based word problems and printable worksheets — c50de13
 - [ ] S334 · Writing feedback with suggested score
 - [ ] S335 · Photo answer reading
 - [ ] S336 · Handwriting transcription
@@ -529,6 +529,8 @@ A review workflow checked Phase 23 (the MCP server, S303–S314). There was one 
 - S333: PDFs use the standard WinAnsi fonts (`pdf/mod.rs`), so text outside Latin-1 prints as "?": names in other scripts, and math symbols such as √ or π. `draft.pdf` reports these characters and the inbox says which ones. Embedding a Unicode font (for example Noto Sans, under its licence) would fix this for worksheets, cards and the existing transcript and portfolio PDFs.
 - S333 (review): When a student's first name is a word another person in the household shares, the pseudonymizer sends it as `[name]` (never restored), so `word_problems` sends `name: "[name]"` and the template invites the model to use it. The mapper refuses any problem or title holding `[name]` (and the worksheet refuses it in its own text), so nothing unrestored reaches the child, but such a household may see repeated refusals. A later step could leave the name out of the prompt (send "the student") when the gateway can't give it a label.
 - S333: An accepted worksheet prints only from Settings → AI → Drafts inbox → "Show kept documents". The Gradebook row that asked for it has no link back to print it. A later step could add "Print worksheet" on the assignment's row once an accepted worksheet exists for it (its `targetId` is the assignment).
+- S334: A writing feedback draft's suggested score is out of the rubric's total (for example 9 of 12), while the review page's grade form defaults "Out of" to the assignment's points possible (for example 20), and `GradeInput` has no per-criterion rubric breakdown. The guardian converts the score by hand. A later step could let the grade form score with the attached rubric (level per line, total out of the rubric's maximum), still set only by the guardian.
+- S334: The drafts inbox's feedback card (from writing feedback or a connected app) shows the assignment's title but has no link back to the submission's review page (`/review/:id`), so a guardian reading "Suggested score: 9 of 12" cannot open the work from there. A later step could link a `feedback` draft to `/review/<targetId>`.
 - DRIFT (found 2026-11-13, fix before gate S345 closes): AI_INTEGRATION §5 lists two Phase 24 features that BUILD_PLAN_2 has no step for, and R25 in IDEA_ADDENDUM requires the §5 uses: **Family rhythm helper** (§5.1, `rhythm_helper`, D1; the key is already in features.rs) and **Placement interpretation** (§5.4, D2; explains placement results from the assessment engine in parent terms; not in features.rs yet). Build both with the S316 framework as part of phase gate 24, before tagging v0.7.0. Narration transcription and voice activity logging (also in §5) are covered by S348 in Phase 25.
 
 - S234/S237: Plugin API v1 has no `assessment` content kind; assessment packs keep the pre-v1 manifest. Proposal for v1.1: add `assessments` (directory of assessment packs) to `provides`.

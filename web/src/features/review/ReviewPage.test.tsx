@@ -134,3 +134,94 @@ test('mastery courses grade by level; return for revision sends feedback', async
     }),
   );
 });
+
+const storyRubric = {
+  id: 'rb1',
+  title: 'Story rubric',
+  criteria: [{ label: 'Ideas', levels: [{ label: 'Strong', points: 4, descriptor: '' }] }],
+  createdAt: '2026-11-13T00:00:00Z',
+  updatedAt: '2026-11-13T00:00:00Z',
+};
+const essayRubric = { ...storyRubric, id: 'rb2', title: 'Essay rubric' };
+const typed = { ...detail, assignment: { ...detail.assignment, answerMode: 'typed', rubricId: 'rb2' }, answers: [] };
+const aiOn = {
+  'ai.features': { features: [{ key: 'writing_feedback', label: 'Writing feedback' }], inbox: true },
+  'ai.run': { runId: 'run1' },
+  'ai.run.poll': {
+    seq: 1,
+    done: true,
+    result: { draftIds: ['d1'], summary: 'Feedback on Section 4.3', status: 'pending' },
+    error: null,
+  },
+};
+const reviewMocks = {
+  'attachment.list': [],
+  'comment.list': [],
+  'student.list': fixtures.students,
+  'course.list': [course],
+};
+
+test('writing feedback (AI): hidden when off or without typed work', async () => {
+  const calls = signedInGuardian({
+    ...reviewMocks,
+    'submission.get': typed,
+    'rubric.list': [storyRubric],
+    'ai.features': { features: [], inbox: true },
+  });
+  const off = renderRoutes(routes, '/review/sub1');
+  expect(await screen.findByRole('heading', { name: 'Section 4.3' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Suggest feedback (AI)' })).toBeNull();
+  expect(screen.queryByLabelText('Rubric')).toBeNull();
+  expect(calls.some((c) => c.command === 'rubric.list')).toBe(false);
+  off.unmount();
+
+  signedInGuardian({
+    ...reviewMocks,
+    ...aiOn,
+    'submission.get': { ...typed, textBody: null },
+    'rubric.list': [storyRubric],
+  });
+  renderRoutes(routes, '/review/sub1');
+  expect(await screen.findByRole('heading', { name: 'Section 4.3' })).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Suggest feedback (AI)' })).toBeNull();
+});
+
+test('writing feedback (AI): asks with the attached rubric, or the one picked; the score stays empty', async () => {
+  const calls = signedInGuardian({
+    ...reviewMocks,
+    ...aiOn,
+    'submission.get': typed,
+    'rubric.list': [storyRubric, essayRubric],
+  });
+  const { container } = renderRoutes(routes, '/review/sub1');
+  const button = await screen.findByRole('button', { name: 'Suggest feedback (AI)' });
+  expect(screen.getByLabelText('Rubric')).toHaveValue('rb2');
+  fireEvent.click(button);
+  await waitFor(() =>
+    expect(calls).toContainEqual({
+      command: 'ai.run',
+      payload: { feature: 'writing_feedback', input: { submissionId: 'sub1', rubricId: 'rb2' } },
+    }),
+  );
+  expect(await screen.findByText(/Draft ready: Feedback on Section 4\.3/)).toBeInTheDocument();
+  // The grade form never reads the draft: the score field stays empty for typed work.
+  expect(screen.getByLabelText('Score')).toHaveValue(null);
+  expect(calls.some((c) => c.command === 'grade.set')).toBe(false);
+  expect(await axeViolations(container)).toEqual([]);
+
+  fireEvent.change(screen.getByLabelText('Rubric'), { target: { value: 'rb1' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Suggest feedback (AI)' }));
+  await waitFor(() =>
+    expect(calls).toContainEqual({
+      command: 'ai.run',
+      payload: { feature: 'writing_feedback', input: { submissionId: 'sub1', rubricId: 'rb1' } },
+    }),
+  );
+});
+
+test('writing feedback (AI): with no saved rubric, it says to save one', async () => {
+  signedInGuardian({ ...reviewMocks, ...aiOn, 'submission.get': typed, 'rubric.list': [] });
+  renderRoutes(routes, '/review/sub1');
+  expect(await screen.findByText('Save a rubric to get AI feedback.')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Suggest feedback (AI)' })).toBeNull();
+});

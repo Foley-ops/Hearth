@@ -1009,13 +1009,11 @@ async fn draft_message(ctx: Ctx, v: Value) -> CoreResult<Value> {
 
 // ---- hearth_draft_feedback ----
 
-#[derive(Deserialize, Serialize)]
+#[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct CriterionIn {
     label: String,
-    #[serde(skip_serializing_if = "Option::is_none")]
     score: Option<f64>,
-    #[serde(skip_serializing_if = "Option::is_none")]
     comment: Option<String>,
 }
 
@@ -1034,30 +1032,23 @@ struct FeedbackReq {
 async fn draft_feedback(ctx: Ctx, v: Value) -> CoreResult<Value> {
     connected(&ctx)?;
     let r: FeedbackReq = parse(v)?;
-    let actor = ctx.actor()?.clone();
-    let s = hearth_core::submissions::get(ctx.pool(), &actor, &r.submission_id).await?;
-    if s.submission.status == "draft" {
-        return Err(CoreError::invalid("submissionId", "This work hasn't been turned in yet"));
-    }
-    let max = s.assignment.row.points_possible;
-    if let (Some(score), Some(max)) = (r.suggested_score, max)
-        && score > max
-    {
-        return Err(CoreError::invalid("suggestedScore", format!("The most this work can score is {max}")));
-    }
-    let data = serde_json::json!({
-        "targetType": "submission",
-        "targetId": s.submission.id,
-        "body": required_text("body", &r.body)?,
-    });
-    let meta = compact(serde_json::json!({
-        "assignmentId": s.assignment.row.id,
-        "assignmentTitle": s.assignment.row.title,
-        "suggestedScore": r.suggested_score,
-        "maxScore": max,
-        "criteria": r.criteria,
-    }));
-    let p = Proposal { target_type: "feedback", target_id: Some(s.submission.id), op: "create", data, meta };
+    // The checks are shared with Hearth's own writing feedback (S334): `proposals::feedback`.
+    let criteria = r
+        .criteria
+        .into_iter()
+        .map(|c| proposals::CriterionMeta { label: c.label, score: c.score, comment: c.comment, ..Default::default() })
+        .collect();
+    let p = proposals::feedback(
+        &ctx,
+        proposals::FeedbackIn {
+            submission_id: r.submission_id,
+            body: r.body,
+            suggested_score: r.suggested_score,
+            max_score: None,
+            criteria,
+        },
+    )
+    .await?;
     propose(&ctx, "hearth_draft_feedback", vec![p]).await
 }
 

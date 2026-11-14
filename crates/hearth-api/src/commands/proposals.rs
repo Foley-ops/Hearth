@@ -149,6 +149,77 @@ pub(crate) async fn rubric_save(ctx: &Ctx, data: Value, meta: Value) -> CoreResu
     })
 }
 
+// ---- Feedback (moved from `commands::mcp` in S334; shared by connected apps and writing feedback) ----
+
+/// One criterion of a feedback draft as the inbox shows it (`meta.criteria`). Connected apps send
+/// only a label, a score and a comment (their `CriterionIn`, unchanged); writing feedback (S334)
+/// adds the rubric level it suggests, that level's points and the line's best, and the quotes
+/// that back it. Only the inbox reads it: accepting never applies a score.
+#[derive(Debug, Clone, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct CriterionMeta {
+    pub label: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub level: Option<usize>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub level_label: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub score: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub points: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub comment: Option<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub evidence: Vec<String>,
+}
+
+/// What a feedback draft proposes: the comment's text and, for the guardian only, a suggested
+/// score out of `max_score` (the assignment's points possible when `None`).
+pub(crate) struct FeedbackIn {
+    pub submission_id: String,
+    pub body: String,
+    pub suggested_score: Option<f64>,
+    pub max_score: Option<f64>,
+    pub criteria: Vec<CriterionMeta>,
+}
+
+/// One `feedback`/`create` draft for turned-in work, checked now: the household's own submission
+/// (another household's is NotFound), turned in, a body that isn't blank and a suggested score no
+/// more than the most it can score. Accepting adds the comment through `comment.add` (`data` is
+/// exactly its request); the suggested score lives only in `meta`, which accept never reads, so
+/// no feedback draft ever sets a grade.
+pub(crate) async fn feedback(ctx: &Ctx, f: FeedbackIn) -> CoreResult<Proposal> {
+    let actor = ctx.actor()?;
+    let s = hearth_core::submissions::get(ctx.pool(), actor, &f.submission_id).await?;
+    if s.submission.status == "draft" {
+        return Err(CoreError::invalid("submissionId", "This work hasn't been turned in yet"));
+    }
+    let possible = s.assignment.row.points_possible;
+    let max = f.max_score.or(possible);
+    if let (Some(score), Some(max)) = (f.suggested_score, max)
+        && score > max
+    {
+        return Err(CoreError::invalid("suggestedScore", format!("The most this work can score is {max}")));
+    }
+    let data = json!({
+        "targetType": "submission",
+        "targetId": s.submission.id,
+        "body": required_text("body", &f.body)?,
+    });
+    let mut meta = json!({
+        "assignmentId": s.assignment.row.id,
+        "assignmentTitle": s.assignment.row.title,
+        "suggestedScore": f.suggested_score,
+        "maxScore": max,
+        "criteria": f.criteria,
+    });
+    // The assignment's own points, when the score is out of something else (a rubric's total).
+    if f.max_score.is_some() {
+        meta["pointsPossible"] = json!(possible);
+    }
+    Ok(Proposal { target_type: "feedback", target_id: Some(s.submission.id), op: "create", data, meta: compact(meta) })
+}
+
 // ---- Reading checks ----
 
 /// One `reading_checks`/`create` draft (S329): questions or a narration prompt on a reading entry,

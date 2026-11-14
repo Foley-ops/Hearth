@@ -715,3 +715,56 @@ test('inbox: kept documents print as PDF; pending drafts and other kinds are not
   expect(await screen.findByText("Some symbols can't print and show as ?: π")).toBeInTheDocument();
   expect(await axeViolations(container)).toEqual([]);
 });
+
+test('inbox: writing feedback shows its comment, the suggested score for the guardian, and each rubric line', async () => {
+  signedInGuardian({
+    'draft.list': [
+      draft({
+        id: 'f1',
+        featureKey: 'writing_feedback',
+        promptVersion: 'writing_feedback@1',
+        targetType: 'feedback',
+        targetId: 'sub1',
+        payload: {
+          op: 'create',
+          data: {
+            targetType: 'submission',
+            targetId: 'sub1',
+            body: 'Your story is easy to follow.\n\nIdeas: Your main idea is clear.',
+          },
+          meta: {
+            summary: 'Feedback on Storm story',
+            suggestedScore: 9,
+            maxScore: 12,
+            pointsPossible: 20,
+            criteria: [
+              {
+                label: 'Ideas',
+                level: 1,
+                levelLabel: 'Strong',
+                score: 4,
+                points: 4,
+                comment: 'Your main idea is clear.',
+                evidence: ['The storm came at night'],
+              },
+            ],
+            warnings: ['quote_not_in_work', 'score_in_comment'],
+          },
+        },
+      }),
+    ],
+  });
+  const { container } = renderAt(<DraftsInbox names={names} />);
+  const list = await screen.findByRole('list', { name: 'Drafts inbox' });
+  const card = within(list).getByRole('article');
+  expect(within(card).getByText('Feedback on Storm story')).toBeInTheDocument();
+  expect(within(card).getByText('Suggested score: 9 of 12. You set the grade.')).toBeInTheDocument();
+  expect(within(card).getByText('Check quotes')).toBeInTheDocument();
+  expect(within(card).getByText('Check for scores')).toBeInTheDocument();
+  fireEvent.click(within(card).getByText('Show text'));
+  expect(within(card).getByText(/Your story is easy to follow\./)).toBeInTheDocument();
+  fireEvent.click(within(card).getByText('Rubric lines (1)'));
+  expect(within(card).getByText(/Ideas · Strong · 4\/4/)).toBeInTheDocument();
+  expect(within(card).getByText('The storm came at night').tagName).toBe('Q');
+  expect(await axeViolations(container)).toEqual([]);
+});

@@ -216,6 +216,61 @@ function grouped(drafts: DraftView[]): DraftView[] {
   return out;
 }
 
+/** One rubric line of a feedback draft (`meta.criteria`, S334; connected apps send fewer fields). */
+interface FeedbackLine {
+  label?: unknown;
+  levelLabel?: unknown;
+  score?: unknown;
+  points?: unknown;
+  comment?: unknown;
+  evidence?: unknown;
+}
+
+/** A feedback draft's suggested score and, per rubric line, the suggestion with its quotes (S334).
+ * The score is for the guardian only: accepting adds the comment and never sets a grade. */
+function FeedbackDetails({ d }: { d: DraftView }) {
+  const m = d.payload?.meta ?? {};
+  const num = (v: unknown) => (typeof v === 'number' ? v : undefined);
+  const score = num(m.suggestedScore);
+  const max = num(m.maxScore);
+  const lines = Array.isArray(m.criteria) ? (m.criteria as FeedbackLine[]) : [];
+  return (
+    <>
+      {score !== undefined && max !== undefined && (
+        <p className="small">{t('drafts.suggestedScore', { score, max })}</p>
+      )}
+      {lines.length > 0 && (
+        <details className="draft-text">
+          <summary>{t('drafts.criteria', { n: lines.length })}</summary>
+          <ul>
+            {lines.map((c, n) => {
+              const s = num(c.score);
+              const p = num(c.points);
+              const quotes = Array.isArray(c.evidence)
+                ? (c.evidence as unknown[]).filter((q): q is string => typeof q === 'string')
+                : [];
+              return (
+                <li key={n}>
+                  {[text(c.label), text(c.levelLabel), s !== undefined && p !== undefined ? `${s}/${p}` : undefined]
+                    .filter(Boolean)
+                    .join(' · ')}
+                  {text(c.comment) && <>: {text(c.comment)}</>}
+                  {quotes.map((q, i) => (
+                    <span key={i}>
+                      {' '}
+                      <q>{q}</q>
+                    </span>
+                  ))}
+                </li>
+              );
+            })}
+          </ul>
+        </details>
+      )}
+    </>
+  );
+}
+
 /** "Show text": a draft's text to read before accepting (or a kept document's, before printing). */
 function DraftText({ pv }: { pv: NonNullable<ReturnType<typeof preview>> }) {
   return (
@@ -411,6 +466,7 @@ export function DraftsInbox({ names }: { names?: Names }) {
                     </details>
                   )}
                   {pv && <DraftText pv={pv} />}
+                  {d.targetType === 'feedback' && <FeedbackDetails d={d} />}
                   <p className="small muted">{meta(d)}</p>
                   <div className="row wrap">
                     <Button

@@ -75,6 +75,7 @@ pub mod week_plan;
 pub mod weekly_digest;
 pub mod word_problems;
 pub mod worksheet;
+pub mod writing_feedback;
 
 #[cfg(test)]
 mod dummy;
@@ -267,6 +268,7 @@ pub static CATALOG: &[&'static dyn AiFeature] = &[
     &vocabulary::Vocabulary,                  // S332
     &word_problems::WordProblems,             // S333
     &worksheet::Worksheet,                    // S333
+    &writing_feedback::WritingFeedback,       // S334
 ];
 
 #[cfg(test)]

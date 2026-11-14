@@ -57,6 +57,7 @@ pub const BUILTIN: &[(&str, &str)] = &[
     ("vocabulary.md", include_str!("../../../../packs/ai/prompts/vocabulary.md")),
     ("word_problems.md", include_str!("../../../../packs/ai/prompts/word_problems.md")),
     ("worksheet.md", include_str!("../../../../packs/ai/prompts/worksheet.md")),
+    ("writing_feedback.md", include_str!("../../../../packs/ai/prompts/writing_feedback.md")),
 ];
 /// Their schemas: (path under `packs/ai/prompts`, text).
 pub const SCHEMAS: &[(&str, &str)] = &[
@@ -147,6 +148,14 @@ pub const SCHEMAS: &[(&str, &str)] = &[
     ),
     ("schemas/worksheet.input.json", include_str!("../../../../packs/ai/prompts/schemas/worksheet.input.json")),
     ("schemas/worksheet.output.json", include_str!("../../../../packs/ai/prompts/schemas/worksheet.output.json")),
+    (
+        "schemas/writing_feedback.input.json",
+        include_str!("../../../../packs/ai/prompts/schemas/writing_feedback.input.json"),
+    ),
+    (
+        "schemas/writing_feedback.output.json",
+        include_str!("../../../../packs/ai/prompts/schemas/writing_feedback.output.json"),
+    ),
 ];
 
 #[derive(Debug, Clone)]

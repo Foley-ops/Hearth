@@ -1,0 +1,30 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "writing_feedback output: an overall note to the student and, for each rubric line by ref, the suggested level (1 is the best), a comment to the student and up to three quotes from the work; no scores or points (Hearth computes them from the rubric)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["summary", "criteria"],
+  "properties": {
+    "summary": { "type": "string", "minLength": 1, "maxLength": 1200 },
+    "criteria": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 10,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["criterion", "level", "comment", "evidence"],
+        "properties": {
+          "criterion": { "type": "string", "pattern": "^rc[0-9]+$" },
+          "level": { "type": "integer", "minimum": 1, "maximum": 5 },
+          "comment": { "type": "string", "minLength": 1, "maxLength": 600 },
+          "evidence": {
+            "type": "array",
+            "maxItems": 3,
+            "items": { "type": "string", "minLength": 3, "maxLength": 300 }
+          }
+        }
+      }
+    }
+  }
+}

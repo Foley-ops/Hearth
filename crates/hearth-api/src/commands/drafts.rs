@@ -638,6 +638,35 @@ mod tests {
         assert_eq!(exceptions, 0);
     }
 
+    /// S334: no draft, whatever its target and op, is ever applied as a grade. A suggested score
+    /// (writing feedback, connected apps) lives only in a draft's meta.
+    #[test]
+    fn no_draft_target_ever_sets_a_grade() {
+        let targets = [
+            "schedule",
+            "assignments",
+            "lessons",
+            "portfolio",
+            "reading_checks",
+            "rubrics",
+            "feedback",
+            "messages",
+            "documents",
+            "grades",
+            "grade",
+            "submissions",
+        ];
+        let ops = ["create", "update", "move", "generate", "record", "import", "grade", "set", "batch"];
+        for t in targets {
+            for op in ops {
+                if let Ok(Some(c)) = command_for(t, op) {
+                    assert!(!c.starts_with("grade."), "{t}/{op} applies {c}");
+                }
+            }
+        }
+        assert_eq!(command_for("feedback", "create").unwrap(), Some("comment.add"));
+    }
+
     #[test]
     fn applyable_matches_command_for() {
         assert!(applyable("documents", "create").is_ok());
