@@ -536,7 +536,15 @@
     "reviewAI": "Spaced review quiz (AI)",
     "decodableAI": "Decodable story (AI)",
     "vocabularyAI": "Vocabulary and flashcards (AI)",
-    "wordProblemsAI": "Word problems (AI)"
+    "wordProblemsAI": "Word problems (AI)",
+    "fromPhotoAI": "Draft the structure from photos (AI)",
+    "tocPhotos": "Photos of the contents page",
+    "tocHint": "Up to 4 photos of the book's table of contents. Hearth keeps only the list of chapters, sections and pages, never the photos.",
+    "tocChosen": "Photos ready: {n}",
+    "tocTooMany": "Choose up to {n} photos.",
+    "tocNotPhoto": "Hearth can read JPEG, PNG or WebP photos with AI. Take {name} again in one of those.",
+    "tocTooLarge": "{name} is too large for AI reading (3.75 MB at most).",
+    "tocUnreadable": "The photos could not be read."
   },
   "reading": {
     "thisTerm": "{n} books this term",
@@ -1713,7 +1721,8 @@
       "off_interest": "Check interests",
       "quote_not_in_work": "Check quotes",
       "score_in_comment": "Check for scores",
-      "photo_skipped": "A photo was skipped"
+      "photo_skipped": "A photo was skipped",
+      "pages_out_of_order": "Check pages"
     },
     "charts": "Charts",
     "changes": "Schedule changes: {n}",
@@ -1759,7 +1768,10 @@
       "compliance_requirement": "requirement",
       "jurisdiction_pack": "state pack",
       "program_window": "program window"
-    }
+    },
+    "outline": "Contents: {n} entries",
+    "page": "p. {from}",
+    "pages": "pp. {from}–{to}"
   },
   "aiLog": {
     "title": "AI log",

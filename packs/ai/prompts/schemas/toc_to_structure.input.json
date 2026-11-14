@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "toc_to_structure input: the textbook's title and publisher (the photos of its contents page ride with the prompt)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["title", "publisher"],
+  "properties": {
+    "title": { "type": "string", "minLength": 1, "maxLength": 300 },
+    "publisher": { "type": "string", "minLength": 1, "maxLength": 200 }
+  }
+}

@@ -7,6 +7,7 @@ import { Button, Card, Checkbox, EmptyState, Field, Pill, useToast } from '../..
 import { AiAction } from '../../components/ai/AiAction';
 import { fileToBase64, saveFile, type FilePayload } from '../../lib/download';
 import { t } from '../../i18n';
+import { TocPhotoAction } from './TocPhotoAction';
 import type { StructureNode, Textbook } from './types';
 
 const nums = (s: string) =>
@@ -341,7 +342,10 @@ export function StructurePage() {
       <QuickEntryForm textbookId={id} hasNodes={nodes.length > 0} />
       <Card title={t('structure.treeTitle')}>
         {nodes.length === 0 ? (
-          <EmptyState>{t('structure.empty')}</EmptyState>
+          <>
+            <EmptyState>{t('structure.empty')}</EmptyState>
+            {tree.data && <TocPhotoAction textbookId={id} />}
+          </>
         ) : (
           <ul className="structure-tree">
             {nodes.map((n) => (

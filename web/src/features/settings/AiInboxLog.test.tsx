@@ -885,3 +885,66 @@ test('inbox: a transcription shows its text and how many words were unclear (S33
   expect(within(clear).queryByText(/Unclear words/)).toBeNull();
   expect(await axeViolations(container)).toEqual([]);
 });
+
+test('inbox: a structure from a contents photo shows its outline with Hearth’s page ranges (S343)', async () => {
+  const pack = {
+    format: 'hearth-structure/1',
+    review_status: 'unreviewed',
+    book: { title: 'Sample Math 5', publisher: 'Example Press', isbn: null },
+    nodes: [
+      {
+        kind: 'chapter',
+        number: '1',
+        title: 'Whole numbers',
+        page_from: 1,
+        page_to: 23,
+        children: [
+          { kind: 'section', number: '1.1', title: 'Place value', page_from: 2, page_to: 7 },
+          { kind: 'problem_set', title: 'Review Problems', page_from: 20, page_to: 23 },
+        ],
+      },
+      { kind: 'chapter', number: '2', title: 'Fractions', page_from: 24 },
+    ],
+  };
+  const calls = signedInGuardian({
+    'draft.list': [
+      draft({
+        id: 's1',
+        featureKey: 'toc_to_structure',
+        promptVersion: 'toc_to_structure@1',
+        targetType: 'structure',
+        targetId: 'tb1',
+        payload: {
+          op: 'import',
+          data: { textbookId: 'tb1', pack, onlyIfEmpty: true },
+          meta: {
+            summary: 'Contents of Sample Math 5: 2 chapters, 1 section, 1 problem set',
+            counts: { part: 0, chapter: 2, section: 1, problem_set: 1 },
+            warnings: ['pages_out_of_order'],
+          },
+        },
+      }),
+    ],
+    'draft.accept': { ok: true },
+  });
+  const { container } = renderAt(<DraftsInbox names={names} />);
+  const list = await screen.findByRole('list', { name: 'Drafts inbox' });
+  const card = within(list).getByRole('article');
+  expect(within(card).getByText('Contents of Sample Math 5: 2 chapters, 1 section, 1 problem set')).toBeInTheDocument();
+  expect(within(card).queryByText(/textbookId|onlyIfEmpty/)).toBeNull();
+  expect(within(card).getByText('Check pages')).toBeInTheDocument();
+  expect(within(card).getByText('Contents: 4 entries')).toBeInTheDocument();
+  const outline = within(card).getByText('Contents: 4 entries').closest('details') as HTMLElement;
+  const top = outline.querySelector(':scope > ul') as HTMLElement;
+  const chapters = Array.from(top.children);
+  expect(chapters).toHaveLength(2);
+  expect(chapters[0].firstChild?.textContent).toBe('1 Whole numbers · pp. 1–23');
+  expect(Array.from(chapters[0].querySelectorAll('li')).map((li) => li.textContent)).toEqual([
+    '1.1 Place value · pp. 2–7',
+    'Review Problems · pp. 20–23',
+  ]);
+  expect(chapters[1].textContent).toBe('2 Fractions · p. 24');
+  expect(await axeViolations(container)).toEqual([]);
+  fireEvent.click(within(card).getByRole('button', { name: /^Accept/ }));
+  await waitFor(() => expect(calls).toContainEqual({ command: 'draft.accept', payload: { id: 's1' } }));
+});

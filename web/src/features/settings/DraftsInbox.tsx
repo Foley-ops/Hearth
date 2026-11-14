@@ -45,6 +45,8 @@ const INVALIDATE = [
   'reading.',
   'rubric.',
   'gradebook.',
+  'structure.',
+  'textbook.',
 ];
 
 const time = (iso: string) =>
@@ -107,6 +109,60 @@ interface Meta {
   patterns?: string[];
   /** Words a transcription couldn't read (`[?]`), counted by Hearth (S336). */
   unclear?: number;
+}
+
+/** One node of a structure draft's pack (`hearth-structure/1`, S343). */
+interface PackNode {
+  kind?: unknown;
+  number?: unknown;
+  title?: unknown;
+  page_from?: unknown;
+  page_to?: unknown;
+  children?: unknown;
+}
+
+const packNodes = (v: unknown): PackNode[] => (Array.isArray(v) ? (v as PackNode[]) : []);
+
+function countNodes(list: PackNode[]): number {
+  return list.reduce((n, x) => n + 1 + countNodes(packNodes(x.children)), 0);
+}
+
+/** "4.3 Fractions · pp. 25–31": the line for one entry; its pages are Hearth's own count. */
+function outlineLine(x: PackNode): string {
+  const num = (v: unknown) => (typeof v === 'number' ? v : undefined);
+  const from = num(x.page_from);
+  const to = num(x.page_to);
+  const pages =
+    from === undefined ? undefined : to === undefined ? t('drafts.page', { from }) : t('drafts.pages', { from, to });
+  const name = [text(x.number), text(x.title)].filter(Boolean).join(' ');
+  return [name, pages].filter(Boolean).join(' · ');
+}
+
+function Outline({ nodes }: { nodes: PackNode[] }) {
+  return (
+    <ul>
+      {nodes.map((x, n) => (
+        <li key={n}>
+          {outlineLine(x)}
+          {packNodes(x.children).length > 0 && <Outline nodes={packNodes(x.children)} />}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** A textbook structure read from photos of its contents page (S343): the outline accepting
+ * imports, indented as the tree. */
+function StructureDetails({ d }: { d: DraftView }) {
+  const pack = d.payload?.data?.pack as { nodes?: unknown } | undefined;
+  const nodes = packNodes(pack?.nodes);
+  if (nodes.length === 0) return null;
+  return (
+    <details className="draft-text">
+      <summary>{t('drafts.outline', { n: countNodes(nodes) })}</summary>
+      <Outline nodes={nodes} />
+    </details>
+  );
 }
 
 const metaOf = (d: DraftView): Meta => (d.payload?.meta ?? {}) as Meta;
@@ -526,6 +582,7 @@ export function DraftsInbox({ names }: { names?: Names }) {
                   {pv && <DraftText pv={pv} />}
                   {d.targetType === 'feedback' && <FeedbackDetails d={d} />}
                   {d.targetType === 'answers' && <AnswersDetails d={d} />}
+                  {d.targetType === 'structure' && <StructureDetails d={d} />}
                   <p className="small muted">{meta(d)}</p>
                   <div className="row wrap">
                     <Button

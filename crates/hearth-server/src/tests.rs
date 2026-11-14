@@ -339,3 +339,22 @@ async fn start_and_stop_twice_on_random_ports() {
         assert!(reqwest::get(format!("{url}/healthz")).await.is_err(), "server must be stopped");
     }
 }
+
+/// S343: `ai.run` takes photo-sized bodies (contents-page photos ride inline), up to its own
+/// limit; every other command keeps the 2 MB default.
+#[tokio::test]
+async fn ai_run_takes_photo_sized_bodies() {
+    let (base, c) = spawn().await;
+    let csrf = signed_in(&base, &c).await;
+    let body = |n: usize| {
+        let photo = "A".repeat(n);
+        json!({ "feature": "toc_to_structure", "input": { "textbookId": "nope", "photos": [photo] } })
+    };
+    let (s, v) = post(&c, &base, "ai.run", body(3 * 1024 * 1024), Some(&csrf)).await;
+    assert_ne!(s, 413, "{v}");
+    assert!(v["error"]["code"].is_string(), "the command answered: {v}");
+    let (s, _) = post(&c, &base, "ai.run", body(AI_RUN_LIMIT + 1), Some(&csrf)).await;
+    assert_eq!(s, 413);
+    let (s, _) = post(&c, &base, "student.create", body(3 * 1024 * 1024), Some(&csrf)).await;
+    assert_eq!(s, 413, "other commands keep the default limit");
+}

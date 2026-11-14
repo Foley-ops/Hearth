@@ -37,6 +37,9 @@ pub fn command_for(target_type: &str, op: &str) -> CoreResult<Option<&'static st
         // Answers read from photos, recorded on the turned-in work and checked in code; never a
         // grade (S335, ADR-134).
         ("answers", "record") => Some("submission.recordAnswers"),
+        // A textbook's structure read from photos of its contents page, imported only while the
+        // textbook still has none (`onlyIfEmpty`, S343, ADR-142).
+        ("structure", "import") => Some("structure.importPack"),
         ("messages", _) => None,
         // A plan or report comments: accepted for the guardian to use; nothing is written.
         ("documents", _) => None,
@@ -404,6 +407,15 @@ mod tests {
         assert_eq!(command_for("rubrics", "create").unwrap(), Some("rubric.save"));
         assert!(command_for("rubrics", "delete").is_err());
         assert!(command_for("rubrics", "grade").is_err());
+    }
+
+    #[test]
+    fn command_for_maps_structure_import() {
+        // S343: a structure draft is only ever imported, through structure.importPack.
+        assert_eq!(command_for("structure", "import").unwrap(), Some("structure.importPack"));
+        assert!(command_for("structure", "update").is_err());
+        assert!(command_for("structure", "delete").is_err());
+        assert!(applyable("structure", "batch").is_err());
     }
 
     #[test]

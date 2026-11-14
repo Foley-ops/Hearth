@@ -86,6 +86,7 @@ pub mod spacing;
 pub mod struggle_playbook;
 pub mod syllabus;
 pub mod text_transform;
+pub mod toc_to_structure;
 pub mod tools;
 pub mod unit_study;
 pub mod vocabulary;
@@ -345,6 +346,7 @@ pub static CATALOG: &[&'static dyn AiFeature] = &[
     &compliance_qa::ComplianceQa,             // S341
     &research_explainer::ResearchExplainer,   // S341
     &resource_finder::ResourceFinder,         // S342
+    &toc_to_structure::TocToStructure,        // S343
 ];
 
 #[cfg(test)]

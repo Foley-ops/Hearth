@@ -285,6 +285,10 @@ struct ImportReq {
     pack: Value,
     /// …an `.hpack` file, base64-encoded.
     data_base64: Option<String>,
+    /// Import only while the textbook has no structure (a draft read from its contents page,
+    /// S343): otherwise a conflict, and nothing is replaced.
+    #[serde(default)]
+    only_if_empty: bool,
 }
 
 async fn structure_import(ctx: Ctx, v: Value) -> CoreResult<Value> {
@@ -300,6 +304,12 @@ async fn structure_import(ctx: Ctx, v: Value) -> CoreResult<Value> {
         }
         None => r.pack,
     };
+    if r.only_if_empty {
+        textbooks::get(ctx.pool(), &actor, &r.textbook_id).await?;
+        if !structure::nodes(ctx.pool(), &r.textbook_id).await?.is_empty() {
+            return Err(CoreError::Conflict("This textbook already has a structure".into()));
+        }
+    }
     ok(pack::import(ctx.pool(), &actor, &r.textbook_id, &doc).await?)
 }
 
@@ -361,4 +371,41 @@ pub fn register(r: &mut Registry) {
     r.add("structure.setStatus", MinRole::Adult, structure_set_status);
     r.add("structure.importPack", MinRole::Guardian, structure_import);
     r.add("structure.exportPack", MinRole::Guardian, structure_export);
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use crate::testkit::Kit;
+
+    use super::*;
+
+    /// S343: with `onlyIfEmpty`, a textbook that has a structure is a conflict and keeps it;
+    /// without it, an import replaces the structure as before.
+    #[tokio::test]
+    async fn import_only_if_empty() {
+        let k = Kit::new().await;
+        let tb = k.eli_textbook.clone();
+        let before = structure::nodes(&k.app.pool, &tb).await.unwrap();
+        assert!(!before.is_empty(), "the kit's textbook has a quick-entry structure");
+        let doc = json!({ "format": pack::FORMAT, "nodes": [{ "kind": "chapter", "number": "1", "title": "One" }] });
+        let e = k
+            .guardian("structure.importPack", json!({ "textbookId": tb, "pack": doc, "onlyIfEmpty": true }))
+            .await
+            .unwrap_err();
+        assert!(matches!(&e, CoreError::Conflict(m) if m.contains("already has a structure")), "{e:?}");
+        assert_eq!(structure::nodes(&k.app.pool, &tb).await.unwrap(), before);
+
+        let t = k.guardian("structure.importPack", json!({ "textbookId": tb, "pack": doc })).await.unwrap();
+        assert_eq!(t.as_array().map(Vec::len), Some(1));
+        assert_eq!(structure::nodes(&k.app.pool, &tb).await.unwrap().len(), 1, "replaced as before");
+
+        // Another household's textbook is NotFound, not a conflict, whatever the flag.
+        let e = k
+            .guardian("structure.importPack", json!({ "textbookId": "nope", "pack": doc, "onlyIfEmpty": true }))
+            .await
+            .unwrap_err();
+        assert!(matches!(e, CoreError::NotFound(_)), "{e:?}");
+    }
 }

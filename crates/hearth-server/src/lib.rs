@@ -26,6 +26,10 @@ pub const CSRF_EXEMPT: [&str; 6] =
 /// Exports and imports can be large (photos); only these two routes accept big bodies.
 const IMPORT_LIMIT: usize = 1024 * 1024 * 1024;
 
+/// `ai.run` carries photos inline for vision features (a contents page, S343): up to 4 photos of
+/// 3.75 MB each, base64-encoded, plus the request. Every other command keeps the 2 MB default.
+pub const AI_RUN_LIMIT: usize = 28 * 1024 * 1024;
+
 #[derive(Clone)]
 pub struct ServerState {
     pub app: Arc<App>,
@@ -265,6 +269,10 @@ pub fn router(state: ServerState) -> Router {
         .route(
             "/api/import.apply",
             post(|s, h, b| api(s, Path("import.apply".to_string()), h, b)).layer(DefaultBodyLimit::max(IMPORT_LIMIT)),
+        )
+        .route(
+            "/api/ai.run",
+            post(|s, h, b| api(s, Path("ai.run".to_string()), h, b)).layer(DefaultBodyLimit::max(AI_RUN_LIMIT)),
         )
         .route("/api/{command}", post(api))
         .route("/ics/{file}", get(ics))

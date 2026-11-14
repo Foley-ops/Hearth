@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, answer IDEA.md questions 1–10 and IDEA_ADDENDUM.md questions 11–15.
 
-**Current step:** S342
+**Current step:** S343
 
 ## Starting point (S233)
 
@@ -314,7 +314,7 @@ New deferrals this plan will need (logged when their steps run): the maintainers
 - [x] S339 · Report-card comments, portfolio captions, term narrative, transcript descriptions — aec4d89
 - [x] S340 · Ask Hearth — 97658da
 - [x] S341 · Compliance Q&A and research explainer — d139a1c
-- [ ] S342 · Resource finder
+- [x] S342 · Resource finder — 1c68dc8
 - [ ] S343 · Table-of-contents to structure
 - [ ] S344 · Evals CLI
 - [ ] S345 · Phase gate 24 and v0.7.0
@@ -616,3 +616,5 @@ A review workflow checked Phase 23 (the MCP server, S303–S314). There was one 
 - S341: The research explainer runs once per study per prompt version and household (D0, cacheable): after the guardian discards an explanation, "Explain (AI)" on the same study is a cache hit and returns the same text as a new pending draft (the same gap as S331's leveled text).
 - S342: The shipped resource pack (`packs/resources/core.json`) sets no `grades` value on any resource; grade levels live only in tags ("K–12", "Elementary", "Multi-grade"), and "Let’s Go Learn" has none, so any grade filter (the resource finder's, and the MCP `hearth_search_library` tool's) leaves it out. Grade labels in the pack would fix it.
 - S342: The resource finder's links, names and costs are code's, but each pick's "why" and the closing note are the model's own sentences and are not scanned: a model that writes a URL or a price there puts it in the draft (the guardian still reviews it before anything happens). A check that refuses or strips URLs and `$` amounts in the model's text would close it.
+- S343: `pack::import` (`structure.importPack`) deletes a textbook's nodes and inserts the new ones without a transaction, and the new `onlyIfEmpty` check runs just before it: a failure part-way through an import leaves a partial structure, and a quick entry landing between the check and the delete would be replaced. One transaction around the check, the delete and the inserts would close both.
+- S343: The last entries of a structure read from a contents page get no last page (nothing after them says where they end), although the book record may know its page count (`book.pages`). Using it as the end of the final entries would fill those ranges.
