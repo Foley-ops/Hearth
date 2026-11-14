@@ -1,0 +1,15 @@
+{
+  "json": {
+    "meaning": "Student A passed the Counting section with 4 of 5 right, then got 1 of 3 right in Adding, so the check stopped there. The check's placement is \"Counting is solid\". Its authors marked it as a sample, not for placement, so treat it as practice.",
+    "skills": [
+      { "skill": "sk1", "note": "Counting to 20 looks secure." },
+      { "skill": "sk2", "note": "Adding within 20 is still developing; one answer was off." },
+      { "skill": "sk3", "note": "Explaining thinking earned partial credit." }
+    ],
+    "limits": [
+      "It is one short sitting with only a few questions per skill.",
+      "It covers only counting, adding and explaining."
+    ],
+    "toCheck": ["Watch how Student A adds within 20 in everyday work."]
+  }
+}

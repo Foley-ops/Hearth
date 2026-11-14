@@ -4,6 +4,7 @@ import { call, type ApiError } from '../../api/call';
 import { useCommand, useMutationCommand } from '../../api/hooks';
 import type { Student } from '../../api/types';
 import { Button, Card, EmptyState, Field, Pill, useToast, type Tone } from '../../components';
+import { AiAction } from '../../components/ai/AiAction';
 import { t } from '../../i18n';
 import { shortDate } from '../../lib/time';
 import { DemoLabel, type AttemptView, type ItemKind } from '../student/StudentAssessment';
@@ -226,6 +227,13 @@ export function AssessmentReportPage() {
             </p>
           )}
           <p className="small muted">{t('assessments.byAuthors', { authors: r.authors.join(', ') })}</p>
+          {r.attempt.status === 'complete' && (
+            <AiAction
+              feature="placement_explainer"
+              input={{ attemptId: r.attempt.id }}
+              label={t('assessments.explainAI')}
+            />
+          )}
         </Card>
         <Card title={t('assessments.skillsTitle')}>
           <ul className="plain-list">

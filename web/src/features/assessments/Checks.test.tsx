@@ -110,3 +110,50 @@ test('the report shows skills, the path and scores parent items', async () => {
   );
   expect(await axeViolations(container)).toEqual([]);
 });
+
+const explainOn = {
+  'ai.features': { features: [{ key: 'placement_explainer', label: 'Placement explainer' }], inbox: true },
+  'ai.run': { runId: 'r1' },
+  'ai.run.poll': {
+    seq: 1,
+    done: true,
+    result: { draftIds: ['d1'], summary: 'About the placement: Sample Math Check', status: 'pending' },
+    error: null,
+  },
+};
+const reportRoutes = [{ path: '/assessments/attempts/:attemptId', element: <AssessmentReportPage /> }];
+const finished = {
+  ...report,
+  attempt: { ...attempt, status: 'complete' as const },
+  placement: 'Counting is solid',
+  pending: [],
+};
+
+test('"Explain this placement (AI)" shows on a finished check while the feature is on', async () => {
+  // Not finished yet: no button, even with the feature on.
+  signedInGuardian({ 'assessment.report': report, ...explainOn });
+  const first = renderRoutes(reportRoutes, '/assessments/attempts/at1');
+  expect(await screen.findByText('Count to 20')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Explain this placement (AI)' })).toBeNull();
+  first.unmount();
+
+  // Finished, feature off: nothing changes on the page.
+  signedInGuardian({ 'assessment.report': finished, 'ai.features': { features: [], inbox: true } });
+  const off = renderRoutes(reportRoutes, '/assessments/attempts/at1');
+  expect(await screen.findByText('Counting is solid')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Explain this placement (AI)' })).toBeNull();
+  off.unmount();
+
+  const calls = signedInGuardian({ 'assessment.report': finished, ...explainOn });
+  const { container } = renderRoutes(reportRoutes, '/assessments/attempts/at1');
+  fireEvent.click(await screen.findByRole('button', { name: 'Explain this placement (AI)' }));
+  await waitFor(() =>
+    expect(calls).toContainEqual({
+      command: 'ai.run',
+      payload: { feature: 'placement_explainer', input: { attemptId: 'at1' } },
+    }),
+  );
+  expect(await screen.findByRole('link', { name: 'Open the drafts inbox' })).toBeInTheDocument();
+  expect(calls.some((c) => c.command === 'assessment.score')).toBe(false); // the check is untouched
+  expect(await axeViolations(container)).toEqual([]);
+});

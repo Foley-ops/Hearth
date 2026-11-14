@@ -10,6 +10,11 @@ use crate::CoreResult;
 use crate::auth::Actor;
 use crate::db::Pool;
 
+/// Share of a skill's points (on scored items) that makes it secure.
+pub const SECURE_AT: f64 = 0.8;
+/// Share of a skill's points (on scored items) that makes it developing.
+pub const DEVELOPING_AT: f64 = 0.5;
+
 #[derive(Debug, Clone, Copy, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum SkillStatus {
@@ -52,7 +57,11 @@ pub struct PendingItem {
 pub struct Report {
     pub attempt: AttemptView,
     pub subject: String,
+    /// The pack's grade band (for example `["K", "2"]`).
+    pub grade_band: Vec<String>,
     pub authors: Vec<String>,
+    /// The pack's rule: `highest_section_passed` or `ability_band`.
+    pub placement_rule: String,
     /// The placement wording, once the attempt is complete.
     pub placement: Option<String>,
     pub placement_section: Option<String>,
@@ -65,9 +74,9 @@ pub struct Report {
 fn status(earned: f64, possible: f64) -> SkillStatus {
     if possible <= 0.0 {
         SkillStatus::NotReached
-    } else if earned >= possible * 0.8 {
+    } else if earned >= possible * SECURE_AT {
         SkillStatus::Secure
-    } else if earned >= possible * 0.5 {
+    } else if earned >= possible * DEVELOPING_AT {
         SkillStatus::Developing
     } else {
         SkillStatus::NotYet
@@ -154,7 +163,9 @@ pub async fn report(pool: &Pool, actor: &Actor, attempt_id: &str) -> CoreResult<
     Ok(Report {
         attempt: view,
         subject: pack.subject.clone(),
+        grade_band: pack.grade_band.clone(),
         authors: pack.authors.iter().map(|a| a.name.clone()).collect(),
+        placement_rule: pack.scoring.placement_rule.clone(),
         placement,
         placement_section,
         skills,
@@ -208,6 +219,8 @@ mod tests {
         let r = report(&pool, &w.actor, &at).await.unwrap();
         assert_eq!(r.attempt.status, "complete");
         assert_eq!(r.placement.as_deref(), Some("Counting is solid"));
+        assert_eq!(r.placement_rule, "highest_section_passed");
+        assert_eq!(r.grade_band, ["K", "2"]);
         assert_eq!(by(&r, "add-within-20").status, SkillStatus::Developing); // 2 of 4 points
         assert_eq!(by(&r, "explain-thinking").status, SkillStatus::Developing); // 1 of 2 points
         assert!(r.pending.is_empty());
@@ -231,5 +244,7 @@ mod tests {
         assert_eq!(status(0.0, 0.0), SkillStatus::NotReached);
         assert_eq!(status(0.79, 1.0), SkillStatus::Developing);
         assert_eq!(status(0.49, 1.0), SkillStatus::NotYet);
+        assert_eq!(status(SECURE_AT, 1.0), SkillStatus::Secure);
+        assert_eq!(status(DEVELOPING_AT, 1.0), SkillStatus::Developing);
     }
 }

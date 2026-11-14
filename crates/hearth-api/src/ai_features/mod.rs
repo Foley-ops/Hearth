@@ -72,6 +72,7 @@ pub mod misconceptions;
 pub mod outing_plan;
 pub mod overnight;
 pub mod photo_answers;
+pub mod placement_explainer;
 pub mod plan;
 pub mod portfolio_narrative;
 pub mod practice_set;
@@ -318,6 +319,7 @@ pub static CATALOG: &[&'static dyn AiFeature] = &[
     &flag_explainer::FlagExplainer,           // S318
     &struggle_playbook::StrugglePlaybook,     // S319
     &mastery_review::MasteryReview,           // S320
+    &placement_explainer::PlacementExplainer, // S345 (drift: AI_INTEGRATION §5.4)
     &syllabus::Syllabus,                      // S321
     &week_plan::WeekPlan,                     // S322
     &catch_up_plan::CatchUpPlan,              // S323

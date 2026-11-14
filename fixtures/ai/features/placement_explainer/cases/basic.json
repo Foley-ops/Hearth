@@ -1,0 +1,46 @@
+{
+  "name": "an outside test with an earlier result (scale +9, percentile +4)",
+  "setup": [
+    {
+      "command": "result.create",
+      "input": {
+        "studentId": { "$student": "Eli" },
+        "testName": "MAP Growth",
+        "subject": "Math",
+        "takenOn": "2025-09-15",
+        "scaleScore": 205,
+        "percentile": 58
+      }
+    },
+    {
+      "command": "result.create",
+      "input": {
+        "studentId": { "$student": "Eli" },
+        "testName": "MAP Growth",
+        "subject": "Math",
+        "takenOn": "2026-05-01",
+        "scaleScore": 214,
+        "percentile": 62
+      },
+      "as": "later"
+    }
+  ],
+  "input": { "resultId": { "$ref": "later.id" } },
+  "mock": [
+    {
+      "json": {
+        "meaning": "The scale score went from 205 to 214 in 7 months, and the percentile from 58 to 62.",
+        "skills": [],
+        "limits": ["One test on one day; the test's own score report explains its scale."],
+        "toCheck": []
+      }
+    }
+  ],
+  "expect": {
+    "drafts": 1,
+    "targetType": "documents",
+    "kind": "placement_explainer",
+    "contains": ["percentile", "since sep 15, 2025"],
+    "notContains": ["typical for grade"]
+  }
+}

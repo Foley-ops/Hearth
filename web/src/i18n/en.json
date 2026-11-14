@@ -1178,7 +1178,9 @@
     "skill_not_reached": "Not reached",
     "pointsEarned": "{earned} of {possible} points",
     "toScore": "Needs your scoring",
-    "ability": "Estimated ability {theta} (± {se}) after {n} questions"
+    "ability": "Estimated ability {theta} (± {se}) after {n} questions",
+    "explainAI": "Explain this placement (AI)",
+    "explainResultAI": "Explain (AI)"
   },
   "transcript": {
     "link": "Transcript",

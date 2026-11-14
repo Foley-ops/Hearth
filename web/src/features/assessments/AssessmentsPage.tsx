@@ -4,6 +4,7 @@ import { call, type ApiError } from '../../api/call';
 import { useCommand, useMutationCommand } from '../../api/hooks';
 import type { Student } from '../../api/types';
 import { Button, Card, EmptyState, Field, studentColors, useToast } from '../../components';
+import { AiAction } from '../../components/ai/AiAction';
 import { t } from '../../i18n';
 import { fileToBase64 } from '../../lib/download';
 import { shortDate } from '../../lib/time';
@@ -214,6 +215,13 @@ export function AssessmentsPage() {
                             {t('assessments.delete')}{' '}
                             <span className="visually-hidden">{`${r.testName} ${r.takenOn}`}</span>
                           </Button>
+                          {(r.scaleScore != null || r.percentile != null) && (
+                            <AiAction
+                              feature="placement_explainer"
+                              input={{ resultId: r.id }}
+                              label={t('assessments.explainResultAI')}
+                            />
+                          )}
                         </td>
                       </tr>
                     ))}

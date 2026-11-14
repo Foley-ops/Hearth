@@ -1,0 +1,167 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "placement_explainer input: one finished placement check (placement, path, skill levels and points as code computed them; skills as refs) or one outside test result (scores, earlier results of the same test, the change since the latest); never item content, the child's responses, notes, attachments, birthdates or ids",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["student", "check", "test"],
+  "properties": {
+    "student": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "grade"],
+      "properties": {
+        "name": { "type": "string", "maxLength": 120 },
+        "grade": { "type": "string", "maxLength": 40 }
+      }
+    },
+    "check": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["included"],
+          "properties": { "included": { "const": false } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "included",
+            "title",
+            "subject",
+            "gradeBand",
+            "notForPlacement",
+            "how",
+            "placement",
+            "path",
+            "skills",
+            "skillLevels",
+            "ability"
+          ],
+          "properties": {
+            "included": { "const": true },
+            "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+            "subject": { "type": "string", "maxLength": 60 },
+            "gradeBand": { "type": "string", "maxLength": 40 },
+            "notForPlacement": { "type": "string", "enum": ["yes", "no"] },
+            "how": { "type": "string", "maxLength": 400 },
+            "placement": { "type": "string", "maxLength": 300 },
+            "path": {
+              "type": "array",
+              "maxItems": 20,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["section", "result", "right", "of"],
+                "properties": {
+                  "section": { "type": "string", "minLength": 1, "maxLength": 120 },
+                  "result": { "type": "string", "enum": ["passed", "not passed"] },
+                  "right": { "type": "string", "pattern": "^[0-9]{1,4}$" },
+                  "of": { "type": "string", "pattern": "^[0-9]{1,4}$" }
+                }
+              }
+            },
+            "skills": {
+              "type": "array",
+              "maxItems": 30,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["ref", "name", "level", "earned", "possible"],
+                "properties": {
+                  "ref": { "type": "string", "pattern": "^sk[0-9]+$" },
+                  "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+                  "level": { "type": "string", "enum": ["secure", "developing", "not yet", "not reached"] },
+                  "earned": { "type": "string", "pattern": "^[0-9]{1,6}(\\.[0-9]{1,2})?$" },
+                  "possible": { "type": "string", "pattern": "^[0-9]{1,6}(\\.[0-9]{1,2})?$" }
+                }
+              }
+            },
+            "skillLevels": { "type": "string", "maxLength": 300 },
+            "ability": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["included"],
+                  "properties": { "included": { "const": false } }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["included", "estimate", "margin", "questions"],
+                  "properties": {
+                    "included": { "const": true },
+                    "estimate": { "type": "string", "pattern": "^-?[0-9]{1,2}\\.[0-9]{2}$" },
+                    "margin": { "type": "string", "pattern": "^[0-9]{1,2}\\.[0-9]{2}$" },
+                    "questions": { "type": "string", "pattern": "^[0-9]{1,4}$" }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    },
+    "test": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["included"],
+          "properties": { "included": { "const": false } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["included", "name", "subject", "takenOn", "scaleScore", "percentile", "earlier", "change"],
+          "properties": {
+            "included": { "const": true },
+            "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+            "subject": { "type": "string", "maxLength": 60 },
+            "takenOn": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+            "scaleScore": { "type": "string", "pattern": "^([0-9]{1,9}(\\.[0-9]{1,2})?)?$" },
+            "percentile": { "type": "string", "pattern": "^([0-9]{1,2})?$" },
+            "earlier": {
+              "type": "array",
+              "maxItems": 4,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["takenOn", "scaleScore", "percentile"],
+                "properties": {
+                  "takenOn": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+                  "scaleScore": { "type": "string", "pattern": "^([0-9]{1,9}(\\.[0-9]{1,2})?)?$" },
+                  "percentile": { "type": "string", "pattern": "^([0-9]{1,2})?$" }
+                }
+              }
+            },
+            "change": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["included"],
+                  "properties": { "included": { "const": false } }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["included", "since", "months", "days", "scaleScore", "percentile"],
+                  "properties": {
+                    "included": { "const": true },
+                    "since": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+                    "months": { "type": "string", "pattern": "^[0-9]{1,6}$" },
+                    "days": { "type": "string", "pattern": "^[0-9]{1,7}$" },
+                    "scaleScore": { "type": "string", "pattern": "^([+-]?[0-9]{1,9}(\\.[0-9]{1,2})?)?$" },
+                    "percentile": { "type": "string", "pattern": "^([+-]?[0-9]{1,2})?$" }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      ]
+    }
+  }
+}
