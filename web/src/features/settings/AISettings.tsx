@@ -69,6 +69,10 @@ interface Feature {
   /** What a model must be able to do ('images': photos are sent, S335). */
   needs?: string[];
   available: boolean;
+  /** A speech feature (S347): 'listen' (speech-to-text) or 'speak' (text-to-speech). */
+  speech?: 'listen' | 'speak' | null;
+  /** Only a speech engine on this Hearth answers it: no model or cloud choice. */
+  engineOnly?: boolean;
   setting: Setting;
 }
 interface PluginRow {
@@ -503,7 +507,15 @@ function FeaturesTab({ o }: { o: AiOverview }) {
   const models = o.providers.flatMap((p) => p.models.map((m) => ({ ...m, provider: p })));
   const save = (key: string, s: Setting) =>
     set.mutate({ key, ...s }, { onError: (e) => toast.show((e as ApiError).message, { tone: 'error' }) });
-  const row = (key: string, name: string, cls: DataClass, available: boolean, s: Setting, photos = false) => (
+  const row = (
+    key: string,
+    name: string,
+    cls: DataClass,
+    available: boolean,
+    s: Setting,
+    photos = false,
+    engine: 'listen' | 'speak' | null = null,
+  ) => (
     <tr key={key}>
       <th scope="row">
         {name}
@@ -523,34 +535,44 @@ function FeaturesTab({ o }: { o: AiOverview }) {
         />
       </td>
       <td>
-        <SelectField
-          label={t('aiSettings.runsOnFor', { name })}
-          value={s.modelId ?? ''}
-          onChange={(e) => save(key, { ...s, modelId: e.target.value || null })}
-        >
-          <option value="">{t('aiSettings.automatic')}</option>
-          {models.map((m) => (
-            <option key={m.id} value={m.id}>{`${m.name} · ${t(`aiSettings.where_${m.provider.locality}`)}`}</option>
-          ))}
-        </SelectField>
+        {engine ? (
+          <Pill tone="success">
+            {t(engine === 'speak' ? 'aiSettings.speech.runsVoice' : 'aiSettings.speech.runsSpeech')}
+          </Pill>
+        ) : (
+          <SelectField
+            label={t('aiSettings.runsOnFor', { name })}
+            value={s.modelId ?? ''}
+            onChange={(e) => save(key, { ...s, modelId: e.target.value || null })}
+          >
+            <option value="">{t('aiSettings.automatic')}</option>
+            {models.map((m) => (
+              <option key={m.id} value={m.id}>{`${m.name} · ${t(`aiSettings.where_${m.provider.locality}`)}`}</option>
+            ))}
+          </SelectField>
+        )}
       </td>
       <td>
         <p className="small">{t(`aiSettings.class_${cls}`)}</p>
         {photos && <p className="small">{t('ai.photosAsTaken')}</p>}
-        <SelectField
-          label={t('aiSettings.cloudFor', { name })}
-          value={s.allowCloud ?? ''}
-          onChange={(e) => save(key, { ...s, allowCloud: (e.target.value || null) as DataClass | null })}
-        >
-          <option value="">{t('aiSettings.cloudNever')}</option>
-          {(['D0', 'D1', 'D2'] as DataClass[])
-            .filter((c) => c <= cls)
-            .map((c) => (
-              <option key={c} value={c}>
-                {t(`aiSettings.cloudUpTo_${c}`)}
-              </option>
-            ))}
-        </SelectField>
+        {engine ? (
+          <p className="small">{t('aiSettings.features.dataNeverLeaves')}</p>
+        ) : (
+          <SelectField
+            label={t('aiSettings.cloudFor', { name })}
+            value={s.allowCloud ?? ''}
+            onChange={(e) => save(key, { ...s, allowCloud: (e.target.value || null) as DataClass | null })}
+          >
+            <option value="">{t('aiSettings.cloudNever')}</option>
+            {(['D0', 'D1', 'D2'] as DataClass[])
+              .filter((c) => c <= cls)
+              .map((c) => (
+                <option key={c} value={c}>
+                  {t(`aiSettings.cloudUpTo_${c}`)}
+                </option>
+              ))}
+          </SelectField>
+        )}
       </td>
     </tr>
   );
@@ -578,6 +600,7 @@ function FeaturesTab({ o }: { o: AiOverview }) {
                   f.available,
                   f.setting,
                   f.class === 'D2' && (f.needs ?? []).includes('images'),
+                  f.engineOnly ? (f.speech ?? 'speak') : null,
                 ),
               )}
             </tbody>

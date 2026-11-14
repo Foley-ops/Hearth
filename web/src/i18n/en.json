@@ -1756,7 +1756,23 @@
       "remove": "Remove",
       "model": "Speech model",
       "managed": "On this server, speech is set up by the server operator.",
-      "onThis": "{engine} on this Hearth"
+      "onThis": "{engine} on this Hearth",
+      "tts": "Voice: Kokoro",
+      "ttsRole": "read-aloud",
+      "noVoiceProgram": "The voice program isn't installed with this Hearth yet.",
+      "noVoiceProgramHelp": "Put sherpa-onnx-offline-tts next to Hearth, or set HEARTH_SPEECH_TTS_BIN to where it is.",
+      "noVoice": "No Kokoro voice yet.",
+      "useFolder": "Use a Kokoro folder on this computer",
+      "folderPath": "Path to the Kokoro folder",
+      "folderReady": "{model} is ready.",
+      "voiceModel": "Kokoro folder",
+      "voice": "Voice",
+      "tryIt": "Try it",
+      "runsVoice": "Local · Kokoro",
+      "runsSpeech": "Local · whisper.cpp"
+    },
+    "features": {
+      "dataNeverLeaves": "Recordings and text stay on this Hearth"
     }
   },
   "drafts": {
@@ -1937,5 +1953,8 @@
       "label": "AI answer",
       "pending": "AI draft · waiting in your drafts inbox"
     }
+  },
+  "readAloud": {
+    "stop": "Stop reading"
   }
 }

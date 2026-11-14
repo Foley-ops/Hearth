@@ -409,6 +409,18 @@ pub async fn finish(pool: &Pool, id: &CallId, outcome: &str, usage: Usage) -> Co
     Ok(())
 }
 
+/// Set a started speech engine call's outcome and, once known, its audio length (text-to-speech
+/// learns it only from the engine's answer). An existing `audio_ms` is kept when `audio_ms` is None.
+pub async fn finish_engine(pool: &Pool, id: &CallId, outcome: &str, audio_ms: Option<u64>) -> CoreResult<()> {
+    sqlx::query("UPDATE ai_call_log SET outcome=?, audio_ms=COALESCE(?, audio_ms) WHERE id=?")
+        .bind(outcome)
+        .bind(audio_ms.map(|m| m.min(i64::MAX as u64) as i64))
+        .bind(&id.0)
+        .execute(pool)
+        .await?;
+    Ok(())
+}
+
 /// Where the household's AI log ends now (its last row's position; 0 when empty). An eval reads
 /// only the rows after it ([`outcomes_after`]), so cases run in the same second never mix.
 pub async fn last_rowid(pool: &Pool, household_id: &str) -> CoreResult<i64> {

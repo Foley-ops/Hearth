@@ -137,6 +137,10 @@ pub static FEATURES: &[FeatureSpec] = &[
     f("word_help", D0, Vision, Student, 25),
     f("practice_quiz", D1, Small, Student, 25),
     f("dictation", D2, Vision, Student, 25),
+    // §5.8 Accessibility: read-aloud for adults with Kokoro on this machine (S347). A page read
+    // aloud may hold student work, so D2; it never leaves the machine anyway. Students use
+    // `word_help` (§5.7 "Read-aloud and word help").
+    f("read_aloud", D2, Small, Adult, 25),
 ];
 
 /// Features that turn a recording into text on this machine (speech-to-text, S346, ADR-146).
@@ -146,7 +150,7 @@ pub const SPEAKS: &[&str] = &["read_aloud", "word_help"];
 /// Shipped features whose answer is the speech engine's alone: no chat model and no prompt
 /// template. Each step adds its key when it ships it (S347 read_aloud, S348
 /// narration_transcription, S352 dictation, S355 voice_typing).
-pub const ENGINE_ONLY: &[&str] = &[];
+pub const ENGINE_ONLY: &[&str] = &["read_aloud"];
 
 /// A feature is shipped when its template ships or it needs no chat model. The one "shipped" rule:
 /// Settings → AI offers a feature, and lets it be turned on, only then.
@@ -266,6 +270,8 @@ mod tests {
             ("word_help", D0),
             ("practice_quiz", D1),
             ("dictation", D2),
+            // §5.8 Accessibility
+            ("read_aloud", D2),
         ];
         assert_eq!(FEATURES.len(), expected.len());
         for (k, c) in expected {
@@ -282,18 +288,18 @@ mod tests {
         assert!(FEATURES.iter().filter(|s| s.class == D2).all(|s| !s.cacheable));
     }
 
-    /// The speech lists name registered features (`read_aloud` arrives in S347).
+    /// The speech lists name registered features, and an engine-only feature ships without a template.
     #[test]
     fn speech_lists_name_registered_features() {
-        for k in LISTENS.iter().chain(ENGINE_ONLY) {
-            assert!(FEATURES.iter().any(|f| f.key == *k), "{k}");
-        }
-        for k in SPEAKS.iter().filter(|k| **k != "read_aloud") {
+        for k in LISTENS.iter().chain(SPEAKS).chain(ENGINE_ONLY) {
             assert!(FEATURES.iter().any(|f| f.key == *k), "{k}");
         }
         let lib = PromptLibrary::builtin().unwrap();
         assert!(!shipped(&lib, "dictation"), "nothing ships dictation yet");
         assert!(shipped(&lib, "weekly_digest"), "a template ships it");
+        assert!(lib.get("read_aloud").is_none() && shipped(&lib, "read_aloud"), "Kokoro alone answers it");
+        let r = lookup("read_aloud").unwrap();
+        assert_eq!((r.class, r.audience, r.phase), (D2, Audience::Adult, 25));
     }
 
     #[test]

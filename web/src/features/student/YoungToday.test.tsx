@@ -93,8 +93,16 @@ test('current block is the one now, else the first not done', () => {
 });
 
 test('younger student: big tiles, steps read aloud, I did it turns the work in', async () => {
-  const spoken: string[] = [];
-  vi.stubGlobal('speechSynthesis', { cancel() {}, speak: (u: { text: string }) => spoken.push(u.text) });
+  const spoken: { text: string; voice?: string }[] = [];
+  // One cloud voice (the device's default) and one on-device voice: only the on-device one reads.
+  vi.stubGlobal('speechSynthesis', {
+    cancel() {},
+    getVoices: () => [
+      { localService: false, lang: 'en-US', default: true, name: 'Google US English' },
+      { localService: true, lang: 'en-US', default: false, name: 'Local' },
+    ],
+    speak: (u: { text: string; voice?: { name: string } }) => spoken.push({ text: u.text, voice: u.voice?.name }),
+  });
   vi.stubGlobal(
     'SpeechSynthesisUtterance',
     class {
@@ -106,6 +114,7 @@ test('younger student: big tiles, steps read aloud, I did it turns the work in',
   );
   const calls = mockApi({
     'auth.status': studentStatus('june'),
+    'speech.available': { read: false, listen: false },
     'schedule.listRange': blocks,
     'schedule.setStatus': { ok: true },
     'assignment.list': [assignment],
@@ -121,7 +130,12 @@ test('younger student: big tiles, steps read aloud, I did it turns the work in',
   expect(screen.getByText('Math 1')).toBeInTheDocument();
 
   fireEvent.click(screen.getByRole('button', { name: 'Hear it: today’s plan' }));
-  expect(spoken[0]).toContain('2. Do practice pages 34 to 37');
+  expect(spoken[0].text).toContain('2. Do practice pages 34 to 37');
+  expect(spoken[0].voice).toBe('Local');
+  expect(calls.some((c) => c.command === 'speech.speak')).toBe(false);
+  // While it reads, the same button stops it.
+  fireEvent.click(screen.getByRole('button', { name: 'Stop reading' }));
+  expect(screen.getByRole('button', { name: 'Hear it: today’s plan' })).toHaveTextContent('Hear it');
 
   fireEvent.click(screen.getByRole('button', { name: /Drawing/ }));
   await waitFor(() =>
@@ -137,4 +151,34 @@ test('younger student: big tiles, steps read aloud, I did it turns the work in',
   expect(screen.getByText('Take a photo')).toBeInTheDocument();
   expect(screen.getByText('The Tale of Peter Rabbit', { selector: '.ttl' })).toBeInTheDocument();
   expect(await axeViolations(container)).toEqual([]);
+});
+
+test('younger student: Hear it says so when this device has no on-device voice', async () => {
+  const spoken: string[] = [];
+  vi.stubGlobal('speechSynthesis', {
+    cancel() {},
+    getVoices: () => [{ localService: false, lang: 'en-US', default: true, name: 'Google US English' }],
+    speak: (u: { text: string }) => spoken.push(u.text),
+  });
+  vi.stubGlobal(
+    'SpeechSynthesisUtterance',
+    class {
+      text: string;
+      constructor(text: string) {
+        this.text = text;
+      }
+    },
+  );
+  mockApi({
+    'auth.status': studentStatus('june'),
+    'speech.available': { read: false, listen: false },
+    'schedule.listRange': blocks,
+    'assignment.list': [assignment],
+    'reading.list': [story],
+  });
+  renderRoutes(routes, '/student/today');
+  // The button is always there (StudentTablet mockup); a cloud voice is never used.
+  fireEvent.click(await screen.findByRole('button', { name: 'Hear it: today’s plan' }));
+  expect(await screen.findByText('This device can’t read aloud.')).toBeInTheDocument();
+  expect(spoken).toEqual([]);
 });

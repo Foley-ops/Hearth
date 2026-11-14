@@ -3,6 +3,7 @@ import { call, type ApiError } from '../../api/call';
 import { useCommand } from '../../api/hooks';
 import { Avatar, useToast } from '../../components';
 import { t } from '../../i18n';
+import { useReadAloud } from '../../lib/speech/readAloud';
 import { timeRange } from '../../lib/time';
 import type { ReadingEntry } from '../books/types';
 import type { Assignment } from '../gradebook/types';
@@ -11,15 +12,6 @@ import { Recorder } from './Recorder';
 import { SignOut, useStudent } from './StudentShell';
 import { isNow, useCheckOff, useStudentDay } from './StudentToday';
 import { uploadPhoto } from './Uploads';
-
-/** Read text aloud with the browser's own speech synthesis (nothing leaves the device). */
-export function speak(text: string): boolean {
-  const synth = typeof window !== 'undefined' ? window.speechSynthesis : undefined;
-  if (!synth || typeof SpeechSynthesisUtterance !== 'function') return false;
-  synth.cancel();
-  synth.speak(new SpeechSynthesisUtterance(text));
-  return true;
-}
 
 /** The current block: the one happening now, else the first not done. */
 export function currentBlock(list: Occurrence[], now = Date.now()): Occurrence | undefined {
@@ -45,6 +37,9 @@ export function YoungToday() {
   const reading = useCommand<ReadingEntry[]>('reading.list', { studentId });
   const [photo, setPhoto] = useState(false);
   const [finished, setFinished] = useState<string | null>(null);
+  // Kokoro on this Hearth when the guardian set it up for this child, else the device's own
+  // on-device voice (never a cloud voice); works with every AI feature off.
+  const reader = useReadAloud();
 
   const list = (data ?? []).filter((o) => o.source !== 'external' || o.studentIds.length > 0);
   const doneCount = list.filter((o) => o.status === 'done').length;
@@ -56,10 +51,18 @@ export function YoungToday() {
   const isDone = cur && (cur.status === 'done' || finished === cur.blockId + cur.occurrenceStart);
 
   const hear = () => {
+    if (reader.speaking) {
+      reader.stop();
+      return;
+    }
+    if (!reader.supported) {
+      toast.show(t('young.noSpeech'), { tone: 'error' });
+      return;
+    }
     const text = cur
       ? [cur.title, ...steps.map((s, i) => `${i + 1}. ${s}`)].join('. ')
       : list.map((o) => o.title).join(', ') || t('portal.nothingToday');
-    if (!speak(text)) toast.show(t('young.noSpeech'), { tone: 'error' });
+    void reader.speak(text);
   };
 
   const draft = async (a: Assignment) => call<{ id: string }>('submission.getOrCreateDraft', { assignmentId: a.id });
@@ -87,7 +90,12 @@ export function YoungToday() {
           <span className="young-hi">{t('young.hi', { name: student.displayName })}</span>
           <span className="young-sub">{t('young.doneOf', { day: weekday, done: doneCount, total: list.length })}</span>
         </div>
-        <button type="button" className="young-btn hear" aria-label={t('young.hearAria')} onClick={hear}>
+        <button
+          type="button"
+          className="young-btn hear"
+          aria-label={reader.speaking ? t('readAloud.stop') : t('young.hearAria')}
+          onClick={hear}
+        >
           <svg
             width="24"
             height="24"
@@ -101,7 +109,7 @@ export function YoungToday() {
             <path d="M15.5 8.5a5 5 0 0 1 0 7" />
             <path d="M19 5a10 10 0 0 1 0 14" />
           </svg>
-          {t('young.hear')}
+          {reader.speaking ? t('readAloud.stop') : t('young.hear')}
         </button>
         <SignOut label={t('young.doneForNow')} className="young-btn quiet" />
       </header>

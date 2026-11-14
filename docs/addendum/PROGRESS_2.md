@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, answer IDEA.md questions 1–10 and IDEA_ADDENDUM.md questions 11–15.
 
-**Current step:** S346
+**Current step:** S347
 
 ## Starting point (S233)
 
@@ -321,7 +321,7 @@ New deferrals this plan will need (logged when their steps run): the maintainers
 
 ### Phase 25 — Student AI, speech and accessibility
 
-- [ ] S346 · Speech-to-text service
+- [x] S346 · Speech-to-text service — 177f091
 - [ ] S347 · Text-to-speech service
 - [ ] S348 · Narration transcription and voice logging
 - [ ] S349 · Tutor session model
@@ -662,3 +662,13 @@ A review workflow checked Phase 24 (guardian AI features, S316–S344, plus the 
 - S342: The resource finder's links, names and costs are code's, but each pick's "why" and the closing note are the model's own sentences and are not scanned: a model that writes a URL or a price there puts it in the draft (the guardian still reviews it before anything happens). A check that refuses or strips URLs and `$` amounts in the model's text would close it.
 - S343: `pack::import` (`structure.importPack`) deletes a textbook's nodes and inserts the new ones without a transaction, and the new `onlyIfEmpty` check runs just before it: a failure part-way through an import leaves a partial structure, and a quick entry landing between the check and the delete would be replaced. One transaction around the check, the delete and the inserts would close both.
 - S343: The last entries of a structure read from a contents page get no last page (nothing after them says where they end), although the book record may know its page count (`book.pages`). Using it as the end of the final entries would fill those ranges.
+- S346: The speech model download dialog still offers a model that is already downloading; the server refuses with a Conflict that the dialog shows. Leaving the downloading model out of the list (or marking it "Downloading") would avoid the error.
+- S346: A failed speech model download keeps its error in `speech.status` until the guardian retries; a "Dismiss" on the SpeechCard (or clearing it after a set time) would clear it.
+- S346: A speech draft's source line reads "On this computer · whisper.cpp on this Hearth" because it reuses the `drafts.local` key; a speech-specific key would read better.
+- S346: The SpeechCard "Remove" button deletes a downloaded model without asking (like provider Remove in AI settings); a confirmation would prevent removing a large model by mistake.
+- S347: An imported Kokoro folder can't be removed from Settings: `speech.model.remove` removes only whisper.cpp model files, and the design has no remove for voice folders. A later step could let `speech.model.remove` (or a `speech.voice.remove`) delete an installed folder under `<models>/kokoro`, refused on a hosted server like the rest.
+- S347: `speech.status` measures each Kokoro folder's size by walking it, on every call. While a whisper.cpp download runs, the Speech card polls every second, so the walk repeats every second too (`espeak-ng-data` has a few hundred files). Keeping the size beside the folder at import, as the `.sha256` sidecar does for models, would avoid it.
+- S347: "Try it" on the Speech card plays the clip after the `speech.voice.try` request returns, outside the click's user gesture, so iPad Safari may refuse to play it (the student read-aloud primes its element in the click; this button doesn't). Priming an element in the click, as `useReadAloud` does, would fix it.
+- S347: `speech.available` answers `{read: false, listen: false}` for every student until S352. When S352 puts `word_help` and `dictation` behind the student gate, it must compute both from the gate (switches, younger mode, engine ready) so they agree with `helper.status` (overview speech.md correction 7).
+- S347: A Kokoro folder with no `voices.txt` gets v0.19's 11 English speaker names by id. sherpa-onnx's multi-language v1.0 folder orders its 53 speakers differently, so without a `voices.txt` its voice labels (and `af_sarah` as the default) point at other speakers. Shipping a `voices.txt` with the bundled folder (S362), or telling v1.0 apart by its `lexicon-us-en.txt` and using its own list, would fix the names.
+- S347: A speech engine call whose request is dropped while it waits (the browser leaves the page during a long read) keeps its `started` row in the AI log, as model calls do. A guard that marks the row `cancelled` on drop would close it for both.

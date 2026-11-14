@@ -600,3 +600,38 @@ test('a feature that sends photos says names on the page are not hidden (S335)',
   expect(within(row('Toc to structure')).queryByText(note)).toBeNull();
   expect(within(row('Syllabus')).queryByText(note)).toBeNull();
 });
+
+test('an engine-only feature runs on the speech engine: no model or cloud choice (S347)', async () => {
+  const o = overview();
+  o.features.push({
+    key: 'read_aloud',
+    label: 'Read aloud',
+    class: 'D2',
+    tier: 'small',
+    audience: 'adult',
+    available: true,
+    speech: 'speak',
+    engineOnly: true,
+    setting: off,
+  });
+  const calls = signedInGuardian({ 'ai.settings': o, 'ai.feature.set': { ok: true } });
+  const { container } = renderAt(<AISettings />);
+  fireEvent.click(await screen.findByRole('tab', { name: 'Features' }));
+  const rows = within(screen.getByRole('table', { name: 'Features' })).getAllByRole('row');
+  const row = rows.find((r) => within(r).queryByRole('rowheader', { name: /Read aloud/ }))!;
+  expect(within(row).getByText('Local · Kokoro')).toBeInTheDocument();
+  expect(within(row).getByText('Recordings and text stay on this Hearth')).toBeInTheDocument();
+  expect(within(row).queryByLabelText('Model for Read aloud')).toBeNull();
+  expect(within(row).queryByLabelText('Cloud use for Read aloud')).toBeNull();
+  fireEvent.click(within(row).getByRole('switch', { name: 'Turn Read aloud on' }));
+  await waitFor(() =>
+    expect(calls.find((c) => c.command === 'ai.feature.set')?.payload).toEqual({
+      key: 'read_aloud',
+      ...off,
+      enabled: true,
+    }),
+  );
+  // Other features keep their choices.
+  expect(screen.getByLabelText('Cloud use for Syllabus')).toBeInTheDocument();
+  expect(await axeViolations(container)).toEqual([]);
+});

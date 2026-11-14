@@ -3,6 +3,7 @@ import type { ApiError } from '../../api/call';
 import { useCommand, useMutationCommand } from '../../api/hooks';
 import { Button, Card, Dialog, Field, Pill, SelectField, useToast } from '../../components';
 import { t } from '../../i18n';
+import { spokenBlob, type Spoken } from '../../lib/speech/readAloud';
 
 export interface InstalledModel {
   file: string;
@@ -29,8 +30,27 @@ export interface Progress {
   error: string | null;
 }
 
+export interface Voice {
+  id: string;
+  label: string;
+  lang: string;
+}
+
+export interface EngineStatus {
+  engine: string;
+  program: boolean;
+  /** Model files (speech-to-text) or folders (Kokoro). */
+  models: InstalledModel[];
+  chosen: string | null;
+  ready: boolean;
+  /** Kokoro: the chosen folder's voices, and the one read-aloud uses. */
+  voices?: Voice[];
+  voice?: string | null;
+}
+
 export interface SpeechStatus {
-  stt: { engine: string; program: boolean; models: InstalledModel[]; chosen: string | null; ready: boolean };
+  stt: EngineStatus;
+  tts: EngineStatus;
   catalog: CatalogModel[];
   downloading: Progress[];
   canDownload: boolean;
@@ -46,9 +66,11 @@ const size = (bytes: number) =>
 /** A catalog label without its note: "English · base (recommended)" → "English · base". */
 const short = (label: string) => label.replace(/\s*\([^)]*\)\s*$/, '');
 
-/** Speech on this Hearth (ADR-146, AISettings.dc.html "Speech: whisper.cpp"): whisper.cpp turns
- * recordings into text where Hearth runs. Getting a model is the guardian's action: a download from
- * Hearth's list, or a file on this computer. A hosted server's speech is the operator's. */
+/** Speech on this Hearth (ADR-146, ADR-147; AISettings.dc.html "Speech: whisper.cpp" and "Voice:
+ * Kokoro"): whisper.cpp turns recordings into text and Kokoro reads text aloud, where Hearth runs.
+ * Getting a model is the guardian's action: a download from Hearth's list or a file on this
+ * computer (whisper.cpp), a folder on this computer (Kokoro). A hosted server's speech is the
+ * operator's. */
 export function SpeechCard({ hosted }: { hosted: boolean }) {
   const toast = useToast();
   const status = useCommand<SpeechStatus>(
@@ -60,6 +82,7 @@ export function SpeechCard({ hosted }: { hosted: boolean }) {
   const remove = useMutationCommand('speech.model.remove', INVALIDATE);
   const [downloading, setDownloading] = useState(false);
   const [importing, setImporting] = useState(false);
+  const [importingFolder, setImportingFolder] = useState(false);
   const fail = (e: unknown) => toast.show((e as ApiError).message, { tone: 'error' });
   const s = status.data;
   if (!s) return null;
@@ -143,6 +166,7 @@ export function SpeechCard({ hosted }: { hosted: boolean }) {
           </div>
           {importing && <ImportModel onDone={() => setImporting(false)} />}
         </li>
+        <KokoroRow tts={s.tts} canImport={s.canImport} importing={importingFolder} setImporting={setImportingFolder} />
       </ul>
       {downloading && <DownloadDialog catalog={s.catalog} onClose={() => setDownloading(false)} />}
     </Card>
@@ -228,6 +252,132 @@ function ImportModel({ onDone }: { onDone: () => void }) {
         required
       />
       <Button type="submit" size="small" disabled={imp.isPending || path.trim() === ''}>
+        {t('aiSettings.speech.import')}
+      </Button>
+    </form>
+  );
+}
+
+/** The Kokoro row: Ready or Not set up, a folder on this computer, the voice and "Try it". */
+function KokoroRow({
+  tts,
+  canImport,
+  importing,
+  setImporting,
+}: {
+  tts: EngineStatus;
+  canImport: boolean;
+  importing: boolean;
+  setImporting: (v: boolean) => void;
+}) {
+  const toast = useToast();
+  const configure = useMutationCommand('speech.configure', INVALIDATE);
+  const tryVoice = useMutationCommand<Spoken, { voice: string | null }>('speech.voice.try');
+  const fail = (e: unknown) => toast.show((e as ApiError).message, { tone: 'error' });
+  const voices = tts.voices ?? [];
+  const tryIt = () =>
+    tryVoice.mutate(
+      { voice: tts.voice ?? null },
+      {
+        onSuccess: (spoken) => {
+          const url = URL.createObjectURL(spokenBlob(spoken));
+          const audio = new Audio(url);
+          audio.onended = () => URL.revokeObjectURL(url);
+          void audio.play()?.catch(() => undefined);
+        },
+        onError: fail,
+      },
+    );
+  return (
+    <li className="ai-model">
+      <div className="row wrap">
+        <strong>{t('aiSettings.speech.tts')}</strong>
+        <span className="small muted">{t('aiSettings.speech.ttsRole')}</span>
+        <Pill tone="success">{`✓ ${t('aiSettings.speech.offline')}`}</Pill>
+        <span>
+          {tts.ready && tts.chosen
+            ? t('aiSettings.speech.ready', { model: tts.chosen })
+            : t('aiSettings.speech.notSetUp')}
+        </span>
+      </div>
+      {!tts.program && (
+        <>
+          <p className="small">{t('aiSettings.speech.noVoiceProgram')}</p>
+          <p className="small muted">{t('aiSettings.speech.noVoiceProgramHelp')}</p>
+        </>
+      )}
+      {tts.models.length === 0 && <p className="small muted">{t('aiSettings.speech.noVoice')}</p>}
+      {tts.models.length > 1 && (
+        <SelectField
+          label={t('aiSettings.speech.voiceModel')}
+          value={tts.chosen ?? ''}
+          onChange={(e) => configure.mutate({ ttsModel: e.target.value || null }, { onError: fail })}
+        >
+          {tts.models.map((m) => (
+            <option key={m.file} value={m.file}>
+              {m.label}
+            </option>
+          ))}
+        </SelectField>
+      )}
+      {tts.models.length > 0 && voices.length > 0 && (
+        <div className="row wrap">
+          <SelectField
+            label={t('aiSettings.speech.voice')}
+            value={tts.voice ?? ''}
+            onChange={(e) => configure.mutate({ ttsVoice: e.target.value || null }, { onError: fail })}
+          >
+            {voices.map((v) => (
+              <option key={v.id} value={v.id}>
+                {v.label}
+              </option>
+            ))}
+          </SelectField>
+          {tts.ready && (
+            <Button size="small" onClick={tryIt} disabled={tryVoice.isPending}>
+              {t('aiSettings.speech.tryIt')}
+            </Button>
+          )}
+        </div>
+      )}
+      {canImport && (
+        <div className="row wrap">
+          <Button size="small" aria-expanded={importing} onClick={() => setImporting(!importing)}>
+            {t('aiSettings.speech.useFolder')}
+          </Button>
+        </div>
+      )}
+      {importing && <ImportFolder onDone={() => setImporting(false)} />}
+    </li>
+  );
+}
+
+function ImportFolder({ onDone }: { onDone: () => void }) {
+  const toast = useToast();
+  const [dir, setDir] = useState('');
+  const imp = useMutationCommand<InstalledModel>('speech.voice.import', INVALIDATE);
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    imp.mutate(
+      { dir: dir.trim() },
+      {
+        onSuccess: (m) => {
+          toast.show(t('aiSettings.speech.folderReady', { model: m.label }));
+          onDone();
+        },
+      },
+    );
+  };
+  return (
+    <form onSubmit={submit} className="row wrap">
+      <Field
+        label={t('aiSettings.speech.folderPath')}
+        value={dir}
+        onChange={(e) => setDir(e.target.value)}
+        error={imp.error ? (imp.error as ApiError).message : null}
+        required
+      />
+      <Button type="submit" size="small" disabled={imp.isPending || dir.trim() === ''}>
         {t('aiSettings.speech.import')}
       </Button>
     </form>

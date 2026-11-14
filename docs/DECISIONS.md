@@ -1353,3 +1353,52 @@ Decision:
   - checking for the engine before policy (it would tell a student whether speech is set up).
 
 Reason: AI_INTEGRATION §2 (local first, data classes), §4.3 (whisper.cpp), §8; IDEA_ADDENDUM 11–14; CLAUDE.md (local-first, tests never touch the network, anything needing a person goes behind config); BUILD_PLAN_2 S346 (model download is a guardian action).
+
+## ADR-147: Text-to-speech is Kokoro through sherpa-onnx on this machine, else the device's own on-device voice; cloud browser voices are never used
+Date: 2026-11-14
+Decision:
+- **Engine.**
+  - Text-to-speech is the `Tts` trait in `hearth_core::ai::speech::tts`. Its one engine is `KokoroCli`: sherpa-onnx's `sherpa-onnx-offline-tts` with a Kokoro model folder (`model.onnx`, `voices.bin`, `tokens.txt`, `espeak-ng-data/`; the multi-language v1.0 folder adds `lexicon-us-en.txt` and `dict/`).
+  - It runs once per phrase, like whisper.cpp: an argument array, never a shell line; no console window on Windows; `kill_on_drop`; a deadline of 30 s plus 30 ms a character; its WAV in `<data_dir>/speech/tmp` only while the call runs (the S346 guard deletes it on every path).
+  - The arguments are `--kokoro-model= --kokoro-voices= --kokoro-tokens= --kokoro-data-dir= [--kokoro-lexicon= --kokoro-dict-dir=] --num-threads= --sid= --kokoro-length-scale=<1/speed> --output-filename=<temp> -- <text>`. sherpa-onnx takes the speed as a length scale. The flags still need checking against a real build (`real_kokoro_speaks` compares them with `--help`).
+  - The text is one argument after a literal `--`, the end of options. `speakable()` also strips a leading run of `-`, turns control characters into spaces, collapses whitespace and allows 1,000 characters at most. So the text can never be read as an option such as `--output-filename`.
+  - The engine's WAV is checked with the S346 reader and re-encoded with the plain 44-byte header. Its length is computed in code.
+  - Text-to-speech has its own one-job gate (`tts_gate`), apart from speech-to-text, so "Hear it" never waits behind a narration.
+  - The program is found from `[speech] tts_bin` (env `HEARTH_SPEECH_TTS_BIN`), otherwise `sherpa-onnx-offline-tts[.exe]` next to Hearth's own exe.
+- **Voices and folders.**
+  - A guardian imports a Kokoro folder from an absolute path on this computer (`speech.voice.import`). It is checked for the four required entries, copied into `<models>/kokoro/<name>`, and audited. Limits: 1.5 GB, 5,000 files, no symlinks. Names use `[A-Za-z0-9._-]`. A hosted server refuses it.
+  - There is no in-app download: the official package is `.tar.bz2`, and Hearth has no bz2 decoder (DEFERRED).
+  - Voices are Kokoro v0.19's English speakers by id (`af`, `af_bella` … `bm_lewis`), or the folder's own `voices.txt`. The default is `af_sarah`.
+  - The household's folder and voice are kept in `speech.config:<household>` (`ttsModel`, `ttsVoice`) and changed with `speech.configure`. A field left out stays as it is; null clears it.
+- **Through the gateway.**
+  - `Gateway::synthesize(TtsCall { requester, feature, class, subjects, text, voice, speed, deadline })` accepts only a feature in `features::SPEAKS`.
+  - The order is the same as in `transcribe`: `speakable` (Invalid, no row), then `policy::decide` with the engine as a local candidate, then the engine lookup (`denied_no_speech`). An unknown voice is Invalid, with no row.
+  - Each call gets one `ai_call_log` row: `speech:kokoro`, labelled "Kokoro on this Hearth", local, the folder name, and `audio_ms` set from the engine's answer (`ledger::finish_engine`).
+  - There is no cache: phrases are short, and a cache row would keep the text.
+  - The WAV goes back base64 in the answer (`Spoken { audio, mime, ms, voice }`) and is never stored on the server.
+  - `Gateway::try_voice` ("Try it" in Settings) reads the fixed phrase "Hello! This is how I sound." for a guardian. It is logged as the probe is (`feature_key` `probe`, D0), so it works before Read-aloud is turned on. It is refused only when no engine is ready.
+- **Features and commands.**
+  - New feature key `read_aloud` (§5.8, Adult, D2, phase 25). It is engine-only (`features::ENGINE_ONLY`), so it ships with no template, and it never keeps a cloud allowance. Its Features row hides the model and cloud selects and reads "Local · Kokoro" and "Recordings and text stay on this Hearth".
+  - `FeatureRow` gains `speech` (`listen` or `speak`) and `engineOnly`.
+  - `speech.speak {text, voice?, speed?}` (any member) picks the feature from the actor: `read_aloud` for adults, `word_help` (D2, the student's own id) for a student. There is no feature field, so a student can never name one.
+  - Until S352 the student path is the gateway's policy only. It refuses with `denied_student_off`, because `word_help` can't be turned on yet. S352 puts it behind the student gate and writes its `read_aloud` turn to the `word_help` day session.
+  - `speech.available` (any member) answers only `{read, listen}` for the person asking. For an adult, `read` means Read-aloud is on and Kokoro is ready, and `listen` means an adult speech-to-text feature is on and whisper.cpp is ready. For a student, both are false until S352.
+  - `speech.voice.import` and `speech.voice.try` are for guardians only. Every speech command is registered with `r.add`, never for connected apps.
+- **The web.**
+  - `useReadAloud()` (`web/src/lib/speech/readAloud.ts`) uses Kokoro when `speech.available.read` is true. Otherwise it uses the browser's speech synthesis with **`localService` voices only**.
+  - This corrects the old "Hear it", which could pick Chrome's "Google …" or Edge's "… Online" voices and send the text to Google or Microsoft.
+  - For iPad, the device voice is found when the page mounts and on `voiceschanged`, never inside `speak`. The click primes one reused audio element, and every Kokoro piece plays through it. The device path speaks synchronously in the click.
+  - Text is split at sentence ends into pieces of at most 400 characters, one engine call each, and the next piece is fetched while one plays. At most 30 object URLs are kept for the page's life; they are released on eviction and on unmount.
+  - A Kokoro failure hands the rest of the text to the device voice, with no toast.
+  - The young layout's "Hear it" stays as the mockup shows it. With no on-device voice it says "This device can't read aloud." While reading, it reads "Stop reading" and stops. It works with every AI feature off.
+  - Settings → AI → Providers gains the mockup's "Voice: Kokoro · read-aloud · ✓ Offline" row: Ready or Not set up, where to put the program, "Use a Kokoro folder on this computer", a folder choice when there are several, the voice and "Try it".
+- **Tests.** `FakeTts` (a 24 kHz sine, 60 ms a character) and `SpeechEngines::fake(stt, tts)` serve every crate. The real-engine test runs only when `HEARTH_TEST_KOKORO_BIN` and `HEARTH_TEST_KOKORO_DIR` are set.
+- **Rejected:**
+  - Piper (archived, §4.3);
+  - Kokoro through Python (no Python);
+  - an in-app Kokoro download (bz2, and the `espeak-ng-data` licence review);
+  - an OpenAI-compatible speech endpoint (later, behind the same trait and the same class rules);
+  - any cloud voice, the browser's included;
+  - caching spoken text.
+
+Reason: AI_INTEGRATION §4.3 (Kokoro), §5.7 (read-aloud and word help) and §5.8 (accessibility); IDEA_ADDENDUM 11, 13 and 14; CLAUDE.md (local-first, no feature requires a phone, anything needing a person goes behind config); BUILD_PLAN_2 S347 (Kokoro behind a `Tts` trait, browser speech synthesis fallback).

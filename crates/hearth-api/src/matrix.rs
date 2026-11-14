@@ -293,6 +293,13 @@ pub const ROWS: &[Row] = &[
     ("speech.model.download", r#"{"id":"missing"}"#, [A, D, D, D]),
     ("speech.model.import", r#"{"path":"missing"}"#, [A, D, D, D]),
     ("speech.model.remove", r#"{"file":"missing"}"#, [A, D, D, D]),
+    ("speech.voice.import", r#"{"dir":"missing"}"#, [A, D, D, D]),
+    ("speech.voice.try", "{}", [A, D, D, D]),
+    // Read-aloud (S347): anyone may ask whether it works for them. `speech.speak` picks the feature
+    // from the actor: read_aloud (off in the Kit: Unavailable) for adults, word_help (off for the
+    // student: Forbidden) for a student, until S352 puts it behind the student gate.
+    ("speech.available", "{}", [A, A, A, A]),
+    ("speech.speak", r#"{"text":"Hello"}"#, [A, A, D, D]),
     // AI features (S316): adults; each feature's own audience is checked inside (an adult feature
     // here, so the co-teacher row stays allowed once it ships).
     ("ai.features", "{}", [A, A, D, D]),

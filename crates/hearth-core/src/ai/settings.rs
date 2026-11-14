@@ -55,6 +55,11 @@ pub struct FeatureRow {
     /// What a model must be able to do (`images`: the feature sends photos as they are, S335).
     pub needs: Vec<super::Cap>,
     pub available: bool,
+    /// A speech feature: `listen` (speech-to-text) or `speak` (text-to-speech), S347.
+    pub speech: Option<&'static str>,
+    /// Only a speech engine answers it (no chat model): no model or cloud choice, and nothing
+    /// leaves the machine.
+    pub engine_only: bool,
     pub setting: FeatureSetting,
 }
 
@@ -110,6 +115,17 @@ fn audience(s: &FeatureSpec) -> &'static str {
 
 fn available(lib: &PromptLibrary, key: &str) -> bool {
     super::features::shipped(lib, key)
+}
+
+/// `listen` for a speech-to-text feature, `speak` for a text-to-speech one.
+fn speech_kind(key: &str) -> Option<&'static str> {
+    if super::features::LISTENS.contains(&key) {
+        Some("listen")
+    } else if super::features::SPEAKS.contains(&key) {
+        Some("speak")
+    } else {
+        None
+    }
 }
 
 type ModelRow = (String, String, String, Option<String>, String, Option<String>, Option<i64>, Option<i64>);
@@ -180,6 +196,8 @@ pub async fn overview(
             audience: audience(s),
             needs: s.needs.to_vec(),
             available: available(&lib, s.key),
+            speech: speech_kind(s.key),
+            engine_only: super::features::ENGINE_ONLY.contains(&s.key),
             setting: policy::load_setting(pool, h, s.key).await?,
         });
     }
@@ -504,6 +522,29 @@ mod tests {
         assert_eq!(terms, ["12 Oak Lane"]);
         assert!(update_model(&pool, &w.actor, "nope", &ModelUpdate::default()).await.is_err());
         assert!(set_provider_budget(&pool, &w.actor, "nope", Some(1)).await.is_err());
+    }
+
+    /// S347: read-aloud is engine-only. It ships with no template, can be turned on, keeps no cloud
+    /// allowance whatever the request says, and its Features row says it is spoken by an engine.
+    #[tokio::test]
+    async fn engine_only_features_never_allow_the_cloud() {
+        let pool = open_in_memory().await.unwrap();
+        let w = week(&pool).await;
+        let s = FeatureSetting { enabled: true, allow_cloud: Some(DataClass::D2), ..Default::default() };
+        set_feature(&pool, &w.actor, "read_aloud", &s).await.unwrap();
+        let stored = policy::load_setting(&pool, &w.actor.household_id, "read_aloud").await.unwrap();
+        assert!(stored.enabled && stored.allow_cloud.is_none(), "{stored:?}");
+        let o = overview(&pool, &w.actor, "memory", false, chrono::Utc::now()).await.unwrap();
+        let row = o.features.iter().find(|f| f.key == "read_aloud").unwrap();
+        assert_eq!(
+            (row.available, row.engine_only, row.speech, row.class, row.audience),
+            (true, true, Some("speak"), DataClass::D2, "adult")
+        );
+        let digest = o.features.iter().find(|f| f.key == "weekly_digest").unwrap();
+        assert_eq!((digest.engine_only, digest.speech), (false, None));
+        let narration = o.features.iter().find(|f| f.key == "narration_transcription").unwrap();
+        assert_eq!(narration.speech, Some("listen"));
+        assert!(o.students[0].features.iter().all(|f| f.key != "read_aloud"), "an adult feature");
     }
 
     /// S333: interests are guardian-only, trimmed and deduped (ignoring case), at most 10 of 2 to

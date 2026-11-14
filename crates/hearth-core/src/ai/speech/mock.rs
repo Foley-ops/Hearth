@@ -1,6 +1,6 @@
 //! Fake speech engines for tests in every crate (`SpeechEngines::fake`). Nothing here runs a
-//! program or reads a model; `engine()` is "whisper.cpp" and `model()` "fake-stt", so the AI log
-//! looks as it would with the real engine.
+//! program or reads a model; `engine()` is "whisper.cpp" (`FakeStt`) or "Kokoro" (`FakeTts`) and
+//! `model()` "fake-stt" or "fake-tts", so the AI log looks as it would with the real engines.
 
 use std::collections::{BTreeMap, VecDeque};
 use std::path::Path;
@@ -12,6 +12,7 @@ use async_trait::async_trait;
 use tokio::time::Instant;
 
 use super::stt::{SpeechError, Stt, SttOptions, Transcript};
+use super::tts::{SpeechOut, Tts, Voice, default_voices, normalize};
 use super::wav::{self, Pcm16k};
 
 /// Speech-to-text answers by fixture recording or from a queue.
@@ -118,5 +119,79 @@ impl Stt for FakeStt {
             Ok(text) => Ok(Transcript::plain(&text, audio.duration_ms())),
             Err(e) => Err(SpeechError::Failed(e)),
         }
+    }
+}
+
+/// Text-to-speech that reads nothing aloud: every call answers a 24 kHz sine WAV, 60 ms per
+/// character, so a reply is a valid WAV whose length follows the text. `engine()` is "Kokoro" and
+/// `model()` "fake-tts".
+#[derive(Default)]
+pub struct FakeTts {
+    /// Every call: the text and the voice.
+    pub seen: Mutex<Vec<(String, String)>>,
+    fail: Option<String>,
+    delay: Option<Duration>,
+}
+
+impl FakeTts {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Every call fails (the engine exits non-zero).
+    pub fn failing(mut self, msg: &str) -> Self {
+        self.fail = Some(msg.to_string());
+        self
+    }
+
+    /// Take this long per call (timeout tests).
+    pub fn slow(mut self, d: Duration) -> Self {
+        self.delay = Some(d);
+        self
+    }
+
+    pub fn calls(&self) -> usize {
+        self.seen.lock().expect("seen").len()
+    }
+
+    /// The WAV a call for `text` answers.
+    pub fn wav_for(text: &str) -> Vec<u8> {
+        const RATE: u32 = 24_000;
+        let n = text.chars().count() as u64 * 60 * u64::from(RATE) / 1000;
+        let samples: Vec<i16> = (0..n)
+            .map(|i| {
+                let x = 0.3 * (2.0 * std::f64::consts::PI * 440.0 * i as f64 / f64::from(RATE)).sin();
+                (x * 32767.0).trunc() as i16
+            })
+            .collect();
+        wav::encode(&samples, RATE, 1)
+    }
+}
+
+#[async_trait]
+impl Tts for FakeTts {
+    fn engine(&self) -> &'static str {
+        "Kokoro"
+    }
+
+    fn model(&self) -> String {
+        "fake-tts".into()
+    }
+
+    fn voices(&self) -> Vec<Voice> {
+        default_voices()
+    }
+
+    async fn speak(&self, text: &str, voice: &str, _speed: f32, deadline: Instant) -> Result<SpeechOut, SpeechError> {
+        self.seen.lock().expect("seen").push((text.to_string(), voice.to_string()));
+        if let Some(d) = self.delay
+            && tokio::time::timeout_at(deadline, tokio::time::sleep(d)).await.is_err()
+        {
+            return Err(SpeechError::Timeout);
+        }
+        if let Some(e) = &self.fail {
+            return Err(SpeechError::Failed(e.clone()));
+        }
+        normalize(&Self::wav_for(text))
     }
 }

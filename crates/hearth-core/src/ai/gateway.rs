@@ -277,6 +277,24 @@ impl Gateway {
         super::speech::run::transcribe(&self.pool, self.hosted, &engines, call, sink).await
     }
 
+    /// Read text aloud on this machine (ADR-147): the feature's policy, then Kokoro, with one AI log
+    /// row. The WAV comes back in the answer and is never stored.
+    pub async fn synthesize(&self, call: super::speech::TtsCall) -> CoreResult<super::speech::Spoken> {
+        let engines = self.speech();
+        super::speech::run::synthesize(&self.pool, self.hosted, &engines, call).await
+    }
+
+    /// "Try it" for a Kokoro voice (guardians): a fixed phrase, logged like a probe, so it works
+    /// before Read-aloud is turned on.
+    pub async fn try_voice(
+        &self,
+        actor: &crate::auth::Actor,
+        voice: Option<&str>,
+    ) -> CoreResult<super::speech::Spoken> {
+        let engines = self.speech();
+        super::speech::run::try_voice(&self.pool, &engines, actor, voice).await
+    }
+
     fn prompts(&self) -> Arc<PromptLibrary> {
         self.prompts.read().expect("prompts").clone()
     }

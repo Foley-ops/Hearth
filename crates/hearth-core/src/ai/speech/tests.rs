@@ -1,7 +1,8 @@
-//! S346 · Speech-to-text service (the Check): WAV, whisper.cpp's arguments and output, temp files,
-//! the gateway path (policy, AI log, deadline, Stop, one job at a time) and model downloads/imports.
-//! No test runs a real engine or reaches the network; `real_whisper_transcribes_the_fixture` runs only
-//! when a developer points it at a built whisper.cpp (docs/DEFERRED.md S346).
+//! S346 · Speech-to-text service and S347 · Text-to-speech service (the Checks): WAV, whisper.cpp's
+//! and Kokoro's arguments and output, temp files, the gateway path (policy, AI log, deadline, Stop, one
+//! job at a time per engine) and model downloads and imports. No test runs a real engine or reaches the
+//! network; `real_whisper_transcribes_the_fixture` and `real_kokoro_speaks` run only when a developer
+//! points them at a built engine (docs/DEFERRED.md S346, S347).
 
 use std::collections::BTreeMap;
 use std::ffi::OsString;
@@ -9,12 +10,13 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use super::mock::FakeStt;
+use super::mock::{FakeStt, FakeTts};
 use super::models::{self, FAKE_GGML_SHA256, FixtureSource};
 use super::stt::{SpeechError, Stt, SttOptions, WhisperCli, clean};
 use super::tmp::{TempFiles, sweep};
+use super::tts::{self, KokoroCli, Tts, speakable};
 use super::wav::{self, Pcm16k, encode, read, speech_input, to_speech_input};
-use super::{ModelSource, NoNetwork, SpeechEngines, SttCall};
+use super::{ModelSource, NoNetwork, SpeechEngines, Spoken, SttCall, TtsCall};
 use crate::CoreError;
 use crate::ai::features::lookup;
 use crate::ai::gateway::tests::{G, setup, turn_on};
@@ -164,7 +166,7 @@ async fn silence_never_reaches_the_engine() {
     let g = setup().await;
     turn_on(&g, "narration_transcription", None, None).await;
     let fake = Arc::new(FakeStt::new().on("never"));
-    g.gw.set_speech(Arc::new(SpeechEngines::fake(Some(fake.clone()))));
+    g.gw.set_speech(Arc::new(SpeechEngines::fake(Some(fake.clone()), None)));
     let err = speech_input(&encode(&[0; 32_000], 16_000, 1), "audio", 300_000).unwrap_err();
     assert_eq!(invalid_message(err).1, "Hearth couldn't hear anything in the recording");
     // The gateway refuses it too, however the audio was built: silent, or too short to be speech.
@@ -357,7 +359,7 @@ fn student(g: &G, id: &str) -> Requester {
 
 async fn with_fixtures(g: &G) -> Arc<FakeStt> {
     let fake = Arc::new(FakeStt::from_fixtures(&fixtures()));
-    g.gw.set_speech(Arc::new(SpeechEngines::fake(Some(fake.clone()))));
+    g.gw.set_speech(Arc::new(SpeechEngines::fake(Some(fake.clone()), None)));
     fake
 }
 
@@ -463,7 +465,7 @@ async fn transcribe_follows_policy() {
     let rows = log_rows(&g.pool).await;
     assert!(rows.iter().all(|r| (r.0 == "ok") == r.2.is_some()));
     // A failing engine → speech_failed.
-    g.gw.set_speech(Arc::new(SpeechEngines::fake(Some(Arc::new(FakeStt::new().failing("exit 3"))))));
+    g.gw.set_speech(Arc::new(SpeechEngines::fake(Some(Arc::new(FakeStt::new().failing("exit 3"))), None)));
     let e = call(guardian(&g), "narration_transcription", vec![]).await.unwrap_err();
     assert!(
         matches!(e, CoreError::Unavailable(ref m) if !m.contains("exit 3")),
@@ -477,7 +479,7 @@ async fn transcribe_timeout_and_cancel() {
     let g = setup().await;
     turn_on(&g, "narration_transcription", None, None).await;
     let slow = Arc::new(FakeStt::new().on("late").slow(Duration::from_secs(5)));
-    g.gw.set_speech(Arc::new(SpeechEngines::fake(Some(slow.clone()))));
+    g.gw.set_speech(Arc::new(SpeechEngines::fake(Some(slow.clone()), None)));
 
     // A deadline the engine misses.
     let mut c = stt_call(guardian(&g), "narration_transcription", vec![]);
@@ -512,7 +514,7 @@ async fn transcribe_timeout_and_cancel() {
 
     // One job at a time: two calls at once never overlap.
     let quick = Arc::new(FakeStt::new().on("one").slow(Duration::from_millis(150)));
-    g.gw.set_speech(Arc::new(SpeechEngines::fake(Some(quick.clone()))));
+    g.gw.set_speech(Arc::new(SpeechEngines::fake(Some(quick.clone()), None)));
     let a = g.gw.transcribe(stt_call(guardian(&g), "narration_transcription", vec![]), None);
     let b = g.gw.transcribe(stt_call(guardian(&g), "narration_transcription", vec![]), None);
     let (ra, rb) = tokio::join!(a, b);
@@ -650,10 +652,10 @@ async fn import_checks_magic_and_names() {
     // Choosing and removing.
     let h = &g.actor.household_id;
     assert!(matches!(
-        engines.configure(&g.pool, &g.actor, Some("ggml-none.bin".into())).await.unwrap_err(),
+        engines.configure(&g.pool, &g.actor, &super::SpeechChoice::stt(Some("ggml-none.bin"))).await.unwrap_err(),
         CoreError::Invalid { .. }
     ));
-    engines.configure(&g.pool, &g.actor, Some("My_Model__v2_.bin".into())).await.unwrap();
+    engines.configure(&g.pool, &g.actor, &super::SpeechChoice::stt(Some("My_Model__v2_.bin"))).await.unwrap();
     assert_eq!(super::config(&g.pool, h).await.unwrap().stt_model.as_deref(), Some("My_Model__v2_.bin"));
     // Hosted: import and remove are the operator's.
     let hosted = engines_in(&dir, true, Arc::new(NoNetwork));
@@ -707,4 +709,450 @@ async fn real_whisper_transcribes_the_fixture() {
     assert!(t.text.to_lowercase().contains("fractions"), "{}", t.text);
     assert_eq!(std::fs::read_dir(dir.join("tmp")).unwrap().count(), 0);
     let _ = std::fs::remove_dir_all(dir);
+}
+
+// ---- 15–20 · text-to-speech (S347)
+
+/// A Kokoro folder with the four required entries (empty files: nothing here runs an engine); `v1`
+/// adds the multi-language model's lexicon and dict.
+fn kokoro_folder(root: &Path, name: &str, v1: bool) -> PathBuf {
+    let d = root.join(name);
+    std::fs::create_dir_all(d.join("espeak-ng-data").join("voices")).unwrap();
+    for f in ["model.onnx", "voices.bin", "tokens.txt"] {
+        std::fs::write(d.join(f), b"x").unwrap();
+    }
+    std::fs::write(d.join("espeak-ng-data").join("phontab"), b"x").unwrap();
+    if v1 {
+        std::fs::write(d.join("lexicon-us-en.txt"), b"x").unwrap();
+        std::fs::create_dir_all(d.join("dict")).unwrap();
+    }
+    d
+}
+
+fn kokoro(dir: &Path) -> KokoroCli {
+    KokoroCli {
+        bin: PathBuf::from("/opt/sherpa/sherpa-onnx-offline-tts"),
+        dir: dir.into(),
+        threads: 2,
+        tmp: dir.join("tmp"),
+    }
+}
+
+fn opt(name: &str, p: &Path) -> OsString {
+    OsString::from(format!("--{name}={}", p.display()))
+}
+
+#[test]
+fn kokoro_args_are_exact() {
+    let root = scratch();
+    let v0 = kokoro_folder(&root, "kokoro-en-v0_19", false);
+    let out = Path::new("/data/speech/tmp/b.wav");
+    let head = |d: &Path| {
+        vec![
+            opt("kokoro-model", &d.join("model.onnx")),
+            opt("kokoro-voices", &d.join("voices.bin")),
+            opt("kokoro-tokens", &d.join("tokens.txt")),
+            opt("kokoro-data-dir", &d.join("espeak-ng-data")),
+        ]
+    };
+    let tail = |sid: &str, scale: &str, text: &str| {
+        os(&["--num-threads=2", sid, scale])
+            .into_iter()
+            .chain([opt("output-filename", out), "--".into(), text.into()])
+            .collect::<Vec<_>>()
+    };
+    let mut want = head(&v0);
+    want.extend(tail("--sid=3", "--kokoro-length-scale=1.00", "Hello there."));
+    assert_eq!(kokoro(&v0).args("Hello there.", 3, 1.0, out), want);
+    // Speed is a length scale (1 / speed), clamped to 0.7–1.3.
+    let a = kokoro(&v0).args("x", 0, 1.25, out);
+    assert!(a.contains(&OsString::from("--kokoro-length-scale=0.80")), "{a:?}");
+    let a = kokoro(&v0).args("x", 0, 9.0, out);
+    assert!(a.contains(&OsString::from("--kokoro-length-scale=0.77")), "{a:?}");
+    let a = kokoro(&v0).args("x", 0, f32::NAN, out);
+    assert!(a.contains(&OsString::from("--kokoro-length-scale=1.00")), "{a:?}");
+
+    // v1.0 (lexicon present) adds the lexicon and dict.
+    let v1 = kokoro_folder(&root, "kokoro-multi-lang-v1_0", true);
+    let mut want = head(&v1);
+    want.push(opt("kokoro-lexicon", &v1.join("lexicon-us-en.txt")));
+    want.push(opt("kokoro-dict-dir", &v1.join("dict")));
+    want.extend(tail("--sid=0", "--kokoro-length-scale=1.00", "Hi"));
+    assert_eq!(kokoro(&v1).args("Hi", 0, 1.0, out), want);
+
+    // The text is one argument, last, after "--": quotes, && and newlines stay inside it, and text
+    // that looks like an option can't replace the output file.
+    for text in ["say \"hi\" && del *.*\nnext line", "--output-filename=evil.wav", "--kokoro-model=x"] {
+        let a = kokoro(&v0).args(text, 1, 1.0, out);
+        assert_eq!(a.last().unwrap(), &OsString::from(text));
+        assert_eq!(a[a.len() - 2], OsString::from("--"));
+        let outputs: Vec<_> =
+            a[..a.len() - 2].iter().filter(|x| x.to_string_lossy().starts_with("--output-filename=")).collect();
+        assert_eq!(outputs, [&opt("output-filename", out)], "the output is still the temp file");
+    }
+    // And speakable() strips a leading run of dashes, so it never even looks like one.
+    assert_eq!(speakable("--output-filename=evil.wav").unwrap(), "output-filename=evil.wav");
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
+fn kokoro_dir_check() {
+    let root = scratch();
+    let d = kokoro_folder(&root, "k", false);
+    assert!(KokoroCli::check_dir(&d).is_ok());
+    std::fs::remove_file(d.join("tokens.txt")).unwrap();
+    assert_eq!(
+        invalid_message(KokoroCli::check_dir(&d).unwrap_err()),
+        ("dir".into(), "That Kokoro folder has no tokens.txt".into())
+    );
+    std::fs::write(d.join("tokens.txt"), b"x").unwrap();
+    std::fs::remove_dir_all(d.join("espeak-ng-data")).unwrap();
+    std::fs::write(d.join("espeak-ng-data"), b"not a folder").unwrap();
+    assert_eq!(invalid_message(KokoroCli::check_dir(&d).unwrap_err()).1, "That Kokoro folder has no espeak-ng-data");
+    assert_eq!(
+        invalid_message(KokoroCli::check_dir(&d.join("model.onnx")).unwrap_err()).1,
+        "That isn't a folder on this computer"
+    );
+    // Voices: v0.19's English list by speaker id, unless the folder names its own.
+    let k = kokoro_folder(&root, "k2", false);
+    let v = tts::voices_in(&k);
+    assert_eq!(v.len(), 11);
+    assert_eq!(
+        (v[3].id.as_str(), v[3].label.as_str(), v[3].lang.as_str()),
+        ("af_sarah", "American English · Sarah", "en-US")
+    );
+    assert_eq!((v[9].id.as_str(), v[9].lang.as_str()), ("bm_george", "en-GB"));
+    assert_eq!(tts::default_voice(&v).unwrap().id, "af_sarah");
+    std::fs::write(k.join("voices.txt"), "af_heart\nef_dora\n\nzf_xiaobei\n").unwrap();
+    let v = tts::voices_in(&k);
+    assert_eq!(
+        v.iter().map(|x| x.label.as_str()).collect::<Vec<_>>(),
+        ["American English · Heart", "Spanish · Dora", "Chinese · Xiaobei"]
+    );
+    assert_eq!(tts::default_voice(&v).unwrap().id, "af_heart", "no af_sarah: the first");
+    std::fs::write(k.join("voices.txt"), "../evil\n").unwrap();
+    assert_eq!(tts::voices_in(&k).len(), 11, "a list that isn't voice names is ignored");
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
+fn speakable_limits() {
+    assert_eq!(speakable("  Hello,\tthere.\n\u{7}Next\r\nline  ").unwrap(), "Hello, there. Next line");
+    assert_eq!(speakable("- - --x").unwrap(), "x");
+    assert_eq!(speakable(&"a".repeat(1_000)).unwrap().len(), 1_000);
+    let e = speakable(&"a".repeat(1_001)).unwrap_err();
+    assert_eq!(invalid_message(e), ("text".into(), "Hearth reads up to 1,000 characters at a time".into()));
+    for empty in ["", "   ", "\n\t", "--", "\u{0}\u{1b}"] {
+        assert_eq!(invalid_message(speakable(empty).unwrap_err()).1, "Nothing to read", "{empty:?}");
+    }
+    // Characters, not bytes.
+    assert!(speakable(&"é".repeat(1_000)).is_ok());
+}
+
+fn tts_call(requester: Requester, feature: &str, subjects: Vec<String>, text: &str) -> TtsCall {
+    TtsCall {
+        requester,
+        feature: lookup(feature).unwrap(),
+        class: crate::ai::DataClass::D0,
+        subjects,
+        text: text.into(),
+        voice: None,
+        speed: 1.0,
+        deadline: None,
+    }
+}
+
+fn with_tts(g: &G, tts: FakeTts) -> Arc<FakeTts> {
+    let fake = Arc::new(tts);
+    g.gw.set_speech(Arc::new(SpeechEngines::fake(None, Some(fake.clone()))));
+    fake
+}
+
+fn decode(spoken: &Spoken) -> wav::Wav {
+    use base64::Engine;
+    let bytes = base64::engine::general_purpose::STANDARD.decode(&spoken.audio).unwrap();
+    read(&bytes, "audio").unwrap()
+}
+
+#[tokio::test]
+async fn synthesize_logs_and_returns_wav() {
+    let g = setup().await;
+    let say = |c: TtsCall| g.gw.synthesize(c);
+    // Off → denied_feature_off (the engine isn't looked up).
+    let e = say(tts_call(guardian(&g), "read_aloud", vec![], "Hello there")).await.unwrap_err();
+    assert!(matches!(e, CoreError::Unavailable(_)), "{e:?}");
+    // On, no engine → denied_no_speech.
+    turn_on(&g, "read_aloud", None, None).await;
+    let e = say(tts_call(guardian(&g), "read_aloud", vec![], "Hello there")).await.unwrap_err();
+    assert!(matches!(e, CoreError::Unavailable(ref m) if m.contains("Kokoro isn't set up")), "{e:?}");
+    // Nothing to read is refused in code: never a row.
+    let e = say(tts_call(guardian(&g), "read_aloud", vec![], " \n ")).await.unwrap_err();
+    assert_eq!(invalid_message(e).1, "Nothing to read");
+
+    let fake = with_tts(&g, FakeTts::new());
+    let spoken = say(tts_call(guardian(&g), "read_aloud", vec![], "Hello  there")).await.unwrap();
+    let w = decode(&spoken);
+    assert_eq!((w.rate, w.channels, spoken.mime), (24_000, 1, "audio/wav"));
+    assert_eq!(spoken.ms, 660, "60 ms a character of the speakable text");
+    assert_eq!(w.samples.len() as u64 * 1000 / 24_000, spoken.ms);
+    assert_eq!(spoken.voice, "af_sarah", "the default voice");
+    assert_eq!(fake.seen.lock().unwrap().clone(), [("Hello there".to_string(), "af_sarah".to_string())]);
+    // A voice the engine has; one it hasn't (Invalid, no row, never the engine).
+    let mut c = tts_call(guardian(&g), "read_aloud", vec![], "Hi");
+    c.voice = Some("bm_lewis".into());
+    assert_eq!(say(c).await.unwrap().voice, "bm_lewis");
+    let mut c = tts_call(guardian(&g), "read_aloud", vec![], "Hi");
+    c.voice = Some("nope".into());
+    assert_eq!(invalid_message(say(c).await.unwrap_err()).0, "voice");
+    assert_eq!(fake.calls(), 2);
+
+    let rows = log_rows(&g.pool).await;
+    assert_eq!(
+        rows.iter().map(|r| r.0.as_str()).collect::<Vec<_>>(),
+        ["denied_feature_off", "denied_no_speech", "ok", "ok"]
+    );
+    let (outcome, class, provider, label, local, model, audio_ms, tokens) = rows[2].clone();
+    assert_eq!(
+        (
+            outcome.as_str(),
+            class.as_str(),
+            provider.as_deref(),
+            label.as_deref(),
+            local,
+            model.as_deref(),
+            audio_ms,
+            tokens
+        ),
+        ("ok", "D2", Some("speech:kokoro"), Some("Kokoro on this Hearth"), Some(1), Some("fake-tts"), Some(660), None)
+    );
+    assert!(rows[..2].iter().all(|r| r.2.is_none() && r.6.is_none()), "refusals name no engine");
+    // Only a feature that speaks.
+    let e = say(tts_call(guardian(&g), "rubric", vec![], "Hi")).await.unwrap_err();
+    assert!(matches!(e, CoreError::Internal(_)), "{e:?}");
+    // A failing engine → speech_failed, with its words kept in the server log only.
+    with_tts(&g, FakeTts::new().failing("exit 7"));
+    let e = say(tts_call(guardian(&g), "read_aloud", vec![], "Hi")).await.unwrap_err();
+    assert!(matches!(e, CoreError::Unavailable(ref m) if !m.contains("exit 7")), "{e:?}");
+    // A deadline the engine misses → timeout.
+    with_tts(&g, FakeTts::new().slow(Duration::from_secs(5)));
+    let mut c = tts_call(guardian(&g), "read_aloud", vec![], "Hi");
+    c.deadline = Some(Instant::now() + Duration::from_millis(100));
+    assert!(matches!(say(c).await.unwrap_err(), CoreError::Unavailable(ref m) if m.contains("in time")));
+    let all = outcomes(&g.pool).await;
+    assert_eq!(&all[4..], ["speech_failed", "timeout"]);
+    // The engines' gates are separate: a long narration never holds up read-aloud.
+    let slow_stt = Arc::new(FakeStt::new().on("late").slow(Duration::from_secs(5)));
+    let tts = Arc::new(FakeTts::new());
+    g.gw.set_speech(Arc::new(SpeechEngines::fake(Some(slow_stt.clone()), Some(tts.clone()))));
+    turn_on(&g, "narration_transcription", None, None).await;
+    let gw = g.gw.clone();
+    let c = stt_call(guardian(&g), "narration_transcription", vec![]);
+    let narration = tokio::spawn(async move { gw.transcribe(c, None).await });
+    for _ in 0..100 {
+        if slow_stt.calls() == 1 {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    let started = Instant::now();
+    let mut c = tts_call(guardian(&g), "read_aloud", vec![], "Hi");
+    c.deadline = Some(Instant::now() + Duration::from_secs(2));
+    assert!(say(c).await.is_ok());
+    assert!(started.elapsed() < Duration::from_secs(1), "read-aloud didn't wait for the narration");
+    narration.abort();
+}
+
+#[tokio::test]
+async fn student_read_aloud_needs_word_help() {
+    let g = setup().await;
+    let say = |c: TtsCall| g.gw.synthesize(c);
+    let as_student = |text: &str| {
+        let mut c = tts_call(student(&g, &g.eli), "word_help", vec![g.eli.clone()], text);
+        c.class = crate::ai::DataClass::D2;
+        c
+    };
+    // `word_help` doesn't ship until S352, so its household switch is saved directly
+    // (`settings::set_feature` would refuse it); Eli's own switch stays off.
+    let on = FeatureSetting { enabled: true, ..Default::default() };
+    save_setting(&g.pool, &g.actor, "word_help", &on).await.unwrap();
+    // With no engine, a student whose switch is off learns nothing about it: denied_student_off.
+    let e = say(as_student("Hello")).await.unwrap_err();
+    assert!(matches!(e, CoreError::Forbidden(_)), "{e:?}");
+    let fake = with_tts(&g, FakeTts::new());
+    let e = say(as_student("Hello")).await.unwrap_err();
+    assert!(matches!(e, CoreError::Forbidden(_)), "{e:?}");
+    // A student can't use the adults' read-aloud, and an adult can't use the student helper.
+    turn_on(&g, "read_aloud", None, None).await;
+    let e = say(tts_call(student(&g, &g.eli), "read_aloud", vec![g.eli.clone()], "Hello")).await.unwrap_err();
+    assert!(matches!(e, CoreError::Forbidden(_)), "{e:?}");
+    let e = say(tts_call(guardian(&g), "word_help", vec![], "Hello")).await.unwrap_err();
+    assert!(matches!(e, CoreError::Forbidden(_)), "{e:?}");
+    assert_eq!(fake.calls(), 0);
+    assert_eq!(
+        outcomes(&g.pool).await,
+        ["denied_student_off", "denied_student_off", "denied_wrong_audience", "denied_wrong_audience"]
+    );
+    // A denial writes no transcript (S352 adds the "on → ok" case with its `word_help` turn).
+    let sessions: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM tutor_session").fetch_one(&g.pool).await.unwrap();
+    assert_eq!(sessions, 0);
+    // The student's row is logged as theirs, at D2.
+    let actors: Vec<(String, String)> =
+        sqlx::query_as("SELECT actor, data_class FROM ai_call_log ORDER BY rowid LIMIT 1")
+            .fetch_all(&g.pool)
+            .await
+            .unwrap();
+    assert_eq!(actors, [(student(&g, &g.eli).log_actor(), "D2".to_string())]);
+}
+
+#[tokio::test]
+async fn kokoro_folders_import_and_choose_voices() {
+    let g = setup().await;
+    let dir = scratch();
+    let engines = engines_in(&dir, false, Arc::new(NoNetwork));
+    let src = kokoro_folder(&dir.join("downloads"), "kokoro en v0_19", false);
+    std::fs::write(src.join("espeak-ng-data").join("voices").join("en"), b"voice data").unwrap();
+    let m = models::import_dir(&engines, &g.pool, &g.actor, &src.to_string_lossy()).await.unwrap();
+    assert_eq!(m.file, "kokoro_en_v0_19");
+    let dest = dir.join("speech").join("models").join("kokoro").join("kokoro_en_v0_19");
+    assert!(dest.join("espeak-ng-data").join("voices").join("en").is_file(), "copied recursively");
+    assert_eq!(m.bytes, 3 + 1 + 10);
+    assert_eq!(audits(&g.pool, "speech.voice.import").await, ["kokoro_en_v0_19"]);
+    assert!(models::installed(&engines).is_empty(), "a Kokoro folder isn't a speech-to-text model");
+    // Twice; a relative path; a folder that isn't Kokoro (names what is missing); a file.
+    assert!(models::import_dir(&engines, &g.pool, &g.actor, &src.to_string_lossy()).await.is_err());
+    assert!(models::import_dir(&engines, &g.pool, &g.actor, "kokoro").await.is_err());
+    let bad = dir.join("not-kokoro");
+    std::fs::create_dir_all(&bad).unwrap();
+    std::fs::write(bad.join("model.onnx"), b"x").unwrap();
+    let e = models::import_dir(&engines, &g.pool, &g.actor, &bad.to_string_lossy()).await.unwrap_err();
+    assert_eq!(invalid_message(e).1, "That Kokoro folder has no voices.bin");
+    assert!(models::import_dir(&engines, &g.pool, &g.actor, &src.join("model.onnx").to_string_lossy()).await.is_err());
+    // Guardians only; a hosted server's speech is the operator's.
+    let co = Actor { role: Role::Coteacher, ..g.actor.clone() };
+    assert!(matches!(
+        models::import_dir(&engines, &g.pool, &co, &src.to_string_lossy()).await.unwrap_err(),
+        CoreError::Forbidden(_)
+    ));
+    let hosted = engines_in(&dir, true, Arc::new(NoNetwork));
+    assert!(matches!(
+        models::import_dir(&hosted, &g.pool, &g.actor, &src.to_string_lossy()).await.unwrap_err(),
+        CoreError::Forbidden(ref m) if m.contains("server operator")
+    ));
+    assert_eq!(models::sanitize_dir("../.x y"), "_.x_y");
+    assert_eq!(models::sanitize_dir(".hidden"), "hidden");
+
+    // Status: the folder is there, but no program next to the test binary.
+    let h = &g.actor.household_id;
+    let s = engines.status(&g.pool, h).await;
+    assert_eq!((s.tts.engine, s.tts.program, s.tts.ready), ("Kokoro", false, false));
+    assert_eq!(s.tts.chosen.as_deref(), Some("kokoro_en_v0_19"));
+    assert_eq!((s.tts.voices.len(), s.tts.voice.as_deref()), (11, Some("af_sarah")));
+    assert!(engines.tts_for(&g.pool, h).await.is_none(), "no program, no engine");
+    // Choosing a voice: one of the folder's, audited; a model that isn't installed is refused.
+    let choice = |m: Option<Option<&str>>, v: Option<Option<&str>>| super::SpeechChoice {
+        tts_model: m.map(|x| x.map(String::from)),
+        tts_voice: v.map(|x| x.map(String::from)),
+        ..Default::default()
+    };
+    engines.configure(&g.pool, &g.actor, &choice(None, Some(Some("bm_george")))).await.unwrap();
+    assert_eq!(engines.status(&g.pool, h).await.tts.voice.as_deref(), Some("bm_george"));
+    let e = engines.configure(&g.pool, &g.actor, &choice(None, Some(Some("nope")))).await.unwrap_err();
+    assert_eq!(invalid_message(e).0, "ttsVoice");
+    let e = engines.configure(&g.pool, &g.actor, &choice(Some(Some("other")), None)).await.unwrap_err();
+    assert_eq!(invalid_message(e).0, "ttsModel");
+    // Changing the voice leaves the speech-to-text choice as it was.
+    engines.configure(&g.pool, &g.actor, &super::SpeechChoice::stt(Some("x.bin"))).await.unwrap_err();
+    let c = super::config(&g.pool, h).await.unwrap();
+    assert_eq!((c.stt_model, c.tts_voice.as_deref()), (None, Some("bm_george")));
+    engines.configure(&g.pool, &g.actor, &choice(None, Some(None))).await.unwrap();
+    assert_eq!(super::config(&g.pool, h).await.unwrap().tts_voice, None);
+    assert_eq!(audits(&g.pool, "speech.configure").await.len(), 2);
+
+    // With the program there, the engine is the imported folder.
+    let bin = dir.join("sherpa-onnx-offline-tts");
+    std::fs::write(&bin, b"not really").unwrap();
+    let mut c = Config::default();
+    c.storage.data_dir = dir.to_string_lossy().to_string();
+    c.speech.tts_bin = bin.to_string_lossy().to_string();
+    let with_bin = SpeechEngines::from_config(&c, Arc::new(NoNetwork));
+    let t = with_bin.tts_for(&g.pool, h).await.unwrap();
+    assert_eq!((t.engine(), t.model(), t.voices().len()), ("Kokoro", "kokoro_en_v0_19".to_string(), 11));
+    assert!(with_bin.status(&g.pool, h).await.tts.ready);
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[tokio::test]
+async fn kokoro_missing_program_or_folder() {
+    let dir = scratch();
+    let k = kokoro_folder(&dir, "k", false);
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(5);
+    let mut cli = kokoro(&k);
+    cli.bin = dir.join("missing-sherpa");
+    let e = cli.speak("Hi", "af_sarah", 1.0, deadline).await.unwrap_err();
+    assert!(matches!(e, SpeechError::NotInstalled(ref w) if w == "sherpa-onnx-offline-tts"), "{e:?}");
+    cli.bin = k.join("model.onnx"); // any file
+    std::fs::remove_file(k.join("voices.bin")).unwrap();
+    let e = cli.speak("Hi", "af_sarah", 1.0, deadline).await.unwrap_err();
+    assert!(matches!(e, SpeechError::NotInstalled(ref w) if w == "k"), "{e:?}");
+    assert!(!k.join("tmp").exists(), "nothing written before the engine can run");
+    // An engine's WAV is checked and re-encoded with the plain header.
+    let out = tts::normalize(&FakeTts::wav_for("ab")).unwrap();
+    assert_eq!((out.audio_ms, out.wav.len()), (120, 44 + 2_880 * 2));
+    assert!(tts::normalize(b"RIFF....WAVE").is_err());
+    assert_eq!(format!("{out:?}"), "SpeechOut { bytes: 5804, ms: 120 }");
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[tokio::test]
+async fn try_voice_works_before_read_aloud_is_on() {
+    let g = setup().await;
+    // No engine: refused, logged as a probe.
+    let e = g.gw.try_voice(&g.actor, None).await.unwrap_err();
+    assert!(matches!(e, CoreError::Unavailable(_)), "{e:?}");
+    let fake = with_tts(&g, FakeTts::new());
+    let spoken = g.gw.try_voice(&g.actor, Some("af_bella")).await.unwrap();
+    assert_eq!((spoken.voice.as_str(), spoken.ms), ("af_bella", 27 * 60));
+    assert_eq!(fake.seen.lock().unwrap()[0].0, super::run::TRY_TEXT);
+    let co = Actor { role: Role::Coteacher, ..g.actor.clone() };
+    assert!(matches!(g.gw.try_voice(&co, None).await.unwrap_err(), CoreError::Forbidden(_)));
+    let rows: Vec<(Option<String>, String, String, Option<String>)> =
+        sqlx::query_as("SELECT feature_key, data_class, outcome, provider_id FROM ai_call_log ORDER BY rowid")
+            .fetch_all(&g.pool)
+            .await
+            .unwrap();
+    assert_eq!(
+        rows,
+        [
+            (Some("probe".into()), "D0".into(), "denied_no_speech".into(), None),
+            (Some("probe".into()), "D0".into(), "ok".into(), Some("speech:kokoro".into())),
+        ]
+    );
+}
+
+// ---- 20 · the real engine, when a developer has one
+
+#[tokio::test]
+async fn real_kokoro_speaks() {
+    let (Ok(bin), Ok(dir)) = (std::env::var("HEARTH_TEST_KOKORO_BIN"), std::env::var("HEARTH_TEST_KOKORO_DIR")) else {
+        eprintln!("skipped: sherpa-onnx and Kokoro aren't here (docs/DEFERRED.md S347)");
+        return;
+    };
+    let tmp = scratch();
+    let cli = KokoroCli { bin: bin.clone().into(), dir: dir.into(), threads: 2, tmp: tmp.join("tmp") };
+    // The flags Hearth passes are ones this build knows.
+    let help = std::process::Command::new(&bin).arg("--help").output().unwrap();
+    let help = format!("{}{}", String::from_utf8_lossy(&help.stdout), String::from_utf8_lossy(&help.stderr));
+    for a in cli.args("Hello", 0, 1.0, Path::new("x.wav")) {
+        let a = a.to_string_lossy().to_string();
+        if let Some(flag) =
+            a.strip_prefix("--").and_then(|f| f.split('=').next()).filter(|f| !f.is_empty() && a.contains('='))
+        {
+            assert!(help.contains(flag), "sherpa-onnx-offline-tts --help lists --{flag}");
+        }
+    }
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(120);
+    let out = cli.speak("Hello", tts::DEFAULT_VOICE, 1.0, deadline).await.unwrap();
+    assert!(out.audio_ms > 300, "{}", out.audio_ms);
+    assert_eq!(std::fs::read_dir(tmp.join("tmp")).unwrap().count(), 0);
+    let _ = std::fs::remove_dir_all(tmp);
 }

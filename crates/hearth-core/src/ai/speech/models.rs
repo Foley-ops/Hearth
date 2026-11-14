@@ -2,6 +2,9 @@
 //! downloading it from a fixed catalog (never a typed URL) or by importing a file on this computer.
 //! Every model is checked for the ggml magic, its expected size and, once pinned, its SHA-256; both
 //! actions are audited. A hosted server refuses them all: its models are the operator's.
+//!
+//! Kokoro folders (S347) are imported from a path on this computer into `<models>/kokoro/<name>`;
+//! there is no in-app download (the official package is `.tar.bz2`, and Hearth has no bz2 decoder).
 
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -13,6 +16,7 @@ use serde::Serialize;
 use serde_json::json;
 
 use super::SpeechEngines;
+use super::tts::KokoroCli;
 use crate::auth::Actor;
 use crate::db::Pool;
 use crate::{CoreError, CoreResult, audit};
@@ -498,4 +502,130 @@ pub async fn remove(engines: &SpeechEngines, pool: &Pool, actor: &Actor, file: &
     std::fs::remove_file(&path).map_err(CoreError::internal)?;
     let _ = std::fs::remove_file(sidecar(&path));
     audit::record(pool, Some(actor), "speech.model.remove", file, json!({})).await
+}
+
+// ---- Kokoro voice folders (S347, ADR-147)
+
+/// The most a Kokoro folder may hold: 1.5 GB in 5,000 files.
+pub const MAX_VOICE_BYTES: u64 = 1_536 * 1024 * 1024;
+pub const MAX_VOICE_FILES: usize = 5_000;
+
+/// A Kokoro folder's name inside `<models>/kokoro`: `[A-Za-z0-9._-]`, never starting with a dot.
+pub fn sanitize_dir(name: &str) -> String {
+    let s: String =
+        name.chars().map(|c| if c.is_ascii_alphanumeric() || matches!(c, '.' | '_' | '-') { c } else { '_' }).collect();
+    let s = s.trim_start_matches('.').chars().take(120).collect::<String>();
+    if s.is_empty() { "kokoro".to_string() } else { s }
+}
+
+/// Every file in `dir` (recursively) with its size, refusing symlinks and anything over the limits.
+fn walk(dir: &Path) -> CoreResult<Vec<(PathBuf, u64)>> {
+    let too_big = || CoreError::invalid("dir", "That Kokoro folder is too big (1.5 GB and 5,000 files at most)");
+    let mut out = vec![];
+    let mut total = 0u64;
+    let mut dirs = vec![dir.to_path_buf()];
+    while let Some(d) = dirs.pop() {
+        for e in std::fs::read_dir(&d).map_err(CoreError::internal)? {
+            let e = e.map_err(CoreError::internal)?;
+            let meta = std::fs::symlink_metadata(e.path()).map_err(CoreError::internal)?;
+            if meta.file_type().is_symlink() {
+                return Err(CoreError::invalid("dir", "That Kokoro folder has a shortcut (symlink) in it"));
+            }
+            if meta.is_dir() {
+                dirs.push(e.path());
+            } else if meta.is_file() {
+                total += meta.len();
+                out.push((e.path(), meta.len()));
+                if out.len() > MAX_VOICE_FILES || total > MAX_VOICE_BYTES {
+                    return Err(too_big());
+                }
+            }
+        }
+    }
+    Ok(out)
+}
+
+fn folder_bytes(dir: &Path) -> u64 {
+    walk(dir).map(|f| f.iter().map(|(_, n)| n).sum()).unwrap_or(0)
+}
+
+/// The Kokoro folders in `<models>/kokoro`, by name (each one passes `KokoroCli::check_dir`).
+pub fn installed_voices(engines: &SpeechEngines) -> Vec<InstalledModel> {
+    let dir = engines.kokoro_dir();
+    if dir.as_os_str().is_empty() {
+        return vec![];
+    }
+    let Ok(entries) = std::fs::read_dir(&dir) else { return vec![] };
+    let mut out: Vec<InstalledModel> = entries
+        .flatten()
+        .filter_map(|e| {
+            let file = e.file_name().to_str()?.to_string();
+            let meta = std::fs::symlink_metadata(e.path()).ok()?;
+            if !meta.is_dir() || !valid_name(&file) || KokoroCli::check_dir(&e.path()).is_err() {
+                return None;
+            }
+            Some(InstalledModel { bytes: folder_bytes(&e.path()), sha256: None, label: file.clone(), file })
+        })
+        .collect();
+    out.sort_by(|a, b| a.file.cmp(&b.file));
+    out
+}
+
+/// Copy a Kokoro model folder from a path on this computer into `<models>/kokoro/<name>`
+/// (guardians; refused on a hosted server). The folder must hold `model.onnx`, `voices.bin`,
+/// `tokens.txt` and `espeak-ng-data/`; no symlinks; 1.5 GB and 5,000 files at most. Audited.
+pub async fn import_dir(engines: &SpeechEngines, pool: &Pool, actor: &Actor, dir: &str) -> CoreResult<InstalledModel> {
+    actor.require_guardian()?;
+    engines.refuse_if_managed()?;
+    let from = Path::new(dir.trim());
+    if !from.is_absolute() {
+        return Err(CoreError::invalid("dir", "Give the full path to the Kokoro folder"));
+    }
+    if std::fs::symlink_metadata(from).is_ok_and(|m| m.file_type().is_symlink()) {
+        return Err(CoreError::invalid("dir", "That Kokoro folder has a shortcut (symlink) in it"));
+    }
+    KokoroCli::check_dir(from)?;
+    let files = walk(from)?;
+    let name = sanitize_dir(&from.file_name().map(|n| n.to_string_lossy().to_string()).unwrap_or_default());
+    let root = engines.kokoro_dir();
+    if root.as_os_str().is_empty() {
+        return Err(CoreError::Unavailable("Speech isn't set up on this Hearth".into()));
+    }
+    std::fs::create_dir_all(&root).map_err(CoreError::internal)?;
+    let dest = root.join(&name);
+    if dest.exists() {
+        return Err(CoreError::invalid("dir", "A Kokoro folder with that name is already installed"));
+    }
+    // Copied beside the destination under a dot name (never listed), then renamed into place.
+    let part = root.join(format!(".{name}.part"));
+    // A copy a crash left half done would otherwise be merged into this one.
+    let _ = std::fs::remove_dir_all(&part);
+    let (src, tmp) = (from.to_path_buf(), part.clone());
+    let copied = tokio::task::spawn_blocking(move || -> std::io::Result<()> {
+        for (f, _) in &files {
+            let rel = f.strip_prefix(&src).map_err(std::io::Error::other)?;
+            let to = tmp.join(rel);
+            if let Some(p) = to.parent() {
+                std::fs::create_dir_all(p)?;
+            }
+            std::fs::copy(f, &to)?;
+        }
+        Ok(())
+    })
+    .await
+    .map_err(CoreError::internal)?;
+    if let Err(e) = copied {
+        let _ = std::fs::remove_dir_all(&part);
+        return Err(CoreError::internal(e));
+    }
+    if let Err(e) = std::fs::rename(&part, &dest) {
+        let _ = std::fs::remove_dir_all(&part);
+        return Err(CoreError::internal(e));
+    }
+    let bytes = folder_bytes(&dest);
+    audit::record(pool, Some(actor), "speech.voice.import", &name, json!({ "bytes": bytes })).await?;
+    installed_voices(engines)
+        .into_iter()
+        .find(|i| i.file == name)
+        .ok_or_else(|| CoreError::Internal("The Kokoro folder was copied but can't be read".into()))
 }
