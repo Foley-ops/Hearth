@@ -261,20 +261,24 @@ pub async fn finish(ctx: &Ctx, f: &'static dyn AiFeature, c: &Context, res: AiRe
             p.meta = json!({});
         }
         let meta: &mut Map<String, Value> = p.meta.as_object_mut().expect("object");
+        // A draft whose text is all code's (the mapper dropped the model's words, `answerDropped`)
+        // shows none of the answer's numbers or names, so it gets no "Check numbers"/"Check names".
+        let dropped = meta.get("answerDropped") == Some(&Value::Bool(true));
         let mut warnings: Vec<String> = meta
             .get("warnings")
             .and_then(Value::as_array)
             .map(|a| a.iter().filter_map(|w| w.as_str().map(String::from)).collect())
             .unwrap_or_default();
         for code in &codes {
-            if !warnings.contains(code) {
+            let about_the_answer = code == "number_not_in_evidence" || code == "placeholder_name";
+            if !warnings.contains(code) && !(dropped && about_the_answer) {
                 warnings.push(code.clone());
             }
         }
         if !warnings.is_empty() {
             meta.insert("warnings".into(), json!(warnings));
         }
-        if !unsourced.is_empty() {
+        if !unsourced.is_empty() && !dropped {
             meta.insert("unsourced".into(), json!(unsourced));
         }
         if unstructured {

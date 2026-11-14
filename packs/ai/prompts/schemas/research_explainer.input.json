@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "research_explainer input: one study from the shared research library (title, authors, venue, year, evidence label, design, categories, summary); never household data or an id",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["study"],
+  "properties": {
+    "study": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["title", "authors", "venue", "year", "evidenceLabel", "design", "categories", "summary"],
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "authors": { "type": "string", "maxLength": 300 },
+        "venue": { "type": "string", "maxLength": 200 },
+        "year": { "type": "string", "pattern": "^([0-9]{4})?$" },
+        "evidenceLabel": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "design": { "type": "string", "maxLength": 120 },
+        "categories": { "type": "array", "maxItems": 10, "items": { "type": "string", "maxLength": 80 } },
+        "summary": { "type": "string", "minLength": 1, "maxLength": 2000 }
+      }
+    }
+  }
+}

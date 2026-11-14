@@ -147,3 +147,84 @@ test('write it in my words (AI): asks for that requirement in the tone picked; n
   expect(calls.some((c) => c.command === 'compliance.completeTask')).toBe(false);
   expect(await axeViolations(container)).toEqual([]);
 });
+
+const qaAnswer = {
+  id: 'qa1',
+  source: 'ai',
+  featureKey: 'compliance_qa',
+  targetType: 'documents',
+  status: 'pending',
+  payload: {
+    op: 'create',
+    data: {
+      kind: 'compliance_qa',
+      title: 'Compliance: Do we have to do state testing?',
+      body: 'No. The Texas pack says Texas treats a homeschool as a private school, with no registration, no testing and no reporting.\n\nFrom the Texas pack (last verified 2026-11-12). Not legal advice.',
+      question: 'Do we have to do state testing?',
+      inPack: true,
+      citations: [{ type: 'jurisdiction pack', key: 'US-TX', title: 'Texas pack' }],
+      sources: [{ title: 'tea.texas.gov', url: 'https://tea.texas.gov/home-schools' }],
+    },
+    meta: {},
+  },
+};
+
+const qaOn = {
+  'ai.features': { features: [{ key: 'compliance_qa', label: 'Compliance qa' }], inbox: true },
+  'ai.run': { runId: 'run1' },
+  'ai.run.poll': {
+    seq: 1,
+    done: true,
+    result: { draftIds: ['qa1'], summary: 'Compliance: Do we have to do state testing?', status: 'pending' },
+    error: null,
+  },
+  'draft.get': qaAnswer,
+};
+
+const page = {
+  'compliance.status': status,
+  'compliance.coverage': coverage,
+  'program.windows': windows('projected'),
+  'student.list': fixtures.students,
+  'compliance.generateDocument': letter,
+  'attachment.list': [],
+};
+
+test('ask (AI): hidden when compliance Q&A is off; nothing else on the page changes', async () => {
+  const calls = signedInGuardian({ ...page, 'ai.features': { features: [], inbox: true } });
+  renderAt(<CompliancePage />);
+  expect(await screen.findByRole('heading', { name: 'Compliance · Texas', level: 1 })).toBeInTheDocument();
+  await waitFor(() => expect(calls.some((c) => c.command === 'ai.features')).toBe(true));
+  expect(screen.queryByRole('button', { name: 'Ask (AI)' })).toBeNull();
+  expect(screen.queryByLabelText('Ask about Texas rules')).toBeNull();
+});
+
+test('ask (AI): asks once the question is long enough and shows the pack answer with its sources', async () => {
+  const calls = signedInGuardian({ ...page, ...qaOn });
+  const { container } = renderAt(<CompliancePage />);
+  const go = await screen.findByRole('button', { name: 'Ask (AI)' });
+  expect(go).toBeDisabled();
+  const field = screen.getByLabelText('Ask about Texas rules');
+  // Typed questions may reach the model the guardian set up: say so (C-6).
+  expect(field).toHaveAccessibleDescription(/Don't include health or learning details/);
+  fireEvent.change(field, { target: { value: ' hi ' } });
+  expect(go).toBeDisabled();
+  fireEvent.change(field, { target: { value: ' Do we have to do state testing? ' } });
+  fireEvent.click(go);
+  await waitFor(() =>
+    expect(calls).toContainEqual({
+      command: 'ai.run',
+      payload: { feature: 'compliance_qa', input: { question: 'Do we have to do state testing?' } },
+    }),
+  );
+  const shown = await screen.findByRole('region', { name: 'AI answer' });
+  expect(within(shown).getByText(/no registration, no testing and no reporting/)).toBeInTheDocument();
+  expect(within(shown).getByText('state pack · Texas pack')).toBeInTheDocument();
+  const src = within(shown).getByRole('link', { name: 'tea.texas.gov' });
+  expect(src).toHaveAttribute('href', 'https://tea.texas.gov/home-schools');
+  expect(src).toHaveAttribute('rel', 'noreferrer');
+  expect(calls.some((c) => c.command.startsWith('draft.accept') || c.command === 'compliance.completeTask')).toBe(
+    false,
+  );
+  expect(await axeViolations(container)).toEqual([]);
+});

@@ -1,4 +1,4 @@
-import { fireEvent, screen, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { expect, test } from 'vitest';
 import { axeViolations } from '../../test/axe';
 import { renderRoutes, signedInGuardian } from '../../test/render';
@@ -50,4 +50,44 @@ test('categories with counts; Peer-reviewed only hides the rest; empty categorie
   fireEvent.click(within(cats).getByRole('button', { name: /Overviews/ }));
   expect(screen.getAllByRole('article')).toHaveLength(2);
   expect(screen.queryByText('Government report')).not.toBeInTheDocument();
+});
+
+test('explain (AI): one per study, only when on; a click asks for that study', async () => {
+  const off = signedInGuardian({
+    'library.studies': data,
+    'library.resources': [],
+    'ai.features': { features: [], inbox: true },
+  });
+  const view = renderRoutes([{ path: '/library', element: <LibraryPage /> }], '/library?tab=research');
+  expect(await screen.findByRole('heading', { name: 'Updated survey' })).toBeInTheDocument();
+  await waitFor(() => expect(off.some((c) => c.command === 'ai.features')).toBe(true));
+  expect(screen.queryByRole('button', { name: 'Explain (AI)' })).toBeNull();
+  view.unmount();
+
+  const calls = signedInGuardian({
+    'library.studies': data,
+    'library.resources': [],
+    'ai.features': { features: [{ key: 'research_explainer', label: 'Research explainer' }], inbox: true },
+    'ai.run': { runId: 'run1' },
+    'ai.run.poll': {
+      seq: 1,
+      done: true,
+      result: { draftIds: ['d1'], summary: 'About: Updated survey', status: 'pending' },
+      error: null,
+    },
+  });
+  const { container } = renderRoutes([{ path: '/library', element: <LibraryPage /> }], '/library?tab=research');
+  await screen.findAllByRole('button', { name: 'Explain (AI)' });
+  const articles = screen.getAllByRole('article');
+  expect(screen.getAllByRole('button', { name: 'Explain (AI)' })).toHaveLength(articles.length);
+  const second = screen.getByRole('article', { name: 'Original survey' });
+  fireEvent.click(within(second).getByRole('button', { name: 'Explain (AI)' }));
+  await waitFor(() =>
+    expect(calls).toContainEqual({
+      command: 'ai.run',
+      payload: { feature: 'research_explainer', input: { studyId: 'b' } },
+    }),
+  );
+  expect(await within(second).findByText(/Draft ready: About: Updated survey/)).toBeInTheDocument();
+  expect(await axeViolations(container)).toEqual([]);
 });

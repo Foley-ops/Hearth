@@ -44,6 +44,12 @@ pub async fn local_today(ctx: &Ctx, now: DateTime<Utc>) -> CoreResult<NaiveDate>
     Ok(time::local_date(now, h.tz()))
 }
 
+/// "tea.texas.gov" for "https://tea.texas.gov/about-tea/…".
+pub fn host(url: &str) -> String {
+    let rest = url.split_once("://").map_or(url, |(_, r)| r);
+    rest.split(['/', '?', '#']).next().unwrap_or(rest).trim_start_matches("www.").to_string()
+}
+
 /// At most `n` characters (schema limits; a code-written title is never cut in practice).
 pub fn cut(s: &str, n: usize) -> String {
     s.chars().take(n).collect()

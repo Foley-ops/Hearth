@@ -1,0 +1,16 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "compliance_qa output: whether the pack answers the question, the answer, and the refs of the pack parts it used",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["inPack", "answer", "citations"],
+  "properties": {
+    "inPack": { "type": "boolean" },
+    "answer": { "type": "string", "minLength": 1, "maxLength": 1500 },
+    "citations": {
+      "type": "array",
+      "maxItems": 10,
+      "items": { "type": "string", "pattern": "^(j|q|pw)[0-9]+$" }
+    }
+  }
+}

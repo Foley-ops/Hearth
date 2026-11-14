@@ -68,6 +68,8 @@ pub const BUILTIN: &[(&str, &str)] = &[
     ("portfolio_narrative.md", include_str!("../../../../packs/ai/prompts/portfolio_narrative.md")),
     ("course_descriptions.md", include_str!("../../../../packs/ai/prompts/course_descriptions.md")),
     ("ask_hearth.md", include_str!("../../../../packs/ai/prompts/ask_hearth.md")),
+    ("compliance_qa.md", include_str!("../../../../packs/ai/prompts/compliance_qa.md")),
+    ("research_explainer.md", include_str!("../../../../packs/ai/prompts/research_explainer.md")),
 ];
 /// Their schemas: (path under `packs/ai/prompts`, text).
 pub const SCHEMAS: &[(&str, &str)] = &[
@@ -222,6 +224,19 @@ pub const SCHEMAS: &[(&str, &str)] = &[
     ),
     ("schemas/ask_hearth.input.json", include_str!("../../../../packs/ai/prompts/schemas/ask_hearth.input.json")),
     ("schemas/ask_hearth.output.json", include_str!("../../../../packs/ai/prompts/schemas/ask_hearth.output.json")),
+    ("schemas/compliance_qa.input.json", include_str!("../../../../packs/ai/prompts/schemas/compliance_qa.input.json")),
+    (
+        "schemas/compliance_qa.output.json",
+        include_str!("../../../../packs/ai/prompts/schemas/compliance_qa.output.json"),
+    ),
+    (
+        "schemas/research_explainer.input.json",
+        include_str!("../../../../packs/ai/prompts/schemas/research_explainer.input.json"),
+    ),
+    (
+        "schemas/research_explainer.output.json",
+        include_str!("../../../../packs/ai/prompts/schemas/research_explainer.output.json"),
+    ),
 ];
 
 #[derive(Debug, Clone)]

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useCommand } from '../../api/hooks';
+import { AiAction } from '../../components/ai/AiAction';
 import { t } from '../../i18n';
 
 export interface Study {
@@ -22,7 +23,8 @@ const EVIDENCE: Record<Study['evidenceLabel'], string> = {
   'Advocacy organization': 'ev-advocacy',
 };
 
-/** Library → Research: studies by category, with an honest evidence label on every one. */
+/** Library → Research: studies by category, with an honest evidence label on every one. "Explain (AI)"
+ * (S341, only when on) drafts a plain-language explanation of one study into the drafts inbox. */
 export function ResearchTab() {
   const q = useCommand<{ categories: string[]; studies: Study[] }>('library.studies', {});
   const [peerOnly, setPeerOnly] = useState(false);
@@ -67,6 +69,7 @@ export function ResearchTab() {
                 {[s.authors, [s.venue, s.year].filter(Boolean).join(', ')].filter(Boolean).join(' · ')}
               </span>
               <p className="small">{s.summary}</p>
+              <AiAction feature="research_explainer" input={{ studyId: s.id }} label={t('library.explainAI')} />
             </article>
           ))}
         </section>

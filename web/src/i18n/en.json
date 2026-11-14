@@ -829,7 +829,11 @@
     "tone": "Tone",
     "tone_brief": "Brief",
     "tone_warm": "Warm",
-    "tone_formal": "Formal"
+    "tone_formal": "Formal",
+    "askTitle": "Ask about the {state} pack",
+    "askLabel": "Ask about {state} rules",
+    "askPlaceholder": "Do we have to do state testing?",
+    "askAI": "Ask (AI)"
   },
   "portfolio": {
     "eyebrow": "Work samples",
@@ -1026,7 +1030,8 @@
     "researchSoon": "Research studies load with the research pack.",
     "peerOnly": "Peer-reviewed only",
     "categories": "Research categories",
-    "noStudies": "No studies loaded in this category yet. Category curation is part of the research pack roadmap."
+    "noStudies": "No studies loaded in this category yet. Category curation is part of the research pack roadmap.",
+    "explainAI": "Explain (AI)"
   },
   "plugins": {
     "eyebrow": "Plugins",
@@ -1739,7 +1744,10 @@
       "textbook": "textbook",
       "book": "book",
       "reading_entry": "reading",
-      "block_category": "category"
+      "block_category": "category",
+      "compliance_requirement": "requirement",
+      "jurisdiction_pack": "state pack",
+      "program_window": "program window"
     }
   },
   "aiLog": {

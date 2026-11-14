@@ -1,0 +1,23 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "research_explainer output: a plain-language explanation of one study (what it found, what it shows and does not show, what it might mean at home)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["summary", "shows", "doesNotShow", "forParents"],
+  "properties": {
+    "summary": { "type": "string", "minLength": 1, "maxLength": 900 },
+    "shows": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 5,
+      "items": { "type": "string", "minLength": 1, "maxLength": 240 }
+    },
+    "doesNotShow": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 5,
+      "items": { "type": "string", "minLength": 1, "maxLength": 240 }
+    },
+    "forParents": { "type": "string", "minLength": 1, "maxLength": 400 }
+  }
+}

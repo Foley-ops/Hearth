@@ -3,8 +3,9 @@ import { Link } from 'react-router';
 import { useAiFeatures } from '../../api/ai';
 import { useCommand } from '../../api/hooks';
 import type { Student } from '../../api/types';
-import { EmptyState, SelectField } from '../../components';
+import { Card, EmptyState, Field, SelectField } from '../../components';
 import { AiAction } from '../../components/ai/AiAction';
+import { AiAnswer } from '../../components/ai/AiAnswer';
 import { t } from '../../i18n';
 import './compliance.css';
 import type { ComplianceStatus, Coverage, Document, Requirement, Windows } from './types';
@@ -59,6 +60,43 @@ function LetterAI({ requirementKey }: { requirementKey: string }) {
       </SelectField>
       <AiAction feature="compliance_letter" input={{ requirementKey, tone }} label={t('compliance.letterAI')} />
     </div>
+  );
+}
+
+/** The server's limits. */
+const MIN_QUESTION = 3;
+const MAX_QUESTION = 500;
+
+/** "Ask (AI)" (S341): a question about the state's rules, answered only from the verified pack
+ * (or "That isn't in the pack"), with the pack parts it used and their sources. The answer shows
+ * here and waits in the drafts inbox. Renders nothing unless compliance Q&A is on. */
+function ComplianceAsk({ state }: { state: string }) {
+  const { isOn } = useAiFeatures();
+  const [question, setQuestion] = useState('');
+  const [draftId, setDraftId] = useState<string | null>(null);
+  if (!isOn('compliance_qa')) return null;
+  const q = question.trim();
+  return (
+    <Card title={t('compliance.askTitle', { state })}>
+      <div className="stack">
+        <Field
+          label={t('compliance.askLabel', { state })}
+          hint={t('ai.noPrivateDetails')}
+          placeholder={t('compliance.askPlaceholder')}
+          value={question}
+          maxLength={MAX_QUESTION}
+          onChange={(e) => setQuestion(e.target.value)}
+        />
+        <AiAction
+          feature="compliance_qa"
+          input={{ question: q }}
+          label={t('compliance.askAI')}
+          disabled={q.length < MIN_QUESTION}
+          onDone={(r) => setDraftId(r.draftIds[0] ?? null)}
+        />
+        {draftId && <AiAnswer draftId={draftId} />}
+      </div>
+    </Card>
   );
 }
 
@@ -223,6 +261,7 @@ export function CompliancePage() {
           </span>
         )}
       </div>
+      <ComplianceAsk state={j.name} />
       {showWindows &&
         windows.data?.windows.map((w) => (
           <WindowCard key={w.id} w={w} feed={windows.data!.feed} feedId={feedFor(w.id)} />

@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, answer IDEA.md questions 1–10 and IDEA_ADDENDUM.md questions 11–15.
 
-**Current step:** S340
+**Current step:** S341
 
 ## Starting point (S233)
 
@@ -312,7 +312,7 @@ New deferrals this plan will need (logged when their steps run): the maintainers
 - [x] S337 · Misconception finder — c9dee45
 - [x] S338 · Messages and documents — d469172
 - [x] S339 · Report-card comments, portfolio captions, term narrative, transcript descriptions — aec4d89
-- [ ] S340 · Ask Hearth
+- [x] S340 · Ask Hearth — 97658da
 - [ ] S341 · Compliance Q&A and research explainer
 - [ ] S342 · Resource finder
 - [ ] S343 · Table-of-contents to structure
@@ -613,3 +613,4 @@ A review workflow checked Phase 23 (the MCP server, S303–S314). There was one 
 - S340: The design's test household has Eli's "Section 4.3" in `todo`, but the kit's draft submission moves it to `in_progress` (`submissions::get_or_create_draft`); the S340 tests ask for `in_progress`.
 - S340: The AI log shows each of Ask Hearth's tool turns as its own `ask_hearth` row but not which tool it called, so the guardian can't see which records a lookup read except through the draft's citations. A tool name on the log row would show it.
 - S340: `MAX_LOOKUPS` caps Ask Hearth's tool turns (6), not the tool calls in one turn: a model that asks for many lookups at once runs them all, and each result (up to 24 KB) goes back in the next request, which can outgrow a small local model's context. A per-turn cap (refusing the extra calls as tool errors) would bound it.
+- S341: The research explainer runs once per study per prompt version and household (D0, cacheable): after the guardian discards an explanation, "Explain (AI)" on the same study is a cache hit and returns the same text as a new pending draft (the same gap as S331's leveled text).

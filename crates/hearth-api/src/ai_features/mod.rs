@@ -57,6 +57,7 @@ pub mod chapter_prompts;
 pub mod common;
 pub mod compliance_guard;
 pub mod compliance_letter;
+pub mod compliance_qa;
 pub mod coop_agenda;
 pub mod course_descriptions;
 pub mod evidence;
@@ -76,6 +77,7 @@ pub mod practice_set;
 pub mod project_plan;
 pub mod records;
 pub mod report_comments;
+pub mod research_explainer;
 pub mod rubric;
 pub mod run;
 pub mod spaced_review;
@@ -147,7 +149,8 @@ pub trait AiFeature: Send + Sync + 'static {
     /// Numbers in this feature's prose must come from what it was given (progress features,
     /// report comments). When true, a number in the answer that isn't in the prompt (or in
     /// `keep.evidence`) adds the warning `number_not_in_evidence` to the drafts (shown in the
-    /// inbox; it never blocks).
+    /// inbox; it never blocks). A draft whose mapper replaced the model's words with code's text
+    /// sets `meta.answerDropped = true` and gets neither this warning nor `placeholder_name`.
     fn numbers_from_evidence(&self) -> bool {
         false
     }
@@ -338,6 +341,8 @@ pub static CATALOG: &[&'static dyn AiFeature] = &[
     &portfolio_narrative::PortfolioNarrative, // S339
     &course_descriptions::CourseDescriptions, // S339
     &ask_hearth::AskHearth,                   // S340
+    &compliance_qa::ComplianceQa,             // S341
+    &research_explainer::ResearchExplainer,   // S341
 ];
 
 #[cfg(test)]

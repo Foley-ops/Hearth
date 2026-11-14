@@ -28,7 +28,7 @@ use hearth_core::{CoreError, CoreResult};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use super::common::{cut, local_today};
+use super::common::{cut, host, local_today};
 use super::compliance_guard::{added_blanks, extra_requirements, missing_blanks};
 use super::evidence::unsourced_numbers;
 use super::{AiFeature, Context, Refs};
@@ -100,12 +100,6 @@ struct Keep {
     last_verified: Option<String>,
     /// Code's dates, which the restored letter cites (framework evidence).
     evidence: Vec<String>,
-}
-
-/// "tea.texas.gov" for "https://tea.texas.gov/about-tea/…".
-fn host(url: &str) -> String {
-    let rest = url.split_once("://").map_or(url, |(_, r)| r);
-    rest.split(['/', '?', '#']).next().unwrap_or(rest).trim_start_matches("www.").to_string()
 }
 
 /// "isn't in your state's pack" before any model call.

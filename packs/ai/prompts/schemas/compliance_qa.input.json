@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "compliance_qa input: the household's verified state pack (summary, requirements and program windows by ref, with dates only from the signed feed) and the parent's question; never a task, evidence, student or id",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["state", "pack", "requirements", "windows", "question"],
+  "properties": {
+    "state": { "type": "string", "minLength": 1, "maxLength": 60 },
+    "pack": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["ref", "name", "summary", "lastVerified"],
+      "properties": {
+        "ref": { "type": "string", "pattern": "^j[0-9]+$" },
+        "name": { "type": "string", "maxLength": 60 },
+        "summary": { "type": "string", "maxLength": 1000 },
+        "lastVerified": { "type": "string", "maxLength": 20 }
+      }
+    },
+    "requirements": {
+      "type": "array",
+      "maxItems": 40,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["ref", "title", "body", "level", "kind", "subjects", "hasLetter"],
+        "properties": {
+          "ref": { "type": "string", "pattern": "^q[0-9]+$" },
+          "title": { "type": "string", "maxLength": 300 },
+          "body": { "type": "string", "maxLength": 1000 },
+          "level": { "type": "string", "maxLength": 20 },
+          "kind": { "type": "string", "maxLength": 20 },
+          "subjects": { "type": "array", "maxItems": 20, "items": { "type": "string", "maxLength": 40 } },
+          "hasLetter": { "type": "boolean" }
+        }
+      }
+    },
+    "windows": {
+      "type": "array",
+      "maxItems": 10,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["ref", "program", "cycle", "headline", "sub", "status", "opensAt", "closesAt", "timezone", "official"],
+        "properties": {
+          "ref": { "type": "string", "pattern": "^pw[0-9]+$" },
+          "program": { "type": "string", "maxLength": 120 },
+          "cycle": { "type": "string", "maxLength": 80 },
+          "headline": { "type": "string", "maxLength": 300 },
+          "sub": { "type": "string", "maxLength": 1000 },
+          "status": { "type": "string", "maxLength": 20 },
+          "opensAt": { "type": "string", "maxLength": 40 },
+          "closesAt": { "type": "string", "maxLength": 40 },
+          "timezone": { "type": "string", "maxLength": 60 },
+          "official": { "type": "boolean" }
+        }
+      }
+    },
+    "question": { "type": "string", "minLength": 3, "maxLength": 500 }
+  }
+}
