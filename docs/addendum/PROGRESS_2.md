@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, answer IDEA.md questions 1–10 and IDEA_ADDENDUM.md questions 11–15.
 
-**Current step:** S353
+**Current step:** S354
 
 ## Starting point (S233)
 
@@ -328,7 +328,7 @@ New deferrals this plan will need (logged when their steps run): the maintainers
 - [x] S350 · Hint tutor — f912a81
 - [x] S351 · Writing coach — e951346
 - [x] S352 · Read-aloud, word help, practice quiz, dictation — fed226a
-- [ ] S353 · Guardian transcript viewer
+- [x] S353 · Guardian transcript viewer — 691bc52
 - [ ] S354 · Assisted flag in analytics
 - [ ] S355 · Accessibility features
 - [ ] S356 · Student AI authorization sweep
@@ -697,3 +697,5 @@ A review workflow checked Phase 24 (guardian AI features, S316–S344, plus the 
 - S352 commit: the first full check run failed with os error 1455 (Windows paging file too small) while linking hearth-mcp tests, a memory problem, not a code one; the rerun with `CARGO_BUILD_JOBS=4` passed. Later steps may need the same limit on this machine.
 - S353: The Conversations page shows the newest 200 sessions at most (`tutor.sessions` caps `limit` at 200) and has no "show older"; a household using the helpers daily for a year needs the student or assignment filter to reach older ones. A `before` cursor on `tutor.sessions` would page it.
 - S353: `tutor.sessions` works out `helperOff` with one `tutor_off` query per listed session (up to 200 small queries per list); one `LEFT JOIN tutor_off` in the list query would make it one.
+- S354: C3 counts every first try the student ever made (`grades::load` reads `item_attempt` with no date), and since S354 `progress.summary` lists each course with first tries, so a course whose only attempts are from an earlier term now appears in the course picker with an empty C1 ("no grades yet") for the chosen range. Filtering first tries by the range (or the term, as the grade flags do) would keep C3 and the picker to the period shown.
+- S354: `tutorUsed` follows the per-student hint-tutor switch only (`policy::student_enabled`), not the household switch, so C3 also shows while the guardian has the hint tutor off for the household but still on for the student (where no hint can be asked).

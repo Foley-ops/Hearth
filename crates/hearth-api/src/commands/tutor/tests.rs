@@ -7,12 +7,14 @@
 //! - S351 (`coach` below): the writing coach asks questions about the saved draft, and what its
 //!   checker withholds.
 //! - S353 (`viewer` below): the guardian reads every kind of helper conversation.
+//! - S354 (`assisted` below): problems done after a hint are assisted; C3 and the crutch flag.
 
 use hearth_core::CoreError;
 use serde_json::json;
 
 use crate::ai_features::testing::AiKit;
 
+mod assisted;
 mod coach;
 mod hint;
 mod viewer;

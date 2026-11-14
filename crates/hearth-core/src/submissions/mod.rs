@@ -16,6 +16,26 @@ use crate::{CoreError, CoreResult, audit};
 
 pub mod selfcheck;
 
+/// `item_attempt.assisted` as SQL (S354, ADR-154): 1 when the hint tutor showed this student a
+/// hint for the problem (a model hint or Hearth's safe hint, `tutor_hint`) at or before the
+/// attempt, else 0. Hints are kept by assignment and problem label, because editing an
+/// assignment gives its items new ids. The writing coach and the other helpers add no
+/// `tutor_hint` rows, so they never make an attempt assisted. A CASE keeps it an integer on
+/// Postgres. The arguments are the SQL for the item id, the student id and the attempt's time.
+macro_rules! assisted_sql {
+    ($item:literal, $student:literal, $at:literal) => {
+        concat!(
+            "CASE WHEN EXISTS (SELECT 1 FROM tutor_hint h JOIN assignment_item hi ON hi.id=",
+            $item,
+            " WHERE h.student_id=",
+            $student,
+            " AND h.assignment_id=hi.assignment_id AND h.problem_label=hi.label AND h.at <= ",
+            $at,
+            ") THEN 1 ELSE 0 END"
+        )
+    };
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct Submission {
@@ -232,10 +252,12 @@ pub async fn auto_check(pool: &Pool, d: &Detail) -> CoreResult<(usize, usize)> {
             review += 1;
         }
         // Each check is an attempt; attempt 1 is first-try correctness (PROGRESS_ANALYTICS §2).
-        sqlx::query(
+        sqlx::query(concat!(
             "INSERT INTO item_attempt (id, assignment_item_id, student_id, attempt_no, result, assisted, at)
-             SELECT ?1, ?2, ?3, COALESCE(MAX(attempt_no), 0) + 1, ?4, 0, ?5 FROM item_attempt WHERE assignment_item_id=?2 AND student_id=?3",
-        )
+             SELECT ?1, ?2, ?3, COALESCE(MAX(attempt_no), 0) + 1, ?4, ",
+            assisted_sql!("?2", "?3", "?5"),
+            ", ?5 FROM item_attempt WHERE assignment_item_id=?2 AND student_id=?3"
+        ))
         .bind(new_id())
         .bind(&item.id)
         .bind(&d.assignment.row.student_id)
@@ -394,10 +416,12 @@ pub async fn record_answers(pool: &Pool, actor: &Actor, id: &str, answers: &[Ans
             continue;
         }
         // The answer on paper was the first try: attempt 1 (unchecked at turn-in) gets its result,
-        // keeping when it was made.
-        let updated = sqlx::query(
-            "UPDATE item_attempt SET result=? WHERE assignment_item_id=? AND student_id=? AND attempt_no=1 AND result='unchecked'",
-        )
+        // keeping when it was made; it is assisted only by hints shown before that turn-in.
+        let updated = sqlx::query(concat!(
+            "UPDATE item_attempt SET result=?, assisted=",
+            assisted_sql!("item_attempt.assignment_item_id", "item_attempt.student_id", "item_attempt.at"),
+            " WHERE assignment_item_id=? AND student_id=? AND attempt_no=1 AND result='unchecked'"
+        ))
         .bind(result)
         .bind(&item.id)
         .bind(&d.assignment.row.student_id)
@@ -405,10 +429,12 @@ pub async fn record_answers(pool: &Pool, actor: &Actor, id: &str, answers: &[Ans
         .await?
         .rows_affected();
         if updated == 0 {
-            sqlx::query(
+            sqlx::query(concat!(
                 "INSERT INTO item_attempt (id, assignment_item_id, student_id, attempt_no, result, assisted, at)
-                 SELECT ?1, ?2, ?3, COALESCE(MAX(attempt_no), 0) + 1, ?4, 0, ?5 FROM item_attempt WHERE assignment_item_id=?2 AND student_id=?3",
-            )
+                 SELECT ?1, ?2, ?3, COALESCE(MAX(attempt_no), 0) + 1, ?4, ",
+                assisted_sql!("?2", "?3", "?5"),
+                ", ?5 FROM item_attempt WHERE assignment_item_id=?2 AND student_id=?3"
+            ))
             .bind(new_id())
             .bind(&item.id)
             .bind(&d.assignment.row.student_id)
@@ -881,6 +907,149 @@ pub(crate) mod tests {
                 ("4.3.3", 1, "unchecked", false),
                 ("4.3.3", 2, "unchecked", false),
             ]
+        );
+    }
+
+    /// A hint the hint tutor showed `student` for problem `label` of the fixture's assignment at
+    /// `at` (each in its own session, as the tutor keeps them).
+    async fn hint(pool: &Pool, fx: &Fx, student: &str, label: &str, at: &str) {
+        let session = new_id();
+        sqlx::query(
+            "INSERT INTO tutor_session (id, student_id, assignment_id, feature_key, started_at) VALUES (?,?,?,'hint_tutor',?)",
+        )
+        .bind(&session)
+        .bind(student)
+        .bind(&fx.assignment.row.id)
+        .bind(at)
+        .execute(pool)
+        .await
+        .unwrap();
+        sqlx::query(
+            "INSERT INTO tutor_hint (id, session_id, student_id, assignment_id, problem_label, assignment_item_id, at)
+             VALUES (?,?,?,?,?,?,?)",
+        )
+        .bind(new_id())
+        .bind(&session)
+        .bind(student)
+        .bind(&fx.assignment.row.id)
+        .bind(label)
+        .bind(item(fx, label))
+        .bind(at)
+        .execute(pool)
+        .await
+        .unwrap();
+    }
+
+    /// (label, attempt, assisted) for Eli.
+    async fn assisted_rows(pool: &Pool, fx: &Fx) -> Vec<(String, i64, bool)> {
+        sqlx::query_as(
+            "SELECT i.label, a.attempt_no, a.assisted FROM item_attempt a JOIN assignment_item i ON i.id=a.assignment_item_id
+             WHERE a.student_id=? ORDER BY i.label, a.attempt_no",
+        )
+        .bind(&fx.w.eli)
+        .fetch_all(pool)
+        .await
+        .unwrap()
+    }
+
+    fn ago(minutes: i64) -> String {
+        crate::time::format_iso(crate::time::now_utc() - chrono::Duration::minutes(minutes))
+    }
+
+    fn key_entries(entries: &[(&str, &str)]) -> Vec<keys::KeyEntry> {
+        entries
+            .iter()
+            .map(|(l, a)| keys::KeyEntry {
+                problem_label: (*l).into(),
+                answer: (*a).into(),
+                require_lowest_terms: false,
+            })
+            .collect()
+    }
+
+    /// S354: an attempt is assisted when a hint for that problem was shown to that student before
+    /// it; a problem without hints, or with only a sibling's hint, is not.
+    #[tokio::test]
+    async fn attempt_after_a_hint_is_assisted() {
+        let pool = open_in_memory().await.unwrap();
+        let fx = fixture(&pool, "auto").await;
+        keys::set(&pool, &fx.w.actor, &fx.textbook, &key_entries(&[("4.3.1", "1/2"), ("4.3.2", "12")])).await.unwrap();
+        hint(&pool, &fx, &fx.w.eli, "4.3.1", &ago(10)).await;
+        hint(&pool, &fx, &fx.w.june, "4.3.2", &ago(10)).await;
+        let d = answer(&pool, &fx, ["1/2", "12", "7"]).await;
+        submit(&pool, &fx.eli, &d.submission.id).await.unwrap();
+        assert_eq!(
+            assisted_rows(&pool, &fx).await,
+            [("4.3.1".into(), 1, true), ("4.3.2".into(), 1, false), ("4.3.3".into(), 1, false)]
+        );
+    }
+
+    /// Eli's attempts so far are moved an hour back (as if turned in then).
+    async fn turned_in_an_hour_ago(pool: &Pool, fx: &Fx) {
+        sqlx::query("UPDATE item_attempt SET at=? WHERE student_id=?")
+            .bind(ago(60))
+            .bind(&fx.w.eli)
+            .execute(pool)
+            .await
+            .unwrap();
+    }
+
+    /// S354: a hint shown after an attempt doesn't make that attempt assisted, only a later one;
+    /// recording a paper answer for attempt 1 ignores a hint made after the turn-in.
+    #[tokio::test]
+    async fn hint_after_the_attempt_does_not_count() {
+        let pool = open_in_memory().await.unwrap();
+        let fx = fixture(&pool, "auto").await;
+        keys::set(&pool, &fx.w.actor, &fx.textbook, &key_entries(&[("4.3.1", "1/2"), ("4.3.2", "12"), ("4.3.3", "5")]))
+            .await
+            .unwrap();
+        // Turned in an hour ago (4.3.1 left blank, on paper); hints for 4.3.1 and 4.3.2 came after.
+        let d = answer(&pool, &fx, ["", "13", "4"]).await;
+        let id = d.submission.id.clone();
+        submit(&pool, &fx.eli, &id).await.unwrap();
+        turned_in_an_hour_ago(&pool, &fx).await;
+        hint(&pool, &fx, &fx.w.eli, "4.3.1", &ago(30)).await;
+        hint(&pool, &fx, &fx.w.eli, "4.3.2", &ago(30)).await;
+        record_answers(&pool, &fx.w.actor, &id, &[rec(&fx, "4.3.1", "1/2")]).await.unwrap();
+        assert_eq!(
+            assisted_rows(&pool, &fx).await,
+            [("4.3.1".into(), 1, false), ("4.3.2".into(), 1, false), ("4.3.3".into(), 1, false)]
+        );
+        // Returned and done again now: the second attempts after those hints are assisted.
+        return_for_revision(&pool, &fx.w.actor, &id, "Try 4.3.2 again").await.unwrap();
+        answer(&pool, &fx, ["1/2", "12", "5"]).await;
+        submit(&pool, &fx.eli, &id).await.unwrap();
+        assert_eq!(
+            assisted_rows(&pool, &fx).await,
+            [
+                ("4.3.1".into(), 1, false),
+                ("4.3.1".into(), 2, true),
+                ("4.3.2".into(), 1, false),
+                ("4.3.2".into(), 2, true),
+                ("4.3.3".into(), 1, false),
+                ("4.3.3".into(), 2, false),
+            ]
+        );
+    }
+
+    /// S354: recording a paper answer for attempt 1 counts a hint shown before the turn-in.
+    #[tokio::test]
+    async fn recorded_paper_answer_counts_an_earlier_hint() {
+        let pool = open_in_memory().await.unwrap();
+        let fx = fixture(&pool, "auto").await;
+        keys::set(&pool, &fx.w.actor, &fx.textbook, &key_entries(&[("4.3.1", "1/2"), ("4.3.2", "12")])).await.unwrap();
+        let d = answer(&pool, &fx, ["", "", "4"]).await;
+        submit(&pool, &fx.eli, &d.submission.id).await.unwrap();
+        turned_in_an_hour_ago(&pool, &fx).await;
+        // A hint dated before the turn-in, and one after.
+        hint(&pool, &fx, &fx.w.eli, "4.3.1", &ago(90)).await;
+        hint(&pool, &fx, &fx.w.eli, "4.3.2", &ago(30)).await;
+        record_answers(&pool, &fx.w.actor, &d.submission.id, &[rec(&fx, "4.3.1", "1/2"), rec(&fx, "4.3.2", "12")])
+            .await
+            .unwrap();
+        assert_eq!(
+            assisted_rows(&pool, &fx).await,
+            [("4.3.1".into(), 1, true), ("4.3.2".into(), 1, false), ("4.3.3".into(), 1, false)]
         );
     }
 

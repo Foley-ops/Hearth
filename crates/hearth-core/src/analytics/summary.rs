@@ -8,6 +8,7 @@ use serde_json::{Value, json};
 
 use super::lifecycle::{self, FlagList};
 use super::{Range, external, grades, habits, reading, textbooks};
+use crate::ai::policy;
 use crate::auth::Actor;
 use crate::db::Pool;
 use crate::{CoreError, CoreResult, household, terms, time};
@@ -59,7 +60,8 @@ pub struct Summary {
     pub d1: Vec<habits::Adherence>,
     pub d2: Vec<habits::TimeOnTask>,
     pub e1: Vec<external::Line>,
-    /// Whether any problem was ever done with the hint tutor (C3 shows only then).
+    /// Whether the hint tutor is on for the student, or any problem was done with it (C3 shows
+    /// only then).
     pub tutor_used: bool,
 }
 
@@ -132,7 +134,10 @@ pub async fn summary(
 
     let (items, tries) = grades::load(pool, student_id, tz).await?;
     let in_range: Vec<grades::GradedItem> = items.iter().filter(|i| i.on >= from && i.on <= to).cloned().collect();
-    let mut ids: Vec<String> = in_range.iter().map(|i| i.course_id.clone()).collect();
+    // A course with first tries but no grade in range (wrong answers wait for the guardian) still
+    // gets its C3, as the flags do (`lifecycle::refresh`).
+    let mut ids: Vec<String> =
+        in_range.iter().map(|i| i.course_id.clone()).chain(tries.iter().map(|t| t.course_id.clone())).collect();
     ids.sort();
     ids.dedup();
     let c3 = grades::assisted(&tries);
@@ -150,6 +155,9 @@ pub async fn summary(
 
     let occs = habits::load(pool, &actor.household_id, student_id, from, to, tz, now).await?;
     let e1 = external::lines(&external::load(pool, student_id).await?);
+    // C3 shows once the guardian turns the hint tutor on, before the first hinted problem.
+    let tutor_used =
+        tries.iter().any(|t| t.assisted) || policy::student_enabled(pool, student_id, "hint_tutor").await?;
     Ok(Summary {
         flags,
         a1,
@@ -160,7 +168,7 @@ pub async fn summary(
         d1: habits::adherence(&occs, from, to),
         d2: habits::time_on_task(&occs, from, to),
         e1,
-        tutor_used: tries.iter().any(|t| t.assisted),
+        tutor_used,
         scope,
     })
 }
