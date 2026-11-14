@@ -1031,7 +1031,18 @@
     "peerOnly": "Peer-reviewed only",
     "categories": "Research categories",
     "noStudies": "No studies loaded in this category yet. Category curation is part of the research pack roadmap.",
-    "explainAI": "Explain (AI)"
+    "explainAI": "Explain (AI)",
+    "findTitle": "Find materials with AI",
+    "findHint": "Hearth searches the library by topic, grade and budget; the AI picks the best fits and says why. The list waits in your drafts inbox.",
+    "findTopic": "Topic",
+    "findTopicPlaceholder": "Fractions, math placement",
+    "findGrade": "Grade",
+    "findGradeHint": "Optional, like 5, K or high school",
+    "findBudget": "Budget",
+    "budget_free": "Free",
+    "budget_low": "Low cost",
+    "budget_any": "Any",
+    "findAI": "Find materials (AI)"
   },
   "plugins": {
     "eyebrow": "Plugins",

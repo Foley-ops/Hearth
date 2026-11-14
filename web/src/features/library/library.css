@@ -186,3 +186,14 @@
   font-size: 14px;
   line-height: 1.5;
 }
+.resource-finder {
+  margin-bottom: 16px;
+}
+.resource-finder-form {
+  align-items: flex-start;
+  gap: 12px;
+}
+.resource-finder-form .field {
+  flex: 1;
+  min-width: 180px;
+}

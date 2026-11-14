@@ -78,6 +78,7 @@ pub mod project_plan;
 pub mod records;
 pub mod report_comments;
 pub mod research_explainer;
+pub mod resource_finder;
 pub mod rubric;
 pub mod run;
 pub mod spaced_review;
@@ -343,6 +344,7 @@ pub static CATALOG: &[&'static dyn AiFeature] = &[
     &ask_hearth::AskHearth,                   // S340
     &compliance_qa::ComplianceQa,             // S341
     &research_explainer::ResearchExplainer,   // S341
+    &resource_finder::ResourceFinder,         // S342
 ];
 
 #[cfg(test)]

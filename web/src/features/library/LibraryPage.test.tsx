@@ -75,3 +75,50 @@ test('materials: subject chips and search filter the cards; dead links are not s
     }),
   );
 });
+
+test('find materials (AI): hidden when off; needs a topic; a click sends topic, grade and budget', async () => {
+  const off = signedInGuardian({
+    'library.resources': resources,
+    'ai.features': { features: [], inbox: true },
+  });
+  const view = renderRoutes(routes, '/library');
+  expect(await screen.findByRole('heading', { name: 'Khan Academy' })).toBeInTheDocument();
+  await waitFor(() => expect(off.some((c) => c.command === 'ai.features')).toBe(true));
+  expect(screen.queryByRole('heading', { name: 'Find materials with AI' })).toBeNull();
+  expect(screen.queryByLabelText('Topic')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Find materials (AI)' })).toBeNull();
+  expect(screen.getAllByRole('article')).toHaveLength(3);
+  view.unmount();
+
+  const calls = signedInGuardian({
+    'library.resources': resources,
+    'ai.features': { features: [{ key: 'resource_finder', label: 'Resource finder' }], inbox: true },
+    'ai.run': { runId: 'run1' },
+    'ai.run.poll': {
+      seq: 1,
+      done: true,
+      result: { draftIds: ['d1'], summary: 'Materials for fractions', status: 'pending' },
+      error: null,
+    },
+  });
+  const { container } = renderRoutes(routes, '/library');
+  const find = await screen.findByRole('button', { name: 'Find materials (AI)' });
+  expect(find).toBeDisabled();
+  expect(screen.getByLabelText('Topic')).toHaveAccessibleDescription(/Don't include health or learning details/);
+  fireEvent.change(screen.getByLabelText('Topic'), { target: { value: ' f ' } });
+  expect(find).toBeDisabled();
+  fireEvent.change(screen.getByLabelText('Topic'), { target: { value: ' fractions ' } });
+  fireEvent.change(screen.getByLabelText('Grade'), { target: { value: '5' } });
+  fireEvent.change(screen.getByLabelText('Budget'), { target: { value: 'free' } });
+  expect(find).toBeEnabled();
+  fireEvent.click(find);
+  await waitFor(() =>
+    expect(calls).toContainEqual({
+      command: 'ai.run',
+      payload: { feature: 'resource_finder', input: { topic: 'fractions', grade: '5', budget: 'free' } },
+    }),
+  );
+  expect(await screen.findByText(/Draft ready: Materials for fractions/)).toBeInTheDocument();
+  expect(screen.getAllByRole('article')).toHaveLength(3);
+  expect(await axeViolations(container)).toEqual([]);
+});

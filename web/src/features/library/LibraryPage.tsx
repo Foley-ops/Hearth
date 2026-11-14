@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { useSearchParams } from 'react-router';
+import { useAiFeatures } from '../../api/ai';
 import { useCommand, useMutationCommand } from '../../api/hooks';
-import { Button, Dialog, SelectField } from '../../components';
+import { Button, Card, Dialog, Field, SelectField } from '../../components';
+import { AiAction } from '../../components/ai/AiAction';
 import { t } from '../../i18n';
 import type { Course } from '../gradebook/types';
 import { ResearchTab } from './ResearchTab';
@@ -57,6 +59,58 @@ function AddToCourse({ r, onClose }: { r: ResourceView; onClose: () => void }) {
         ))}
       </SelectField>
     </Dialog>
+  );
+}
+
+const BUDGETS = ['any', 'free', 'low'] as const;
+
+/** "Find materials (AI)" (S342): Hearth searches the library by topic, grade and budget in code;
+ * the AI picks the best fits among those and says why, and the list waits in the drafts inbox.
+ * Renders nothing unless the resource finder is on; the filters below are unchanged. */
+function ResourceFinder() {
+  const { isOn } = useAiFeatures();
+  const [topic, setTopic] = useState('');
+  const [grade, setGrade] = useState('');
+  const [budget, setBudget] = useState<(typeof BUDGETS)[number]>('any');
+  if (!isOn('resource_finder')) return null;
+  return (
+    <Card title={t('library.findTitle')} className="resource-finder">
+      <p className="small muted">{t('library.findHint')}</p>
+      <div className="row wrap resource-finder-form">
+        <Field
+          label={t('library.findTopic')}
+          hint={t('ai.noPrivateDetails')}
+          placeholder={t('library.findTopicPlaceholder')}
+          value={topic}
+          maxLength={120}
+          onChange={(e) => setTopic(e.target.value)}
+        />
+        <Field
+          label={t('library.findGrade')}
+          hint={t('library.findGradeHint')}
+          value={grade}
+          maxLength={20}
+          onChange={(e) => setGrade(e.target.value)}
+        />
+        <SelectField
+          label={t('library.findBudget')}
+          value={budget}
+          onChange={(e) => setBudget(e.target.value as (typeof BUDGETS)[number])}
+        >
+          {BUDGETS.map((b) => (
+            <option key={b} value={b}>
+              {t(`library.budget_${b}`)}
+            </option>
+          ))}
+        </SelectField>
+      </div>
+      <AiAction
+        feature="resource_finder"
+        input={{ topic: topic.trim(), grade: grade.trim(), budget }}
+        label={t('library.findAI')}
+        disabled={topic.trim().length < 2}
+      />
+    </Card>
   );
 }
 
@@ -168,6 +222,7 @@ export function LibraryPage() {
               ))}
             </div>
           </div>
+          <ResourceFinder />
           <Materials query={query} subject={subject} />
         </>
       ) : (

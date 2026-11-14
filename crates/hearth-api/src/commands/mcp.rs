@@ -623,12 +623,12 @@ struct StudyOut {
     doi: Option<String>,
 }
 
-fn json_list(s: &str) -> Vec<String> {
+pub(crate) fn json_list(s: &str) -> Vec<String> {
     serde_json::from_str(s).unwrap_or_default()
 }
 
 /// Case-insensitive: `needle` (already lower-case) in any of `hay`.
-fn any_contains<'a>(needle: &str, hay: impl IntoIterator<Item = &'a str>) -> bool {
+pub(crate) fn any_contains<'a>(needle: &str, hay: impl IntoIterator<Item = &'a str>) -> bool {
     hay.into_iter().any(|h| h.to_lowercase().contains(needle))
 }
 
@@ -663,7 +663,7 @@ fn grade_covers(label: &str, g: u8) -> bool {
 
 /// A resource matches a grade filter when one of its grade labels covers that grade; a filter that
 /// is not a grade level ("preschool") is matched as text.
-fn grade_matches<'a>(filter: &str, labels: impl IntoIterator<Item = &'a str>) -> bool {
+pub(crate) fn grade_matches<'a>(filter: &str, labels: impl IntoIterator<Item = &'a str>) -> bool {
     match grade_number(filter) {
         Some(g) => labels.into_iter().any(|l| grade_covers(l, g)),
         None => any_contains(filter, labels),

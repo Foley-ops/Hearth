@@ -70,6 +70,7 @@ pub const BUILTIN: &[(&str, &str)] = &[
     ("ask_hearth.md", include_str!("../../../../packs/ai/prompts/ask_hearth.md")),
     ("compliance_qa.md", include_str!("../../../../packs/ai/prompts/compliance_qa.md")),
     ("research_explainer.md", include_str!("../../../../packs/ai/prompts/research_explainer.md")),
+    ("resource_finder.md", include_str!("../../../../packs/ai/prompts/resource_finder.md")),
 ];
 /// Their schemas: (path under `packs/ai/prompts`, text).
 pub const SCHEMAS: &[(&str, &str)] = &[
@@ -236,6 +237,14 @@ pub const SCHEMAS: &[(&str, &str)] = &[
     (
         "schemas/research_explainer.output.json",
         include_str!("../../../../packs/ai/prompts/schemas/research_explainer.output.json"),
+    ),
+    (
+        "schemas/resource_finder.input.json",
+        include_str!("../../../../packs/ai/prompts/schemas/resource_finder.input.json"),
+    ),
+    (
+        "schemas/resource_finder.output.json",
+        include_str!("../../../../packs/ai/prompts/schemas/resource_finder.output.json"),
     ),
 ];
 
