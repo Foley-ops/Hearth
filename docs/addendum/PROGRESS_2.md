@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, answer IDEA.md questions 1–10 and IDEA_ADDENDUM.md questions 11–15.
 
-**Current step:** S348
+**Current step:** S349
 
 ## Starting point (S233)
 
@@ -323,7 +323,7 @@ New deferrals this plan will need (logged when their steps run): the maintainers
 
 - [x] S346 · Speech-to-text service — 177f091
 - [x] S347 · Text-to-speech service — ea89608
-- [ ] S348 · Narration transcription and voice logging
+- [x] S348 · Narration transcription and voice logging — eee1d82
 - [ ] S349 · Tutor session model
 - [ ] S350 · Hint tutor
 - [ ] S351 · Writing coach
@@ -577,6 +577,9 @@ A review workflow checked Phase 24 (guardian AI features, S316–S344, plus the 
 - S346: `settings::set_feature` now stores no cloud allowance for an `ENGINE_ONLY` key (speech.md correction 5). `ENGINE_ONLY` stays empty until S347, so no test covers this rule yet. S347 can add one with `read_aloud`.
 - S346: `HttpSource` (speech model downloads) follows redirects, because Hugging Face's `resolve` URLs redirect to its CDN. It does so over HTTPS only. Until a maintainer pins the catalog's SHA-256s (DEFERRED), the files are checked by ggml magic and size only.
 - S348: "Tell what happened" recordings (YoungToday, `reading_entry` attachments) have no player on the guardian side, so "A grown-up will listen later" has nowhere to listen. The server accepts them for narration transcription (test N3), but no screen offers "Transcribe (AI)" for them. A small player with "Transcribe (AI)" on the Books → Reading entry row is a candidate drift fix for gate 25 (speech.md §8).
+- S349: Settings → AI lists no student helper in the Features tab (ADR-149, D4), so a household switch for a helper that is off (set through `ai.feature.set`, or turned off before the first student switch-on) can't be turned back on from any screen: the student's switch never changes an existing household row. The Students tab shows "Turned off for the whole household, so it stays off." on such a row and offers nothing else. A later step could add a "Turn on for the household" button there (a local-only `ai.feature.set`), or let the first switch-on of a student turn an off household row back on.
+- S349: The guardian's off-switches for helpers (`tutor.setOff`, a course or an assignment) have no screen until S353's Conversations page ("Where helpers are off"); the assignment builder and the gradebook don't offer them.
+- S349: The Students tab's "Read conversations (n)" link goes to `/settings/ai/conversations`, which S353 builds; until then it lands on "Page not found". It shows only once a student has a conversation, which needs S350's hint tutor, so the gap is S350 to S353 (the release tag comes after S358).
 - S348: The pseudonymizer masks the test Kit co-teacher's display name "Co" inside "Co-op" (the category label reaches the model as "Teacher B-op"), because a hyphen is a word boundary. Harmless (the label is only context and is restored in answers), and it comes from the Kit's two-letter name, but a short adult display name would do the same in a real household. A later step could skip names under three letters inside hyphenated words.
 - S348: `ai_features::run::finish` gives every draft of a group the first draft's `data.title` (or the feature label) as `meta.summary` when the mapper sets none. Voice logging sets its summary on every draft itself; a later step could make `finish` use the first draft's own `meta.summary` for the group.
 

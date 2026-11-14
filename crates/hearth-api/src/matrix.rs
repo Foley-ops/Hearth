@@ -289,6 +289,20 @@ pub const ROWS: &[Row] = &[
     ("ai.student.set", r#"{"studentId":"$ELI","key":"hint_tutor","enabled":false}"#, [A, D, D, D]),
     ("ai.privateTerms.set", r#"{"terms":[]}"#, [A, D, D, D]),
     ("ai.student.setInterests", r#"{"studentId":"$ELI","interests":["horses"]}"#, [A, D, D, D]),
+    // Student helpers (S349, ADR-149): students only, own work; the guardian reads conversations,
+    // co-teachers never; never MCP. A helper that is off is Unavailable (allowed), so a scope bug
+    // still shows in the own-student column.
+    ("tutor.status", r#"{"assignmentId":"$ELI_ASSIGNMENT"}"#, [D, D, A, D]),
+    (
+        "tutor.ask",
+        r#"{"assignmentId":"$ELI_ASSIGNMENT","feature":"hint_tutor","itemId":"$ELI_ITEM1","message":"help"}"#,
+        [D, D, A, D],
+    ),
+    ("tutor.end", r#"{"sessionId":"$ELI_TUTOR"}"#, [D, D, A, D]),
+    ("tutor.session", r#"{"id":"$ELI_TUTOR"}"#, [A, D, A, D]),
+    ("tutor.sessions", r#"{"studentId":"$ELI"}"#, [A, D, D, D]),
+    ("tutor.setOff", r#"{"targetType":"assignment","targetId":"$ELI_ASSIGNMENT","off":false}"#, [A, D, D, D]),
+    ("tutor.offList", "{}", [A, D, D, D]),
     // Speech engines on this Hearth (S346): guardians only.
     ("speech.status", "{}", [A, D, D, D]),
     ("speech.configure", r#"{"sttModel":null}"#, [A, D, D, D]),
@@ -377,6 +391,8 @@ pub const ROWS: &[Row] = &[
 
 pub fn fill(k: &Kit, s: &str) -> Value {
     let s = s.replace("$ELI_BLOCK", &k.eli_block).replace("$JUNE_BLOCK", &k.june_block);
+    let s =
+        s.replace("$ELI_TUTOR", &k.eli_tutor).replace("$JUNE_TUTOR", &k.june_tutor).replace("$ELI_ITEM1", &k.eli_item1);
     let s = s
         .replace("$COURSE", &k.course)
         .replace("$UNIT", &k.unit)

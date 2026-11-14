@@ -1778,7 +1778,15 @@
     "features": {
       "dataNeverLeaves": "Recordings and text stay on this Hearth",
       "dataSaid": "What you said, as text (recordings stay here)"
-    }
+    },
+    "tutorNote": "Tutor limit {minutes} minutes a day, {hints} hints per problem. You can read every conversation.",
+    "youngerNote": "Younger-student mode: voice and read-aloud only.",
+    "changeLimits": "Change limits",
+    "dailyMinutesFor": "Minutes a day for {helper} ({name})",
+    "hintsFor": "Hints per problem for {name}",
+    "householdOff": "Turned off for the whole household, so it stays off.",
+    "readConversations": "Read conversations ({n})",
+    "readConversationsBlocked": "Read conversations ({n}, {blocked} blocked)"
   },
   "drafts": {
     "title": "Drafts inbox",
@@ -1932,7 +1940,14 @@
     "audio": "{seconds} s of audio",
     "audioColumn": "Audio (s)",
     "outcome_denied_no_speech": "Refused: speech isn't set up",
-    "outcome_speech_failed": "Failed: speech engine"
+    "outcome_speech_failed": "Failed: speech engine",
+    "outcome_denied_younger": "Refused: younger-student mode",
+    "outcome_denied_helper_off": "Refused: helpers off for this work",
+    "outcome_denied_assessment": "Refused: a test or an assessment",
+    "outcome_denied_turned_in": "Refused: work already turned in",
+    "outcome_denied_wrong_kind": "Refused: the helper doesn't fit this work",
+    "outcome_denied_daily_minutes": "Refused: daily time used",
+    "outcome_denied_not_available": "Refused: helper not set up"
   },
   "ai": {
     "working": "Writing a draft…",

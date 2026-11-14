@@ -97,6 +97,9 @@ fn a_markers(k: &Kit) -> Vec<String> {
         k.eli_attempt.clone(),
         k.eli_block.clone(),
         k.june_block.clone(),
+        k.eli_item1.clone(),
+        k.eli_tutor.clone(),
+        k.june_tutor.clone(),
     ];
     v.extend(["\"Eli\"", "\"June\"", "Demo Homeschool"].map(String::from));
     v
@@ -115,6 +118,8 @@ pub async fn run() -> Vec<String> {
             let b = other_household(&k).await;
             let actor = if who == "B guardian" { b.guardian.clone() } else { b.student.clone() };
             let markers = a_markers(&k);
+            // The ids (every marker but the three names at the end) mark A's rows.
+            let ids = markers.len() - 3;
             let before = dump(&k.app.pool).await;
             let out = k.as_actor(&actor, cmd, fill(&k, payload)).await;
             if let Ok(v) = &out {
@@ -135,7 +140,7 @@ pub async fn run() -> Vec<String> {
             }
             let after = dump(&k.app.pool).await;
             for gone in before.difference(&after) {
-                let a_row = markers.iter().take(17).any(|m| gone.contains(m.as_str()));
+                let a_row = markers.iter().take(ids).any(|m| gone.contains(m.as_str()));
                 if a_row && !gone.contains(&b.household_id) {
                     bad.push(format!("{cmd} as {who} changed or deleted A's row {}", &gone[..gone.len().min(120)]));
                     break;

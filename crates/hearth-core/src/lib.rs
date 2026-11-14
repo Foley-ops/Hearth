@@ -42,6 +42,7 @@ pub mod templates;
 pub mod terms;
 pub mod time;
 pub mod today;
+pub mod tutor;
 
 #[cfg(any(test, feature = "testkit"))]
 #[allow(dead_code)]

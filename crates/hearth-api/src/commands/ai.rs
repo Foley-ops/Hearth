@@ -202,12 +202,20 @@ struct StudentReq {
     enabled: bool,
     #[serde(default)]
     daily_minutes: Option<i64>,
+    /// The hint tutor only (S349).
+    #[serde(default)]
+    hints_per_problem: Option<i64>,
 }
 
 async fn student_set(ctx: Ctx, v: Value) -> CoreResult<Value> {
     let actor = ctx.actor()?.clone();
     let r: StudentReq = parse(v)?;
-    settings::set_student(ctx.pool(), &actor, &r.student_id, &r.key, r.enabled, r.daily_minutes).await?;
+    let h = settings::StudentHelper {
+        enabled: r.enabled,
+        daily_minutes: r.daily_minutes,
+        hints_per_problem: r.hints_per_problem,
+    };
+    settings::set_student(ctx.pool(), &actor, &r.student_id, &r.key, &h).await?;
     ok(json!({ "ok": true }))
 }
 

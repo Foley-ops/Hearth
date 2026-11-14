@@ -50,6 +50,9 @@ const COUNTABLE: &[&str] = &[
     "textbook",
     "structure_node",
     "term",
+    "tutor_session",
+    "tutor_hint",
+    "tutor_off",
 ];
 
 /// `fixtures/speech`: the spoken WAVs and what each says (`FakeStt::from_fixtures`).

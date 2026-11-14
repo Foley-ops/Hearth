@@ -384,3 +384,56 @@ async fn m0040_rubric() {
         .bind(NOW).bind(NOW).execute(&pool).await.unwrap();
     sqlx::query("UPDATE assignment SET rubric_id='r' WHERE id='a'").execute(&pool).await.unwrap();
 }
+
+/// S349: helper sessions. One open session per student, work, helper and day (portal-level ones,
+/// with no assignment, too); ended ones don't count. A hint outlives an edited assignment's item.
+#[tokio::test]
+async fn m0042_tutor() {
+    let pool = assert_tables(&["tutor_hint", "tutor_off"]).await;
+    household(&pool).await;
+    sqlx::query("INSERT INTO course (id,household_id,title,grading_scheme,created_at,updated_at) VALUES ('c','h','C','points',?,?)")
+        .bind(NOW).bind(NOW).execute(&pool).await.unwrap();
+    sqlx::query("INSERT INTO student (id,household_id,display_name,birthdate,color,created_at,updated_at) VALUES ('s','h','S','2016-01-01','blue',?,?)")
+        .bind(NOW).bind(NOW).execute(&pool).await.unwrap();
+    sqlx::query("INSERT INTO assignment (id,course_id,student_id,title,steps_json,answer_mode,grading_mode,created_at,updated_at) VALUES ('a','c','s','A','[]','answer','parent',?,?)")
+        .bind(NOW).bind(NOW).execute(&pool).await.unwrap();
+    sqlx::query(
+        "INSERT INTO assignment_item (id,assignment_id,position,label,answer_mode) VALUES ('i','a',1,'1.1','answer')",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let open = |id: &'static str, assignment: Option<&'static str>, ended: Option<&'static str>| {
+        let pool = pool.clone();
+        async move {
+            sqlx::query("INSERT INTO tutor_session (id,student_id,assignment_id,feature_key,started_at,on_date,ended_at) VALUES (?,'s',?,'hint_tutor',?,'2026-11-12',?)")
+                .bind(id).bind(assignment).bind(NOW).bind(ended).execute(&pool).await
+        }
+    };
+    open("t1", Some("a"), None).await.unwrap();
+    assert!(open("t2", Some("a"), None).await.is_err(), "one open session a day");
+    open("t3", Some("a"), Some(NOW)).await.unwrap();
+    open("w1", None, None).await.unwrap();
+    assert!(open("w2", None, None).await.is_err(), "the portal-level session too");
+    let (blocked, held, active): (i64, String, i64) =
+        sqlx::query_as("SELECT blocked, withheld_json, active_seconds FROM tutor_session WHERE id='t1'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!((blocked, held.as_str(), active), (0, "[]", 0));
+    sqlx::query("INSERT INTO tutor_hint (id,session_id,student_id,assignment_id,problem_label,assignment_item_id,at) VALUES ('h1','t1','s','a','1.1','i',?)")
+        .bind(NOW).execute(&pool).await.unwrap();
+    sqlx::query("DELETE FROM assignment_item WHERE id='i'").execute(&pool).await.unwrap();
+    let item: Option<String> =
+        sqlx::query_scalar("SELECT assignment_item_id FROM tutor_hint WHERE id='h1'").fetch_one(&pool).await.unwrap();
+    assert_eq!(item, None, "the hint stays, counted by its label");
+    let bad =
+        sqlx::query("INSERT INTO tutor_off (household_id,target_type,target_id,created_at) VALUES ('h','unit','u',?)")
+            .bind(NOW)
+            .execute(&pool)
+            .await;
+    assert!(bad.is_err(), "a course or an assignment");
+    let hints: Option<i64> =
+        sqlx::query_scalar("SELECT hints_per_problem FROM ai_student_setting").fetch_optional(&pool).await.unwrap();
+    assert_eq!(hints, None);
+}

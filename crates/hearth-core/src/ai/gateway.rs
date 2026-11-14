@@ -247,6 +247,11 @@ impl Gateway {
         }
     }
 
+    /// A hosted server: the policy sends no student work to a cloud model (§6).
+    pub fn hosted(&self) -> bool {
+        self.hosted
+    }
+
     /// Open providers with another factory (tests use mocks).
     pub fn set_factory(&self, f: Arc<dyn ProviderFactory>) {
         *self.factory.write().expect("factory") = f;

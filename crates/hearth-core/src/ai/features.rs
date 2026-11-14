@@ -160,6 +160,12 @@ pub const SPEAKS: &[&str] = &["read_aloud", "word_help"];
 /// narration_transcription, S352 dictation, S355 voice_typing).
 pub const ENGINE_ONLY: &[&str] = &["read_aloud", "narration_transcription"];
 
+/// Every student helper (§5.7), in the order Settings → AI lists them (the mockup's, the quiz last).
+pub const STUDENT_HELPERS: &[&str] = &["hint_tutor", "writing_coach", "word_help", "dictation", "practice_quiz"];
+/// The only helpers a student in younger-student mode may have: voice and read-aloud (the mockup's
+/// "voice and read-aloud only"). An allow-list, so a helper added later is refused by default.
+pub const YOUNG_HELPERS: &[&str] = &["word_help", "dictation"];
+
 /// A feature is shipped when its template ships or it needs no chat model. The one "shipped" rule:
 /// Settings → AI offers a feature, and lets it be turned on, only then.
 pub fn shipped(lib: &PromptLibrary, key: &str) -> bool {
@@ -320,6 +326,20 @@ mod tests {
         assert_eq!((n.class, n.tier, n.cacheable), (D2, Small, false));
         let v = lookup("voice_logging").unwrap();
         assert_eq!((v.class, v.tier, v.cacheable, v.audience), (D1, Small, false, Audience::Adult));
+    }
+
+    /// S349: the student helper lists name exactly the student features, and younger-student mode
+    /// allows only voice and read-aloud.
+    #[test]
+    fn student_helper_lists() {
+        let mut student: Vec<&str> =
+            FEATURES.iter().filter(|s| s.audience == Audience::Student).map(|s| s.key).collect();
+        let mut listed = STUDENT_HELPERS.to_vec();
+        student.sort();
+        listed.sort();
+        assert_eq!(student, listed);
+        assert!(YOUNG_HELPERS.iter().all(|k| STUDENT_HELPERS.contains(k)));
+        assert!(!YOUNG_HELPERS.contains(&"hint_tutor") && !YOUNG_HELPERS.contains(&"practice_quiz"));
     }
 
     #[test]

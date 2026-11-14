@@ -28,7 +28,10 @@ CREATE INDEX schedule_block_source_pack ON schedule_block(source_pack_id);
 CREATE INDEX structure_event_by_student ON structure_event(student_id, at);
 CREATE INDEX study_source_pack ON study(source_pack_id);
 CREATE INDEX transcript_entry_student ON transcript_entry(student_id, school_year);
+CREATE INDEX tutor_hint_by_problem ON tutor_hint(student_id, assignment_id, problem_label, at);
 CREATE INDEX tutor_session_by_student ON tutor_session(student_id, started_at);
+CREATE UNIQUE INDEX tutor_session_open ON tutor_session(student_id, COALESCE(assignment_id, ''), feature_key, on_date)
+  WHERE ended_at IS NULL;
 CREATE TABLE ai_cache (input_hash TEXT NOT NULL, household_id TEXT NOT NULL REFERENCES household(id),
   feature_key TEXT NOT NULL, output_json TEXT NOT NULL, created_at TEXT NOT NULL,
   PRIMARY KEY (household_id, input_hash));
@@ -50,7 +53,7 @@ CREATE TABLE ai_provider (id TEXT PRIMARY KEY, household_id TEXT NOT NULL REFERE
   kind TEXT NOT NULL CHECK (kind IN ('openai_compat','anthropic')),
   label TEXT NOT NULL, base_url TEXT NOT NULL, is_local INTEGER NOT NULL, secret_ref TEXT, created_at TEXT NOT NULL, monthly_budget_cents INTEGER);
 CREATE TABLE ai_student_setting (student_id TEXT NOT NULL REFERENCES student(id), feature_key TEXT NOT NULL,
-  enabled INTEGER NOT NULL DEFAULT 0, daily_minutes INTEGER, PRIMARY KEY (student_id, feature_key));
+  enabled INTEGER NOT NULL DEFAULT 0, daily_minutes INTEGER, hints_per_problem INTEGER, PRIMARY KEY (student_id, feature_key));
 CREATE TABLE answer_key (id TEXT PRIMARY KEY, household_id TEXT NOT NULL REFERENCES household(id),
   textbook_id TEXT NOT NULL, problem_label TEXT NOT NULL, answer TEXT NOT NULL,
   require_lowest_terms INTEGER NOT NULL DEFAULT 0, UNIQUE (textbook_id, problem_label));
@@ -302,9 +305,16 @@ CREATE TABLE transcript_entry (id TEXT PRIMARY KEY, household_id TEXT NOT NULL R
   school_year TEXT NOT NULL, grade_label TEXT, title TEXT NOT NULL, final_grade TEXT NOT NULL DEFAULT '',
   credits REAL NOT NULL DEFAULT 0 CHECK (credits >= 0), notes TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL, UNIQUE (student_id, course_id, school_year));
+CREATE TABLE tutor_hint (id TEXT PRIMARY KEY, session_id TEXT NOT NULL REFERENCES tutor_session(id) ON DELETE CASCADE,
+  student_id TEXT NOT NULL REFERENCES student(id), assignment_id TEXT NOT NULL, problem_label TEXT NOT NULL,
+  assignment_item_id TEXT REFERENCES assignment_item(id) ON DELETE SET NULL,
+  at TEXT NOT NULL, replaced INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE tutor_off (household_id TEXT NOT NULL REFERENCES household(id),
+  target_type TEXT NOT NULL CHECK (target_type IN ('course','assignment')), target_id TEXT NOT NULL,
+  created_at TEXT NOT NULL, PRIMARY KEY (target_type, target_id));
 CREATE TABLE tutor_session (id TEXT PRIMARY KEY, student_id TEXT NOT NULL REFERENCES student(id), assignment_id TEXT,
   feature_key TEXT NOT NULL, started_at TEXT NOT NULL, ended_at TEXT, transcript_json TEXT NOT NULL DEFAULT '[]',
-  hints_used INTEGER NOT NULL DEFAULT 0);
+  hints_used INTEGER NOT NULL DEFAULT 0, on_date TEXT, last_at TEXT, active_seconds INTEGER NOT NULL DEFAULT 0, withheld_json TEXT NOT NULL DEFAULT '[]', blocked INTEGER NOT NULL DEFAULT 0, busy_since TEXT);
 CREATE TABLE unit (id TEXT PRIMARY KEY, course_id TEXT NOT NULL REFERENCES course(id), position INTEGER NOT NULL, title TEXT NOT NULL);
 CREATE TABLE work_time (assignment_id TEXT NOT NULL REFERENCES assignment(id) ON DELETE CASCADE,
   student_id TEXT NOT NULL REFERENCES student(id), on_date TEXT NOT NULL,

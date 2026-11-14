@@ -6,7 +6,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use super::features::{Audience, FEATURES, FeatureSpec};
+use super::features::{Audience, FEATURES, FeatureSpec, YOUNG_HELPERS};
 use super::gateway;
 use super::ledger;
 use super::policy::{self, FeatureSetting};
@@ -78,7 +78,12 @@ pub struct StudentFeature {
     pub label: String,
     pub available: bool,
     pub enabled: bool,
+    /// `None` means the default (20 minutes); only the minute-capped helpers have one.
     pub daily_minutes: Option<i64>,
+    /// The hint tutor's hints per problem; `None` means the default (3).
+    pub hints_per_problem: Option<i64>,
+    /// The household switch (`ai_feature_setting.enabled`): a helper needs it and the student's.
+    pub household_on: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -86,6 +91,11 @@ pub struct StudentFeature {
 pub struct StudentRow {
     pub id: String,
     pub name: String,
+    /// Younger-student mode: voice and read-aloud helpers only (`YOUNG_HELPERS`).
+    pub younger: bool,
+    /// Helper conversations the guardian can read, and how many of them had a blocked reply.
+    pub conversations: i64,
+    pub blocked: i64,
     pub features: Vec<StudentFeature>,
     /// What the student is into (S333), for interest-based word problems.
     pub interests: Vec<String>,
@@ -217,18 +227,23 @@ pub async fn overview(
         }
     }
 
-    let studs: Vec<(String, String)> =
-        sqlx::query_as("SELECT id, display_name FROM student WHERE household_id=? AND archived=0 ORDER BY rowid")
-            .bind(h)
-            .fetch_all(pool)
-            .await?;
+    let studs: Vec<(String, String, bool)> = sqlx::query_as(
+        "SELECT id, display_name, simplified_mode FROM student WHERE household_id=? AND archived=0 ORDER BY rowid",
+    )
+    .bind(h)
+    .fetch_all(pool)
+    .await?;
     let all_interests = interests_of(pool, h).await?;
+    let mut household_on = std::collections::BTreeMap::new();
+    for s in FEATURES.iter().filter(|s| s.audience == Audience::Student) {
+        household_on.insert(s.key, policy::load_setting(pool, h, s.key).await?.enabled);
+    }
     let mut students = vec![];
-    for (id, name) in studs {
+    for (id, name, younger) in studs {
         let mut fs = vec![];
         for s in FEATURES.iter().filter(|s| s.audience == Audience::Student) {
-            let row: Option<(bool, Option<i64>)> = sqlx::query_as(
-                "SELECT enabled, daily_minutes FROM ai_student_setting WHERE student_id=? AND feature_key=?",
+            let row: Option<(bool, Option<i64>, Option<i64>)> = sqlx::query_as(
+                "SELECT enabled, daily_minutes, hints_per_problem FROM ai_student_setting WHERE student_id=? AND feature_key=?",
             )
             .bind(&id)
             .bind(s.key)
@@ -240,10 +255,20 @@ pub async fn overview(
                 available: available(&lib, s.key),
                 enabled: row.is_some_and(|r| r.0),
                 daily_minutes: row.and_then(|r| r.1),
+                hints_per_problem: row.and_then(|r| r.2),
+                household_on: household_on.get(s.key).copied().unwrap_or(false),
             });
         }
+        // Counted like the conversation list: sessions with at least one turn.
+        let (conversations, blocked): (i64, i64) = sqlx::query_as(
+            "SELECT COUNT(*), COALESCE(SUM(CASE WHEN blocked > 0 THEN 1 ELSE 0 END), 0) FROM tutor_session
+             WHERE student_id=? AND transcript_json <> '[]'",
+        )
+        .bind(&id)
+        .fetch_one(pool)
+        .await?;
         let interests = all_interests.get(&id).cloned().unwrap_or_default();
-        students.push(StudentRow { id, name, features: fs, interests });
+        students.push(StudentRow { id, name, younger, conversations, blocked, features: fs, interests });
     }
 
     let private_terms = settings::get::<Vec<String>>(pool, &pseudo::private_terms_key(h)).await?.unwrap_or_default();
@@ -322,44 +347,120 @@ pub async fn update_model(pool: &Pool, actor: &Actor, id: &str, u: &ModelUpdate)
     audit::record(pool, Some(actor), "ai.model.update", &id, serde_json::json!({})).await
 }
 
-/// A student helper for one student (off by default), with a daily limit in minutes.
-pub async fn set_student(
+/// A student helper's switch and limits for one student (`ai.student.set`). Every control sends all
+/// three, because the row is overwritten with the values given.
+#[derive(Debug, Clone, Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StudentHelper {
+    pub enabled: bool,
+    /// Minutes a day (1–600); `None` means 20. Only the minute-capped helpers.
+    pub daily_minutes: Option<i64>,
+    /// The hint tutor's hints per problem (1–10); `None` means 3.
+    pub hints_per_problem: Option<i64>,
+}
+
+/// Turn a student helper on or off for one student (off by default), with its limits (ADR-149).
+pub async fn set_student(pool: &Pool, actor: &Actor, student_id: &str, key: &str, h: &StudentHelper) -> CoreResult<()> {
+    set_student_with(pool, actor, student_id, key, h, &PromptLibrary::builtin().unwrap_or_default()).await
+}
+
+/// `set_student` with the prompt library that says which helpers ship (tests pass their own).
+///
+/// Checked in this order: guardian; a student helper; the household's student (else NotFound);
+/// younger-student mode, before availability, so its words are what a guardian sees; shipped, to
+/// turn one on; then the limits. The first switch-on creates the household switch, on and local
+/// only; one that exists (even one the guardian turned off) is never changed.
+pub(crate) async fn set_student_with(
     pool: &Pool,
     actor: &Actor,
     student_id: &str,
     key: &str,
-    enabled: bool,
-    daily_minutes: Option<i64>,
+    h: &StudentHelper,
+    lib: &PromptLibrary,
 ) -> CoreResult<()> {
     actor.require_guardian()?;
     let spec = FEATURES
         .iter()
         .find(|s| s.key == key && s.audience == Audience::Student)
         .ok_or_else(|| CoreError::invalid("feature", "Not a student AI helper"))?;
-    if enabled && !available(&PromptLibrary::builtin().unwrap_or_default(), spec.key) {
+    let mine: Option<(String, bool)> =
+        sqlx::query_as("SELECT id, simplified_mode FROM student WHERE id=? AND household_id=?")
+            .bind(student_id)
+            .bind(&actor.household_id)
+            .fetch_optional(pool)
+            .await?;
+    let (sid, younger) = mine.ok_or_else(|| CoreError::not_found("student"))?;
+    if h.enabled && younger && !YOUNG_HELPERS.contains(&spec.key) {
+        return Err(CoreError::invalid("feature", "Younger-student mode uses voice and read-aloud only"));
+    }
+    if h.enabled && !available(lib, spec.key) {
         return Err(CoreError::invalid("feature", "This AI helper isn't available yet"));
     }
-    if daily_minutes.is_some_and(|m| !(1..=600).contains(&m)) {
-        return Err(CoreError::invalid("dailyMinutes", "Choose 1 to 600 minutes a day"));
+    if let Some(m) = h.daily_minutes {
+        if !crate::tutor::limits::MINUTE_HELPERS.contains(&spec.key) {
+            return Err(CoreError::invalid("dailyMinutes", "This helper has no daily time limit"));
+        }
+        if !(1..=600).contains(&m) {
+            return Err(CoreError::invalid("dailyMinutes", "Choose 1 to 600 minutes a day"));
+        }
     }
-    let mine: Option<String> = sqlx::query_scalar("SELECT id FROM student WHERE id=? AND household_id=?")
-        .bind(student_id)
-        .bind(&actor.household_id)
-        .fetch_optional(pool)
-        .await?;
-    let sid = mine.ok_or_else(|| CoreError::not_found("student"))?;
+    if let Some(n) = h.hints_per_problem {
+        if spec.key != "hint_tutor" {
+            return Err(CoreError::invalid("hintsPerProblem", "Only the hint tutor has a hint limit"));
+        }
+        if !(1..=crate::tutor::MAX_HINTS_PER_PROBLEM).contains(&n) {
+            return Err(CoreError::invalid("hintsPerProblem", "Choose 1 to 10 hints per problem"));
+        }
+    }
     sqlx::query(
-        "INSERT INTO ai_student_setting (student_id, feature_key, enabled, daily_minutes) VALUES (?,?,?,?)
-         ON CONFLICT (student_id, feature_key) DO UPDATE SET enabled=excluded.enabled, daily_minutes=excluded.daily_minutes",
+        "INSERT INTO ai_student_setting (student_id, feature_key, enabled, daily_minutes, hints_per_problem) VALUES (?,?,?,?,?)
+         ON CONFLICT (student_id, feature_key) DO UPDATE SET enabled=excluded.enabled, daily_minutes=excluded.daily_minutes,
+           hints_per_problem=excluded.hints_per_problem",
     )
     .bind(&sid)
-    .bind(key)
-    .bind(enabled)
-    .bind(daily_minutes)
+    .bind(spec.key)
+    .bind(h.enabled)
+    .bind(h.daily_minutes)
+    .bind(h.hints_per_problem)
     .execute(pool)
     .await?;
-    audit::record(pool, Some(actor), "ai.student.set", &sid, serde_json::json!({ "feature": key, "enabled": enabled }))
-        .await
+    audit::record(
+        pool,
+        Some(actor),
+        "ai.student.set",
+        &sid,
+        serde_json::json!({
+            "feature": spec.key,
+            "enabled": h.enabled,
+            "dailyMinutes": h.daily_minutes,
+            "hintsPerProblem": h.hints_per_problem,
+        }),
+    )
+    .await?;
+    if h.enabled {
+        // Student helpers are local only in Settings → AI (ADR-149): the household switch made
+        // here allows no cloud model.
+        let created = sqlx::query(
+            "INSERT INTO ai_feature_setting (feature_key, household_id, enabled, allow_cloud_class) VALUES (?,?,1,NULL)
+             ON CONFLICT (feature_key, household_id) DO NOTHING",
+        )
+        .bind(spec.key)
+        .bind(&actor.household_id)
+        .execute(pool)
+        .await?
+        .rows_affected();
+        if created > 0 {
+            audit::record(
+                pool,
+                Some(actor),
+                "ai.feature.set",
+                spec.key,
+                serde_json::json!({ "enabled": true, "allowCloud": null, "via": "ai.student.set" }),
+            )
+            .await?;
+        }
+    }
+    Ok(())
 }
 
 /// Words never to send to a model (an address, a town, a church), at most 100 of up to 100 characters.
@@ -508,14 +609,14 @@ mod tests {
     async fn settings_are_checked() {
         let pool = open_in_memory().await.unwrap();
         let w = week(&pool).await;
-        assert!(set_student(&pool, &w.actor, &w.eli, "hint_tutor", true, None).await.is_err(), "not available yet");
-        set_student(&pool, &w.actor, &w.eli, "hint_tutor", false, Some(20)).await.unwrap();
-        assert!(
-            set_student(&pool, &w.actor, &w.eli, "weekly_digest", false, None).await.is_err(),
-            "not a student helper"
-        );
-        assert!(set_student(&pool, &w.actor, "someone-else", "hint_tutor", false, None).await.is_err());
-        assert!(set_student(&pool, &w.actor, &w.eli, "hint_tutor", false, Some(0)).await.is_err());
+        let on = StudentHelper { enabled: true, ..Default::default() };
+        let minutes = |m| StudentHelper { daily_minutes: Some(m), ..Default::default() };
+        assert!(set_student(&pool, &w.actor, &w.eli, "hint_tutor", &on).await.is_err(), "not available yet");
+        set_student(&pool, &w.actor, &w.eli, "hint_tutor", &minutes(20)).await.unwrap();
+        let off = StudentHelper::default();
+        assert!(set_student(&pool, &w.actor, &w.eli, "weekly_digest", &off).await.is_err(), "not a student helper");
+        assert!(set_student(&pool, &w.actor, "someone-else", "hint_tutor", &off).await.is_err());
+        assert!(set_student(&pool, &w.actor, &w.eli, "hint_tutor", &minutes(0)).await.is_err());
         let terms = set_private_terms(&pool, &w.actor, &["12 Oak Lane".into(), " 12 Oak Lane ".into(), "x".into()])
             .await
             .unwrap();

@@ -27,6 +27,7 @@ pub mod speech;
 pub mod terms;
 pub mod today;
 pub mod transcript;
+pub mod tutor;
 pub mod work;
 
 use crate::Registry;
@@ -44,6 +45,7 @@ pub fn register_all(r: &mut Registry) {
     terms::register(r);
     today::register(r);
     transcript::register(r);
+    tutor::register(r);
     categories::register(r);
     community::register(r);
     compliance::register(r);

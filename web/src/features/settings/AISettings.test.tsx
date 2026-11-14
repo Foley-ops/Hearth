@@ -635,3 +635,102 @@ test('an engine-only feature runs on the speech engine: no model or cloud choice
   expect(screen.getByLabelText('Cloud use for Syllabus')).toBeInTheDocument();
   expect(await axeViolations(container)).toEqual([]);
 });
+
+/** S349: the Students card of the mockup, with the student's own numbers. */
+function studentsOverview(): AiOverview {
+  const o = overview();
+  const helper = (key: string, label: string, extra: object = {}) => ({
+    key,
+    label,
+    available: true,
+    enabled: false,
+    dailyMinutes: null,
+    hintsPerProblem: null,
+    householdOn: true,
+    ...extra,
+  });
+  o.students = [
+    {
+      id: 'eli',
+      name: 'Eli',
+      younger: false,
+      conversations: 3,
+      blocked: 1,
+      features: [
+        helper('hint_tutor', 'Hint tutor', { enabled: true, dailyMinutes: 25, hintsPerProblem: 2 }),
+        helper('writing_coach', 'Writing coach', { enabled: true, householdOn: false }),
+      ],
+    },
+    {
+      id: 'june',
+      name: 'June',
+      younger: true,
+      conversations: 0,
+      blocked: 0,
+      features: [helper('hint_tutor', 'Hint tutor'), helper('word_help', 'Word help')],
+    },
+  ];
+  return o;
+}
+
+test('students: limits behind "Change limits", each control sending the switch and both limits', async () => {
+  const calls = signedInGuardian({
+    'ai.settings': studentsOverview(),
+    'mcp.connection.list': [],
+    'ai.student.set': { ok: true },
+  });
+  const { container } = renderAt(<AISettings />);
+  fireEvent.click(await screen.findByRole('tab', { name: 'Students' }));
+  expect(
+    screen.getByText('Tutor limit 25 minutes a day, 2 hints per problem. You can read every conversation.'),
+  ).toBeInTheDocument();
+  expect(screen.getByText('Turned off for the whole household, so it stays off.')).toBeInTheDocument();
+  expect(screen.queryByLabelText('Hints per problem for Eli')).toBeNull();
+  const more = screen.getByRole('button', { name: 'Change limits' });
+  expect(more).toHaveAttribute('aria-expanded', 'false');
+  fireEvent.click(more);
+  expect(more).toHaveAttribute('aria-expanded', 'true');
+  const hints = screen.getByLabelText('Hints per problem for Eli');
+  expect(hints).toHaveValue(2);
+  fireEvent.change(hints, { target: { value: '4' } });
+  fireEvent.blur(hints);
+  await waitFor(() =>
+    expect(calls).toContainEqual({
+      command: 'ai.student.set',
+      payload: { studentId: 'eli', key: 'hint_tutor', enabled: true, dailyMinutes: 25, hintsPerProblem: 4 },
+    }),
+  );
+  const coachMinutes = screen.getByLabelText('Minutes a day for Writing coach (Eli)');
+  expect(coachMinutes).toHaveAttribute('placeholder', '20');
+  fireEvent.change(coachMinutes, { target: { value: '15' } });
+  fireEvent.blur(coachMinutes);
+  await waitFor(() =>
+    expect(calls).toContainEqual({
+      command: 'ai.student.set',
+      payload: { studentId: 'eli', key: 'writing_coach', enabled: true, dailyMinutes: 15, hintsPerProblem: null },
+    }),
+  );
+  // Turning the switch off keeps the limits.
+  fireEvent.click(screen.getByRole('switch', { name: 'Hint tutor for Eli' }));
+  await waitFor(() =>
+    expect(calls).toContainEqual({
+      command: 'ai.student.set',
+      payload: { studentId: 'eli', key: 'hint_tutor', enabled: false, dailyMinutes: 25, hintsPerProblem: 2 },
+    }),
+  );
+  expect(await axeViolations(container)).toEqual([]);
+});
+
+test('students: younger-student mode and the conversations link', async () => {
+  signedInGuardian({ 'ai.settings': studentsOverview(), 'mcp.connection.list': [] });
+  const { container } = renderAt(<AISettings />);
+  fireEvent.click(await screen.findByRole('tab', { name: 'Students' }));
+  expect(screen.getByRole('switch', { name: 'Hint tutor for June' })).toBeDisabled();
+  expect(screen.getByRole('switch', { name: 'Word help for June' })).toBeEnabled();
+  expect(screen.getByText('Younger-student mode: voice and read-aloud only.')).toBeInTheDocument();
+  expect(screen.getAllByRole('button', { name: 'Change limits' })).toHaveLength(1);
+  const link = screen.getByRole('link', { name: 'Read conversations (3, 1 blocked)' });
+  expect(link).toHaveAttribute('href', '/settings/ai/conversations?student=eli');
+  expect(screen.queryByRole('link', { name: /Read conversations \(0/ })).toBeNull();
+  expect(await axeViolations(container)).toEqual([]);
+});

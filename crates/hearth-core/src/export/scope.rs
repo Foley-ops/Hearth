@@ -37,7 +37,7 @@ pub fn rule(table: &str, has_household_id: bool) -> Result<Option<String>, Strin
         "assessment_response" => "attempt_id IN (SELECT id FROM assessment_attempt WHERE household_id=?1)".into(),
         "assignment" | "grade" | "submission" | "enrollment" | "textbook" | "reading_entry" | "portfolio_item"
         | "assignment_event" | "work_time" | "item_attempt" | "structure_event" | "metric_snapshot"
-        | "ai_student_setting" | "tutor_session" => {
+        | "ai_student_setting" | "tutor_session" | "tutor_hint" => {
             format!("student_id IN {STUDENTS}")
         }
         "ai_model" => "provider_id IN (SELECT id FROM ai_provider WHERE household_id=?1)".into(),

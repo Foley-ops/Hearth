@@ -4,7 +4,7 @@ import { AiLog } from './AiLog';
 import { DraftsInbox } from './DraftsInbox';
 import { SpeechCard } from './SpeechCard';
 import { useState, type FormEvent } from 'react';
-import { useSearchParams } from 'react-router';
+import { Link, useSearchParams } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { call, isTauri, type ApiError } from '../../api/call';
 import { useCommand, useMutationCommand } from '../../api/hooks';
@@ -85,7 +85,24 @@ interface StudentFeature {
   label: string;
   available: boolean;
   enabled: boolean;
+  /** Minutes a day; null means the default (20). Only the minute-capped helpers. */
   dailyMinutes: number | null;
+  /** The hint tutor's hints per problem; null means the default (3). */
+  hintsPerProblem?: number | null;
+  /** The household switch: a helper needs it and the student's (S349). */
+  householdOn?: boolean;
+}
+export interface StudentRow {
+  id: string;
+  name: string;
+  /** Younger-student mode: voice and read-aloud only. */
+  younger?: boolean;
+  /** Helper conversations to read, and how many had a blocked reply. */
+  conversations?: number;
+  blocked?: number;
+  features: StudentFeature[];
+  /** What the student is into, for interest-based word problems (S333). */
+  interests?: string[];
 }
 export interface AiOverview {
   secrets: 'keychain' | 'encrypted_file' | 'memory';
@@ -93,12 +110,17 @@ export interface AiOverview {
   providers: Provider[];
   features: Feature[];
   plugins: PluginRow[];
-  /** `interests`: what each student is into, for interest-based word problems (S333). */
-  students: { id: string; name: string; features: StudentFeature[]; interests?: string[] }[];
+  students: StudentRow[];
   privateTerms: string[];
 }
 
-const INVALIDATE = ['ai.', 'draft.'];
+const INVALIDATE = ['ai.', 'draft.', 'tutor.'];
+/** The helpers younger-student mode allows: voice and read-aloud (`YOUNG_HELPERS`). */
+const YOUNG_HELPERS = ['word_help', 'dictation'];
+/** Helpers with a daily minute limit (`MINUTE_HELPERS`). */
+const MINUTE_HELPERS = ['hint_tutor', 'writing_coach'];
+const DEFAULT_MINUTES = 20;
+const DEFAULT_HINTS = 3;
 const TABS = ['providers', 'features', 'students', 'apps', 'inbox', 'log'] as const;
 type Tab = (typeof TABS)[number];
 
@@ -669,39 +691,140 @@ function Interests({ studentId, name, interests }: { studentId: string; name: st
   );
 }
 
-function StudentsTab({ o }: { o: AiOverview }) {
+/** A number field's value: null when blank (the default applies). */
+function limitValue(v: string): number | null {
+  const n = Number.parseInt(v, 10);
+  return v.trim() === '' || Number.isNaN(n) ? null : n;
+}
+
+/** One student's helpers (S349, ADR-149): a switch per helper, the limits behind "Change limits",
+ * the mockup's note from the student's own numbers, and the link to read their conversations.
+ * Every control sends the switch and both limits, because the server keeps exactly what it gets. */
+function StudentCard({ s, interests }: { s: StudentRow; interests: boolean }) {
   const set = useMutationCommand('ai.student.set', INVALIDATE);
   const toast = useToast();
+  const [limitsOpen, setLimitsOpen] = useState(false);
+  const younger = s.younger === true;
+  const save = (
+    f: StudentFeature,
+    patch: { enabled?: boolean; dailyMinutes?: number | null; hintsPerProblem?: number | null },
+  ) =>
+    set.mutate(
+      {
+        studentId: s.id,
+        key: f.key,
+        enabled: f.enabled,
+        // Only the helpers that have a limit send one (the server refuses it for the others).
+        dailyMinutes: MINUTE_HELPERS.includes(f.key) ? f.dailyMinutes : null,
+        hintsPerProblem: f.key === 'hint_tutor' ? (f.hintsPerProblem ?? null) : null,
+        ...patch,
+      },
+      { onError: (e) => toast.show((e as ApiError).message, { tone: 'error' }) },
+    );
+  const hint = s.features.find((f) => f.key === 'hint_tutor');
+  const timed = s.features.filter((f) => MINUTE_HELPERS.includes(f.key));
+  const conversations = s.conversations ?? 0;
+  const blocked = s.blocked ?? 0;
+  return (
+    <Card title={s.name}>
+      <ul className="plain-list stack">
+        {s.features.map((f) => {
+          const youngBlocked = younger && !YOUNG_HELPERS.includes(f.key);
+          return (
+            <li key={f.key} className="stack">
+              <div className="row wrap">
+                <Switch
+                  on={f.enabled}
+                  disabled={!f.enabled && (!f.available || youngBlocked)}
+                  label={t('aiSettings.helperFor', { helper: f.label, name: s.name })}
+                  onChange={(v) => save(f, { enabled: v })}
+                />
+                <span>
+                  <strong>{f.label}</strong> <span className="small muted">{t(`aiSettings.helper_${f.key}`)}</span>
+                </span>
+                {!f.available && <Pill tone="neutral">{t('aiSettings.notYet')}</Pill>}
+              </div>
+              {f.enabled && f.householdOn === false && <p className="small muted">{t('aiSettings.householdOff')}</p>}
+            </li>
+          );
+        })}
+      </ul>
+      {younger ? (
+        <p className="small muted">{t('aiSettings.youngerNote')}</p>
+      ) : (
+        <>
+          {hint && (
+            <p className="small muted">
+              {t('aiSettings.tutorNote', {
+                minutes: hint.dailyMinutes ?? DEFAULT_MINUTES,
+                hints: hint.hintsPerProblem ?? DEFAULT_HINTS,
+              })}
+            </p>
+          )}
+          <div>
+            <Button size="small" aria-expanded={limitsOpen} onClick={() => setLimitsOpen((v) => !v)}>
+              {t('aiSettings.changeLimits')}
+            </Button>
+          </div>
+          {limitsOpen && (
+            <div className="row wrap">
+              {timed.map((f) => (
+                <Field
+                  key={f.key}
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={600}
+                  label={t('aiSettings.dailyMinutesFor', { helper: f.label, name: s.name })}
+                  placeholder={String(DEFAULT_MINUTES)}
+                  defaultValue={f.dailyMinutes ?? ''}
+                  onBlur={(e) => {
+                    const v = limitValue(e.target.value);
+                    if (v !== f.dailyMinutes) save(f, { dailyMinutes: v });
+                  }}
+                />
+              ))}
+              {hint && (
+                <Field
+                  type="number"
+                  inputMode="numeric"
+                  min={1}
+                  max={10}
+                  label={t('aiSettings.hintsFor', { name: s.name })}
+                  placeholder={String(DEFAULT_HINTS)}
+                  defaultValue={hint.hintsPerProblem ?? ''}
+                  onBlur={(e) => {
+                    const v = limitValue(e.target.value);
+                    if (v !== (hint.hintsPerProblem ?? null)) save(hint, { hintsPerProblem: v });
+                  }}
+                />
+              )}
+            </div>
+          )}
+        </>
+      )}
+      {conversations > 0 && (
+        <p>
+          <Link to={`/settings/ai/conversations?student=${encodeURIComponent(s.id)}`}>
+            {blocked > 0
+              ? t('aiSettings.readConversationsBlocked', { n: conversations, blocked })
+              : t('aiSettings.readConversations', { n: conversations })}
+          </Link>
+        </p>
+      )}
+      {interests && <Interests studentId={s.id} name={s.name} interests={s.interests ?? []} />}
+    </Card>
+  );
+}
+
+function StudentsTab({ o }: { o: AiOverview }) {
   const interests = o.features.some((f) => f.key === 'word_problems' && f.available);
   if (o.students.length === 0) return <EmptyState>{t('aiSettings.noStudents')}</EmptyState>;
   return (
     <div className="stack">
       <p className="small muted">{t('aiSettings.studentsBody')}</p>
       {o.students.map((s) => (
-        <Card key={s.id} title={s.name}>
-          <ul className="plain-list stack">
-            {s.features.map((f) => (
-              <li key={f.key} className="row wrap">
-                <Switch
-                  on={f.enabled}
-                  disabled={!f.available && !f.enabled}
-                  label={t('aiSettings.helperFor', { helper: f.label, name: s.name })}
-                  onChange={(v) =>
-                    set.mutate(
-                      { studentId: s.id, key: f.key, enabled: v, dailyMinutes: f.dailyMinutes },
-                      { onError: (e) => toast.show((e as ApiError).message, { tone: 'error' }) },
-                    )
-                  }
-                />
-                <span>
-                  <strong>{f.label}</strong> <span className="small muted">{t(`aiSettings.helper_${f.key}`)}</span>
-                </span>
-                {!f.available && <Pill tone="neutral">{t('aiSettings.notYet')}</Pill>}
-              </li>
-            ))}
-          </ul>
-          {interests && <Interests studentId={s.id} name={s.name} interests={s.interests ?? []} />}
-        </Card>
+        <StudentCard key={s.id} s={s} interests={interests} />
       ))}
     </div>
   );

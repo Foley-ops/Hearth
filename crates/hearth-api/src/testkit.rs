@@ -38,6 +38,52 @@ pub struct Kit {
     pub eli_check: String,
     /// An assessment attempt (fixture pack) assigned to Eli.
     pub eli_attempt: String,
+    /// The first item (4.3.1) of `eli_assignment`.
+    pub eli_item1: String,
+    /// A hint-tutor session of Eli's on `eli_assignment` today, and one of June's (no assignment):
+    /// a student turn and Hearth's safe hint in place of a blocked reply ("The answer is 3/4.",
+    /// withheld for the guardian).
+    pub eli_tutor: String,
+    pub june_tutor: String,
+}
+
+/// A helper session made directly (the Kit's `eli_tutor` / `june_tutor`).
+async fn tutor_session(
+    pool: &hearth_core::db::Pool,
+    household_id: &str,
+    student_id: &str,
+    assignment_id: Option<&str>,
+    item: Option<(&str, &str)>,
+) -> String {
+    let now = chrono::Utc::now();
+    let tz = hearth_core::household::get(pool, household_id).await.unwrap().tz();
+    let at = hearth_core::time::format_iso(now);
+    let mut asked = serde_json::json!({ "n": 1, "who": "student", "text": "Is it 3/4?", "at": at });
+    let mut reply = serde_json::json!({ "n": 2, "who": "helper", "text": "Let's slow down. What is the problem asking you to find?",
+        "at": at, "source": "hearth", "flag": "answer" });
+    if let Some((id, label)) = item {
+        for t in [&mut asked, &mut reply] {
+            t["itemId"] = serde_json::json!(id);
+            t["itemLabel"] = serde_json::json!(label);
+        }
+    }
+    let id = hearth_core::ids::new_id();
+    sqlx::query(
+        "INSERT INTO tutor_session (id, student_id, assignment_id, feature_key, started_at, on_date, last_at, transcript_json,
+           withheld_json, blocked) VALUES (?,?,?,'hint_tutor',?,?,?,?,?,1)",
+    )
+    .bind(&id)
+    .bind(student_id)
+    .bind(assignment_id)
+    .bind(&at)
+    .bind(hearth_core::time::format_date(hearth_core::time::local_date(now, tz)))
+    .bind(&at)
+    .bind(serde_json::json!([asked, reply]).to_string())
+    .bind(serde_json::json!([{ "n": 2, "reason": "answer", "text": "The answer is 3/4." }]).to_string())
+    .execute(pool)
+    .await
+    .unwrap();
+    id
 }
 
 /// Call `command` on `registry` as `actor` (None = signed out).
@@ -263,7 +309,18 @@ impl Kit {
         let asm = hearth_core::assessment::engine::install(&app.pool, &guardian, &pack, None).await.unwrap();
         let eli_attempt =
             hearth_core::assessment::engine::assign(&app.pool, &guardian, &asm.id, &eli).await.unwrap().id;
+        let eli_item1: String =
+            sqlx::query_scalar("SELECT id FROM assignment_item WHERE assignment_id=? ORDER BY position LIMIT 1")
+                .bind(&eli_assignment)
+                .fetch_one(&app.pool)
+                .await
+                .unwrap();
+        let eli_tutor = tutor_session(&app.pool, &h.id, &eli, Some(&eli_assignment), Some((&eli_item1, "4.3.1"))).await;
+        let june_tutor = tutor_session(&app.pool, &h.id, &june, None, None).await;
         Self {
+            eli_item1,
+            eli_tutor,
+            june_tutor,
             eli_attachment,
             eli_check,
             eli_attempt,
