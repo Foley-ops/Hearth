@@ -1,0 +1,16 @@
+{
+  "json": {
+    "title": "Nature journaling co-op",
+    "agenda": [
+      { "minutes": 10, "item": "Welcome: share one thing you noticed outside", "who": "Host parent" },
+      { "minutes": 25, "item": "Leaf rubbings and labels", "who": "Activity lead" },
+      { "minutes": 15, "item": "Journal page and show-and-tell", "who": "Everyone" },
+      { "minutes": 5, "item": "Clean up", "who": "Older kids" }
+    ],
+    "roles": [
+      { "role": "Host parent", "task": "Greets families and keeps time" },
+      { "role": "Activity lead", "task": "Shows the rubbing technique" }
+    ],
+    "materials": ["Crayons with paper peeled", "Copy paper", "Clipboards", "Two field guides"]
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "json": {
+    "subject": "Withdrawal letter",
+    "body": "[[DATE]]\n\n[PRINCIPAL NAME], Principal\n[SCHOOL NAME]\n[SCHOOL ADDRESS]\n\nDear [PRINCIPAL NAME],\n\nI'm writing to let you know that we are withdrawing Student A [LAST NAME] (grade 5) from [SCHOOL NAME], effective [[DATE]]. Starting [[START]], Student A will be taught at home, which in Texas operates as a private school.\n\nThank you for updating your records, and for everything you've done for our family.\n\nWarmly,\n[PARENT NAME]"
+  }
+}

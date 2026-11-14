@@ -1,3 +1,4 @@
+import { AiCompose } from './AiCompose';
 import { AiLog } from './AiLog';
 import { DraftsInbox } from './DraftsInbox';
 import { useState, type FormEvent } from 'react';
@@ -160,7 +161,12 @@ export function AISettings() {
         {o && tab === 'features' && <FeaturesTab o={o} />}
         {o && tab === 'students' && <StudentsTab o={o} />}
         {o && tab === 'apps' && <AppsTab hosted={o.hosted} />}
-        {tab === 'inbox' && <DraftsInbox names={o && names(o)} />}
+        {tab === 'inbox' && (
+          <>
+            <AiCompose />
+            <DraftsInbox names={o && names(o)} />
+          </>
+        )}
         {o && tab === 'log' && <LogTab o={o} />}
       </TabPanel>
     </div>

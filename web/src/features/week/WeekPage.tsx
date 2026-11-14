@@ -1,6 +1,7 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router';
+import { useAiFeatures } from '../../api/ai';
 import { useCommand } from '../../api/hooks';
 import type { Student } from '../../api/types';
 import { Button, SegmentedControl, studentColors, useToast } from '../../components';
@@ -12,6 +13,7 @@ import type { Term } from '../settings/TermsSettings';
 import { call, type ApiError } from '../../api/call';
 import { AddBlockDialog } from './AddBlockDialog';
 import { AdoptDialog } from './AdoptDialog';
+import { CoopAgendaDialog } from './CoopAgendaDialog';
 import { NEXT_STATUS } from './Blocks';
 import { PlannerBoard } from './PlannerBoard';
 import { PlanWithAi } from './PlanWithAi';
@@ -105,6 +107,8 @@ export function WeekPage() {
   const scope = useScopeDialog();
   const [adding, setAdding] = useState(false);
   const [adopting, setAdopting] = useState<Occurrence | null>(null);
+  const [agenda, setAgenda] = useState(false);
+  const ai = useAiFeatures();
   const tray = useCommand<TrayItem[]>('schedule.unscheduled', {});
   const toast = useToast();
   const rangeKey = ['schedule.listRange', { from, to }];
@@ -241,6 +245,7 @@ export function WeekPage() {
               { value: 'month', label: t('week.month') },
             ]}
           />
+          {ai.isOn('coop_agenda') && <Button onClick={() => setAgenda(true)}>{t('week.coopAgendaAI')}</Button>}
           <Button onClick={() => void shiftForward()}>{t('week.shift')}</Button>
           <Button variant="primary" onClick={() => setAdding(true)}>
             {t('week.addBlock')}
@@ -284,6 +289,14 @@ export function WeekPage() {
         />
       )}
       {scope.dialog}
+      {agenda && (
+        <CoopAgendaDialog
+          occurrences={occurrences.data ?? []}
+          categories={categories.data ?? []}
+          tz={tz}
+          onClose={() => setAgenda(false)}
+        />
+      )}
       {adopting && <AdoptDialog occ={adopting} categories={categories.data ?? []} onClose={() => setAdopting(null)} />}
       {adding && (
         <AddBlockDialog

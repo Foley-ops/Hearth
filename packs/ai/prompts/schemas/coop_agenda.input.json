@@ -1,0 +1,32 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "coop_agenda input: the topic (typed by an adult), the session's length and the children's ages as text, and optionally the co-op block's title and its lesson's title and objectives; never the block's notes, its students or any id",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["topic", "minutes", "ages", "session"],
+  "properties": {
+    "topic": { "type": "string", "minLength": 1, "maxLength": 200 },
+    "minutes": { "type": "string", "pattern": "^[0-9]{1,3}$" },
+    "ages": { "type": "string", "minLength": 1, "maxLength": 80 },
+    "session": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["included"],
+          "properties": { "included": { "const": false } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["title"],
+          "properties": {
+            "title": { "type": "string", "maxLength": 120 },
+            "lesson": { "type": "string", "maxLength": 120 },
+            "objectives": { "type": "string", "maxLength": 600 }
+          }
+        }
+      ]
+    }
+  }
+}

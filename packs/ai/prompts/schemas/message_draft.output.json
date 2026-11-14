@@ -1,0 +1,12 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "message_draft output: one email, note or letter for the parent to send themselves; the greeting keeps [NAME] for code to fill",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["kind", "subject", "body"],
+  "properties": {
+    "kind": { "type": "string", "enum": ["email", "note", "letter"] },
+    "subject": { "type": "string", "maxLength": 150 },
+    "body": { "type": "string", "minLength": 1, "maxLength": 4000 }
+  }
+}

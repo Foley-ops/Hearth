@@ -54,12 +54,16 @@ use crate::commands::proposals::Proposal;
 pub mod catch_up_plan;
 pub mod chapter_prompts;
 pub mod common;
+pub mod compliance_guard;
+pub mod compliance_letter;
+pub mod coop_agenda;
 pub mod evidence;
 pub mod flag_explainer;
 pub mod handwriting;
 pub mod images;
 pub mod mastery_review;
 pub mod materials;
+pub mod message_draft;
 pub mod misconceptions;
 pub mod outing_plan;
 pub mod overnight;
@@ -67,6 +71,7 @@ pub mod photo_answers;
 pub mod plan;
 pub mod practice_set;
 pub mod project_plan;
+pub mod records;
 pub mod rubric;
 pub mod run;
 pub mod spaced_review;
@@ -285,6 +290,9 @@ pub static CATALOG: &[&'static dyn AiFeature] = &[
     &photo_answers::PhotoAnswers,             // S335
     &handwriting::Handwriting,                // S336
     &misconceptions::Misconceptions,          // S337
+    &message_draft::MessageDraft,             // S338
+    &compliance_letter::ComplianceLetter,     // S338
+    &coop_agenda::CoopAgenda,                 // S338
 ];
 
 #[cfg(test)]

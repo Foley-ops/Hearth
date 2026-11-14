@@ -1,0 +1,40 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "coop_agenda output: an agenda with minutes per item, roles and materials; code renders the document and totals the minutes",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["title", "agenda", "roles", "materials"],
+  "properties": {
+    "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+    "agenda": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["minutes", "item", "who"],
+        "properties": {
+          "minutes": { "type": "integer", "minimum": 1, "maximum": 240 },
+          "item": { "type": "string", "minLength": 1, "maxLength": 160 },
+          "who": { "type": "string", "maxLength": 60 }
+        }
+      }
+    },
+    "roles": {
+      "type": "array",
+      "maxItems": 10,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["role", "task"],
+        "properties": {
+          "role": { "type": "string", "minLength": 1, "maxLength": 60 },
+          "task": { "type": "string", "minLength": 1, "maxLength": 200 }
+        }
+      }
+    },
+    "materials": { "type": "array", "maxItems": 25, "items": { "type": "string", "maxLength": 120 } },
+    "notes": { "type": "string", "maxLength": 600 }
+  }
+}

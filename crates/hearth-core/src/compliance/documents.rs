@@ -10,12 +10,44 @@ use crate::db::Pool;
 use crate::time::parse_date;
 use crate::{CoreError, CoreResult, students};
 
-/// Templates shipped with the built-in packs: (jurisdiction, requirement key, markdown).
-const TEMPLATES: &[(&str, &str, &str)] = &[(
+/// Templates shipped with the built-in packs: (jurisdiction, requirement key, title, markdown, note).
+const TEMPLATES: &[(&str, &str, &str, &str, &str)] = &[(
     "US-TX",
     "tx-withdrawal-letter",
+    "Withdrawal letter",
     include_str!("../../../../packs/compliance/us-tx/templates/tx-withdrawal-letter.md"),
+    "Filled from household data. Template comes from the Texas pack and is not legal advice.",
 )];
+
+/// A pack letter before it is filled: its template and the values Hearth knows for it. The
+/// guardian's letter is `render(template, &vars())`; the AI letter (S338) renders the same template
+/// with the dates as tokens that code puts back.
+#[derive(Debug, Clone, PartialEq)]
+pub struct LetterParts {
+    pub requirement_key: &'static str,
+    pub title: &'static str,
+    pub template: &'static str,
+    pub note: &'static str,
+    /// The students the letter is about (previously enrolled, or the one asked for).
+    pub student_ids: Vec<String>,
+    /// The letter's date (today, household time).
+    pub date: NaiveDate,
+    /// "Eli [LAST NAME] (grade 5) and June [LAST NAME] (grade 1)".
+    pub students: String,
+    /// The earliest homeschool start among them, when one is set.
+    pub start: Option<NaiveDate>,
+}
+
+impl LetterParts {
+    /// The template's values: long dates, the students, and `[START DATE]` when no start is set.
+    pub fn vars(&self) -> Vec<(&'static str, String)> {
+        vec![
+            ("date", long_date(self.date)),
+            ("students", self.students.clone()),
+            ("start", self.start.map(long_date).unwrap_or_else(|| "[START DATE]".into())),
+        ]
+    }
+}
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -68,22 +100,26 @@ fn join(names: &[String]) -> String {
     }
 }
 
-/// Fill the withdrawal letter for the household's previously enrolled students (or one student).
-pub async fn withdrawal_letter(
+/// The pack template for `requirement_key` in the household's jurisdiction and the values Hearth
+/// knows for it: today's date, the previously enrolled students (or the one asked for) and their
+/// earliest homeschool start. A requirement without a letter is NotFound; no previously enrolled
+/// student is Invalid.
+pub async fn letter_parts(
     pool: &Pool,
     actor: &Actor,
+    requirement_key: &str,
     student_id: Option<&str>,
     today: NaiveDate,
-) -> CoreResult<Document> {
+) -> CoreResult<LetterParts> {
     actor.require_adult()?;
     let jurisdiction: String = sqlx::query_scalar("SELECT jurisdiction_id FROM household WHERE id=?")
         .bind(&actor.household_id)
         .fetch_one(pool)
         .await?;
-    let (_, key, template) = TEMPLATES
+    let (_, key, title, template, note) = TEMPLATES
         .iter()
-        .find(|(j, _, _)| *j == jurisdiction)
-        .ok_or_else(|| CoreError::not_found("withdrawal letter template for this jurisdiction"))?;
+        .find(|(j, k, _, _, _)| *j == jurisdiction && *k == requirement_key)
+        .ok_or_else(|| CoreError::not_found("letter template for this requirement"))?;
     let kids: Vec<_> = students::list(pool, &actor.household_id, false)
         .await?
         .into_iter()
@@ -99,18 +135,32 @@ pub async fn withdrawal_letter(
             _ => format!("{} [LAST NAME]", k.display_name),
         })
         .collect();
-    let start = kids
-        .iter()
-        .filter_map(|k| k.homeschool_start.as_deref().and_then(|d| parse_date(d).ok()))
-        .min()
-        .map(long_date)
-        .unwrap_or_else(|| "[START DATE]".into());
-    let markdown = render(template, &[("date", long_date(today)), ("students", join(&names)), ("start", start)]);
+    let start = kids.iter().filter_map(|k| k.homeschool_start.as_deref().and_then(|d| parse_date(d).ok())).min();
+    Ok(LetterParts {
+        requirement_key: key,
+        title,
+        template,
+        note,
+        student_ids: kids.iter().map(|k| k.id.clone()).collect(),
+        date: today,
+        students: join(&names),
+        start,
+    })
+}
+
+/// Fill the withdrawal letter for the household's previously enrolled students (or one student).
+pub async fn withdrawal_letter(
+    pool: &Pool,
+    actor: &Actor,
+    student_id: Option<&str>,
+    today: NaiveDate,
+) -> CoreResult<Document> {
+    let parts = letter_parts(pool, actor, "tx-withdrawal-letter", student_id, today).await?;
     Ok(Document {
-        requirement_key: key.to_string(),
-        title: "Withdrawal letter".into(),
-        markdown,
-        note: "Filled from household data. Template comes from the Texas pack and is not legal advice.".into(),
+        requirement_key: parts.requirement_key.to_string(),
+        title: parts.title.into(),
+        markdown: render(parts.template, &parts.vars()),
+        note: parts.note.into(),
     })
 }
 
@@ -165,6 +215,27 @@ mod tests {
             ..w.actor.clone()
         };
         assert!(withdrawal_letter(&pool, &june, None, today).await.is_err());
+    }
+
+    #[tokio::test]
+    async fn letter_parts_come_from_the_pack() {
+        let pool = open_in_memory().await.unwrap();
+        let w = week(&pool).await;
+        sqlx::query("UPDATE household SET jurisdiction_id='US-TX'").execute(&pool).await.unwrap();
+        let today = NaiveDate::from_ymd_opt(2026, 8, 14).unwrap();
+        let e = letter_parts(&pool, &w.actor, "tx-withdrawal-letter", None, today).await.unwrap_err();
+        assert!(matches!(e, CoreError::Invalid { .. }), "no one is previously enrolled: {e:?}");
+        let patch = StudentPatch { previously_enrolled: Some(true), ..Default::default() };
+        students::update(&pool, &w.actor, &w.eli, patch).await.unwrap();
+        let parts = letter_parts(&pool, &w.actor, "tx-withdrawal-letter", None, today).await.unwrap();
+        assert_eq!(parts.student_ids, std::slice::from_ref(&w.eli));
+        assert_eq!(parts.start, None);
+        assert!(parts.vars().contains(&("start", "[START DATE]".to_string())), "an unknown start stays a blank");
+        assert!(parts.note.contains("not legal advice"));
+        for key in ["tx-bona-fide-curriculum", "nope"] {
+            let e = letter_parts(&pool, &w.actor, key, None, today).await.unwrap_err();
+            assert!(matches!(e, CoreError::NotFound(_)), "{key}: {e:?}");
+        }
     }
 }
 

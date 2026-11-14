@@ -1,0 +1,83 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "message_draft input: who it is for, what it is about (typed by the guardian), optionally one student (first name, grade, age) and, if the guardian included it, the term's flags and course averages to date as Hearth computed them; never the recipient's name, a birthdate, notes or any id",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["to", "about", "student", "progress"],
+  "properties": {
+    "to": {
+      "type": "string",
+      "enum": ["a tutor", "the homeschool co-op", "a school", "a relative", "someone outside the family"]
+    },
+    "about": { "type": "string", "minLength": 1, "maxLength": 500 },
+    "student": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["included"],
+          "properties": { "included": { "const": false } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["ref", "name", "grade", "age"],
+          "properties": {
+            "ref": { "type": "string", "pattern": "^s[0-9]+$" },
+            "name": { "type": "string", "maxLength": 120 },
+            "grade": { "type": "string", "maxLength": 40 },
+            "age": { "type": "integer", "minimum": 0, "maximum": 120 }
+          }
+        }
+      ]
+    },
+    "progress": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["included"],
+          "properties": { "included": { "const": false } }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["included", "term", "from", "to", "flags", "courses"],
+          "properties": {
+            "included": { "const": true },
+            "term": { "type": "string", "maxLength": 80 },
+            "from": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+            "to": { "type": "string", "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$" },
+            "flags": {
+              "type": "array",
+              "maxItems": 3,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["title", "detail"],
+                "properties": {
+                  "title": { "type": "string", "maxLength": 200 },
+                  "detail": { "type": "string", "maxLength": 400 }
+                }
+              }
+            },
+            "courses": {
+              "type": "array",
+              "maxItems": 12,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["ref", "title", "averageToDate"],
+                "properties": {
+                  "ref": { "type": "string", "pattern": "^c[0-9]+$" },
+                  "title": { "type": "string", "maxLength": 120 },
+                  "averageToDate": { "type": "string", "maxLength": 40 }
+                }
+              }
+            }
+          }
+        }
+      ]
+    }
+  }
+}

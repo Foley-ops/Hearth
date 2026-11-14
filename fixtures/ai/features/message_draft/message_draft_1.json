@@ -1,0 +1,7 @@
+{
+  "json": {
+    "kind": "email",
+    "subject": "How Student A's term is going",
+    "body": "Hi [NAME],\n\nA quick update: Student A has been working steadily in Math 5 and enjoys the reading we do together.\n\nThanks for all your help,\n[PARENT NAME]"
+  }
+}

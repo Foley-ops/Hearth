@@ -142,3 +142,93 @@ test('renders header, lanes for two students and 14 rows for 8:00–15:00', asyn
   expect(screen.getByText(/Drag a block to move it/)).toBeInTheDocument();
   expect(await axeViolations(container)).toEqual([]);
 });
+
+const coopCategory = {
+  id: 'c-coop',
+  key: 'coop',
+  label: 'Co-op',
+  kind: 'coop',
+  studentId: null,
+  colorBg: '#F1EEE8',
+  colorFg: '#4A4337',
+  complianceSubjectsJson: '[]',
+};
+const coopSession = {
+  ...weekOccurrences[0],
+  blockId: 'coop1',
+  occurrenceStart: '2026-11-11T15:00:00Z',
+  start: '2026-11-11T15:00:00Z',
+  end: '2026-11-11T16:30:00Z',
+  durationMin: 90,
+  title: 'Co-op morning',
+  categoryId: 'c-coop',
+  together: true,
+  studentIds: [],
+  notes: 'Mia’s mom can’t come',
+};
+const agendaOn = {
+  'ai.features': { features: [{ key: 'coop_agenda', label: 'Co-op agenda' }], inbox: true },
+  'ai.run': { runId: 'run1' },
+  'ai.run.poll': {
+    seq: 1,
+    done: true,
+    result: { draftIds: ['d1'], summary: 'Nature journaling co-op', status: 'pending' },
+    error: null,
+  },
+};
+
+test('co-op agenda (AI): the header button shows only when on', async () => {
+  for (const [why, features, shown] of [
+    ['off', { features: [], inbox: true }, false],
+    ['on', agendaOn['ai.features'], true],
+  ] as const) {
+    const calls = weekApi({ 'ai.features': features });
+    const view = renderAt(<WeekPage />, '/week?week=2026-11-09');
+    expect(await screen.findByRole('heading', { name: 'Week of Nov 9 – 13, 2026' })).toBeInTheDocument();
+    await waitFor(() => expect(calls.some((c) => c.command === 'ai.features')).toBe(true));
+    if (shown) await screen.findByRole('button', { name: 'Co-op agenda (AI)' });
+    expect(screen.queryByRole('button', { name: 'Co-op agenda (AI)' }) !== null, why).toBe(shown);
+    view.unmount();
+  }
+});
+
+test('co-op agenda (AI): the dialog lists only co-op sessions and asks for the picked one', async () => {
+  const calls = weekApi({
+    ...agendaOn,
+    'category.list': [...categories, coopCategory],
+    'schedule.listRange': [...weekOccurrences, coopSession],
+  });
+  renderAt(<WeekPage />, '/week?week=2026-11-09');
+  await screen.findByText('Co-op morning');
+  fireEvent.click(await screen.findByRole('button', { name: 'Co-op agenda (AI)' }));
+  const dialog = screen.getByRole('dialog', { name: 'Plan a co-op session' });
+  const session = within(dialog).getByLabelText('Co-op session');
+  const options = within(session)
+    .getAllByRole('option')
+    .map((o) => o.textContent);
+  expect(options).toEqual(['None picked', 'Co-op morning · Wed Nov 11, 9:00–10:30']);
+  const go = within(dialog).getByRole('button', { name: 'Co-op agenda (AI)' });
+  expect(go).toBeDisabled();
+  expect(within(dialog).getByText(/Don't include health or learning details/)).toBeInTheDocument();
+  fireEvent.change(session, { target: { value: 'coop1|2026-11-11T15:00:00Z' } });
+  expect(within(dialog).getByLabelText('Minutes')).toHaveValue(90);
+  fireEvent.change(within(dialog).getByLabelText('Topic'), { target: { value: 'Nature journaling' } });
+  fireEvent.change(within(dialog).getByLabelText('Ages'), { target: { value: '6–10' } });
+  expect(go).toBeEnabled();
+  fireEvent.click(go);
+  await waitFor(() =>
+    expect(calls).toContainEqual({
+      command: 'ai.run',
+      payload: {
+        feature: 'coop_agenda',
+        input: { topic: 'Nature journaling', blockId: 'coop1', minutes: 90, ages: '6–10' },
+      },
+    }),
+  );
+  expect(await within(dialog).findByText(/Draft ready: Nature journaling co-op/)).toBeInTheDocument();
+  // Too long a session can't be asked for.
+  fireEvent.change(within(dialog).getByLabelText('Minutes'), { target: { value: '300' } });
+  expect(within(dialog).getByText('Use 15 to 240 minutes')).toBeInTheDocument();
+  expect(go).toBeDisabled();
+  expect(await axeViolations(dialog)).toEqual([]);
+});

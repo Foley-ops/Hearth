@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { Link } from 'react-router';
+import { useAiFeatures } from '../../api/ai';
 import { useCommand } from '../../api/hooks';
 import type { Student } from '../../api/types';
-import { EmptyState } from '../../components';
+import { EmptyState, SelectField } from '../../components';
+import { AiAction } from '../../components/ai/AiAction';
 import { t } from '../../i18n';
 import './compliance.css';
 import type { ComplianceStatus, Coverage, Document, Requirement, Windows } from './types';
@@ -34,6 +36,30 @@ function kindText(r: Requirement): string {
   if (r.kind === 'one_time' && r.tasks.some((x) => x.studentId)) return t('compliance.kindOneTimeStudents');
   if (r.level === 'recommended' && r.kind === 'continuous') return t('compliance.kindContinuousAuto');
   return t(`compliance.kind_${r.kind}`);
+}
+
+const TONES = ['brief', 'warm', 'formal'] as const;
+type Tone = (typeof TONES)[number];
+
+/** "Write it in my words (AI)" (S338): the pack's own letter re-worded in the tone picked, as a
+ * draft in the inbox. Hearth refuses a rewrite that adds a legal requirement the pack doesn't
+ * state. Renders nothing unless compliance letters are on. */
+function LetterAI({ requirementKey }: { requirementKey: string }) {
+  const { isOn } = useAiFeatures();
+  const [tone, setTone] = useState<Tone>('brief');
+  if (!isOn('compliance_letter')) return null;
+  return (
+    <div className="row wrap">
+      <SelectField label={t('compliance.tone')} value={tone} onChange={(e) => setTone(e.target.value as Tone)}>
+        {TONES.map((x) => (
+          <option key={x} value={x}>
+            {t(`compliance.tone_${x}`)}
+          </option>
+        ))}
+      </SelectField>
+      <AiAction feature="compliance_letter" input={{ requirementKey, tone }} label={t('compliance.letterAI')} />
+    </div>
+  );
 }
 
 function RequirementCard({
@@ -111,6 +137,7 @@ function RequirementCard({
           {t('compliance.viewLetter')}
         </button>
       )}
+      {r.template && r.tasks.length > 0 && <LetterAI requirementKey={r.key} />}
       {firstGap && (
         <Link className="btn" to="/settings/courses">
           {t('compliance.mapCourse', { subject: firstGap })}

@@ -115,6 +115,27 @@ pub(crate) async fn store(ctx: &Ctx, origin: Origin, list: Vec<Proposal>) -> Cor
     drafts::create_all(ctx.pool(), &hid, drafts).await
 }
 
+// ---- Messages ----
+
+/// The kinds of message a draft may be (`messages` drafts).
+pub(crate) const MESSAGE_KINDS: [&str; 3] = ["email", "letter", "note"];
+
+/// One `messages`/`create` draft: an email, letter or note for the guardian to send themselves.
+/// Accepting it sends and writes nothing. Blank `to_label` and `subject` are left out; the body
+/// can't be blank.
+pub(crate) fn message(kind: &str, to_label: Option<&str>, subject: Option<&str>, body: &str) -> CoreResult<Proposal> {
+    if !MESSAGE_KINDS.contains(&kind) {
+        return Err(CoreError::invalid("kind", "email, letter or note"));
+    }
+    let data = compact(json!({
+        "kind": kind,
+        "toLabel": to_label.map(str::trim).filter(|s| !s.is_empty()),
+        "subject": subject.map(str::trim).filter(|s| !s.is_empty()),
+        "body": required_text("body", body)?,
+    }));
+    Ok(Proposal { target_type: "messages", target_id: None, op: "create", data, meta: json!({}) })
+}
+
 // ---- Assignments ----
 
 /// One `assignments`/`create` draft, checked now exactly as `assignment.create` will check it when

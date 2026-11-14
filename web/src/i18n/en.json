@@ -247,7 +247,16 @@
     "outingPlace": "Where are you going?",
     "outingDate": "Day of the outing",
     "outingDateError": "Pick a day from 30 days ago to a year ahead",
-    "outingGo": "Draft the outing plan (AI)"
+    "outingGo": "Draft the outing plan (AI)",
+    "coopAgendaAI": "Co-op agenda (AI)",
+    "coopTitle": "Plan a co-op session",
+    "coopSession": "Co-op session",
+    "coopNoSession": "None picked",
+    "coopTopic": "Topic",
+    "coopMinutes": "Minutes",
+    "coopMinutesError": "Use 15 to 240 minutes",
+    "coopAges": "Ages",
+    "coopAgesPlaceholder": "e.g. 6–10"
   },
   "rhythms": {
     "title": "Day rhythms",
@@ -814,7 +823,12 @@
     "forTask": "for {label}",
     "markDone": "Mark done",
     "markDoneFor": "Mark done for {label}",
-    "household": "Household"
+    "household": "Household",
+    "letterAI": "Write it in my words (AI)",
+    "tone": "Tone",
+    "tone_brief": "Brief",
+    "tone_warm": "Warm",
+    "tone_formal": "Formal"
   },
   "portfolio": {
     "eyebrow": "Work samples",
@@ -1765,6 +1779,23 @@
     "ready": "Draft ready: {summary}. Nothing changes until you accept it.",
     "openInbox": "Open the drafts inbox",
     "sentToGuardian": "Sent to the guardian's drafts inbox.",
-    "photosAsTaken": "Photos are sent as they are: a name written on the page is not hidden."
+    "photosAsTaken": "Photos are sent as they are: a name written on the page is not hidden.",
+    "draftMessage": "Draft message (AI)",
+    "noPrivateDetails": "Don't include health or learning details: this may be sent to the AI model you set up.",
+    "compose": {
+      "title": "Write with AI",
+      "to": "To",
+      "to_tutor": "Tutor",
+      "to_coop": "Co-op",
+      "to_school": "School",
+      "to_relative": "Relative",
+      "to_other": "Other",
+      "name": "Name (optional, stays on this computer)",
+      "about": "What's it about?",
+      "student": "About a student",
+      "noStudent": "No student",
+      "includeProgress": "Include how the term is going",
+      "includeProgressHint": "Sends grades and progress flags (D2)."
+    }
   }
 }

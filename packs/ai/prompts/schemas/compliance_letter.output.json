@@ -1,0 +1,11 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "compliance_letter output: the pack letter re-worded, every [BLANK] and [[TOKEN]] kept; code refuses wording about legal duties that isn't in the pack text",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["subject", "body"],
+  "properties": {
+    "subject": { "type": "string", "maxLength": 120 },
+    "body": { "type": "string", "minLength": 1, "maxLength": 6000 }
+  }
+}

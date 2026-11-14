@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "compliance_letter input: the state's own pack letter filled by code (dates as [[TOKENS]], unknowns as [BLANKS]), the requirement's task and rule from the pack, the state's name and the tone; never a date, an id or anything not in the pack",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["letter", "requirement", "state", "tone"],
+  "properties": {
+    "letter": { "type": "string", "minLength": 1, "maxLength": 6000 },
+    "requirement": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["title", "body"],
+      "properties": {
+        "title": { "type": "string", "maxLength": 300 },
+        "body": { "type": "string", "maxLength": 1000 }
+      }
+    },
+    "state": { "type": "string", "minLength": 1, "maxLength": 60 },
+    "tone": { "type": "string", "enum": ["warm", "brief", "formal"] }
+  }
+}

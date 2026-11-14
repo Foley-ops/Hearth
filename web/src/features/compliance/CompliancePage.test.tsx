@@ -82,3 +82,68 @@ test('a failed check keeps the last state and says so', async () => {
   expect(await screen.findByText(/Last check failed: The feed signature does not match/)).toBeInTheDocument();
   expect(screen.getByText('Announced')).toBeInTheDocument();
 });
+
+const letterOn = {
+  'ai.features': { features: [{ key: 'compliance_letter', label: 'Compliance letter' }], inbox: true },
+  'ai.run': { runId: 'run1' },
+  'ai.run.poll': {
+    seq: 1,
+    done: true,
+    result: { draftIds: ['d1'], summary: 'Withdrawal letter', status: 'pending' },
+    error: null,
+  },
+};
+
+test('write it in my words (AI): only on the requirement with a pack letter, and only when on', async () => {
+  for (const [why, features, shown] of [
+    ['off', { features: [], inbox: true }, false],
+    ['on', letterOn['ai.features'], true],
+  ] as const) {
+    const calls = signedInGuardian({
+      'compliance.status': status,
+      'compliance.coverage': coverage,
+      'program.windows': windows('projected'),
+      'student.list': fixtures.students,
+      'compliance.generateDocument': letter,
+      'attachment.list': [],
+      'ai.features': features,
+    });
+    const view = renderAt(<CompliancePage />);
+    expect(await screen.findByRole('heading', { name: 'Compliance · Texas', level: 1 })).toBeInTheDocument();
+    await waitFor(() => expect(calls.some((c) => c.command === 'ai.features')).toBe(true));
+    if (shown) await screen.findByRole('button', { name: 'Write it in my words (AI)' });
+    const buttons = screen.queryAllByRole('button', { name: 'Write it in my words (AI)' });
+    expect(buttons.length, why).toBe(shown ? 1 : 0);
+    expect(screen.queryAllByLabelText('Tone').length, why).toBe(shown ? 1 : 0);
+    if (shown) {
+      const card = screen.getByRole('region', { name: /Send written withdrawal letter/ });
+      expect(within(card).getByRole('button', { name: 'Write it in my words (AI)' })).toBeInTheDocument();
+    }
+    view.unmount();
+  }
+});
+
+test('write it in my words (AI): asks for that requirement in the tone picked; nothing is completed', async () => {
+  const calls = signedInGuardian({
+    'compliance.status': status,
+    'compliance.coverage': coverage,
+    'program.windows': windows('projected'),
+    'student.list': fixtures.students,
+    'compliance.generateDocument': letter,
+    'attachment.list': [],
+    ...letterOn,
+  });
+  const { container } = renderAt(<CompliancePage />);
+  const go = await screen.findByRole('button', { name: 'Write it in my words (AI)' });
+  fireEvent.change(screen.getByLabelText('Tone'), { target: { value: 'warm' } });
+  fireEvent.click(go);
+  await waitFor(() =>
+    expect(calls).toContainEqual({
+      command: 'ai.run',
+      payload: { feature: 'compliance_letter', input: { requirementKey: 'tx-withdrawal-letter', tone: 'warm' } },
+    }),
+  );
+  expect(await screen.findByText(/Draft ready: Withdrawal letter/)).toBeInTheDocument();
+  expect(calls.some((c) => c.command === 'compliance.completeTask')).toBe(false);
+  expect(await axeViolations(container)).toEqual([]);
+});

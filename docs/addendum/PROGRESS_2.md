@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, answer IDEA.md questions 1–10 and IDEA_ADDENDUM.md questions 11–15.
 
-**Current step:** S337
+**Current step:** S338
 
 ## Starting point (S233)
 
@@ -309,7 +309,7 @@ New deferrals this plan will need (logged when their steps run): the maintainers
 - [x] S334 · Writing feedback with suggested score — 132177a
 - [x] S335 · Photo answer reading — 4e33e49
 - [x] S336 · Handwriting transcription — 98b001c
-- [ ] S337 · Misconception finder
+- [x] S337 · Misconception finder — c9dee45
 - [ ] S338 · Messages and documents
 - [ ] S339 · Report-card comments, portfolio captions, term narrative, transcript descriptions
 - [ ] S340 · Ask Hearth
@@ -601,3 +601,6 @@ A review workflow checked Phase 23 (the MCP server, S303–S314). There was one 
 - S336: A transcription is kept as a document in the drafts inbox only; the review page doesn't show it next to its photo, so after accepting, the guardian finds the text under Settings → AI → Drafts inbox (or in the export). Showing kept transcriptions (`data.attachmentId`) under the photo on the review page would put the text where the work is.
 - S337: The review page shows "Look for a pattern (AI)" whenever this work has a wrong answer, but the run needs at least 2 wrong answers across the section's turned-in work, so with only one it refuses after the click ("Hearth needs at least 2 wrong answers in …"). Sending the section's wrong-answer count with `submission.get` (or a small read) would let the page hide the button instead.
 - S337: A kept misconception note lives only in the drafts inbox (and the export); the review page and the Progress page's B3 map don't show it next to the section it is about.
+- S338: The pseudonymizer masks a household member's name inside a hyphenated word: the test Kit's co-teacher is named and logs in as "Co", so "co-op" in a prompt was sent as "Teacher B-op" and "co-op" in an answer raised `possible_real_name`. The S338 agenda tests rename her; masking could treat a hyphenated compound ("co-op") as one word, or skip one- and two-letter names that are common word parts.
+- S338: A template that puts a label word before a one- or two-letter word ("the student it is about", "Refer to the student by") silently moves the pseudonymizer to its second label set ("Learner A"), so fixtures written with "Student A" stop restoring. A test over `prompts::BUILTIN` that the first label set stays free in every template body would catch it.
+- S338: "Write it in my words (AI)" on the Compliance page, like "View letter", covers every previously enrolled student in one letter; there is no per-student letter picker on the page, although `compliance_letter` and `compliance.generateDocument` both take a `studentId`.

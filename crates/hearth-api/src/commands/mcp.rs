@@ -979,8 +979,6 @@ async fn draft_schedule_change(ctx: Ctx, v: Value) -> CoreResult<Value> {
 
 // ---- hearth_draft_message ----
 
-const MESSAGE_KINDS: [&str; 3] = ["email", "letter", "note"];
-
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct MessageReq {
@@ -994,16 +992,7 @@ struct MessageReq {
 async fn draft_message(ctx: Ctx, v: Value) -> CoreResult<Value> {
     connected(&ctx)?;
     let r: MessageReq = parse(v)?;
-    if !MESSAGE_KINDS.contains(&r.kind.as_str()) {
-        return Err(CoreError::invalid("kind", "email, letter or note"));
-    }
-    let data = compact(serde_json::json!({
-        "kind": r.kind,
-        "toLabel": r.to_label.as_deref().map(str::trim).filter(|s| !s.is_empty()),
-        "subject": r.subject.as_deref().map(str::trim).filter(|s| !s.is_empty()),
-        "body": required_text("body", &r.body)?,
-    }));
-    let p = Proposal { target_type: "messages", target_id: None, op: "create", data, meta: serde_json::json!({}) };
+    let p = proposals::message(&r.kind, r.to_label.as_deref(), r.subject.as_deref(), &r.body)?;
     propose(&ctx, "hearth_draft_message", vec![p]).await
 }
 

@@ -61,6 +61,9 @@ pub const BUILTIN: &[(&str, &str)] = &[
     ("photo_answers.md", include_str!("../../../../packs/ai/prompts/photo_answers.md")),
     ("handwriting.md", include_str!("../../../../packs/ai/prompts/handwriting.md")),
     ("misconceptions.md", include_str!("../../../../packs/ai/prompts/misconceptions.md")),
+    ("message_draft.md", include_str!("../../../../packs/ai/prompts/message_draft.md")),
+    ("compliance_letter.md", include_str!("../../../../packs/ai/prompts/compliance_letter.md")),
+    ("coop_agenda.md", include_str!("../../../../packs/ai/prompts/coop_agenda.md")),
 ];
 /// Their schemas: (path under `packs/ai/prompts`, text).
 pub const SCHEMAS: &[(&str, &str)] = &[
@@ -174,6 +177,21 @@ pub const SCHEMAS: &[(&str, &str)] = &[
         "schemas/misconceptions.output.json",
         include_str!("../../../../packs/ai/prompts/schemas/misconceptions.output.json"),
     ),
+    ("schemas/message_draft.input.json", include_str!("../../../../packs/ai/prompts/schemas/message_draft.input.json")),
+    (
+        "schemas/message_draft.output.json",
+        include_str!("../../../../packs/ai/prompts/schemas/message_draft.output.json"),
+    ),
+    (
+        "schemas/compliance_letter.input.json",
+        include_str!("../../../../packs/ai/prompts/schemas/compliance_letter.input.json"),
+    ),
+    (
+        "schemas/compliance_letter.output.json",
+        include_str!("../../../../packs/ai/prompts/schemas/compliance_letter.output.json"),
+    ),
+    ("schemas/coop_agenda.input.json", include_str!("../../../../packs/ai/prompts/schemas/coop_agenda.input.json")),
+    ("schemas/coop_agenda.output.json", include_str!("../../../../packs/ai/prompts/schemas/coop_agenda.output.json")),
 ];
 
 #[derive(Debug, Clone)]
