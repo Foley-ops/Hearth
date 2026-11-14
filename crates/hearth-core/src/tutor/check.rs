@@ -17,6 +17,9 @@
 //! 3. **Worked**: two or more `=`, or a numbered list of steps.
 //! 4. **Long**: more than [`MAX_REPLY_SENTENCES`](super::MAX_REPLY_SENTENCES) sentences.
 //! 5. **Name**: a household name the gateway noticed, or a placeholder label left in the reply.
+//!
+//! The writing coach's replies have their own checker, [`coach`] (S351, ADR-151): questions only,
+//! never a rewrite of more than one of the student's sentences.
 
 use std::sync::OnceLock;
 
@@ -29,6 +32,9 @@ use crate::ai::pseudo;
 use crate::answers::keys::KeyEntry;
 use crate::answers::normalize::{self, Q};
 
+mod coach;
+pub use coach::coach;
+
 /// Why a reply was kept from the student.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Block {
@@ -37,6 +43,10 @@ pub enum Block {
     Long,
     Name,
     Unreadable,
+    /// The writing coach rewrote the student's writing (S351).
+    Rewrite,
+    /// The writing coach told instead of asking (S351).
+    NotQuestion,
 }
 
 impl Block {
@@ -48,6 +58,8 @@ impl Block {
             Block::Long => "long",
             Block::Name => "name",
             Block::Unreadable => "unreadable",
+            Block::Rewrite => "rewrite",
+            Block::NotQuestion => "not_question",
         }
     }
 
@@ -59,6 +71,8 @@ impl Block {
             Block::Long => "blocked_long",
             Block::Name => "blocked_name",
             Block::Unreadable => "blocked_unreadable",
+            Block::Rewrite => "blocked_rewrite",
+            Block::NotQuestion => "blocked_not_question",
         }
     }
 }

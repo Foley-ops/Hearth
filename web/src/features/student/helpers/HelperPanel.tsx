@@ -26,7 +26,8 @@ export function whyText(why: HelperWhy): string {
 /**
  * The one panel every student helper opens in (AI_INTEGRATION §5.7): the visible "AI helper" label,
  * the conversation as the student saw it, and one box to ask in. S350 builds it for the hint tutor
- * (one problem at a time); S351 adds the coach and S352 reuses the frame.
+ * (one problem at a time); S351 adds the writing coach (questions about the last saved draft; the
+ * message is optional); S352 reuses the frame.
  */
 export function HelperPanel({
   assignmentId,
@@ -48,6 +49,7 @@ export function HelperPanel({
   const panel = useRef<HTMLElement>(null);
   const [message, setMessage] = useState('');
   const tutor = useTutorAsk(assignmentId);
+  const coach = feature === 'writing_coach';
   const current = tutor.latest && tutor.latest.feature === feature && !tutor.latest.ended ? tutor.latest : session;
   useEffect(() => {
     panel.current?.scrollIntoView?.({ block: 'nearest' });
@@ -70,11 +72,16 @@ export function HelperPanel({
     .join(' · ');
   const send = async () => {
     const text = message.trim();
-    if (!text || tutor.pending) return;
+    // The coach reads the draft, so a message is optional; a hint needs what she tried.
+    if ((!text && !coach) || tutor.pending) return;
     // A refusal keeps the student's words in the box (nothing else stores them).
     if (await tutor.ask(feature, text, item?.itemId)) setMessage('');
   };
-  const title = item ? t('helper.titleHint', { label: item.label }) : t('helper.label');
+  const title = item
+    ? t('helper.titleHint', { label: item.label })
+    : coach
+      ? t('helper.titleCoach')
+      : t('helper.label');
 
   return (
     <section className="card helper-panel" aria-labelledby={titleId} ref={panel}>
@@ -85,7 +92,7 @@ export function HelperPanel({
         </div>
         <Button onClick={onClose}>{t('helper.close')}</Button>
       </div>
-      <p className="small muted">{t('helper.intro')}</p>
+      <p className="small muted">{coach ? t('helper.coachIntro') : t('helper.intro')}</p>
       {turns.length > 0 && (
         <div role="log" aria-live="polite" aria-label={t('helper.conversation')}>
           <ol className="helper-log">
@@ -104,7 +111,7 @@ export function HelperPanel({
         <>
           <TextAreaField
             id={boxId}
-            label={t('helper.messageHint')}
+            label={coach ? t('helper.messageCoach') : t('helper.messageHint')}
             value={message}
             rows={3}
             maxLength={1000}
@@ -118,9 +125,9 @@ export function HelperPanel({
             <Button
               variant="primary"
               onClick={() => void send()}
-              disabled={tutor.pending || noHints || !message.trim()}
+              disabled={tutor.pending || noHints || (!coach && !message.trim())}
             >
-              {t('helper.askHint')}
+              {coach ? t('helper.askCoach') : t('helper.askHint')}
             </Button>
             {current && !current.ended && (
               <Button

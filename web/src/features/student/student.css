@@ -667,14 +667,16 @@ fieldset.choices label {
 .helper-panel .btn {
   min-height: 44px;
 }
-.helper-off {
+.helper-off,
+.helper-entry {
   display: flex;
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
 }
 /* Touch layouts: every helper target at least 44 × 44 px (UI_SPEC accessibility). */
-.student-app:not(.desktop) .hint-btn {
+.student-app:not(.desktop) .hint-btn,
+.student-app:not(.desktop) .helper-entry .btn {
   min-height: 44px;
   min-width: 44px;
 }

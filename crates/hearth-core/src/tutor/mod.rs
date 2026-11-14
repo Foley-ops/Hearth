@@ -15,6 +15,10 @@
 //!   ([`check::hint`]) and shows Hearth's own safe hint ([`safe::hint`]) in place of one that gives
 //!   the answer away, judges a guess, works the problem, runs long, can't be read or names someone.
 //!   The original is kept for the guardian only, and the AI log row says why it was withheld.
+//! - **The writing coach (S351, ADR-151)** reads the student's last saved draft and only asks
+//!   questions about it. Code checks every reply ([`check::coach`]) and shows one of Hearth's own
+//!   questions ([`safe::question`]) in place of one that rewrites more than one of her sentences,
+//!   can't be read, tells instead of asking, runs long or names someone. It never counts as a hint.
 //! - **Students only, own work; never MCP.** Guardians read conversations; co-teachers don't.
 
 use std::time::{Duration, Instant};
@@ -24,7 +28,7 @@ use serde_json::Value;
 
 use crate::ai::DataClass;
 use crate::ai::features::{FeatureRef, FeatureSpec, lookup};
-use crate::ai::gateway::{AiCall, Gateway, OutputSpec, PromptInput};
+use crate::ai::gateway::{AiCall, AiResult, Gateway, OutputSpec, PromptInput};
 use crate::ai::ledger;
 use crate::ai::policy::Requester;
 use crate::assignments;
@@ -70,6 +74,12 @@ pub const ASSESSMENT_WINDOW_MINUTES: i64 = 30;
 pub const CONTEXT_TURNS: usize = 8;
 /// A hint longer than this many sentences is withheld.
 pub const MAX_REPLY_SENTENCES: usize = 3;
+/// Fewest words in a draft before the writing coach asks about it.
+pub const COACH_MIN_WORDS: usize = 15;
+/// The longest draft the writing coach reads at once, in characters (its input schema's length).
+pub const COACH_MAX_DRAFT_CHARS: usize = 12_000;
+/// The student's turn when she asks the coach without a message.
+pub const COACH_ASKED: &str = "(Asked about my draft)";
 
 /// The two helpers that answer through `tutor.ask`.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Serialize, Deserialize)]
@@ -207,7 +217,7 @@ pub struct AskInput {
 }
 
 /// Ask a helper. The gate runs first and logs any refusal; a refused ask stores nothing and the
-/// student's message is dropped. Then the hint tutor answers (the writing coach ships in S351).
+/// student's message is dropped. Then the hint tutor or the writing coach answers.
 pub async fn ask(
     pool: &Pool,
     gw: &Gateway,
@@ -236,8 +246,15 @@ pub async fn ask(
             };
             ask_hint(pool, gw, actor, &a, &g, item_id, &message, now).await
         }
-        // The writing coach answers from S351.
-        Helper::WritingCoach => refuse(gw, actor, helper.key(), gate::Refusal::NotAvailable).await,
+        Helper::WritingCoach => {
+            if message.chars().count() > MAX_MESSAGE_CHARS {
+                return Err(CoreError::invalid("message", "That message is too long for the coach"));
+            }
+            if input.item_id.is_some() {
+                return Err(CoreError::invalid("itemId", "The writing coach reads the whole draft, not one problem"));
+            }
+            ask_coach(pool, gw, actor, &a, &g, &message, now).await
+        }
     }
 }
 
@@ -303,23 +320,7 @@ async fn answer_hint(
     }
     let row = session::get(pool, &actor.household_id, session_id).await?;
     let hi = context::hint_input(pool, a, p, g.submission.as_ref(), &row, &g.student_id, cap, message).await?;
-    let started = Instant::now();
-    let call = AiCall {
-        requester: Requester::User(actor.clone()),
-        feature: FeatureRef::Spec(Helper::HintTutor.spec()),
-        class: DataClass::D2,
-        subjects: vec![g.student_id.clone()],
-        prompt: PromptInput::Template { feature: key.into(), input: hi.input, images: vec![], turns: vec![] },
-        output: OutputSpec::Text,
-        tools: vec![],
-        max_tokens: 0,
-        deadline: Some(started + ASK_DEADLINE),
-        allow_probe: false,
-        stream: false,
-        restore: true,
-    };
-    let result = gw.call(call, None).await;
-    let reply_at = now + chrono::Duration::from_std(started.elapsed()).unwrap_or_default();
+    let (result, reply_at) = call_model(gw, actor, Helper::HintTutor, &g.student_id, hi.input, now).await;
     let n = row.next_n();
     let mut asked = Turn::new(n, Who::Student, message, now);
     asked.item_id = Some(p.item.id.clone());
@@ -330,8 +331,7 @@ async fn answer_hint(
     answered.source = Some(Source::Hearth);
     let mut withheld = vec![];
     let mut shown = None;
-    let reply = result.as_ref().ok().and_then(|r| r.output.get("reply").and_then(Value::as_str)).map(str::to_string);
-    match (&result, reply) {
+    match (&result, reply_of(&result)) {
         (Ok(res), Some(reply)) => {
             let saw = check::Asked { message, saved: hi.saved.as_deref(), earlier: &hi.earlier };
             let block = check::hint(&reply, &p.key, &saw).or_else(|| check::names(&reply, &res.provenance.warnings));
@@ -356,17 +356,140 @@ async fn answer_hint(
                 replaced: block.is_some(),
             });
         }
-        (r, _) => {
-            // Refused, failed or unusable: in the AI log already, except an input the template
-            // refused. Its message could quote the key, so the student never sees any error.
-            if let Err(CoreError::Invalid { .. }) = r {
-                gate::log_outcome(gw, actor, key, "invalid_input").await?;
-            }
-            answered.text = safe::UNAVAILABLE.to_string();
-            answered.flag = Some("unavailable".into());
-        }
+        (r, _) => unavailable(gw, actor, key, r, &mut answered).await?,
     }
     let row = session::append_with(pool, &row, &[asked, answered], &withheld, shown.as_ref(), reply_at).await?;
+    session::student_view(pool, &row, reply_at).await
+}
+
+/// One model call for a helper: the student as the requester, D2, her own id as the only subject,
+/// no probe, a short deadline, never streamed or cached, names restored in the reply. Also when
+/// the reply came, on the clock the ask was made with.
+async fn call_model(
+    gw: &Gateway,
+    actor: &Actor,
+    helper: Helper,
+    student_id: &str,
+    input: Value,
+    now: UtcTime,
+) -> (CoreResult<AiResult>, UtcTime) {
+    let started = Instant::now();
+    let call = AiCall {
+        requester: Requester::User(actor.clone()),
+        feature: FeatureRef::Spec(helper.spec()),
+        class: DataClass::D2,
+        subjects: vec![student_id.to_string()],
+        prompt: PromptInput::Template { feature: helper.key().into(), input, images: vec![], turns: vec![] },
+        output: OutputSpec::Text,
+        tools: vec![],
+        max_tokens: 0,
+        deadline: Some(started + ASK_DEADLINE),
+        allow_probe: false,
+        stream: false,
+        restore: true,
+    };
+    let result = gw.call(call, None).await;
+    (result, now + chrono::Duration::from_std(started.elapsed()).unwrap_or_default())
+}
+
+/// The model's `reply`, when it answered with one.
+fn reply_of(result: &CoreResult<AiResult>) -> Option<String> {
+    result.as_ref().ok().and_then(|r| r.output.get("reply").and_then(Value::as_str)).map(str::to_string)
+}
+
+/// Refused, failed or unusable: Hearth's "can't answer right now" turn. The reason is in the AI
+/// log already, except an input the template refused, which is logged here. Its message could
+/// quote the key or the draft, so the student never sees any error.
+async fn unavailable(
+    gw: &Gateway,
+    actor: &Actor,
+    key: &str,
+    result: &CoreResult<AiResult>,
+    answered: &mut Turn,
+) -> CoreResult<()> {
+    if let Err(CoreError::Invalid { .. }) = result {
+        gate::log_outcome(gw, actor, key, "invalid_input").await?;
+    }
+    answered.text = safe::UNAVAILABLE.to_string();
+    answered.flag = Some("unavailable".into());
+    Ok(())
+}
+
+/// The writing coach: questions about the student's last saved draft.
+///
+/// 1. The draft (typed work, saved, 15 words to 12,000 characters), before anything is stored;
+///    a refusal is logged.
+/// 2. Today's session, locked while the model answers; the day's minutes again under the lock.
+/// 3. The model, through the gateway, as for the hint tutor (no key: the coach never reads one).
+/// 4. The checker: a rewrite, a statement, a long reply or a name is replaced with one of Hearth's
+///    questions and kept for the guardian; the log row says why. No hint is counted.
+async fn ask_coach(
+    pool: &Pool,
+    gw: &Gateway,
+    actor: &Actor,
+    a: &assignments::Assignment,
+    g: &gate::Gate,
+    message: &str,
+    now: UtcTime,
+) -> CoreResult<StudentSession> {
+    let key = Helper::WritingCoach.key();
+    let draft = match context::coach_draft(g.submission.as_ref()) {
+        Ok(d) => d,
+        Err(r) => return refuse(gw, actor, key, r).await,
+    };
+    let row = session::open_today(pool, &g.student_id, key, Some(&a.row.id), now).await?;
+    session::lock(pool, &row.id, now).await?;
+    let out = answer_coach(pool, gw, actor, a, g, &draft, &row.id, message, now).await;
+    session::unlock(pool, &row.id).await?;
+    out
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn answer_coach(
+    pool: &Pool,
+    gw: &Gateway,
+    actor: &Actor,
+    a: &assignments::Assignment,
+    g: &gate::Gate,
+    draft: &str,
+    session_id: &str,
+    message: &str,
+    now: UtcTime,
+) -> CoreResult<StudentSession> {
+    let key = Helper::WritingCoach.key();
+    // Again under the lock.
+    if limits::seconds_used(pool, &g.student_id, key, g.today).await? >= g.limits.daily_minutes * 60 {
+        return refuse(gw, actor, key, gate::Refusal::Minutes { minutes: g.limits.daily_minutes }).await;
+    }
+    let row = session::get(pool, &actor.household_id, session_id).await?;
+    let input = context::coach_input(pool, a, &row, &g.student_id, draft, message).await?;
+    let (result, reply_at) = call_model(gw, actor, Helper::WritingCoach, &g.student_id, input, now).await;
+    let n = row.next_n();
+    let ask_number = row.student_turns() as i64 + 1;
+    let asked = Turn::new(n, Who::Student, if message.is_empty() { COACH_ASKED } else { message }, now);
+    let mut answered = Turn::new(n + 1, Who::Helper, "", reply_at);
+    answered.source = Some(Source::Hearth);
+    let mut withheld = vec![];
+    match (&result, reply_of(&result)) {
+        (Ok(res), Some(reply)) => {
+            match check::coach(&reply, draft).or_else(|| check::names(&reply, &res.provenance.warnings)) {
+                None => {
+                    answered.text = reply;
+                    answered.source = Some(Source::Model);
+                }
+                Some(b) => {
+                    answered.text = safe::question(ask_number, draft).to_string();
+                    answered.flag = Some(b.code().to_string());
+                    withheld.push(Withheld { n: n + 1, reason: b.code().to_string(), text: reply, data: None });
+                    if let Some(id) = &res.log_id {
+                        ledger::set_outcome(pool, &actor.household_id, id, b.outcome()).await?;
+                    }
+                }
+            }
+        }
+        (r, _) => unavailable(gw, actor, key, r, &mut answered).await?,
+    }
+    let row = session::append(pool, &row, &[asked, answered], &withheld, reply_at).await?;
     session::student_view(pool, &row, reply_at).await
 }
 

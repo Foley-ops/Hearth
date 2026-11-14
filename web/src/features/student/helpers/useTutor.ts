@@ -62,7 +62,9 @@ export function useTutorStatus(assignmentId: string, enabled = true) {
   return useCommand<TutorStatus>('tutor.status', { assignmentId }, { retry: false, staleTime: 30_000, enabled });
 }
 
-/** `tutor.ask`, then `tutor.status` again. The latest session comes back from the ask itself. */
+/** `tutor.ask`, then `tutor.status` again. The latest session comes back from the ask itself. The
+ * hint tutor needs the problem (`itemId`) and a message; the writing coach takes neither problem
+ * nor a required message (it reads the last saved draft). */
 export function useTutorAsk(assignmentId: string) {
   const qc = useQueryClient();
   const [pending, setPending] = useState(false);

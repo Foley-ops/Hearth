@@ -6,6 +6,10 @@
 //!
 //! Every string is cut to its schema length here, so the template always renders (a schema error
 //! could quote the key back), and a key too long for the prompt counts as no key.
+//!
+//! The writing coach's prompt (S351, ADR-151) is made here too, from less: the grade label, the
+//! assignment's title, the student's last saved draft as plain text, this session's last turns and
+//! the new message. It never reads a key.
 
 use std::collections::BTreeSet;
 
@@ -13,7 +17,7 @@ use serde_json::{Value, json};
 
 use super::gate::Refusal;
 use super::session::{SessionRow, Who};
-use super::{CONTEXT_TURNS, limits};
+use super::{COACH_MAX_DRAFT_CHARS, COACH_MIN_WORDS, CONTEXT_TURNS, limits};
 use crate::answers::keys::{self, KeyEntry};
 use crate::assignments::{Assignment, Item};
 use crate::db::Pool;
@@ -114,6 +118,16 @@ fn conversation(session: &SessionRow, item: &Item) -> (String, Vec<String>) {
     (or_none(lines.join("\n"), "(none yet)"), earlier)
 }
 
+/// The student's grade label as the prompts take it.
+async fn grade_of(pool: &Pool, student_id: &str) -> CoreResult<String> {
+    let grade: Option<String> = sqlx::query_scalar("SELECT grade_label FROM student WHERE id=?")
+        .bind(student_id)
+        .fetch_optional(pool)
+        .await?
+        .flatten();
+    Ok(or_none(cut(grade.as_deref().unwrap_or(""), 40), "school-age"))
+}
+
 #[allow(clippy::too_many_arguments)]
 pub(crate) async fn hint_input(
     pool: &Pool,
@@ -125,11 +139,7 @@ pub(crate) async fn hint_input(
     cap: i64,
     message: &str,
 ) -> CoreResult<HintInput> {
-    let grade: Option<String> = sqlx::query_scalar("SELECT grade_label FROM student WHERE id=?")
-        .bind(student_id)
-        .fetch_optional(pool)
-        .await?
-        .flatten();
+    let grade = grade_of(pool, student_id).await?;
     let node: Option<String> = match &a.row.structure_node_id {
         Some(id) => sqlx::query_scalar("SELECT title FROM structure_node WHERE id=?")
             .bind(id)
@@ -155,7 +165,7 @@ pub(crate) async fn hint_input(
     let section = cut(node.as_deref().filter(|t| !t.trim().is_empty()).unwrap_or(&a.row.title), 200);
     let (conversation, earlier) = conversation(session, &p.item);
     let input = json!({
-        "grade": or_none(cut(grade.as_deref().unwrap_or(""), 40), "school-age"),
+        "grade": grade,
         "course": or_none(cut(&a.course_title, 200), "(no course)"),
         "section": or_none(section, "(untitled)"),
         "problem": or_none(cut(&p.item.label, 40), "(unnumbered)"),
@@ -167,4 +177,55 @@ pub(crate) async fn hint_input(
         "hintCap": cap.clamp(1, 99).to_string(),
     });
     Ok(HintInput { input, hint_number, saved, earlier })
+}
+
+/// The student's last saved draft as plain text, when the coach can read it: at most
+/// [`COACH_MAX_DRAFT_CHARS`] characters (`DraftTooLong`) and at least [`COACH_MIN_WORDS`] words
+/// (`DraftTooShort`, also when nothing is saved yet). Checked before anything is stored or sent.
+pub(crate) fn coach_draft(submission: Option<&Submission>) -> Result<String, Refusal> {
+    let html = submission.and_then(|s| s.text_body.as_deref()).unwrap_or_default();
+    let draft = submissions::plain_work(html);
+    if draft.chars().count() > COACH_MAX_DRAFT_CHARS {
+        return Err(Refusal::DraftTooLong);
+    }
+    if draft.split_whitespace().count() < COACH_MIN_WORDS {
+        return Err(Refusal::DraftTooShort);
+    }
+    Ok(draft)
+}
+
+/// This session's last turns, as the student saw them, newest last: "Kid: …" and "Coach: …"
+/// (never a withheld reply), the oldest lines dropped to fit.
+fn coach_conversation(session: &SessionRow) -> String {
+    let turns = session.turns();
+    let recent = &turns[turns.len().saturating_sub(CONTEXT_TURNS)..];
+    let mut lines: Vec<String> = recent
+        .iter()
+        .map(|t| {
+            let who = if t.who == Who::Student { "Kid" } else { "Coach" };
+            format!("{who}: {}", t.text.replace(['\r', '\n'], " "))
+        })
+        .collect();
+    while !lines.is_empty() && lines.join("\n").chars().count() > MAX_CONVERSATION_CHARS {
+        lines.remove(0);
+    }
+    or_none(lines.join("\n"), "(none yet)")
+}
+
+/// The writing coach's prompt input: every string cut to its schema length.
+pub(crate) async fn coach_input(
+    pool: &Pool,
+    a: &Assignment,
+    session: &SessionRow,
+    student_id: &str,
+    draft: &str,
+    message: &str,
+) -> CoreResult<Value> {
+    Ok(json!({
+        "grade": grade_of(pool, student_id).await?,
+        "title": or_none(cut(&a.row.title, 200), "(untitled)"),
+        "draft": cut(draft, COACH_MAX_DRAFT_CHARS),
+        "conversation": coach_conversation(session),
+        "message": or_none(cut(message, super::MAX_MESSAGE_CHARS), "(no message)"),
+    }))
 }

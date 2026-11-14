@@ -45,8 +45,8 @@ const PHOTO_MODES = ['photo', 'answer_photo', 'upload'];
 /** Answer modes the hint tutor helps with (problems with answers). */
 const HINT_MODES = ['answer', 'answer_photo', 'photo'];
 
-/** The one helper panel open on this page (S351 adds the coach, S352 word help and the quiz). */
-type OpenHelper = { kind: 'hint'; itemId: string };
+/** The one helper panel open on this page (S352 adds word help and the quiz). */
+type OpenHelper = { kind: 'hint'; itemId: string } | { kind: 'coach' };
 
 export function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
   const params = useParams();
@@ -122,8 +122,19 @@ export function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
   const hint = layout !== 'young' && HINT_MODES.includes(a.answerMode) ? helper.data?.hintTutor : null;
   const hintFor = (itemId: string) => hint?.items.find((i) => i.itemId === itemId);
   const openItem = open?.kind === 'hint' ? hintFor(open.itemId) : undefined;
+  const coach = layout !== 'young' && typedMode ? helper.data?.writingCoach : null;
+  const coachOpen = open?.kind === 'coach' && !!coach?.on;
   const panel =
-    hint && openItem ? (
+    coachOpen && coach ? (
+      <HelperPanel
+        key="coach"
+        assignmentId={id}
+        feature="writing_coach"
+        offer={coach}
+        session={helper.data?.sessions.find((s) => s.feature === 'writing_coach' && !s.ended)}
+        onClose={() => setOpen(null)}
+      />
+    ) : hint && openItem ? (
       <HelperPanel
         key={openItem.itemId}
         assignmentId={id}
@@ -248,7 +259,7 @@ export function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
                         <HintButton
                           label={item.label}
                           offer={hintFor(item.id)}
-                          pressed={open?.itemId === item.id}
+                          pressed={open?.kind === 'hint' && open.itemId === item.id}
                           onOpen={() => setOpen({ kind: 'hint', itemId: item.id })}
                         />
                       </td>
@@ -262,6 +273,21 @@ export function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
       )}
       <Thumbs files={photos} editable={editable} onChange={() => void files.refetch()} />
       {typedMode && <TypedEditor submissionId={sub.id} initial={sub.textBody ?? ''} disabled={!editable} />}
+      {coach && (
+        <div className="small helper-entry">
+          <Pill tone="primary">{t('helper.label')}</Pill>
+          {coach.on ? (
+            <>
+              <Button aria-pressed={coachOpen} onClick={() => setOpen({ kind: 'coach' })}>
+                {t('helper.coachOpen')}
+              </Button>
+              <span className="muted">{t('helper.savedDraft')}</span>
+            </>
+          ) : (
+            <span className="muted">{whyText(coach.why)}</span>
+          )}
+        </div>
+      )}
       {audioMode && <Recorder ownerId={sub.id} disabled={!editable} onDone={() => void files.refetch()} />}
       <div className="row">
         {photoMode && editable && (
@@ -294,22 +320,15 @@ export function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
       </div>
     </Card>
   );
-  if (!panel) return card;
   // Desktop: the helper beside the work, as in the StudentWeb mockup's right column. Tablet and
-  // phone: under it (the panel scrolls itself into view).
-  if (layout === 'desktop') {
-    return (
-      <div className="portal-grid helper-grid">
-        {card}
-        <aside className="helper-aside">{panel}</aside>
-      </div>
-    );
-  }
+  // phone: under it (the panel scrolls itself into view). The card stays the wrapper's first child
+  // either way, so opening a helper never remounts the work (the typed editor keeps its text).
+  const side = !!panel && layout === 'desktop';
   return (
-    <>
+    <div className={side ? 'portal-grid helper-grid' : undefined}>
       {card}
-      {panel}
-    </>
+      {side ? <aside className="helper-aside">{panel}</aside> : panel}
+    </div>
   );
 }
 

@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "writing_coach input: the student's grade, the assignment's title, the student's last saved draft as plain text, this session's conversation so far and the new message (all strings; code cuts each to its length)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["grade", "title", "draft", "conversation", "message"],
+  "properties": {
+    "grade": { "type": "string", "minLength": 1, "maxLength": 40 },
+    "title": { "type": "string", "minLength": 1, "maxLength": 200 },
+    "draft": { "type": "string", "minLength": 1, "maxLength": 12000 },
+    "conversation": { "type": "string", "minLength": 1, "maxLength": 8000 },
+    "message": { "type": "string", "minLength": 1, "maxLength": 1000 }
+  }
+}

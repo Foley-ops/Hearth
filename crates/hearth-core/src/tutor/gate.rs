@@ -71,6 +71,10 @@ pub enum Refusal {
     NoKey {
         label: String,
     },
+    /// The writing coach's own (S351): the saved draft has too few words to ask about.
+    DraftTooShort,
+    /// The writing coach's own (S351): the saved draft is longer than the coach reads at once.
+    DraftTooLong,
 }
 
 /// The words every switch refusal gives the student.
@@ -93,6 +97,8 @@ impl Refusal {
             Refusal::DailyCount => "denied_daily_count",
             Refusal::HintCap { .. } => "denied_hint_cap",
             Refusal::NoKey { .. } => "denied_no_key",
+            Refusal::DraftTooShort => "denied_draft_too_short",
+            Refusal::DraftTooLong => "denied_draft_too_long",
         }
     }
 
@@ -118,6 +124,10 @@ impl Refusal {
             Refusal::NoKey { label } => {
                 format!("The helper can't help with {label} yet. Ask your parent to add its answer.")
             }
+            Refusal::DraftTooShort => "Write a little first, then ask the coach.".into(),
+            Refusal::DraftTooLong => {
+                "Your draft is longer than the coach can read at once. Ask your parent for help with it.".into()
+            }
         }
     }
 
@@ -137,7 +147,9 @@ impl Refusal {
             | Refusal::NotAvailable
             | Refusal::NoSpeech
             | Refusal::WrongKind
-            | Refusal::NoKey { .. } => None,
+            | Refusal::NoKey { .. }
+            | Refusal::DraftTooShort
+            | Refusal::DraftTooLong => None,
         }
     }
 }

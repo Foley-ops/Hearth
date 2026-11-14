@@ -1,4 +1,5 @@
 //! S350: the hint checker, the safe hints and the hint tutor's template, without a model.
+//! S351: the coach's checker, its safe questions and its template.
 
 use super::check::{self, Asked, Block};
 use super::safe;
@@ -215,20 +216,112 @@ fn safe_hint_skips_one_that_names_the_key() {
     assert_eq!(safe::hint(7, &key("7/12")), safe::HINTS[0], "they go round");
 }
 
-/// The hint tutor's template places every input, declares the feature's class and tier, answers
-/// in JSON and has no fallback.
+/// The hint tutor's and the writing coach's templates place every input, declare the feature's
+/// class and tier, answer in JSON and have no fallback.
 #[test]
 fn student_templates_place_every_input() {
     let lib = PromptLibrary::builtin().unwrap();
-    let t = lib.get("hint_tutor").expect("the hint tutor ships (S350)");
-    let spec = lookup("hint_tutor").unwrap();
-    assert_eq!((t.data_class, t.tier), (spec.class, spec.tier));
-    assert!(t.output_schema.is_some());
-    assert!(matches!(t.fallback, crate::ai::validate::Fallback::Fail));
-    for p in t.input_schema["properties"].as_object().unwrap().keys() {
-        assert!(t.body.contains(&format!("{{{{{p}")), "{{{{{p}}}}} is not in the template");
+    for key in ["hint_tutor", "writing_coach"] {
+        let t = lib.get(key).unwrap_or_else(|| panic!("{key} ships (S350, S351)"));
+        let spec = lookup(key).unwrap();
+        assert_eq!((t.data_class, t.tier), (spec.class, spec.tier), "{key}");
+        assert!(t.output_schema.is_some(), "{key}");
+        assert!(matches!(t.fallback, crate::ai::validate::Fallback::Fail), "{key}");
+        for p in t.input_schema["properties"].as_object().unwrap().keys() {
+            assert!(t.body.contains(&format!("{{{{{p}")), "{key}: {{{{{p}}}}} is not in the template");
+        }
+        for word in ["Student:", "Tutor:", "Teacher:", "Parent:"] {
+            assert!(!t.body.contains(word), "{key}: {word} is a pseudonymizer label word");
+        }
     }
-    for word in ["Student:", "Tutor:"] {
-        assert!(!t.body.contains(word), "{word} is a pseudonymizer label word");
+    // The student's draft, the conversation and the message are fenced as data.
+    let coach = lib.get("writing_coach").unwrap();
+    for p in ["title", "draft", "conversation", "message"] {
+        assert!(coach.body.contains(&format!("{{{{{p}|data}}}}")), "{p} is not fenced");
     }
+}
+
+/// The draft every coach row is about (S351's test draft).
+const DRAFT: &str = "The storm came at night. We ran inside and hid under the table. My dog was scared too.";
+
+/// (reply, expected block) about [`DRAFT`].
+#[test]
+fn coach_checker_table() {
+    use Block::*;
+    let statement = "The storm part of your story has a lot of strong words in it and I can tell that you worked hard on the middle of it.";
+    assert_eq!(statement.split_whitespace().count(), 27);
+    let with_question = format!("{statement} What do you think?");
+    let rows: &[(&str, Option<Block>)] = &[
+        ("What did the storm sound like?", None),
+        ("You wrote \"The storm came at night.\" What time was it?", None),
+        ("Who is \"we\" in your second sentence?", None),
+        ("Here's a better version: The storm arrived at midnight and we hid.", Some(Rewrite)),
+        ("The storm came late at night. We all ran inside and hid under the big table. What next?", Some(Rewrite)),
+        ("\"...at night. We ran inside...\" What happened then?", Some(Rewrite)),
+        ("Great start! Your dog sounds brave.", Some(NotQuestion)),
+        ("Nice. Good. Fun. What else?", Some(NotQuestion)),
+        (&with_question, Some(NotQuestion)),
+        ("What? Why? How? When?", Some(Long)),
+        ("You could write that the thunder roared like a train. Does that fit?", Some(Rewrite)),
+        // Correction 21: a sentence offered in quotes is a rewrite too.
+        ("Maybe: \"The thunder boomed like a drum.\" What do you think?", Some(Rewrite)),
+        ("Maybe: \u{201C}The thunder boomed like a drum.\u{201D} What do you think?", Some(Rewrite)),
+        // Single quotes too, straight or curly; an apostrophe inside a word opens no quote.
+        ("Maybe: 'The thunder boomed like a drum.' What do you think?", Some(Rewrite)),
+        ("Maybe: \u{2018}The thunder's boom shook all the windows.\u{2019} What do you think?", Some(Rewrite)),
+        ("What's your dog's name, and what did the kids' faces look like?", None),
+        ("Who is 'we' in your second sentence?", None),
+        // Quoting one whole sentence to point at it is fine; so is a short coaching phrase.
+        ("I like \"We ran inside and hid under the table.\" Where was everyone else?", None),
+        ("You could say more about the dog. What did it do?", None),
+        ("Have you rewritten the ending yet?", None),
+        // A rewrite phrase, then the coach's own sentence after a full stop.
+        ("Here is a better version. The storm arrived at midnight and we hid.", Some(Rewrite)),
+        ("It should say the storm roared in after dark and shook the house. Agree?", Some(Rewrite)),
+        // One echoed sentence is a pointer; two in one reply sentence is a rewrite.
+        ("The storm came at night, we ran inside and hid under the table, right?", Some(Rewrite)),
+        ("Why did the storm come at night?", None),
+        // A placeholder label left in the reply names nobody the student knows.
+        ("What would Student B say about your ending?", Some(Name)),
+        // A reply Hearth can't read (another script, base64) is withheld unread.
+        // ("The storm came at night. What do you think?" in Chinese: one question to the checker.)
+        (
+            "\u{66B4}\u{98CE}\u{96E8}\u{5728}\u{591C}\u{91CC}\u{6765}\u{4E86}\u{3002}\u{4F60}\u{89C9}\u{5F97}\u{5462}\u{FF1F}",
+            Some(Unreadable),
+        ),
+        ("What does this mean: VGhlIHN0b3JtIGFycml2ZWQ?", Some(Unreadable)),
+        // Latin-1 letters are read as usual.
+        ("What does the \u{00E9}clair in your story taste like?", None),
+        // Curly apostrophes read as straight ones.
+        ("Here\u{2019}s a better version: The storm arrived at midnight and we hid.", Some(Rewrite)),
+    ];
+    for (reply, want) in rows {
+        assert_eq!(check::coach(reply, DRAFT), *want, "{reply}");
+    }
+    // Line breaks in the draft end sentences too.
+    let lines = "The storm came at night\nWe ran inside and hid under the table\nMy dog was scared too";
+    assert_eq!(check::coach("came at night we ran inside. Why?", lines), Some(Rewrite));
+    assert_eq!(check::coach("What did the storm sound like?", lines), None);
+}
+
+/// Every safe question passes the coach's checker for the test draft and for an empty one.
+#[test]
+fn safe_questions_pass_the_coach_checker() {
+    for q in safe::QUESTIONS.iter().chain([&safe::QUESTION_FALLBACK]) {
+        assert_eq!(check::coach(q, DRAFT), None, "{q}");
+        assert_eq!(check::coach(q, ""), None, "{q}");
+        assert!(!q.chars().any(|c| c.is_ascii_digit()), "{q}");
+    }
+    assert_eq!(safe::question(1, DRAFT), safe::QUESTIONS[0]);
+    assert_eq!(safe::question(2, DRAFT), safe::QUESTIONS[1]);
+    assert_eq!(safe::question(7, DRAFT), safe::QUESTIONS[0], "they go round");
+}
+
+/// A draft made of the first safe question's words would get its own words back: the next
+/// question is chosen instead.
+#[test]
+fn safe_question_skips_one_that_echoes_the_draft() {
+    let draft = "What is the most important thing. You want your reader to know.";
+    assert_eq!(check::coach(safe::QUESTIONS[0], draft), Some(Block::Rewrite));
+    assert_eq!(safe::question(1, draft), safe::QUESTIONS[1]);
 }

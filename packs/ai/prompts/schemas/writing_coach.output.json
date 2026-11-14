@@ -1,0 +1,10 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "writing_coach output: one or two questions about the student's draft (Hearth checks them in code before the student sees them)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["reply"],
+  "properties": {
+    "reply": { "type": "string", "minLength": 1, "maxLength": 600 }
+  }
+}

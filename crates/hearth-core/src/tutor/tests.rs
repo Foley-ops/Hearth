@@ -853,7 +853,7 @@ async fn only_the_student_on_her_own_work() {
     let (_, other) = crate::testutil::guardian(&t.pool).await;
     let zed = Actor { role: Role::Student, student_id: Some("zed".into()), ..other };
     assert!(matches!(status(&t.pool, &t.gw, &zed, &t.answers.row.id, now()).await, Err(CoreError::NotFound(_))));
-    // Past the gate, a hint needs a message and a problem (S350); the coach answers from S351.
+    // Past the gate, a hint needs a message and a problem (S350); the coach a saved draft (S351).
     let asked = AskInput {
         assignment_id: t.answers.row.id.clone(),
         feature: "hint_tutor".into(),
@@ -871,7 +871,8 @@ async fn only_the_student_on_her_own_work() {
         item_id: None,
         message: None,
     };
-    assert!(matches!(ask(&t.pool, &t.gw, &t.eli_actor(), coach, now()).await, Err(CoreError::Unavailable(_))));
+    let e = ask(&t.pool, &t.gw, &t.eli_actor(), coach, now()).await;
+    assert!(matches!(&e, Err(CoreError::Unavailable(m)) if m.starts_with("Write a little first")), "{e:?}");
     let bad =
         AskInput { assignment_id: t.answers.row.id.clone(), feature: "word_help".into(), item_id: None, message: None };
     assert!(matches!(ask(&t.pool, &t.gw, &t.eli_actor(), bad, now()).await, Err(CoreError::Invalid { .. })));

@@ -4,12 +4,15 @@
 //!   reader sees (every helper is off in the Kit).
 //! - S350 (`hint` below): the hint tutor's answers, what the checker withholds, the caps, and that
 //!   the key never reaches the student.
+//! - S351 (`coach` below): the writing coach asks questions about the saved draft, and what its
+//!   checker withholds.
 
 use hearth_core::CoreError;
 use serde_json::json;
 
 use crate::ai_features::testing::AiKit;
 
+mod coach;
 mod hint;
 
 async fn log_rows(a: &AiKit) -> Vec<(String, String, String, Option<String>, String)> {

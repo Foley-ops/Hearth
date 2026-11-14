@@ -180,6 +180,15 @@ pub async fn save_draft(pool: &Pool, actor: &Actor, d: DraftInput) -> CoreResult
     get(pool, actor, &d.id).await
 }
 
+/// Typed work as plain text. The student's editor saves each line as `<div>…</div>` (and the
+/// first line may be bare text before the first `<div>`), which `strip_html` would run together,
+/// so a `<div>` or `</div>` ends a line as `</p>` does (grading C3). Blank lines are dropped.
+/// Writing feedback (S334), the records (S338) and the writing coach (S351) read typed work so.
+pub fn plain_work(html: &str) -> String {
+    let text = crate::portfolio::pdf::strip_html(&html.replace("<div>", "</p>").replace("</div>", "</p>"));
+    text.lines().map(str::trim_end).filter(|l| !l.trim().is_empty()).collect::<Vec<_>>().join("\n")
+}
+
 /// The textbook an assignment was generated from, if any (to find its answer key).
 pub(crate) async fn textbook_of(pool: &Pool, a: &Assignment) -> CoreResult<Option<String>> {
     let Some(node) = &a.row.structure_node_id else { return Ok(None) };
@@ -561,6 +570,16 @@ pub(crate) mod tests {
     use crate::courses::{CourseInput, create as create_course};
     use crate::db::open_in_memory;
     use crate::scheduler::testkit::{Week, week};
+
+    /// Typed work as the editor saves it, read as lines (moved from writing feedback in S351).
+    #[test]
+    fn plain_work_keeps_the_lines() {
+        assert_eq!(plain_work("<div>a.</div><div>b</div>"), "a.\nb");
+        // Chrome leaves the first line bare before the first <div>; empty lines are dropped.
+        assert_eq!(plain_work("a.<div>b</div><div><br></div><div>c</div>"), "a.\nb\nc");
+        assert_eq!(plain_work("<p>a.</p><p>b</p>"), "a.\nb");
+        assert_eq!(plain_work("The storm came.<div>We &amp; the dog hid.</div>"), "The storm came.\nWe & the dog hid.");
+    }
 
     pub struct Fx {
         pub w: Week,

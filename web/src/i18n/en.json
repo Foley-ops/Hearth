@@ -1955,7 +1955,11 @@
     "outcome_blocked_unreadable": "Blocked: written in a form Hearth can't check",
     "outcome_denied_hint_cap": "Refused: hints used up",
     "outcome_denied_no_key": "Refused: no answer for that problem",
-    "outcome_denied_student_off": "Refused: not on for this student"
+    "outcome_denied_student_off": "Refused: not on for this student",
+    "outcome_blocked_rewrite": "Blocked: rewrote the writing",
+    "outcome_blocked_not_question": "Blocked: told instead of asked",
+    "outcome_denied_draft_too_short": "Refused: draft too short",
+    "outcome_denied_draft_too_long": "Refused: draft too long"
   },
   "ai": {
     "working": "Writing a draft…",
@@ -2032,6 +2036,12 @@
     "offTurnedIn": "This work is turned in.",
     "offHere": "Your parent turned the helper off for this work.",
     "outOfTime": "You've used your helper time for today.",
-    "noKey": "The helper can't help with {label} yet."
+    "noKey": "The helper can't help with {label} yet.",
+    "titleCoach": "Writing coach",
+    "coachIntro": "The coach asks questions about your draft. It never writes it for you. Your parent can read this conversation.",
+    "messageCoach": "What do you want help with? (optional)",
+    "askCoach": "Ask about my draft",
+    "coachOpen": "Ask the writing coach",
+    "savedDraft": "The coach reads your last saved draft."
   }
 }

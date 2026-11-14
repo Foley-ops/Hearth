@@ -26,8 +26,8 @@ use async_trait::async_trait;
 use hearth_core::ai::DataClass;
 use hearth_core::ai::features::{self, FeatureSpec};
 use hearth_core::grading::rubrics;
-use hearth_core::portfolio::pdf::strip_html;
-use hearth_core::{CoreError, CoreResult, students, submissions};
+use hearth_core::submissions::{self, plain_work};
+use hearth_core::{CoreError, CoreResult, students};
 use regex::Regex;
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -73,14 +73,6 @@ struct LineOut {
 struct Answer {
     summary: String,
     criteria: Vec<LineOut>,
-}
-
-/// Typed work as plain text. The student's editor saves each line as `<div>…</div>` (and the
-/// first line may be bare text before the first `<div>`), which `strip_html` would run together,
-/// so a `<div>` or `</div>` ends a line as `</p>` does (grading C3). Blank lines are dropped.
-pub(crate) fn plain_work(html: &str) -> String {
-    let text = strip_html(&html.replace("<div>", "</p>").replace("</div>", "</p>"));
-    text.lines().map(str::trim_end).filter(|l| !l.trim().is_empty()).collect::<Vec<_>>().join("\n")
 }
 
 /// Text compared for quotes: runs of whitespace as one space, and the apostrophes, quote marks
@@ -664,10 +656,6 @@ mod tests {
         }
         assert_eq!(norm("a\u{2019}s  \u{201C}b\u{201D}\n c"), "a's \"b\" c");
         assert_eq!(unwrap_quote(" \u{201C}we ran\u{201D} "), "we ran");
-        assert_eq!(plain_work("<div>a.</div><div>b</div>"), "a.\nb");
-        // Chrome leaves the first line bare before the first <div>; empty lines are dropped.
-        assert_eq!(plain_work("a.<div>b</div><div><br></div><div>c</div>"), "a.\nb\nc");
-        assert_eq!(plain_work("<p>a.</p><p>b</p>"), "a.\nb");
         // The model reads dashes and apostrophes folded (pseudo::normalize).
         assert!(norm("night\u{2014}then it\u{02BC}s").contains(&norm("night-then it's")));
     }

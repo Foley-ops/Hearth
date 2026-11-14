@@ -13,13 +13,13 @@ use hearth_core::courses::Course;
 use hearth_core::grading::store::{self, Grade, GradebookRow};
 use hearth_core::portfolio::{self, Item};
 use hearth_core::students::{self, Student};
+use hearth_core::submissions::plain_work;
 use hearth_core::time::{format_date, parse_date};
 use hearth_core::{CoreError, CoreResult, attachments, attendance as days, courses, household, submissions, terms};
 use serde_json::{Value, json};
 
 use super::Refs;
 use super::common::{self, cut};
-use super::writing_feedback::plain_work;
 use crate::Ctx;
 
 /// The most flags and courses `progress_brief` (and `course_record` callers) send (input schemas:

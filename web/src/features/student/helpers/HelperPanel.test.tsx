@@ -6,7 +6,7 @@ import { mockApi, renderRoutes, setViewport, studentStatus, type Handlers } from
 import type { Assignment } from '../../gradebook/types';
 import { AssignmentDetail, type SubmissionDetail } from '../AssignmentDetail';
 import { StudentShell } from '../StudentShell';
-import type { HelperSession, HintOffer, TutorStatus } from './useTutor';
+import type { HelperOffer, HelperSession, HintOffer, TutorStatus } from './useTutor';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -87,10 +87,10 @@ function session(extra: Partial<HelperSession> = {}): HelperSession {
   };
 }
 
-function renderWork(handlers: Handlers) {
+function renderWork(handlers: Handlers, submission: SubmissionDetail = draft()) {
   const calls = mockApi({
     'auth.status': studentStatus('eli'),
-    'submission.getOrCreateDraft': draft(),
+    'submission.getOrCreateDraft': submission,
     'attachment.list': [],
     ...handlers,
   });
@@ -184,9 +184,9 @@ async function studentCss(): Promise<string> {
   return String(fs.readFileSync(`${cwd}/src/features/student/student.css`));
 }
 
-test('touch layouts give the row button a 44 px target', async () => {
+test('touch layouts give the row button and the coach button a 44 px target', async () => {
   expect(await studentCss()).toMatch(
-    /\.student-app:not\(\.desktop\) \.hint-btn \{\s*min-height: 44px;\s*min-width: 44px;/,
+    /\.student-app:not\(\.desktop\) \.hint-btn,\s*\.student-app:not\(\.desktop\) \.helper-entry \.btn \{\s*min-height: 44px;\s*min-width: 44px;/,
   );
 });
 
@@ -257,4 +257,153 @@ test('quiz shows the off line', async () => {
   expect(screen.queryByRole('columnheader', { name: 'Hint' })).not.toBeInTheDocument();
   expect(container.querySelector('textarea')).toBeNull();
   expect(await axeViolations(container)).toEqual([]);
+});
+
+/** A typed (writing) assignment with a saved draft. */
+function typedDraft(): SubmissionDetail {
+  return {
+    ...draft(),
+    textBody: '<div>The storm came at night.</div><div>We ran inside and hid under the table.</div>',
+    assignment: { ...assignment, title: 'My storm story', answerMode: 'typed', gradingMode: 'parent', items: [] },
+  };
+}
+
+function coachOffer(extra: Partial<HelperOffer> = {}): HelperOffer {
+  return { on: true, why: null, minutesLeft: 18, ...extra };
+}
+
+function coachSession(): HelperSession {
+  return {
+    id: 'ts2',
+    feature: 'writing_coach',
+    assignmentId: 'a1',
+    onDate: '2026-11-16',
+    ended: false,
+    turns: [
+      { n: 1, who: 'student', text: 'Is my ending good?', at: '2026-11-16T15:00:00Z' },
+      {
+        n: 2,
+        who: 'helper',
+        text: 'You wrote that the storm came at night. What did it sound like from inside?',
+        at: '2026-11-16T15:00:02Z',
+      },
+    ],
+    minutesLeft: 17,
+    hintsLeft: {},
+  };
+}
+
+describe.each([
+  [1280, false, 'desktop'],
+  [820, true, 'tablet'],
+])('coach at %i px (coarse %s)', (width, coarse, layout) => {
+  test(`coach on typed work on the ${layout} layout`, async () => {
+    setViewport(width, coarse);
+    const { calls, container } = renderWork(
+      {
+        'tutor.status': { hintTutor: null, writingCoach: coachOffer(), sessions: [] },
+        'tutor.ask': coachSession(),
+      },
+      typedDraft(),
+    );
+    const open = await screen.findByRole('button', { name: 'Ask the writing coach' });
+    // Under the editor, with the visible label and what the coach reads.
+    expect(container.querySelector('.typed-editor + .helper-entry')).toContainElement(open);
+    const entry = open.closest('.helper-entry') as HTMLElement;
+    expect(within(entry).getByText('AI helper')).toBeVisible();
+    expect(within(entry).getByText('The coach reads your last saved draft.')).toBeInTheDocument();
+    expect(screen.queryByRole('columnheader', { name: 'Hint' })).not.toBeInTheDocument();
+    // Words typed but not saved yet stay in the editor when the panel opens (the work isn't
+    // remounted, at either width).
+    const area = container.querySelector('.editor-area') as HTMLElement;
+    area.innerHTML = '<div>The storm came at night.</div><div>Then the power went out.</div>';
+    fireEvent.click(open);
+    expect(open).toHaveAttribute('aria-pressed', 'true');
+    expect(container.querySelector('.editor-area')).toBe(area);
+    expect(area).toHaveTextContent('Then the power went out.');
+    const panel = screen.getByRole('region', { name: 'Writing coach' });
+    expect(within(panel).getByText('AI helper')).toBeVisible();
+    expect(within(panel).getByText(/never writes it for you/)).toBeInTheDocument();
+    const box = within(panel).getByLabelText('What do you want help with? (optional)');
+    await waitFor(() => expect(box).toHaveFocus());
+    fireEvent.change(box, { target: { value: 'Is my ending good?' } });
+    fireEvent.click(within(panel).getByRole('button', { name: 'Ask about my draft' }));
+    await waitFor(() => expect(calls.some((c) => c.command === 'tutor.ask')).toBe(true));
+    expect(calls.find((c) => c.command === 'tutor.ask')?.payload).toEqual({
+      assignmentId: 'a1',
+      feature: 'writing_coach',
+      message: 'Is my ending good?',
+    });
+    expect(calls.find((c) => c.command === 'tutor.ask')?.payload).not.toHaveProperty('itemId', expect.anything());
+    const log = await within(panel).findByRole('log', { name: 'Conversation with the AI helper' });
+    expect(within(log).getByText('What did it sound like from inside?', { exact: false })).toBeInTheDocument();
+    expect(within(panel).getByRole('status')).toHaveTextContent('17 minutes left today');
+    expect(within(panel).getByRole('status')).not.toHaveTextContent('hint');
+    expect(box).toHaveValue('');
+    const aside = container.querySelector('.portal-grid > aside.helper-aside');
+    if (layout === 'desktop') expect(aside?.contains(panel)).toBe(true);
+    else {
+      expect(aside).toBeNull();
+      expect(container.querySelector('.assignment-card + .helper-panel')).toBe(panel);
+    }
+    expect(await axeViolations(container)).toEqual([]);
+  });
+});
+
+test('the coach can be asked with no message', async () => {
+  setViewport(1280);
+  const { calls } = renderWork(
+    {
+      'tutor.status': { hintTutor: null, writingCoach: coachOffer(), sessions: [] },
+      'tutor.ask': coachSession(),
+    },
+    typedDraft(),
+  );
+  fireEvent.click(await screen.findByRole('button', { name: 'Ask the writing coach' }));
+  const panel = screen.getByRole('region', { name: 'Writing coach' });
+  const ask = within(panel).getByRole('button', { name: 'Ask about my draft' });
+  expect(ask).toBeEnabled();
+  fireEvent.click(ask);
+  await waitFor(() => expect(calls.some((c) => c.command === 'tutor.ask')).toBe(true));
+  expect(calls.find((c) => c.command === 'tutor.ask')?.payload).toEqual({
+    assignmentId: 'a1',
+    feature: 'writing_coach',
+    message: '',
+  });
+});
+
+test('a refused coach keeps the words and says why', async () => {
+  setViewport(820, true);
+  renderWork(
+    {
+      'tutor.status': { hintTutor: null, writingCoach: coachOffer(), sessions: [] },
+      'tutor.ask': new ApiError('unavailable', 'Write a little first, then ask the coach.', 503),
+    },
+    typedDraft(),
+  );
+  fireEvent.click(await screen.findByRole('button', { name: 'Ask the writing coach' }));
+  const panel = screen.getByRole('region', { name: 'Writing coach' });
+  const box = within(panel).getByLabelText('What do you want help with? (optional)');
+  fireEvent.change(box, { target: { value: 'Help me start' } });
+  fireEvent.click(within(panel).getByRole('button', { name: 'Ask about my draft' }));
+  expect(await within(panel).findByText('Write a little first, then ask the coach.')).toBeInTheDocument();
+  expect(box).toHaveValue('Help me start');
+});
+
+test('the coach off for this work shows why, and nothing shows when it is off for the student', async () => {
+  setViewport(1280);
+  const { container, unmount } = renderWork(
+    { 'tutor.status': { hintTutor: null, writingCoach: coachOffer({ on: false, why: 'turnedIn' }), sessions: [] } },
+    typedDraft(),
+  );
+  expect(await screen.findByText('This work is turned in.')).toBeInTheDocument();
+  expect(screen.getByText('AI helper')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Ask the writing coach' })).not.toBeInTheDocument();
+  expect(await axeViolations(container)).toEqual([]);
+  unmount();
+  const { calls } = renderWork({ 'tutor.status': status(null) }, typedDraft());
+  expect(await screen.findByRole('heading', { name: 'My storm story' })).toBeInTheDocument();
+  await waitFor(() => expect(calls.some((c) => c.command === 'tutor.status')).toBe(true));
+  expect(screen.queryByText('AI helper')).not.toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Ask the writing coach' })).not.toBeInTheDocument();
 });
