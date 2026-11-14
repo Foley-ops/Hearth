@@ -282,6 +282,14 @@ export function GradebookPage() {
           <Link className="btn btn-small" to={student ? `/assessments?student=${student.id}` : '/assessments'}>
             {t('assessments.link')}
           </Link>
+          {student && (
+            <AiAction
+              key={student.id}
+              feature="report_comments"
+              input={{ studentId: student.id }}
+              label={t('gradebook.commentsAI')}
+            />
+          )}
         </div>
       </header>
       <div className="course-cards">

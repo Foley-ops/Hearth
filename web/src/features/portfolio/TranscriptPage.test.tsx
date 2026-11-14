@@ -53,3 +53,40 @@ test('years, edits, fill and Build PDF', async () => {
   await waitFor(() => expect(calls).toContainEqual({ command: 'transcript.pdf', payload: { studentId: 'eli' } }));
   expect(await axeViolations(container)).toEqual([]);
 });
+
+test('course descriptions (AI): hidden when off; when on, it asks for this student and school year', async () => {
+  for (const [why, features] of [
+    ['off', []],
+    ['on', [{ key: 'course_descriptions', label: 'Course descriptions' }]],
+  ] as const) {
+    const calls = signedInGuardian({
+      'transcript.list': { currentYear: '2026–27', entries: [e('b', '2026–27', 'Prealgebra', '92%', 1)] },
+      'ai.features': { features, inbox: true },
+      'ai.run': { runId: 'run1' },
+      'ai.run.poll': {
+        seq: 1,
+        done: true,
+        result: { draftIds: ['d1'], summary: 'Course descriptions: Eli · 2026–27', status: 'pending' },
+        error: null,
+      },
+    });
+    const view = renderRoutes([{ path: '/transcript/:studentId', element: <TranscriptPage /> }], '/transcript/eli');
+    expect(await screen.findByRole('heading', { name: 'Eli’s transcript' })).toBeInTheDocument();
+    await waitFor(() => expect(calls.some((c) => c.command === 'ai.features')).toBe(true));
+    if (why === 'off') {
+      expect(screen.queryByRole('button', { name: 'Course descriptions (AI)' })).toBeNull();
+    } else {
+      fireEvent.click(await screen.findByRole('button', { name: 'Course descriptions (AI)' }));
+      await waitFor(() =>
+        expect(calls).toContainEqual({
+          command: 'ai.run',
+          payload: { feature: 'course_descriptions', input: { studentId: 'eli', schoolYear: '2026–27' } },
+        }),
+      );
+      expect(await screen.findByText(/Draft ready: Course descriptions: Eli · 2026–27/)).toBeInTheDocument();
+      expect(calls.some((c) => c.command === 'transcript.upsert')).toBe(false);
+      expect(await axeViolations(view.container)).toEqual([]);
+    }
+    view.unmount();
+  }
+});

@@ -1,0 +1,9 @@
+{
+  "json": {
+    "captions": [{ "sample": "p1", "caption": "Long division with every step shown" }],
+    "narrative": {
+      "title": "Student A's fall term",
+      "body": "This term Student A studied Math 5 and read aloud with the family most days. Student A worked through long division with every step shown, and kept a steady pace through the textbook."
+    }
+  }
+}

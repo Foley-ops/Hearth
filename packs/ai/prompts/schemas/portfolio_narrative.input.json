@@ -1,0 +1,280 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "portfolio_narrative input: the mode, one student (first name, grade, age), the term and the term's starred samples (captions mode: only uncaptioned work with its title and typed text; narrative mode: up to twelve with the guardian's captions), and for the narrative each course's record as Hearth computed it, the books finished and attendance; never a quick note or its photo, feedback, a birthdate or any id",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "mode",
+    "student",
+    "term",
+    "samples",
+    "courses",
+    "reading",
+    "attendance"
+  ],
+  "properties": {
+    "mode": {
+      "type": "string",
+      "enum": [
+        "captions",
+        "narrative"
+      ]
+    },
+    "student": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "ref",
+        "name",
+        "grade",
+        "age"
+      ],
+      "properties": {
+        "ref": {
+          "type": "string",
+          "maxLength": 8,
+          "pattern": "^s[0-9]+$"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "grade": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "age": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 120
+        }
+      }
+    },
+    "term": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "name",
+        "from",
+        "to"
+      ],
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "from": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        },
+        "to": {
+          "type": "string",
+          "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+        }
+      }
+    },
+    "samples": {
+      "type": "array",
+      "maxItems": 40,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "ref",
+          "kind",
+          "subject",
+          "date",
+          "work"
+        ],
+        "properties": {
+          "ref": {
+            "type": "string",
+            "maxLength": 8,
+            "pattern": "^p[0-9]+$"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "submission",
+              "photo",
+              "file"
+            ]
+          },
+          "subject": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "date": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+          },
+          "work": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "caption": {
+            "type": "string",
+            "maxLength": 300
+          },
+          "text": {
+            "type": "string",
+            "maxLength": 600
+          }
+        }
+      }
+    },
+    "courses": {
+      "type": "array",
+      "maxItems": 12,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "ref",
+          "title",
+          "subject",
+          "gradeBand",
+          "textbooks",
+          "work",
+          "averageToDate",
+          "graded"
+        ],
+        "properties": {
+          "ref": {
+            "type": "string",
+            "maxLength": 8,
+            "pattern": "^c[0-9]+$"
+          },
+          "title": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "subject": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "gradeBand": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "textbooks": {
+            "type": "array",
+            "maxItems": 4,
+            "items": {
+              "type": "string",
+              "maxLength": 120
+            }
+          },
+          "work": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "assigned",
+              "done"
+            ],
+            "properties": {
+              "assigned": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100000
+              },
+              "done": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 100000
+              }
+            }
+          },
+          "averageToDate": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "graded": {
+            "type": "array",
+            "maxItems": 12,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "title",
+                "category",
+                "result"
+              ],
+              "properties": {
+                "title": {
+                  "type": "string",
+                  "maxLength": 120
+                },
+                "category": {
+                  "type": "string",
+                  "maxLength": 60
+                },
+                "result": {
+                  "type": "string",
+                  "maxLength": 40
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "reading": {
+      "type": "array",
+      "maxItems": 20,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "title",
+          "authors"
+        ],
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "authors": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "daysToFinish": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100000
+          }
+        }
+      }
+    },
+    "attendance": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [],
+          "properties": {}
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "days",
+            "hours"
+          ],
+          "properties": {
+            "days": {
+              "type": "string",
+              "maxLength": 6,
+              "pattern": "^[0-9]{1,6}$"
+            },
+            "hours": {
+              "type": "string",
+              "maxLength": 10,
+              "pattern": "^[0-9]{1,8}\\.[0-9]$"
+            }
+          }
+        }
+      ]
+    }
+  }
+}

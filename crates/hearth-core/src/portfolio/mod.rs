@@ -124,7 +124,9 @@ async fn term_on(pool: &Pool, household_id: &str, on: &str) -> CoreResult<Option
         .await?)
 }
 
-/// Star a sample into a student's portfolio. Starring the same source twice returns the first star.
+/// Star a sample into a student's portfolio. Starring the same source twice returns the first star
+/// (and fills its caption if it had none: a caption already there is never replaced, so the
+/// guardian's own words always win; S339, a caption draft is accepted this way).
 pub async fn star(pool: &Pool, actor: &Actor, s: StarInput, today: NaiveDate) -> CoreResult<Item> {
     actor.require_adult()?;
     crate::students::get_in(pool, actor, &s.student_id).await?;
@@ -141,8 +143,9 @@ pub async fn star(pool: &Pool, actor: &Actor, s: StarInput, today: NaiveDate) ->
         }
         (id, subject, date)
     };
-    if let Some(existing) = sqlx::query_scalar::<_, String>(
-        "SELECT id FROM portfolio_item WHERE student_id=? AND source_type=? AND source_id=?",
+    let caption = s.caption.as_deref().map(str::trim).filter(|c| !c.is_empty());
+    if let Some((existing, had)) = sqlx::query_as::<_, (String, Option<String>)>(
+        "SELECT id, caption FROM portfolio_item WHERE student_id=? AND source_type=? AND source_id=?",
     )
     .bind(&s.student_id)
     .bind(&s.source_type)
@@ -150,6 +153,20 @@ pub async fn star(pool: &Pool, actor: &Actor, s: StarInput, today: NaiveDate) ->
     .fetch_optional(pool)
     .await?
     {
+        if let (Some(c), true) = (caption, had.as_deref().is_none_or(|h| h.trim().is_empty())) {
+            // Only while it is still empty, so a caption written meanwhile is never replaced.
+            let filled =
+                sqlx::query("UPDATE portfolio_item SET caption=? WHERE id=? AND (caption IS NULL OR trim(caption)='')")
+                    .bind(c)
+                    .bind(&existing)
+                    .execute(pool)
+                    .await?
+                    .rows_affected();
+            if filled > 0 {
+                audit::record(pool, Some(actor), "portfolio.star", &existing, serde_json::json!({ "caption": true }))
+                    .await?;
+            }
+        }
         return get(pool, actor, &existing).await;
     }
     if s.subject_id.is_some() {
@@ -173,7 +190,7 @@ pub async fn star(pool: &Pool, actor: &Actor, s: StarInput, today: NaiveDate) ->
     .bind(&on)
     .bind(&s.source_type)
     .bind(&source_id)
-    .bind(s.caption.as_deref().map(str::trim).filter(|c| !c.is_empty()))
+    .bind(caption)
     .bind(now_iso())
     .execute(pool)
     .await?;
@@ -356,5 +373,67 @@ mod tests {
         unstar(&pool, &w.actor, &a.id).await.unwrap();
         assert_eq!(list(&pool, &w.actor, &w.eli, &math_only).await.unwrap().len(), 1);
         assert_eq!(nudges(&pool, &w.actor, today).await.unwrap().len(), 2);
+    }
+
+    /// Starring a sample again with a caption fills an empty caption, and never replaces one (S339:
+    /// accepting an AI caption draft stars the sample again).
+    #[tokio::test]
+    async fn star_fills_an_empty_caption_only() {
+        let pool = open_in_memory().await.unwrap();
+        let w = week(&pool).await;
+        let today = NaiveDate::from_ymd_opt(2026, 11, 12).unwrap();
+        let c = courses::create(
+            &pool,
+            &w.actor,
+            CourseInput {
+                title: "Math 5".into(),
+                grading_scheme: "complete".into(),
+                student_ids: vec![w.eli.clone()],
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        let work = crate::assignments::create(
+            &pool,
+            &w.actor,
+            crate::assignments::AssignmentInput {
+                course_id: c.row.id.clone(),
+                student_id: w.eli.clone(),
+                title: "Long division".into(),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        let sub = crate::submissions::get_or_create_draft(&pool, &w.actor, &work.row.id).await.unwrap().submission.id;
+        let input = |caption: Option<&str>| StarInput {
+            student_id: w.eli.clone(),
+            source_type: "submission".into(),
+            source_id: Some(sub.clone()),
+            caption: caption.map(str::to_string),
+            ..Default::default()
+        };
+        let first = star(&pool, &w.actor, input(None), today).await.unwrap();
+        assert_eq!(first.caption, None);
+        let again = star(&pool, &w.actor, input(Some(" ")), today).await.unwrap();
+        assert_eq!(
+            (again.id.as_str(), again.caption.as_deref()),
+            (first.id.as_str(), None),
+            "a blank caption fills nothing"
+        );
+        let filled = star(&pool, &w.actor, input(Some(" Every step shown ")), today).await.unwrap();
+        assert_eq!((filled.id.as_str(), filled.caption.as_deref()), (first.id.as_str(), Some("Every step shown")));
+        let kept = star(&pool, &w.actor, input(Some("Something else")), today).await.unwrap();
+        assert_eq!(kept.caption.as_deref(), Some("Every step shown"), "a caption already there is never replaced");
+        assert_eq!(list(&pool, &w.actor, &w.eli, &Filter::default()).await.unwrap().len(), 1);
+        let audited: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM audit_log WHERE action='portfolio.star' AND target=? AND detail_json LIKE '%caption%'",
+        )
+        .bind(&first.id)
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(audited, 1);
     }
 }

@@ -7,7 +7,7 @@ use crate::auth::Actor;
 use crate::db::Pool;
 use crate::pdf::{Doc, Font};
 use crate::time::parse_date;
-use crate::{CoreError, CoreResult, attendance, courses, household, students, terms};
+use crate::{CoreResult, attendance, courses, household, students, terms};
 
 fn scheme_label(s: &str) -> &'static str {
     match s {
@@ -31,17 +31,7 @@ pub async fn build(
     let student = students::get_in(pool, actor, student_id).await?;
     let hh = household::get(pool, &actor.household_id).await?;
     let all = terms::list(pool, &actor.household_id).await?;
-    let term = match term_id {
-        Some(id) => all.iter().find(|t| t.term.id == id).ok_or_else(|| CoreError::not_found("term"))?,
-        None => all
-            .iter()
-            .find(|t| {
-                parse_date(&t.term.start_date).is_ok_and(|s| s <= today)
-                    && parse_date(&t.term.end_date).is_ok_and(|e| e >= today)
-            })
-            .or(all.first())
-            .ok_or_else(|| CoreError::invalid("termId", "Add a term first"))?,
-    };
+    let term = terms::pick(&all, term_id, today)?;
     let from = parse_date(&term.term.start_date)?;
     let to = parse_date(&term.term.end_date)?.min(today);
     let long = |d: NaiveDate| d.format("%b %-d, %Y").to_string();

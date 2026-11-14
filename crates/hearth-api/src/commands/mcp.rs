@@ -1043,7 +1043,7 @@ async fn draft_feedback(ctx: Ctx, v: Value) -> CoreResult<Value> {
 
 // ---- hearth_draft_report_comments ----
 
-#[derive(Deserialize, Serialize)]
+#[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct CourseCommentIn {
     course_id: String,
@@ -1058,51 +1058,14 @@ struct ReportCommentsReq {
     comments: Vec<CourseCommentIn>,
 }
 
-/// One `documents` draft: term comments for the guardian to use. Accepting it writes nothing.
+/// One `documents` draft: term comments for the guardian to use. Accepting it writes nothing. The
+/// checks are shared with Hearth's own report comments (S339): `proposals::report_comments`.
 async fn draft_report_comments(ctx: Ctx, v: Value) -> CoreResult<Value> {
     connected(&ctx)?;
     let r: ReportCommentsReq = parse(v)?;
-    let actor = ctx.actor()?.clone();
-    let student = students::get_in(ctx.pool(), &actor, &r.student_id).await?;
-    if r.comments.is_empty() {
-        return Err(CoreError::invalid("comments", "Write at least one comment"));
-    }
-    let enrolled: Vec<String> = courses::list(ctx.pool(), &actor.household_id, Some(&student.id))
-        .await?
-        .into_iter()
-        .map(|c| c.row.id)
-        .collect();
-    let mut comments = Vec::with_capacity(r.comments.len());
-    for (i, c) in r.comments.into_iter().enumerate() {
-        if !enrolled.contains(&c.course_id) {
-            return Err(CoreError::invalid(
-                format!("comments[{i}].courseId"),
-                format!("{} isn't in that course", student.display_name),
-            ));
-        }
-        let body = required_text("body", &c.body).map_err(|e| at("comments", i, e))?;
-        comments.push(CourseCommentIn { course_id: c.course_id, body });
-    }
-    if let Some(t) = &r.term_id {
-        let terms = hearth_core::terms::list(ctx.pool(), &actor.household_id).await?;
-        if !terms.iter().any(|x| &x.term.id == t) {
-            return Err(CoreError::invalid("termId", "Unknown term"));
-        }
-    }
-    let data = compact(serde_json::json!({
-        "kind": "report_comments",
-        "title": format!("Report comments: {}", student.display_name),
-        "studentId": student.id,
-        "termId": r.term_id,
-        "comments": comments,
-    }));
-    let p = Proposal {
-        target_type: "documents",
-        target_id: Some(student.id),
-        op: "create",
-        data,
-        meta: serde_json::json!({}),
-    };
+    let student = students::get_in(ctx.pool(), ctx.actor()?, &r.student_id).await?;
+    let comments = r.comments.into_iter().map(|c| (c.course_id, c.body)).collect();
+    let p = proposals::report_comments(&ctx, &student, r.term_id.as_deref(), comments).await?;
     propose(&ctx, "hearth_draft_report_comments", vec![p]).await
 }
 

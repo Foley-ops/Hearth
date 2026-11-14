@@ -64,6 +64,9 @@ pub const BUILTIN: &[(&str, &str)] = &[
     ("message_draft.md", include_str!("../../../../packs/ai/prompts/message_draft.md")),
     ("compliance_letter.md", include_str!("../../../../packs/ai/prompts/compliance_letter.md")),
     ("coop_agenda.md", include_str!("../../../../packs/ai/prompts/coop_agenda.md")),
+    ("report_comments.md", include_str!("../../../../packs/ai/prompts/report_comments.md")),
+    ("portfolio_narrative.md", include_str!("../../../../packs/ai/prompts/portfolio_narrative.md")),
+    ("course_descriptions.md", include_str!("../../../../packs/ai/prompts/course_descriptions.md")),
 ];
 /// Their schemas: (path under `packs/ai/prompts`, text).
 pub const SCHEMAS: &[(&str, &str)] = &[
@@ -192,6 +195,30 @@ pub const SCHEMAS: &[(&str, &str)] = &[
     ),
     ("schemas/coop_agenda.input.json", include_str!("../../../../packs/ai/prompts/schemas/coop_agenda.input.json")),
     ("schemas/coop_agenda.output.json", include_str!("../../../../packs/ai/prompts/schemas/coop_agenda.output.json")),
+    (
+        "schemas/report_comments.input.json",
+        include_str!("../../../../packs/ai/prompts/schemas/report_comments.input.json"),
+    ),
+    (
+        "schemas/report_comments.output.json",
+        include_str!("../../../../packs/ai/prompts/schemas/report_comments.output.json"),
+    ),
+    (
+        "schemas/portfolio_narrative.input.json",
+        include_str!("../../../../packs/ai/prompts/schemas/portfolio_narrative.input.json"),
+    ),
+    (
+        "schemas/portfolio_narrative.output.json",
+        include_str!("../../../../packs/ai/prompts/schemas/portfolio_narrative.output.json"),
+    ),
+    (
+        "schemas/course_descriptions.input.json",
+        include_str!("../../../../packs/ai/prompts/schemas/course_descriptions.input.json"),
+    ),
+    (
+        "schemas/course_descriptions.output.json",
+        include_str!("../../../../packs/ai/prompts/schemas/course_descriptions.output.json"),
+    ),
 ];
 
 #[derive(Debug, Clone)]

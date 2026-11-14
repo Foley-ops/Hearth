@@ -167,6 +167,24 @@ pub async fn list(pool: &Pool, household_id: &str) -> CoreResult<Vec<TermWithBre
     Ok(out)
 }
 
+/// The term a report is about, from the household's terms (`list`): `term_id` when given (one not
+/// among them is NotFound), else the term containing `today`, else the first, else
+/// Invalid("termId", "Add a term first"). The report card and Hearth's AI report comments and
+/// term narrative use this one rule, so they always name the same term.
+pub fn pick<'a>(all: &'a [TermWithBreaks], term_id: Option<&str>, today: NaiveDate) -> CoreResult<&'a TermWithBreaks> {
+    match term_id {
+        Some(id) => all.iter().find(|t| t.term.id == id).ok_or_else(|| CoreError::not_found("term")),
+        None => all
+            .iter()
+            .find(|t| {
+                parse_date(&t.term.start_date).is_ok_and(|s| s <= today)
+                    && parse_date(&t.term.end_date).is_ok_and(|e| e >= today)
+            })
+            .or(all.first())
+            .ok_or_else(|| CoreError::invalid("termId", "Add a term first")),
+    }
+}
+
 pub async fn add_break(
     pool: &Pool,
     actor: &Actor,
@@ -303,6 +321,22 @@ mod tests {
 
     fn d(s: &str) -> NaiveDate {
         parse_date(s).unwrap()
+    }
+
+    #[tokio::test]
+    async fn pick_names_the_given_current_or_first_term() {
+        let pool = open_in_memory().await.unwrap();
+        let (h, a) = testutil::guardian(&pool).await;
+        assert!(matches!(pick(&[], None, d("2026-11-13")), Err(CoreError::Invalid { .. })), "no term yet");
+        for (name, start, end) in [("Fall", "2026-08-17", "2026-12-18"), ("Spring", "2027-01-04", "2027-05-21")] {
+            let t = NewTerm { name: name.into(), start_date: start.into(), end_date: end.into(), school_days: None };
+            create(&pool, &a, t).await.unwrap();
+        }
+        let all = list(&pool, &h.id).await.unwrap();
+        assert_eq!(pick(&all, None, d("2027-02-01")).unwrap().term.name, "Spring", "the term containing today");
+        assert_eq!(pick(&all, None, d("2026-12-25")).unwrap().term.name, "Fall", "between terms: the first");
+        assert_eq!(pick(&all, Some(&all[1].term.id), d("2026-11-13")).unwrap().term.name, "Spring");
+        assert!(matches!(pick(&all, Some("elsewhere"), d("2026-11-13")), Err(CoreError::NotFound(_))));
     }
 
     #[tokio::test]

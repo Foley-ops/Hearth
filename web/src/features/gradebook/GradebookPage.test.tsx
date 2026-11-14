@@ -302,3 +302,34 @@ test('printable worksheet (AI): only on practice Hearth wrote or you typed, neve
   );
   expect(await axeViolations(container)).toEqual([]);
 });
+
+test('report comments (AI): hidden when off; when on, it asks for the selected student', async () => {
+  signedInGuardian({
+    ...base,
+    'gradebook.course': oneRow(),
+    'rubric.list': [],
+    'ai.features': { features: [], inbox: true },
+  });
+  const off = renderAt(<GradebookPage />);
+  expect(await screen.findByText('Section 4.3')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Report comments (AI)' })).toBeNull();
+  off.unmount();
+
+  const calls = signedInGuardian({
+    ...base,
+    'gradebook.course': oneRow(),
+    'rubric.list': [],
+    'ai.features': { features: [{ key: 'report_comments', label: 'Report comments' }], inbox: true },
+  });
+  const { container } = renderAt(<GradebookPage />);
+  fireEvent.click(await screen.findByRole('button', { name: 'June · 1st' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Report comments (AI)' }));
+  await waitFor(() =>
+    expect(calls).toContainEqual({
+      command: 'ai.run',
+      payload: { feature: 'report_comments', input: { studentId: 'june' } },
+    }),
+  );
+  expect(calls.some((c) => c.command === 'grade.set')).toBe(false);
+  expect(await axeViolations(container)).toEqual([]);
+});

@@ -5,6 +5,7 @@ import { attachmentUrl, call, type ApiError } from '../../api/call';
 import { useCommand, useMutationCommand } from '../../api/hooks';
 import type { Student } from '../../api/types';
 import { Avatar, Button, Card, EmptyState, useToast } from '../../components';
+import { AiAction } from '../../components/ai/AiAction';
 import { t } from '../../i18n';
 import { shortDate } from '../../lib/time';
 import { saveFile, type FilePayload } from '../../lib/download';
@@ -97,6 +98,9 @@ export function PortfolioPage() {
   const unstar = useMutationCommand('portfolio.unstar', ['portfolio.']);
   const student = students.data?.find((s) => s.id === studentId);
   const mine = (nudges.data ?? []).filter((n) => n.studentId === studentId);
+  // "Caption samples (AI)" only when some turned-in work has no caption yet (a note's caption is
+  // the note, and photos alone give the AI nothing to describe).
+  const uncaptioned = (items.data ?? []).some((p) => p.sourceType === 'submission' && !p.caption?.trim());
   const build = async () => {
     setBuilding(true);
     try {
@@ -170,6 +174,24 @@ export function PortfolioPage() {
         <Link className="btn" to={`/transcript/${studentId}`}>
           {t('transcript.link')}
         </Link>
+        {studentId && uncaptioned && (
+          <AiAction
+            key={`captions:${studentId}:${termId}`}
+            feature="portfolio_narrative"
+            input={{ studentId, mode: 'captions', ...(termId ? { termId } : {}) }}
+            label={t('portfolio.captionsAI')}
+            size="normal"
+          />
+        )}
+        {studentId && (
+          <AiAction
+            key={`narrative:${studentId}:${termId}`}
+            feature="portfolio_narrative"
+            input={{ studentId, mode: 'narrative', ...(termId ? { termId } : {}) }}
+            label={t('portfolio.narrativeAI')}
+            size="normal"
+          />
+        )}
       </div>
       {mine.length > 0 && (
         <Card title={t('portfolio.thin')}>

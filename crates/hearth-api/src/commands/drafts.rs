@@ -22,6 +22,9 @@ pub fn command_for(target_type: &str, op: &str) -> CoreResult<Option<&'static st
         ("lessons", "create") => Some("lesson.create"),
         ("lessons", "update") => Some("lesson.update"),
         ("portfolio", "create") => Some("portfolio.star"),
+        // A caption for a starred sample that has none: starring it again fills an empty caption
+        // and never replaces one (S339, ADR-138).
+        ("portfolio", "caption") => Some("portfolio.star"),
         // Comprehension questions or a narration prompt on a reading entry (S329, ADR-127).
         ("reading_checks", "create") => Some("reading.addCheck"),
         // A reusable rubric, saved and attached to the assignment (S330, ADR-128).
@@ -401,6 +404,16 @@ mod tests {
         assert_eq!(command_for("rubrics", "create").unwrap(), Some("rubric.save"));
         assert!(command_for("rubrics", "delete").is_err());
         assert!(command_for("rubrics", "grade").is_err());
+    }
+
+    #[test]
+    fn command_for_maps_portfolio_captions() {
+        // S339: a caption draft re-stars the sample (filling an empty caption only); never unstars.
+        assert_eq!(command_for("portfolio", "caption").unwrap(), Some("portfolio.star"));
+        assert_eq!(command_for("portfolio", "create").unwrap(), Some("portfolio.star"));
+        assert!(command_for("portfolio", "delete").is_err());
+        assert!(command_for("portfolio", "update").is_err());
+        assert!(applyable("portfolio", "batch").is_err());
     }
 
     /// S316 (FC2): accepting an edited document keeps the guardian's text, not the AI's.

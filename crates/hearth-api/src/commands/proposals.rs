@@ -16,9 +16,10 @@ use hearth_core::grading::rubrics::{self, RubricInput};
 use hearth_core::scheduler::blocks::{self, Block, NewBlock};
 use hearth_core::scheduler::conflicts::all_occurrences;
 use hearth_core::scheduler::ops::Scope as MoveScope;
+use hearth_core::students::Student;
 use hearth_core::templates::generate::{PreviewRequest, Range as GenRange};
 use hearth_core::time::{format_iso, parse_iso};
-use hearth_core::{CoreError, CoreResult};
+use hearth_core::{CoreError, CoreResult, courses};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
@@ -134,6 +135,52 @@ pub(crate) fn message(kind: &str, to_label: Option<&str>, subject: Option<&str>,
         "body": required_text("body", body)?,
     }));
     Ok(Proposal { target_type: "messages", target_id: None, op: "create", data, meta: json!({}) })
+}
+
+// ---- Report comments ----
+
+/// One `documents` draft of term comments for `student`, one per course (`(courseId, body)`), from
+/// a connected AI app (`hearth_draft_report_comments`) or Hearth's own report comments (S339).
+/// Checked in this order: at least one comment, each course one the student takes, each body not
+/// blank, and the term (when given) one of the household's. Accepting it writes nothing: no grade
+/// is ever set from it.
+pub(crate) async fn report_comments(
+    ctx: &Ctx,
+    student: &Student,
+    term_id: Option<&str>,
+    comments: Vec<(String, String)>,
+) -> CoreResult<Proposal> {
+    if comments.is_empty() {
+        return Err(CoreError::invalid("comments", "Write at least one comment"));
+    }
+    let hid = &ctx.actor()?.household_id;
+    let enrolled: Vec<String> =
+        courses::list(ctx.pool(), hid, Some(&student.id)).await?.into_iter().map(|c| c.row.id).collect();
+    let mut list = Vec::with_capacity(comments.len());
+    for (i, (course_id, body)) in comments.into_iter().enumerate() {
+        if !enrolled.contains(&course_id) {
+            return Err(CoreError::invalid(
+                format!("comments[{i}].courseId"),
+                format!("{} isn't in that course", student.display_name),
+            ));
+        }
+        let body = required_text("body", &body).map_err(|e| at("comments", i, e))?;
+        list.push(json!({ "courseId": course_id, "body": body }));
+    }
+    if let Some(t) = term_id {
+        let terms = hearth_core::terms::list(ctx.pool(), hid).await?;
+        if !terms.iter().any(|x| x.term.id == t) {
+            return Err(CoreError::invalid("termId", "Unknown term"));
+        }
+    }
+    let data = compact(json!({
+        "kind": "report_comments",
+        "title": format!("Report comments: {}", student.display_name),
+        "studentId": student.id,
+        "termId": term_id,
+        "comments": list,
+    }));
+    Ok(Proposal { target_type: "documents", target_id: Some(student.id.clone()), op: "create", data, meta: json!({}) })
 }
 
 // ---- Assignments ----

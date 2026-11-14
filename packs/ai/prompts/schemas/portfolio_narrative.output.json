@@ -1,0 +1,52 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "portfolio_narrative output: captions (one per sample, by ref) in captions mode, or a one-page term narrative in narrative mode",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [],
+  "properties": {
+    "captions": {
+      "type": "array",
+      "maxItems": 40,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "sample",
+          "caption"
+        ],
+        "properties": {
+          "sample": {
+            "type": "string",
+            "maxLength": 8,
+            "pattern": "^p[0-9]+$"
+          },
+          "caption": {
+            "type": "string",
+            "maxLength": 140,
+            "minLength": 1
+          }
+        }
+      }
+    },
+    "narrative": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "title",
+        "body"
+      ],
+      "properties": {
+        "title": {
+          "type": "string",
+          "maxLength": 120
+        },
+        "body": {
+          "type": "string",
+          "maxLength": 6000,
+          "minLength": 1
+        }
+      }
+    }
+  }
+}

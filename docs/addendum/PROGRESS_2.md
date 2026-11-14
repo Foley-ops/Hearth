@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, answer IDEA.md questions 1–10 and IDEA_ADDENDUM.md questions 11–15.
 
-**Current step:** S338
+**Current step:** S339
 
 ## Starting point (S233)
 
@@ -310,7 +310,7 @@ New deferrals this plan will need (logged when their steps run): the maintainers
 - [x] S335 · Photo answer reading — 4e33e49
 - [x] S336 · Handwriting transcription — 98b001c
 - [x] S337 · Misconception finder — c9dee45
-- [ ] S338 · Messages and documents
+- [x] S338 · Messages and documents — d469172
 - [ ] S339 · Report-card comments, portfolio captions, term narrative, transcript descriptions
 - [ ] S340 · Ask Hearth
 - [ ] S341 · Compliance Q&A and research explainer
@@ -604,3 +604,8 @@ A review workflow checked Phase 23 (the MCP server, S303–S314). There was one 
 - S338: The pseudonymizer masks a household member's name inside a hyphenated word: the test Kit's co-teacher is named and logs in as "Co", so "co-op" in a prompt was sent as "Teacher B-op" and "co-op" in an answer raised `possible_real_name`. The S338 agenda tests rename her; masking could treat a hyphenated compound ("co-op") as one word, or skip one- and two-letter names that are common word parts.
 - S338: A template that puts a label word before a one- or two-letter word ("the student it is about", "Refer to the student by") silently moves the pseudonymizer to its second label set ("Learner A"), so fixtures written with "Student A" stop restoring. A test over `prompts::BUILTIN` that the first label set stays free in every template body would catch it.
 - S338: "Write it in my words (AI)" on the Compliance page, like "View letter", covers every previously enrolled student in one letter; there is no per-student letter picker on the page, although `compliance_letter` and `compliance.generateDocument` both take a `studentId`.
+- S339: Report comments a connected app drafts (`hearth_draft_report_comments`) carry only `comments [{courseId, body}]`, which the drafts inbox doesn't show, so the guardian sees only the title before accepting. Hearth's own report comments add `sections` for "Show text"; showing `comments` in the inbox (by course title) would cover both.
+- S339: There is still no way to edit a portfolio caption by hand (only a quick note's caption is written, and starring again now fills an empty one). A caption field on the portfolio grid would let the guardian change an AI caption after accepting it.
+- S339: "Caption samples (AI)" shows only when some starred submission has no caption; a photo attached to turned-in work is also captioned when the button runs, but an uncaptioned photo alone doesn't show the button (the page can't tell a submission's photo from a note's).
+- S339: A caption draft is applied through `portfolio.star`, so if the guardian removes the sample from the portfolio while the draft waits, accepting the draft stars it again (with the caption). Accepting a `portfolio`/`caption` draft could check that the item (`targetId`) is still starred first.
+- S339: With "All terms" picked on the portfolio page, "Caption samples (AI)" shows for uncaptioned work in any term, but the run covers only the current term (`terms::pick`), so it can refuse with "Every work sample this term already has a caption". Showing the button only for the picked (or current) term's items would match.

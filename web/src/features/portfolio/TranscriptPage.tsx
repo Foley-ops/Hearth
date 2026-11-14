@@ -4,6 +4,7 @@ import { call, type ApiError } from '../../api/call';
 import { useCommand, useMutationCommand } from '../../api/hooks';
 import type { Student } from '../../api/types';
 import { Button, Card, EmptyState, Field, useToast } from '../../components';
+import { AiAction } from '../../components/ai/AiAction';
 import { t } from '../../i18n';
 import { saveFile, type FilePayload } from '../../lib/download';
 
@@ -128,6 +129,15 @@ export function TranscriptPage() {
           <Button variant="primary" disabled={building} onClick={() => void build()}>
             {building ? t('portfolio.building') : t('transcript.buildPdf')}
           </Button>
+          {studentId && q.data && (
+            <AiAction
+              key={`${studentId}:${q.data.currentYear}`}
+              feature="course_descriptions"
+              input={{ studentId, schoolYear: q.data.currentYear }}
+              label={t('transcript.descriptionsAI')}
+              size="normal"
+            />
+          )}
         </div>
       </header>
       <p className="muted small">{t('transcript.body')}</p>
