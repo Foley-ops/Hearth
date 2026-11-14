@@ -1,0 +1,17 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "practice_set input: one textbook part by its structure titles (book, chapter, section; typed by the family), the student's grade label (never a name, age or date of birth), the difficulty, how many problems, which set this is, and the parent's optional note; never book text, problems or answers",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["book", "chapter", "section", "level", "difficulty", "count", "round", "note"],
+  "properties": {
+    "book": { "type": "string", "minLength": 1, "maxLength": 200 },
+    "chapter": { "type": "string", "maxLength": 200 },
+    "section": { "type": "string", "minLength": 1, "maxLength": 200 },
+    "level": { "type": "string", "minLength": 1, "maxLength": 40 },
+    "difficulty": { "type": "string", "enum": ["easier than", "about as hard as", "a little harder than"] },
+    "count": { "type": "string", "pattern": "^[0-9]{1,4}$" },
+    "round": { "type": "string", "pattern": "^[0-9]{1,4}$" },
+    "note": { "type": "string", "maxLength": 300 }
+  }
+}

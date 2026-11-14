@@ -508,7 +508,12 @@
     "review_self_checked": "Shared structure · checked by the sharer",
     "review_community_reviewed": "Shared structure · community reviewed",
     "review_verified": "Shared structure · verified",
-    "reviewBody": "Imported from a shared pack. Check chapter and page numbers against your copy before you build assignments."
+    "reviewBody": "Imported from a shared pack. Check chapter and page numbers against your copy before you build assignments.",
+    "practiceAI": "Practice like this (AI)",
+    "difficultyOf": "Difficulty for practice on {label}",
+    "difficulty_easier": "Easier",
+    "difficulty_same": "Same difficulty",
+    "difficulty_harder": "Harder"
   },
   "reading": {
     "thisTerm": "{n} books this term",

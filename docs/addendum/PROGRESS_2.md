@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, answer IDEA.md questions 1–10 and IDEA_ADDENDUM.md questions 11–15.
 
-**Current step:** S326
+**Current step:** S327
 
 ## Starting point (S233)
 
@@ -298,7 +298,7 @@ New deferrals this plan will need (logged when their steps run): the maintainers
 - [x] S323 · Catch-up plan — d567f29
 - [x] S324 · Project planner — 8327a43
 - [x] S325 · Unit study builder — 7617617
-- [ ] S326 · Outing planner
+- [x] S326 · Outing planner — 2a47645
 - [ ] S327 · Practice sets
 - [ ] S328 · Spaced review quizzes
 - [ ] S329 · Comprehension questions and narration prompts
@@ -573,3 +573,6 @@ A review workflow checked Phase 23 (the MCP server, S303–S314). There was one 
 - S325: When a unit-linked activity goes to two or more students, the drafts inbox shows one line per lesson draft with the same title ("Scale a ship") and no student, so the guardian can't tell them apart before accepting. Showing the student's name on `lessons`/`create` draft lines (or a per-draft `meta.summary` the inbox reads for non-batch drafts) would make it plain.
 - S326: The outing planner drafts one portfolio page per student with the same caption, and the drafts inbox shows each page's caption with no student (as with S325's lesson drafts), so the guardian can't tell whose page is whose before accepting. Showing the student's name on `portfolio`/`create` draft lines would make it plain.
 - S326: `portfolio.star` accepts any `onDate`, so a page for an outing still ahead can be filed before the outing if the guardian accepts it early; the inbox says "For after the outing on …" but accept doesn't refuse it (planning C16 chose no new accept rule). Hiding the Accept button until `meta.afterDate` has passed, or refusing a future-dated AI note page, would close it.
+- S327: The drafts inbox shows an `assignments`/`create` draft by its title only, so a practice set's problems are readable before accepting only on the answer sheet's "Show text" (which lists each problem with its answer) or in the Edit dialog's JSON. Showing an assignment draft's item labels under "Show text" would make the set itself plain.
+- S327: `round` counts only discarded runs (materials C8), so asking for practice on a section again after accepting a set is the same prompt, a cache hit, and (the accepted drafts no longer pending) stores the same problems again as new drafts. A guardian who wants more practice after accepting gets a duplicate set until they discard one. Counting accepted runs too for `practice_set` (but not for S329's chapter prompts) would give fresh material.
+- S327: The answer sheet is a document draft the guardian can read, edit and copy, but it can't be printed until S333's `draft.pdf`.

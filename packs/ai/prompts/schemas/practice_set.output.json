@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "practice_set output: a title and 1 to 15 original problems, each with a short answer for the parent",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["title", "problems"],
+  "properties": {
+    "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+    "problems": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 15,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["text", "answer"],
+        "properties": {
+          "text": { "type": "string", "minLength": 3, "maxLength": 500 },
+          "answer": { "type": "string", "minLength": 1, "maxLength": 200 }
+        }
+      }
+    }
+  }
+}

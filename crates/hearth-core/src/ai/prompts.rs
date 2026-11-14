@@ -47,6 +47,7 @@ pub const BUILTIN: &[(&str, &str)] = &[
     ("project_plan.md", include_str!("../../../../packs/ai/prompts/project_plan.md")),
     ("unit_study.md", include_str!("../../../../packs/ai/prompts/unit_study.md")),
     ("outing_plan.md", include_str!("../../../../packs/ai/prompts/outing_plan.md")),
+    ("practice_set.md", include_str!("../../../../packs/ai/prompts/practice_set.md")),
 ];
 /// Their schemas: (path under `packs/ai/prompts`, text).
 pub const SCHEMAS: &[(&str, &str)] = &[
@@ -94,6 +95,8 @@ pub const SCHEMAS: &[(&str, &str)] = &[
     ("schemas/unit_study.output.json", include_str!("../../../../packs/ai/prompts/schemas/unit_study.output.json")),
     ("schemas/outing_plan.input.json", include_str!("../../../../packs/ai/prompts/schemas/outing_plan.input.json")),
     ("schemas/outing_plan.output.json", include_str!("../../../../packs/ai/prompts/schemas/outing_plan.output.json")),
+    ("schemas/practice_set.input.json", include_str!("../../../../packs/ai/prompts/schemas/practice_set.input.json")),
+    ("schemas/practice_set.output.json", include_str!("../../../../packs/ai/prompts/schemas/practice_set.output.json")),
 ];
 
 #[derive(Debug, Clone)]

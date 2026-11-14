@@ -1,8 +1,10 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useParams } from 'react-router';
+import { useAiFeatures } from '../../api/ai';
 import { call, type ApiError } from '../../api/call';
 import { useCommand, useMutationCommand } from '../../api/hooks';
 import { Button, Card, Checkbox, EmptyState, Field, Pill, useToast } from '../../components';
+import { AiAction } from '../../components/ai/AiAction';
 import { fileToBase64, saveFile, type FilePayload } from '../../lib/download';
 import { t } from '../../i18n';
 import type { StructureNode, Textbook } from './types';
@@ -102,6 +104,36 @@ const CHILD_KIND: Record<string, StructureNode['kind'] | null> = {
   lesson_step: null,
 };
 
+/** The parts of a book that AI materials are about (the server refuses the others). */
+const MATERIAL_KINDS: StructureNode['kind'][] = ['chapter', 'section', 'lesson_step'];
+
+type Difficulty = 'easier' | 'same' | 'harder';
+
+/** AI materials for one part of the book (S327 on). Renders nothing unless one is on. */
+function AiMaterials({ node, label }: { node: StructureNode; label: string }) {
+  const { isOn } = useAiFeatures();
+  const [difficulty, setDifficulty] = useState<Difficulty>('same');
+  if (!isOn('practice_set')) return null;
+  return (
+    <>
+      <label className="visually-hidden" htmlFor={`difficulty-${node.id}`}>
+        {t('structure.difficultyOf', { label })}
+      </label>
+      <select
+        id={`difficulty-${node.id}`}
+        className="input status"
+        value={difficulty}
+        onChange={(e) => setDifficulty(e.target.value as Difficulty)}
+      >
+        <option value="easier">{t('structure.difficulty_easier')}</option>
+        <option value="same">{t('structure.difficulty_same')}</option>
+        <option value="harder">{t('structure.difficulty_harder')}</option>
+      </select>
+      <AiAction feature="practice_set" input={{ nodeId: node.id, difficulty }} label={t('structure.practiceAI')} />
+    </>
+  );
+}
+
 function NodeRow({ node, textbookId, depth }: { node: StructureNode; textbookId: string; depth: number }) {
   const upsert = useMutationCommand('structure.upsertNode', ['structure.', 'textbook.']);
   const del = useMutationCommand('structure.deleteNode', ['structure.', 'textbook.']);
@@ -169,6 +201,7 @@ function NodeRow({ node, textbookId, depth }: { node: StructureNode; textbookId:
           <option value="in_progress">{t('structure.inProgress')}</option>
           <option value="done">{t('structure.done')}</option>
         </select>
+        {MATERIAL_KINDS.includes(node.kind) && <AiMaterials node={node} label={label} />}
         {child && (
           <Button
             size="small"

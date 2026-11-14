@@ -111,6 +111,39 @@ pub async fn pending_by_hash(
     Ok(rows.into_iter().map(|(id, t, tid, p)| (id, t, tid, serde_json::from_str(&p).unwrap_or(Value::Null))).collect())
 }
 
+/// One decided draft of an AI feature's earlier run: (input hash, status, `payload.meta`).
+pub type DecidedRun = (String, String, Value);
+
+/// The decided (accepted, edited or discarded) drafts a feature stored about one record
+/// (`target_id`), oldest first, with the input hash of the run each came from. Materials features
+/// count the runs a guardian discarded, so asking again after a discard gets new material instead
+/// of the cached answer. By household, not actor: co-teachers run adult features. Any filtering on
+/// `meta` happens in Rust, so the SQL stays portable.
+pub async fn decided_runs(
+    pool: &Pool,
+    household_id: &str,
+    feature_key: &str,
+    target_id: &str,
+) -> CoreResult<Vec<DecidedRun>> {
+    let rows: Vec<(String, String, String)> = sqlx::query_as(
+        "SELECT input_hash, status, payload_json FROM ai_draft
+         WHERE household_id=? AND feature_key=? AND target_id=? AND status<>'pending' AND input_hash IS NOT NULL
+         ORDER BY created_at, rowid",
+    )
+    .bind(household_id)
+    .bind(feature_key)
+    .bind(target_id)
+    .fetch_all(pool)
+    .await?;
+    Ok(rows
+        .into_iter()
+        .map(|(hash, status, p)| {
+            let meta = serde_json::from_str::<Value>(&p).ok().map(|v| v["meta"].clone()).unwrap_or(Value::Null);
+            (hash, status, meta)
+        })
+        .collect())
+}
+
 /// Keep the guardian's edit of a draft they accepted edited: `payload.data` becomes `data`, so an
 /// edited document's text is what stays (and is exported). Only for a draft already marked
 /// `edited`; the rest of the payload is unchanged.
@@ -245,4 +278,68 @@ pub async fn discard(pool: &Pool, actor: &crate::auth::Actor, id: &str) -> CoreR
     }
     crate::audit::record(pool, Some(actor), "draft.discard", id, serde_json::json!({})).await?;
     get(pool, actor, id).await
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+    use crate::ai::gateway::Provenance;
+
+    fn draft(target: &str, hash: &str, meta: Value) -> NewDraft {
+        NewDraft {
+            source: Source::Ai,
+            feature_key: "practice_set".into(),
+            plugin_id: None,
+            target_type: "documents".into(),
+            target_id: Some(target.into()),
+            payload: json!({ "op": "create", "data": {}, "meta": meta }),
+            provenance: Some(Provenance {
+                provider_id: "p".into(),
+                model: "m".into(),
+                prompt_version: Some("practice_set@1".into()),
+                input_hash: hash.into(),
+                at: "2026-11-13T00:00:00Z".into(),
+                warnings: vec![],
+            }),
+            mcp_app_id: None,
+        }
+    }
+
+    /// Only decided drafts about that record, of that feature and household, with their run's hash
+    /// and meta; pending ones are left out.
+    #[tokio::test]
+    async fn decided_runs_lists_only_decided_drafts_about_the_record() {
+        let pool = crate::db::open_in_memory().await.unwrap();
+        let (h, actor) = crate::testutil::guardian(&pool).await;
+        let (other, _) = crate::testutil::guardian(&pool).await;
+        let ids = create_all(
+            &pool,
+            &h.id,
+            vec![
+                draft("n1", "h1", json!({ "chapter": "1" })),
+                draft("n1", "h2", json!({})),
+                draft("n1", "h3", json!({})),
+                draft("n2", "h4", json!({})),
+            ],
+        )
+        .await
+        .unwrap();
+        create(&pool, &other.id, draft("n1", "h5", json!({}))).await.unwrap();
+        discard(&pool, &actor, &ids[0]).await.unwrap();
+        claim(&pool, &actor, &ids[1], false).await.unwrap();
+        discard(&pool, &actor, &ids[3]).await.unwrap();
+
+        let runs = decided_runs(&pool, &h.id, "practice_set", "n1").await.unwrap();
+        assert_eq!(
+            runs,
+            vec![
+                ("h1".to_string(), "discarded".to_string(), json!({ "chapter": "1" })),
+                ("h2".to_string(), "accepted".to_string(), json!({})),
+            ]
+        );
+        assert!(decided_runs(&pool, &h.id, "spaced_review", "n1").await.unwrap().is_empty());
+        assert!(decided_runs(&pool, &other.id, "practice_set", "n1").await.unwrap().is_empty());
+    }
 }
