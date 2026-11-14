@@ -4,7 +4,7 @@
 use chrono::{DateTime, NaiveDate, Utc};
 use hearth_core::CoreError;
 use hearth_core::ai::DataClass;
-use hearth_core::ai::features::{Audience, ENGINE_ONLY, FEATURES, LISTENS};
+use hearth_core::ai::features::{Audience, ENGINE_ONLY, FEATURES, LISTENS, OWN_COMMAND};
 use hearth_core::ai::mock::MockReply;
 use hearth_core::ai::prompts::{self, PromptLibrary, Template};
 use hearth_core::ai::validate::{self, Fallback};
@@ -398,7 +398,8 @@ fn catalog_matches_templates() {
     for (_, text) in prompts::BUILTIN {
         let feature = text.lines().find_map(|l| l.strip_prefix("feature:")).map(str::trim).unwrap_or_default();
         let Some(spec) = FEATURES.iter().find(|s| s.key == feature) else { continue };
-        if adult(spec.audience) {
+        // A view feature (S355, translation) has its own command and no AiFeature.
+        if adult(spec.audience) && !OWN_COMMAND.contains(&feature) {
             assert!(CATALOG.iter().any(|f| f.key() == feature), "{feature} has a template but no AiFeature");
         }
     }
@@ -473,7 +474,8 @@ fn speech_features_declare_listens() {
     }
     for k in LISTENS {
         let spec = FEATURES.iter().find(|s| s.key == *k).unwrap();
-        if matches!(spec.audience, Audience::Guardian | Audience::Adult) {
+        // Voice typing (S355) has its own command, `a11y.voiceType`.
+        if matches!(spec.audience, Audience::Guardian | Audience::Adult) && !OWN_COMMAND.contains(k) {
             assert!(CATALOG.iter().any(|f| f.key() == *k), "{k} listens but has no AiFeature");
         }
     }

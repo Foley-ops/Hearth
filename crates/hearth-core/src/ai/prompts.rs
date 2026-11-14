@@ -79,6 +79,7 @@ pub const BUILTIN: &[(&str, &str)] = &[
     ("writing_coach.md", include_str!("../../../../packs/ai/prompts/writing_coach.md")),
     ("word_help.md", include_str!("../../../../packs/ai/prompts/word_help.md")),
     ("practice_quiz.md", include_str!("../../../../packs/ai/prompts/practice_quiz.md")),
+    ("translate.md", include_str!("../../../../packs/ai/prompts/translate.md")),
 ];
 /// Their schemas: (path under `packs/ai/prompts`, text).
 pub const SCHEMAS: &[(&str, &str)] = &[
@@ -294,6 +295,8 @@ pub const SCHEMAS: &[(&str, &str)] = &[
         "schemas/practice_quiz.output.json",
         include_str!("../../../../packs/ai/prompts/schemas/practice_quiz.output.json"),
     ),
+    ("schemas/translate.input.json", include_str!("../../../../packs/ai/prompts/schemas/translate.input.json")),
+    ("schemas/translate.output.json", include_str!("../../../../packs/ai/prompts/schemas/translate.output.json")),
 ];
 
 #[derive(Debug, Clone)]

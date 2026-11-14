@@ -56,3 +56,35 @@ test('sets a PIN', async () => {
     pin: '2468',
   });
 });
+
+test('each child’s display and Hear it button (S355)', async () => {
+  const prefs: Record<string, { display: string; showReadAloud: boolean }> = {
+    eli: { display: 'standard', showReadAloud: false },
+    june: { display: 'standard', showReadAloud: true },
+  };
+  const calls = mockApi({
+    'student.list': fixtures.students,
+    'a11y.getStudent': (p: { studentId: string }) => ({
+      prefs: { ...prefs[p.studentId], voiceTyping: false, translateTo: null },
+    }),
+    'a11y.setStudent': (p: { studentId: string; display?: string; showReadAloud?: boolean }) => {
+      const { studentId, ...patch } = p;
+      prefs[studentId] = { ...prefs[studentId], ...patch };
+      return { prefs: { ...prefs[studentId], voiceTyping: false, translateTo: null } };
+    },
+  });
+  const { container } = renderAt(<StudentsSettings />);
+  const card = (await screen.findByRole('heading', { name: 'Reading options' })).closest('section, div.card, article')!;
+  const eli = await within(card as HTMLElement).findByRole('group', { name: 'Display for Eli' });
+  fireEvent.click(within(eli).getByRole('button', { name: 'Easier to read' }));
+  const juneHear = within(card as HTMLElement).getByRole('checkbox', { name: 'Show Hear it for June' });
+  expect(juneHear).toBeChecked();
+  fireEvent.click(juneHear);
+  await screen.findByRole('group', { name: 'Display for Eli' });
+  expect(await within(eli).findByRole('button', { name: 'Easier to read' })).toHaveAttribute('aria-pressed', 'true');
+  expect(calls.filter((c) => c.command === 'a11y.setStudent').map((c) => c.payload)).toEqual([
+    { studentId: 'eli', display: 'easier' },
+    { studentId: 'june', showReadAloud: false },
+  ]);
+  expect(await axeViolations(container)).toEqual([]);
+});

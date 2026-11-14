@@ -9,6 +9,7 @@ use hearth_core::blobs::BlobStore;
 use hearth_core::config::Config;
 use hearth_core::db::Pool;
 
+pub mod a11y;
 pub mod ai_features;
 pub mod commands;
 #[cfg(test)]

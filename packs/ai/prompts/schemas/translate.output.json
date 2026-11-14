@@ -1,0 +1,21 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "translate output: each segment's translation by its number (Hearth checks every one in code: numbers and links kept, no leftover placeholder, a sensible length; a failing one stays in English)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["segments"],
+  "properties": {
+    "segments": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["i", "text"],
+        "properties": {
+          "i": { "type": "integer" },
+          "text": { "type": "string", "maxLength": 2420 }
+        }
+      }
+    }
+  }
+}

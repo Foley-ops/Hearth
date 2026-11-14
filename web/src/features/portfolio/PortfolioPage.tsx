@@ -216,7 +216,9 @@ export function PortfolioPage() {
                 {t('portfolio.openWork')}
               </Link>
             )}
-            <strong>{p.caption ?? t('sportfolio.sample')}</strong>
+            {/* A caption is never translated (S355): a note's, and a photo's from Quick capture, is the
+                note itself. Only the default label is. */}
+            <strong data-sensitive={p.caption ? '' : undefined}>{p.caption ?? t('sportfolio.sample')}</strong>
             <span className="small muted">{[p.subjectName, shortDate(p.onDate)].filter(Boolean).join(' · ')}</span>
             <Button
               size="small"

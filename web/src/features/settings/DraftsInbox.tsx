@@ -147,7 +147,11 @@ function VoiceDetails({ d, head }: { d: DraftView; head: boolean }) {
       {m.note === 'lengthDiffers' && typeof m.said === 'number' && (
         <p className="small">{t('drafts.lengthDiffers', { said: m.said, planned: m.planned ?? 0 })}</p>
       )}
-      {head && m.heard && <blockquote className="small draft-heard">{t('drafts.heard', { text: m.heard })}</blockquote>}
+      {head && m.heard && (
+        <blockquote className="small draft-heard" data-sensitive>
+          {t('drafts.heard', { text: m.heard })}
+        </blockquote>
+      )}
       {head && unclear.length > 0 && <p className="small">{t('drafts.notLogged', { list: unclear.join(', ') })}</p>}
     </>
   );
@@ -384,7 +388,7 @@ function FeedbackDetails({ d }: { d: DraftView }) {
                   {quotes.map((q, i) => (
                     <span key={i}>
                       {' '}
-                      <q>{q}</q>
+                      <q data-student-work>{q}</q>
                     </span>
                   ))}
                 </li>
@@ -426,7 +430,7 @@ function AnswersDetails({ d }: { d: DraftView }) {
           {read.map((r, n) => (
             <tr key={`read-${n}`}>
               <th scope="row">{text(r.label)}</th>
-              <td>{text(r.value)}</td>
+              <td data-student-work>{text(r.value)}</td>
               <td>
                 <Pill tone="success">{t('drafts.readClearly')}</Pill>
               </td>
@@ -435,7 +439,7 @@ function AnswersDetails({ d }: { d: DraftView }) {
           {unsure.map((u, n) => (
             <tr key={`unsure-${n}`}>
               <th scope="row">{text(u.label)}</th>
-              <td>{text(u.readAs) ?? '—'}</td>
+              <td data-student-work>{text(u.readAs) ?? '—'}</td>
               <td>
                 <Pill tone="warn">{t('drafts.checkByHand')}</Pill>
               </td>
@@ -447,10 +451,15 @@ function AnswersDetails({ d }: { d: DraftView }) {
   );
 }
 
+/** Drafts whose text is a child's own work, read by AI (narrations, handwriting, photo answers). */
+const STUDENT_WORK_DRAFTS = ['narration_transcription', 'handwriting', 'photo_answers'];
+
 /** "Show text": a draft's text to read before accepting (or a kept document's, before printing). */
-function DraftText({ pv }: { pv: NonNullable<ReturnType<typeof preview>> }) {
+function DraftText({ pv, feature }: { pv: NonNullable<ReturnType<typeof preview>>; feature?: string }) {
+  // What a child wrote or said, read by AI: never translated (S355).
+  const work = feature !== undefined && STUDENT_WORK_DRAFTS.includes(feature);
   return (
-    <details className="draft-text">
+    <details className="draft-text" data-student-work={work ? '' : undefined}>
       <summary>{t('drafts.showText')}</summary>
       {pv.prompt && <p>{pv.prompt}</p>}
       {pv.body && <p>{pv.body}</p>}
@@ -524,7 +533,7 @@ function KeptDocuments() {
               <li key={d.id} className="draft-card">
                 <article aria-label={title}>
                   <h4>{title}</h4>
-                  {pv && <DraftText pv={pv} />}
+                  {pv && <DraftText pv={pv} feature={d.featureKey} />}
                   <p className="small muted">{time(d.createdAt)}</p>
                   <Button size="small" disabled={printing === d.id} onClick={() => void print(d)}>
                     {t('drafts.print')}
@@ -657,7 +666,7 @@ export function DraftsInbox({ names }: { names?: Names }) {
                       </ul>
                     </details>
                   )}
-                  {pv && <DraftText pv={pv} />}
+                  {pv && <DraftText pv={pv} feature={d.featureKey} />}
                   {d.targetType === 'feedback' && <FeedbackDetails d={d} />}
                   {d.targetType === 'answers' && <AnswersDetails d={d} />}
                   {d.targetType === 'structure' && <StructureDetails d={d} />}

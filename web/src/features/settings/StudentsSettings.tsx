@@ -7,6 +7,7 @@ import { Avatar, Button, Card, Checkbox, Dialog, Field, studentColors, useToast 
 import { t } from '../../i18n';
 import { useSession } from '../../app/session';
 import { StudentProgressOptions } from './StudentProgressOptions';
+import { StudentReadingOptions } from '../a11y/AccessibilitySettings';
 
 const PALETTE = ['blue', 'amber', 'plum', 'teal'];
 
@@ -214,6 +215,7 @@ export function StudentsSettings() {
     <>
       <StudentSignInLink />
       <StudentProgressOptions />
+      <StudentReadingOptions />
       <Card
         title={t('students.title')}
         actions={

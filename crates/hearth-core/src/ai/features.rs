@@ -151,16 +151,27 @@ pub static FEATURES: &[FeatureSpec] = &[
     // aloud may hold student work, so D2; it never leaves the machine anyway. Students use
     // `word_help` (§5.7 "Read-aloud and word help").
     f("read_aloud", D2, Small, Adult, 25),
+    // S355: translation of guardian pages (D2: they show grades; a view, never stored) and voice
+    // typing for adults (whisper.cpp on this machine; a note dictated into raises the call to D3).
+    f("translate", D2, Small, Adult, 25),
+    f("voice_typing", D2, Small, Adult, 25),
 ];
 
 /// Features that turn a recording into text on this machine (speech-to-text, S346, ADR-146).
-pub const LISTENS: &[&str] = &["narration_transcription", "voice_logging", "dictation"];
+pub const LISTENS: &[&str] = &["narration_transcription", "voice_logging", "dictation", "voice_typing"];
 /// Features that read text aloud on this machine (text-to-speech, S347).
 pub const SPEAKS: &[&str] = &["read_aloud", "word_help"];
 /// Shipped features whose answer is the speech engine's alone: no chat model and no prompt
 /// template. Each step adds its key when it ships it (S347 read_aloud, S348
 /// narration_transcription, S352 dictation, S355 voice_typing).
-pub const ENGINE_ONLY: &[&str] = &["read_aloud", "narration_transcription", "dictation"];
+pub const ENGINE_ONLY: &[&str] = &["read_aloud", "narration_transcription", "dictation", "voice_typing"];
+/// Adult features that change no record and never produce drafts: what they answer is a view for
+/// the person asking, shown in place and gone when they look away (S355, ADR-155). They have their
+/// own commands (`a11y.translate`), not `ai.run`, so they have no `AiFeature`.
+pub const VIEW_FEATURES: &[&str] = &["translate"];
+/// Adult features served by their own command rather than `ai.run` (no `AiFeature`): the view
+/// features and voice typing (`a11y.voiceType`, S355).
+pub const OWN_COMMAND: &[&str] = &["translate", "voice_typing"];
 
 /// Every student helper (§5.7), in the order Settings → AI lists them (the mockup's, the quiz last).
 pub const STUDENT_HELPERS: &[&str] = &["hint_tutor", "writing_coach", "word_help", "dictation", "practice_quiz"];
@@ -288,6 +299,8 @@ mod tests {
             ("practice_quiz", D1),
             // §5.8 Accessibility
             ("read_aloud", D2),
+            ("translate", D2),
+            ("voice_typing", D2),
         ];
         assert_eq!(FEATURES.len(), expected.len());
         for (k, c) in expected {
@@ -317,6 +330,27 @@ mod tests {
         let r = lookup("read_aloud").unwrap();
         assert_eq!((r.class, r.audience, r.phase), (D2, Audience::Adult, 25));
         assert!(lib.get("narration_transcription").is_none() && shipped(&lib, "narration_transcription"));
+        assert!(lib.get("voice_typing").is_none() && shipped(&lib, "voice_typing"), "whisper.cpp alone answers it");
+    }
+
+    /// S355: translation and voice typing are adult features of phase 25 at tier Small; neither
+    /// is registered at D3 (a call may raise it); translation is a view with a template.
+    #[test]
+    fn accessibility_features() {
+        let lib = PromptLibrary::builtin().unwrap();
+        for k in ["translate", "voice_typing"] {
+            let s = lookup(k).unwrap();
+            assert_eq!(
+                (s.class, s.tier, s.audience, s.phase, s.cacheable),
+                (D2, Small, Audience::Adult, 25, false),
+                "{k}"
+            );
+            assert!(OWN_COMMAND.contains(&k));
+        }
+        assert!(lib.get("translate").is_some() && !ENGINE_ONLY.contains(&"translate"));
+        assert!(VIEW_FEATURES.iter().all(|k| OWN_COMMAND.contains(k)));
+        assert!(LISTENS.contains(&"voice_typing") && ENGINE_ONLY.contains(&"voice_typing"));
+        assert_eq!(lookup("word_help").unwrap().tier, Small);
     }
 
     /// S348: the speech features order chat models like any small feature; voice logging is never

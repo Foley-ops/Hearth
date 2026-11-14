@@ -7,6 +7,8 @@ import type { Me } from '../../api/types';
 import { useSession } from '../../app/session';
 import { Avatar, Button } from '../../components';
 import { t } from '../../i18n';
+import { A11yProvider } from '../a11y/A11yProvider';
+import { ReadingOptions } from '../a11y/ReadingOptions';
 import { isKiosk, KioskUnlock } from './Kiosk';
 import { HearOffCtx, HelperBar } from './helpers/HelperBar';
 import './student.css';
@@ -79,8 +81,17 @@ export function SignOut({ label, className }: { label: string; className?: strin
   );
 }
 
-/** Student portal frame. Never renders guardian navigation. */
+/** Student portal frame. Never renders guardian navigation. The student's reading preferences
+ * (display, Hear it) apply to every page (S355). */
 export function StudentShell() {
+  return (
+    <A11yProvider>
+      <PortalFrame />
+    </A11yProvider>
+  );
+}
+
+function PortalFrame() {
   const session = useSession();
   const s = session.data;
   const me = s?.me;
@@ -161,6 +172,7 @@ export function StudentShell() {
               ))}
           </nav>
           <div className="row">
+            <ReadingOptions />
             <Avatar name={student.displayName} color={student.color} size={32} />
             <span style={{ fontWeight: 600 }}>{student.displayName}</span>
             <SignOut label={t('portal.signOut')} />

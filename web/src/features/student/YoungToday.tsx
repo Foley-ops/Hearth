@@ -9,6 +9,7 @@ import { timeRange } from '../../lib/time';
 import type { ReadingEntry } from '../books/types';
 import type { Assignment } from '../gradebook/types';
 import type { Occurrence } from '../week/types';
+import { ReadingOptions } from '../a11y/ReadingOptions';
 import { Recorder } from './Recorder';
 import { SignOut, useStudent } from './StudentShell';
 import { isNow, useCheckOff, useStudentDay } from './StudentToday';
@@ -101,6 +102,7 @@ export function YoungToday() {
           <span className="young-sub">{t('young.doneOf', { day: weekday, done: doneCount, total: list.length })}</span>
         </div>
         <ReadAloudButton className="young-btn hear" ariaLabel={t('young.hearAria')} text={plan} />
+        <ReadingOptions className="young-btn quiet" />
         <SignOut label={t('young.doneForNow')} className="young-btn quiet" />
       </header>
       <div className="young-body">

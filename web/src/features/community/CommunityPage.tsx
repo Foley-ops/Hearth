@@ -388,7 +388,7 @@ export function CommunityPage() {
   const list = rooms.data ?? [];
   const room = list.find((r) => r.roomId === picked) ?? list[0];
   return (
-    <main className="page">
+    <main className="page" data-no-translate>
       <header className="page-header">
         <div className="titles">
           <span className="eyebrow">{t('community.eyebrow')}</span>

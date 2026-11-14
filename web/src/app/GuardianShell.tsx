@@ -1,6 +1,10 @@
 import { Navigate, NavLink, Outlet } from 'react-router';
 import { backupTime, type BackupList } from '../features/settings/BackupSettings';
 import { OpenStudentWindow } from '../features/student/Kiosk';
+import { A11yProvider, useA11y } from '../features/a11y/A11yProvider';
+import { TranslateControl } from '../features/a11y/TranslateControl';
+import { ReadAloudButton } from '../components/ReadAloudButton';
+import { readableText, selectionText } from '../lib/readable';
 import { pluginPagePath, usePluginPages } from '../features/plugins/ui/PluginSlot';
 import { isTauri } from '../api/call';
 import { useCommand } from '../api/hooks';
@@ -40,6 +44,25 @@ function StatusFooter({ guardian }: { guardian: boolean }) {
           · {t('shell.lastBackup')} {last ? backupTime(last.createdAt) : t('shell.noBackup')}
         </>
       )}
+    </div>
+  );
+}
+
+/** Read aloud (when this adult wants the button) and Translate (when it can run), above the
+ * footer (S355). */
+function A11yBar() {
+  const { prefs } = useA11y();
+  return (
+    <div className="a11y-bar">
+      {prefs.showReadAloud && (
+        <ReadAloudButton
+          className="btn btn-small"
+          label={t('a11y.readAloud')}
+          ariaLabel={t('a11y.readPage')}
+          text={() => selectionText() ?? readableText(document.querySelector('main') ?? document.body)}
+        />
+      )}
+      <TranslateControl />
     </div>
   );
 }
@@ -100,6 +123,7 @@ export function Sidebar({ householdName }: { householdName: string }) {
           {t('shell.openPortal')}
         </NavLink>
       </div>
+      <A11yBar />
       <StatusFooter guardian={role === 'guardian'} />
     </nav>
   );
@@ -114,10 +138,12 @@ export function GuardianShell() {
   if (!s?.signedIn || !s.me) return <Navigate to="/login" replace />;
   if (s.me.role === 'student') return <Navigate to="/student/today" replace />;
   return (
-    <div className="shell">
-      <Sidebar householdName={s.me.household.name} />
-      <Outlet />
-      {s.me.role === 'guardian' && <OpenStudentWindow />}
-    </div>
+    <A11yProvider>
+      <div className="shell">
+        <Sidebar householdName={s.me.household.name} />
+        <Outlet />
+        {s.me.role === 'guardian' && <OpenStudentWindow />}
+      </div>
+    </A11yProvider>
   );
 }

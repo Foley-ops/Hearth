@@ -371,3 +371,16 @@ async fn dictation_takes_a_minute_of_audio() {
     let (s, _) = post(&c, &base, "helper.dictate", body(SPEECH_LIMIT + 1), Some(&csrf)).await;
     assert_eq!(s, 413);
 }
+
+/// S355: a minute of voice typing fits `a11y.voiceType`'s own limit too.
+#[tokio::test]
+async fn voice_typing_takes_a_minute_of_audio() {
+    let (base, c) = spawn().await;
+    let csrf = signed_in(&base, &c).await;
+    let body = |n: usize| json!({ "audioBase64": "A".repeat(n), "field": "comment" });
+    let (s, v) = post(&c, &base, "a11y.voiceType", body(3 * 1024 * 1024), Some(&csrf)).await;
+    assert_ne!(s, 413, "{v}");
+    assert!(v["error"]["code"].is_string(), "the command answered (voice typing is off): {v}");
+    let (s, _) = post(&c, &base, "a11y.voiceType", body(SPEECH_LIMIT + 1), Some(&csrf)).await;
+    assert_eq!(s, 413);
+}

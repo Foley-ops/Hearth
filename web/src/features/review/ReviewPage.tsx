@@ -1,4 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
+import { VoiceTypingButton, appendWords } from '../a11y/VoiceTypingButton';
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router';
 import { attachmentUrl, call, type ApiError } from '../../api/call';
@@ -223,7 +224,7 @@ export function ReviewPage() {
                 return (
                   <tr key={it.id}>
                     <th scope="row">{it.label}</th>
-                    <td>{ans?.value ?? '—'}</td>
+                    <td data-student-work>{ans?.value ?? '—'}</td>
                     <td>
                       <Pill tone={tone}>{t(key)}</Pill>
                       {ans?.fixed && <Pill tone="primary">{t('student.fixed')}</Pill>}
@@ -297,6 +298,7 @@ export function ReviewPage() {
         <Card title={t('review.typed')}>
           <div
             className="typed-body"
+            data-student-work
             onMouseUp={() => setQuote(window.getSelection()?.toString().trim() ?? '')}
             onKeyUp={() => setQuote(window.getSelection()?.toString().trim() ?? '')}
             // Sanitized on the server (ammonia) when the draft was saved.
@@ -305,13 +307,14 @@ export function ReviewPage() {
           <ul className="plain-list review-comments" aria-label={t('review.comments')}>
             {(comments.data ?? []).map((c) => (
               <li key={c.id}>
-                {quoteOf(c) && <q>{quoteOf(c)}</q>} {c.body}
+                {quoteOf(c) && <q data-student-work>{quoteOf(c)}</q>} {c.body}
               </li>
             ))}
           </ul>
           <div className="row">
             {quote && <span className="small muted">{t('review.onSelection', { quote })}</span>}
             <Field label={t('review.comment')} value={note} onChange={(e) => setNote(e.target.value)} />
+            <VoiceTypingButton field="comment" onText={(w) => setNote((n) => appendWords(n, w))} />
             <Button disabled={!note.trim()} onClick={() => void addComment()}>
               {t('review.addComment')}
             </Button>

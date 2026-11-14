@@ -31,10 +31,10 @@ const IMPORT_LIMIT: usize = 1024 * 1024 * 1024;
 pub const AI_RUN_LIMIT: usize = 28 * 1024 * 1024;
 
 /// A minute of 16 kHz WAV is about 2.6 MB in base64, more than the default: the speech commands
-/// (`helper.dictate`, S352) get their own limit.
+/// (`helper.dictate`, S352; `a11y.voiceType`, S355) get their own limit.
 pub const SPEECH_LIMIT: usize = 4 * 1024 * 1024;
 /// Commands that carry a recording inline.
-const SPEECH_COMMANDS: &[&str] = &["helper.dictate"];
+const SPEECH_COMMANDS: &[&str] = &["helper.dictate", "a11y.voiceType"];
 
 #[derive(Clone)]
 pub struct ServerState {

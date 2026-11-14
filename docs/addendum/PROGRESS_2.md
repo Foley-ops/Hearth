@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, answer IDEA.md questions 1–10 and IDEA_ADDENDUM.md questions 11–15.
 
-**Current step:** S354
+**Current step:** S355
 
 ## Starting point (S233)
 
@@ -329,7 +329,7 @@ New deferrals this plan will need (logged when their steps run): the maintainers
 - [x] S351 · Writing coach — e951346
 - [x] S352 · Read-aloud, word help, practice quiz, dictation — fed226a
 - [x] S353 · Guardian transcript viewer — 691bc52
-- [ ] S354 · Assisted flag in analytics
+- [x] S354 · Assisted flag in analytics — 75e38e5
 - [ ] S355 · Accessibility features
 - [ ] S356 · Student AI authorization sweep
 - [ ] S357 · Student AI end-to-end
@@ -699,3 +699,8 @@ A review workflow checked Phase 24 (guardian AI features, S316–S344, plus the 
 - S353: `tutor.sessions` works out `helperOff` with one `tutor_off` query per listed session (up to 200 small queries per list); one `LEFT JOIN tutor_off` in the list query would make it one.
 - S354: C3 counts every first try the student ever made (`grades::load` reads `item_attempt` with no date), and since S354 `progress.summary` lists each course with first tries, so a course whose only attempts are from an earlier term now appears in the course picker with an empty C1 ("no grades yet") for the chosen range. Filtering first tries by the range (or the term, as the grade flags do) would keep C3 and the picker to the period shown.
 - S354: `tutorUsed` follows the per-student hint-tutor switch only (`policy::student_enabled`), not the household switch, so C3 also shows while the guardian has the hint tutor off for the household but still on for the student (where no hint can be asked).
+- S355: Hearth has no way to delete a student (only `student.archive`), so `a11y::delete_student` has no caller yet; household delete removes a student's reading preferences through `export/scope.rs` (the key holds the household id). A later step that adds student deletion should call it.
+- S355: The drafts inbox's "Edit, then accept" dialog edits a draft's fields as JSON, so voice typing is not offered there (design S355.5 listed "message drafts edit"); it is on the review comment, Quick capture's note and AI compose's "What's it about?". A later step that gives message drafts a plain text editor could add the microphone to it.
+- S355: Read-aloud on a translated guardian page still picks an English on-device voice (`useReadAloud` asks for `en`), so a Spanish page is read with an English voice. A later step could pass the page's `lang` to `pickLocal` when `main` has one.
+- S355: Like S333's note, any template that contains a label word before a capital letter ("Student A") moves every label in its request to the next set; `translate.md` avoids naming a label for that reason.
+- S355: The student portal's phone layout (`phone-head`) has no "Aa" reading-options button (the design puts it only in the desktop/tablet bar and the younger header), so a student on a phone can't change her own display or Hear it button; her guardian can, in Settings → Students.

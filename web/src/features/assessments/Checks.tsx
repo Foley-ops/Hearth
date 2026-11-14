@@ -138,7 +138,12 @@ function ScoreForm({
     <div className="score-item">
       <p className="strong">{item.prompt}</p>
       {item.passage && <blockquote className="passage">{item.passage}</blockquote>}
-      {typeof item.response.text === 'string' && <p className="answer-text">{item.response.text}</p>}
+      {/* The child's own answer: never translated (S355). */}
+      {typeof item.response.text === 'string' && (
+        <p className="answer-text" data-student-work>
+          {item.response.text}
+        </p>
+      )}
       {attachment && (
         <a href={`/api/attachment/${attachment}`} target="_blank" rel="noreferrer">
           {t('assessments.openUpload')}

@@ -1,4 +1,5 @@
 import { AISettings } from './AISettings';
+import { AccessibilitySettings } from '../a11y/AccessibilitySettings';
 import { PluginSettings } from './PluginSettings';
 import { NavLink, Navigate, Route, Routes } from 'react-router';
 import { Card } from '../../components';
@@ -29,6 +30,7 @@ export const SECTIONS: { path: string; key: string }[] = [
   { path: 'privacy', key: 'settings.privacy' },
   { path: 'plugins', key: 'settings.plugins' },
   { path: 'ai', key: 'settings.ai' },
+  { path: 'accessibility', key: 'settings.accessibility' },
 ];
 
 export function SettingsPage() {
@@ -62,6 +64,7 @@ export function SettingsPage() {
         <Route path="plugins" element={<PluginSettings />} />
         <Route path="ai" element={<AISettings />} />
         <Route path="ai/conversations" element={<HelperConversations />} />
+        <Route path="accessibility" element={<AccessibilitySettings />} />
         {SECTIONS.filter(
           (s) =>
             ![
@@ -77,6 +80,7 @@ export function SettingsPage() {
               'calendars',
               'plugins',
               'ai',
+              'accessibility',
             ].includes(s.path),
         ).map((s) => (
           <Route key={s.path} path={s.path} element={<Card title={t(s.key)}>{t('settings.comingSoon')}</Card>} />

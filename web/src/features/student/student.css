@@ -479,6 +479,8 @@ button.young-tile {
   border-radius: 24px;
   padding: 20px 24px;
   display: flex;
+  /* At tablet width (and with bigger letters) the record button goes under the book (S355). */
+  flex-wrap: wrap;
   align-items: center;
   gap: 20px;
 }

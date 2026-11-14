@@ -1,0 +1,93 @@
+/*
+ * Easier-to-read display (S355, ADR-155): bigger letters, more space between letters, words and
+ * lines, a soft cream page and no italics, after the British Dyslexia Association style guide and
+ * WCAG 1.4.12 (text spacing). System fonts only: nothing is downloaded, so it works offline.
+ * Cards stay white and text keeps the ink token, so contrast is unchanged (well above 7:1).
+ */
+:root[data-display='easier'] {
+  --font-body: 'Atkinson Hyperlegible', 'Lexend', Verdana, Tahoma, 'DejaVu Sans', sans-serif;
+  --font-heading: var(--font-body);
+  --color-ground: #fbf7ee;
+  /* Every size token about an eighth bigger (the page's sizes are tokens in px). */
+  --fs-xs: 12px;
+  --fs-sm: 14px;
+  --fs-body: 16px;
+  --fs-md: 17px;
+  --fs-lg: 19px;
+  --fs-xl: 21px;
+  --fs-h2: 22px;
+  --fs-h1: 33px;
+  --fs-kid-h1: 36px;
+  --fs-kid-body: 22px;
+  font-size: 112.5%;
+}
+:root[data-display='easier'] body {
+  background: var(--color-ground);
+  letter-spacing: 0.035em;
+  word-spacing: 0.12em;
+  line-height: 1.7;
+}
+:root[data-display='easier'] :is(p, li, dd, .small, label) {
+  line-height: 1.7;
+}
+:root[data-display='easier'] p {
+  margin-block: 0 1em;
+  max-width: 72ch;
+  text-align: start;
+}
+:root[data-display='easier'] :is(em, i) {
+  font-style: normal;
+  font-weight: 600;
+}
+
+/* Translation (guardian pages): the banner at the top of the page. */
+.a11y-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 0 0 16px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: var(--color-primary-tint);
+  color: var(--color-ink);
+}
+.a11y-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px 12px;
+}
+.a11y-note {
+  margin: 0;
+}
+
+/* The student portal's "Aa" reading options. */
+.reading-options {
+  position: relative;
+  display: inline-block;
+}
+.reading-options-pop {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 6px);
+  left: 0;
+  width: 240px;
+  max-width: calc(100vw - 32px);
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 10px;
+  box-shadow: 0 6px 20px rgba(22, 27, 38, 0.12);
+}
+/* Near the right edge (the portal bar's Aa), it opens leftwards. */
+.reading-options-pop.to-start {
+  left: auto;
+  right: 0;
+}
+.reading-options-pop .check {
+  min-height: 44px;
+}

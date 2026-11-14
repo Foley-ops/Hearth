@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { VoiceTypingButton, appendWords } from '../a11y/VoiceTypingButton';
 import { useAiFeatures } from '../../api/ai';
 import { useCommand } from '../../api/hooks';
 import type { Student } from '../../api/types';
@@ -57,6 +58,7 @@ export function AiCompose() {
           rows={3}
           onChange={(e) => setAbout(e.target.value)}
         />
+        <VoiceTypingButton field="message" onText={(w) => setAbout((a) => appendWords(a, w).slice(0, MAX_ABOUT))} />
         <div className="row wrap">
           <SelectField
             label={t('ai.compose.student')}

@@ -278,7 +278,13 @@ function Transcript({ id, listId, name, date }: { id: string; listId: string; na
   if (!detail.data) return <p className="small muted">{t('helperLog.loadFailed')}</p>;
   const turns = detail.data.turns;
   return (
-    <ol id={listId} className="helper-transcript" aria-label={t('helperLog.transcript', { name, date })}>
+    // A child's conversation: never translated (S355).
+    <ol
+      id={listId}
+      className="helper-transcript"
+      aria-label={t('helperLog.transcript', { name, date })}
+      data-student-work
+    >
       {turns.map((turn) => (
         <TurnItem key={turn.n} turn={turn} name={name} turns={turns} />
       ))}

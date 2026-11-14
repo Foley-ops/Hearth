@@ -1,4 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query';
+import { VoiceTypingButton, appendWords } from '../a11y/VoiceTypingButton';
 import { useState, type FormEvent } from 'react';
 import { call, upload, type ApiError } from '../../api/call';
 import { useCommand } from '../../api/hooks';
@@ -96,6 +97,7 @@ export function QuickCapture({ open, onClose }: { open: boolean; onClose: () => 
           <span>{t('capture.note')}</span>
           <textarea className="input" rows={3} value={body} onChange={(e) => setBody(e.target.value)} />
         </label>
+        <VoiceTypingButton field="note" onText={(w) => setBody((b) => appendWords(b, w))} />
         <label className="btn">
           {photo ? t('capture.photoChosen', { name: photo.name }) : t('capture.addPhoto')}
           <input

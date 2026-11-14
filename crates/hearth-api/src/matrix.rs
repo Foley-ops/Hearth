@@ -325,6 +325,14 @@ pub const ROWS: &[Row] = &[
     // behind the student gate (S352; off in the Kit: Unavailable).
     ("speech.available", "{}", [A, A, A, A]),
     ("speech.speak", r#"{"text":"Hello"}"#, [A, A, A, A]),
+    // Accessibility (S355, ADR-155): everyone sets their own; guardians set a student's display;
+    // translation and voice typing are for adults (off in the Kit: Unavailable, allowed).
+    ("a11y.get", "{}", [A, A, A, A]),
+    ("a11y.set", r#"{"display":"easier"}"#, [A, A, A, A]),
+    ("a11y.getStudent", r#"{"studentId":"$ELI"}"#, [A, D, D, D]),
+    ("a11y.setStudent", r#"{"studentId":"$ELI","display":"easier"}"#, [A, D, D, D]),
+    ("a11y.translate", r#"{"language":"es","segments":["Today"]}"#, [A, A, D, D]),
+    ("a11y.voiceType", r#"{"audioBase64":"AAAA","field":"comment"}"#, [A, A, D, D]),
     // AI features (S316): adults; each feature's own audience is checked inside (an adult feature
     // here, so the co-teacher row stays allowed once it ships).
     ("ai.features", "{}", [A, A, D, D]),

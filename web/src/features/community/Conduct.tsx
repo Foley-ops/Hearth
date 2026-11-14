@@ -7,7 +7,7 @@ const RULES = ['parents', 'kind', 'places', 'selling', 'privacy', 'report'] as c
 /** `/community/conduct`: the code of conduct every guardian agrees to before signing in. */
 export function ConductPage() {
   return (
-    <main className="page">
+    <main className="page" data-no-translate>
       <header className="page-header">
         <div className="titles">
           <Link className="eyebrow" to="/community">

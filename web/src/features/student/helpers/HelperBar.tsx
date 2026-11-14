@@ -4,6 +4,7 @@ import { Pill } from '../../../components';
 import { ReadAloudButton } from '../../../components/ReadAloudButton';
 import { t } from '../../../i18n';
 import { readableText, selectionText } from '../../../lib/readable';
+import { useA11y } from '../../a11y/A11yProvider';
 import { useStudent } from '../StudentShell';
 import { cleanWord, useHelpers } from './useHelpers';
 import { WordCard, inOwnWork, sentenceFor, useWordAsk, useWordTaps } from './WordHelp';
@@ -43,7 +44,8 @@ function picked(): Picked | null {
 /**
  * The helper row under the portal bar (S352, ADR-152), desktop and tablet, its own wrapping row so
  * nothing overflows at 820 px:
- * - **Hear it** when the student's Read-aloud switch is on: the selection, else the page. It stays
+ * - **Hear it** when the student's Read-aloud switch is on, or her "Show the Hear it button"
+ *   preference (S355; the device's own voice, no AI): the selection, else the page. It stays
  *   on assessment pages, except reading and ELA checks.
  * - **Word help** when it is on (never on an assessment): with a selection, what that word means
  *   (desktop: "What does “x” mean?"); without one, word mode (`aria-pressed`): tap a word.
@@ -56,7 +58,9 @@ export function HelperBar({ hearOff = false }: { hearOff?: boolean }) {
   const assignmentId = /^\/student\/work\/([^/?#]+)/.exec(loc.pathname)?.[1];
   const helpers = useHelpers(undefined, me.role === 'student');
   const word = helpers.entry('word_help');
-  const hear = !!word && !(assessment && hearOff);
+  // Hear it: the Read-aloud switch, or the student's own "Show the Hear it button" (S355).
+  const { prefs } = useA11y();
+  const hear = (!!word || prefs.showReadAloud) && !(assessment && hearOff);
   const wordOn = !!word?.on && !assessment;
   const asker = useWordAsk(assignmentId);
   const [mode, setMode] = useState(false);

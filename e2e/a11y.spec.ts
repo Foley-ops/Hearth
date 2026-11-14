@@ -1,4 +1,5 @@
-// S190: axe (WCAG 2.1 A/AA) on every route, at desktop, tablet and phone sizes.
+// S190: axe (WCAG 2.1 A/AA) on every route, at desktop, tablet and phone sizes; S355: again with
+// the easier-to-read display on for the guardian and both children.
 import AxeBuilder from '@axe-core/playwright';
 import type { Page } from '@playwright/test';
 import { api, expect, signInDemo, test, type HearthServer } from './fixtures';
@@ -101,6 +102,36 @@ for (const [label, viewport] of Object.entries(VIEWPORTS)) {
     await signOut(page);
     await signInStudent(page, server, 'June', '2222');
     await scan(page, `${label} June /student/today`, found);
+    await signOut(page);
+
+    // S355: the easier-to-read display, for the guardian and for both children, in a real browser
+    // (colour contrast included).
+    await signInDemo(page, server);
+    await api(page, 'a11y.set', { display: 'easier', showReadAloud: true });
+    const june = students.find((s) => s.displayName === 'June')!.id;
+    for (const id of [eli, june]) await api(page, 'a11y.setStudent', { studentId: id, display: 'easier' });
+    const work = await api<{ id: string }[]>(page, 'assignment.list', { studentId: eli });
+    for (const r of ['/today', '/gradebook', '/settings/accessibility']) {
+      await page.goto(`${server.url}${r}`);
+      await expect(page.locator('html')).toHaveAttribute('data-display', 'easier');
+      await scan(page, `${label} easier ${r}`, found);
+    }
+    await api(page, 'a11y.set', { display: 'standard', showReadAloud: false });
+    await signOut(page);
+    await signInStudent(page, server, 'Eli', '1111');
+    const eliRoutes = ['/student/today', ...(work[0] ? [`/student/work/${work[0].id}`] : [])];
+    for (const r of eliRoutes) {
+      await page.goto(`${server.url}${r}`);
+      await expect(page.locator('html')).toHaveAttribute('data-display', 'easier');
+      await scan(page, `${label} easier Eli ${r}`, found);
+    }
+    await signOut(page);
+    await signInStudent(page, server, 'June', '2222');
+    await expect(page.locator('html')).toHaveAttribute('data-display', 'easier');
+    await scan(page, `${label} easier June /student/today`, found);
+    await signOut(page);
+    await signInDemo(page, server);
+    for (const id of [eli, june]) await api(page, 'a11y.setStudent', { studentId: id, display: 'standard' });
 
     expect(found, JSON.stringify(found, null, 2)).toEqual([]);
   });

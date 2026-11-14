@@ -53,6 +53,7 @@ const COUNTABLE: &[&str] = &[
     "tutor_session",
     "tutor_hint",
     "tutor_off",
+    "setting",
 ];
 
 /// `fixtures/speech`: the spoken WAVs and what each says (`FakeStt::from_fixtures`).

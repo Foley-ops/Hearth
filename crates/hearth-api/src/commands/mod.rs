@@ -1,5 +1,6 @@
 //! Command handlers, one module per area.
 
+pub mod a11y;
 pub mod ai;
 pub mod assessment;
 pub mod auth;
@@ -34,6 +35,7 @@ pub mod work;
 use crate::Registry;
 
 pub fn register_all(r: &mut Registry) {
+    a11y::register(r);
     ai::register(r);
     auth::register(r);
     assessment::register(r);

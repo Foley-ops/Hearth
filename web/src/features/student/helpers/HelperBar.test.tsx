@@ -8,7 +8,8 @@ import { STEP, VIEWPORTS, deviceVoice, entry, helperStatus, renderPortal } from 
 
 afterEach(() => vi.unstubAllGlobals());
 
-const PORTAL_COMMANDS = ['auth.status', 'progress.studentView', 'helper.status'];
+// `a11y.get`: the student's own reading options (S355), not an AI call.
+const PORTAL_COMMANDS = ['auth.status', 'progress.studentView', 'helper.status', 'a11y.get'];
 
 function delivery(subject: string, readAloud: boolean) {
   return {

@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "translate input: the language to translate into (its English name) and the visible text of one guardian page in short numbered segments (never student work, notes or community messages: the page and the server leave those out)",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["language", "segments"],
+  "properties": {
+    "language": { "type": "string", "minLength": 1, "maxLength": 40 },
+    "segments": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 60,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["i", "text"],
+        "properties": {
+          "i": { "type": "integer", "minimum": 0 },
+          "text": { "type": "string", "minLength": 1, "maxLength": 600 }
+        }
+      }
+    }
+  }
+}
