@@ -1,0 +1,40 @@
+{
+  "name": "oral narration, chapter 3",
+  "setup": [
+    {
+      "command": "book.create",
+      "input": {
+        "title": "Kidnapped",
+        "kind": "reading"
+      },
+      "as": "book"
+    },
+    {
+      "command": "reading.start",
+      "input": {
+        "studentId": {
+          "$student": "Eli"
+        },
+        "bookId": {
+          "$ref": "book.id"
+        },
+        "startedOn": {
+          "$date": -10
+        },
+        "readTogether": false
+      },
+      "as": "entry"
+    }
+  ],
+  "input": {
+    "entryId": {
+      "$ref": "entry.id"
+    },
+    "chapter": 3,
+    "mode": "oral"
+  },
+  "expect": {
+    "drafts": 1,
+    "targetType": "reading_checks"
+  }
+}

@@ -1,0 +1,150 @@
+{
+  "name": "two wrong fraction sums",
+  "setup": [
+    {
+      "command": "textbook.add",
+      "input": {
+        "book": {
+          "title": "Eval Fractions",
+          "kind": "textbook"
+        },
+        "studentId": {
+          "$student": "Eli"
+        },
+        "courseId": {
+          "$course": "Math 5"
+        }
+      },
+      "as": "tb"
+    },
+    {
+      "command": "structure.quickEntry",
+      "input": {
+        "textbookId": {
+          "$ref": "tb.id"
+        },
+        "chapters": 1,
+        "sectionsPerChapter": [
+          2
+        ],
+        "exercisesPerSection": [
+          3
+        ]
+      },
+      "as": "tree"
+    },
+    {
+      "command": "answerKey.set",
+      "input": {
+        "textbookId": {
+          "$ref": "tb.id"
+        },
+        "entries": [
+          {
+            "problemLabel": "1",
+            "answer": "5/6",
+            "requireLowestTerms": false
+          },
+          {
+            "problemLabel": "2",
+            "answer": "13/12",
+            "requireLowestTerms": false
+          },
+          {
+            "problemLabel": "3",
+            "answer": "5/6",
+            "requireLowestTerms": false
+          }
+        ]
+      }
+    },
+    {
+      "command": "assignment.create",
+      "input": {
+        "courseId": {
+          "$course": "Math 5"
+        },
+        "studentId": {
+          "$student": "Eli"
+        },
+        "structureNodeId": {
+          "$ref": "tree.0.children.0.id"
+        },
+        "title": "Section work",
+        "answerMode": "answer",
+        "gradingMode": "auto",
+        "items": [
+          {
+            "label": "1"
+          },
+          {
+            "label": "2"
+          },
+          {
+            "label": "3"
+          }
+        ]
+      },
+      "as": "work"
+    },
+    {
+      "command": "submission.getOrCreateDraft",
+      "input": {
+        "assignmentId": {
+          "$ref": "work.id"
+        }
+      },
+      "asStudent": "Eli",
+      "as": "draft"
+    },
+    {
+      "command": "submission.saveDraft",
+      "input": {
+        "id": {
+          "$ref": "draft.id"
+        },
+        "answers": [
+          {
+            "itemId": {
+              "$ref": "draft.assignment.items.0.id"
+            },
+            "value": "2/5"
+          },
+          {
+            "itemId": {
+              "$ref": "draft.assignment.items.1.id"
+            },
+            "value": "3/7"
+          },
+          {
+            "itemId": {
+              "$ref": "draft.assignment.items.2.id"
+            },
+            "value": "5/6"
+          }
+        ]
+      },
+      "asStudent": "Eli"
+    },
+    {
+      "command": "submission.submit",
+      "input": {
+        "id": {
+          "$ref": "draft.id"
+        }
+      },
+      "asStudent": "Eli"
+    }
+  ],
+  "input": {
+    "submissionId": {
+      "$ref": "draft.id"
+    }
+  },
+  "expect": {
+    "drafts": 1,
+    "contains": [
+      "denominators"
+    ]
+  }
+}

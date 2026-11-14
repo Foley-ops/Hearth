@@ -1,0 +1,72 @@
+{
+  "name": "next week, carrying over last week's unfinished block",
+  "setup": [
+    {
+      "command": "assignment.create",
+      "input": {
+        "courseId": {
+          "$course": "Math 5"
+        },
+        "studentId": {
+          "$student": "Eli"
+        },
+        "title": "Section 4.4"
+      },
+      "as": "work"
+    },
+    {
+      "command": "schedule.createBlock",
+      "input": {
+        "title": "Math 4.1",
+        "categoryId": {
+          "$category": "Eli"
+        },
+        "startAt": {
+          "$week": [
+            -1,
+            1,
+            "15:00"
+          ]
+        },
+        "durationMin": 45,
+        "studentIds": [
+          {
+            "$student": "Eli"
+          }
+        ],
+        "assignmentId": {
+          "$ref": "work.id"
+        }
+      }
+    }
+  ],
+  "input": {
+    "weekStart": {
+      "$week": 1
+    },
+    "studentIds": [
+      {
+        "$student": "Eli"
+      }
+    ]
+  },
+  "mock": [
+    {
+      "json": {
+        "summary": "Moves last week's unfinished Section 4.4 to Tuesday morning.",
+        "changes": [
+          {
+            "op": "move",
+            "occurrence": "o1",
+            "day": "d2",
+            "start": "10:00"
+          }
+        ]
+      }
+    }
+  ],
+  "expect": {
+    "drafts": 1,
+    "targetType": "schedule"
+  }
+}

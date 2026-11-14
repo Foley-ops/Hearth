@@ -1,0 +1,92 @@
+{
+  "name": "three chapters over a term with a break",
+  "setup": [
+    {
+      "command": "textbook.add",
+      "input": {
+        "book": {
+          "title": "Ratios and Rates",
+          "kind": "textbook"
+        },
+        "studentId": {
+          "$student": "Eli"
+        },
+        "courseId": {
+          "$course": "Math 5"
+        },
+        "paceUnitsPerWeek": 3
+      },
+      "as": "tb"
+    },
+    {
+      "command": "structure.quickEntry",
+      "input": {
+        "textbookId": {
+          "$ref": "tb.id"
+        },
+        "chapters": 3,
+        "chapterTitles": [
+          "Ratios"
+        ],
+        "sectionsPerChapter": [
+          4
+        ]
+      }
+    },
+    {
+      "command": "term.create",
+      "input": {
+        "name": "Winter",
+        "startDate": {
+          "$week": 1
+        },
+        "endDate": {
+          "$week": [
+            1,
+            53
+          ]
+        }
+      },
+      "as": "term"
+    },
+    {
+      "command": "term.addBreak",
+      "input": {
+        "termId": {
+          "$ref": "term.id"
+        },
+        "name": "Family visit",
+        "startDate": {
+          "$week": [
+            1,
+            21
+          ]
+        },
+        "endDate": {
+          "$week": [
+            1,
+            25
+          ]
+        }
+      }
+    }
+  ],
+  "input": {
+    "textbookId": {
+      "$ref": "tb.id"
+    },
+    "termId": {
+      "$ref": "term.id"
+    },
+    "pace": 4,
+    "block": {
+      "startTime": "09:00",
+      "durationMin": 45
+    }
+  },
+  "expect": {
+    "contains": [
+      "ratio"
+    ]
+  }
+}

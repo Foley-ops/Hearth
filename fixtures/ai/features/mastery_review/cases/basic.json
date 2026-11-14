@@ -1,0 +1,189 @@
+{
+  "name": "one weak section (2 of 6 right on the first try)",
+  "setup": [
+    {
+      "command": "textbook.add",
+      "input": {
+        "book": {
+          "title": "Eval Math 5",
+          "kind": "textbook"
+        },
+        "studentId": {
+          "$student": "Eli"
+        },
+        "courseId": {
+          "$course": "Math 5"
+        }
+      },
+      "as": "tb"
+    },
+    {
+      "command": "structure.quickEntry",
+      "input": {
+        "textbookId": {
+          "$ref": "tb.id"
+        },
+        "chapters": 1,
+        "sectionsPerChapter": [
+          2
+        ],
+        "exercisesPerSection": [
+          6
+        ]
+      },
+      "as": "tree"
+    },
+    {
+      "command": "answerKey.set",
+      "input": {
+        "textbookId": {
+          "$ref": "tb.id"
+        },
+        "entries": [
+          {
+            "problemLabel": "1",
+            "answer": "7",
+            "requireLowestTerms": false
+          },
+          {
+            "problemLabel": "2",
+            "answer": "7",
+            "requireLowestTerms": false
+          },
+          {
+            "problemLabel": "3",
+            "answer": "7",
+            "requireLowestTerms": false
+          },
+          {
+            "problemLabel": "4",
+            "answer": "7",
+            "requireLowestTerms": false
+          },
+          {
+            "problemLabel": "5",
+            "answer": "7",
+            "requireLowestTerms": false
+          },
+          {
+            "problemLabel": "6",
+            "answer": "7",
+            "requireLowestTerms": false
+          }
+        ]
+      }
+    },
+    {
+      "command": "assignment.create",
+      "input": {
+        "courseId": {
+          "$course": "Math 5"
+        },
+        "studentId": {
+          "$student": "Eli"
+        },
+        "structureNodeId": {
+          "$ref": "tree.0.children.0.id"
+        },
+        "title": "Section work",
+        "answerMode": "answer",
+        "gradingMode": "auto",
+        "items": [
+          {
+            "label": "1"
+          },
+          {
+            "label": "2"
+          },
+          {
+            "label": "3"
+          },
+          {
+            "label": "4"
+          },
+          {
+            "label": "5"
+          },
+          {
+            "label": "6"
+          }
+        ]
+      },
+      "as": "work"
+    },
+    {
+      "command": "submission.getOrCreateDraft",
+      "input": {
+        "assignmentId": {
+          "$ref": "work.id"
+        }
+      },
+      "asStudent": "Eli",
+      "as": "draft"
+    },
+    {
+      "command": "submission.saveDraft",
+      "input": {
+        "id": {
+          "$ref": "draft.id"
+        },
+        "answers": [
+          {
+            "itemId": {
+              "$ref": "draft.assignment.items.0.id"
+            },
+            "value": "7"
+          },
+          {
+            "itemId": {
+              "$ref": "draft.assignment.items.1.id"
+            },
+            "value": "7"
+          },
+          {
+            "itemId": {
+              "$ref": "draft.assignment.items.2.id"
+            },
+            "value": "8"
+          },
+          {
+            "itemId": {
+              "$ref": "draft.assignment.items.3.id"
+            },
+            "value": "8"
+          },
+          {
+            "itemId": {
+              "$ref": "draft.assignment.items.4.id"
+            },
+            "value": "8"
+          },
+          {
+            "itemId": {
+              "$ref": "draft.assignment.items.5.id"
+            },
+            "value": "8"
+          }
+        ]
+      },
+      "asStudent": "Eli"
+    },
+    {
+      "command": "submission.submit",
+      "input": {
+        "id": {
+          "$ref": "draft.id"
+        }
+      },
+      "asStudent": "Eli"
+    }
+  ],
+  "input": {
+    "textbookId": {
+      "$ref": "tb.id"
+    }
+  },
+  "expect": {
+    "drafts": 2
+  }
+}

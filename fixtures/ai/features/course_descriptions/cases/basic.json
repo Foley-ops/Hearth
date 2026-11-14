@@ -1,0 +1,49 @@
+{
+  "name": "one transcript line",
+  "setup": [
+    {
+      "command": "assignment.create",
+      "input": {
+        "courseId": {
+          "$course": "Math 5"
+        },
+        "studentId": {
+          "$student": "Eli"
+        },
+        "title": "Section 4.4",
+        "answerMode": "answer",
+        "pointsPossible": 6
+      },
+      "as": "work"
+    },
+    {
+      "command": "grade.set",
+      "input": {
+        "assignmentId": {
+          "$ref": "work.id"
+        },
+        "score": 5
+      }
+    },
+    {
+      "command": "transcript.fill",
+      "input": {
+        "studentId": {
+          "$student": "Eli"
+        }
+      }
+    }
+  ],
+  "input": {
+    "studentId": {
+      "$student": "Eli"
+    }
+  },
+  "expect": {
+    "drafts": 1,
+    "targetType": "documents",
+    "contains": [
+      "Math 5"
+    ]
+  }
+}

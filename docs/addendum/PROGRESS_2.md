@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, answer IDEA.md questions 1–10 and IDEA_ADDENDUM.md questions 11–15.
 
-**Current step:** S343
+**Current step:** S344
 
 ## Starting point (S233)
 
@@ -315,7 +315,7 @@ New deferrals this plan will need (logged when their steps run): the maintainers
 - [x] S340 · Ask Hearth — 97658da
 - [x] S341 · Compliance Q&A and research explainer — d139a1c
 - [x] S342 · Resource finder — 1c68dc8
-- [ ] S343 · Table-of-contents to structure
+- [x] S343 · Table-of-contents to structure — 41460c6
 - [ ] S344 · Evals CLI
 - [ ] S345 · Phase gate 24 and v0.7.0
 
@@ -532,6 +532,8 @@ A review workflow checked Phase 23 (the MCP server, S303–S314). There was one 
 - S334: A writing feedback draft's suggested score is out of the rubric's total (for example 9 of 12), while the review page's grade form defaults "Out of" to the assignment's points possible (for example 20), and `GradeInput` has no per-criterion rubric breakdown. The guardian converts the score by hand. A later step could let the grade form score with the attached rubric (level per line, total out of the rubric's maximum), still set only by the guardian.
 - S334: The drafts inbox's feedback card (from writing feedback or a connected app) shows the assignment's title but has no link back to the submission's review page (`/review/:id`), so a guardian reading "Suggested score: 9 of 12" cannot open the work from there. A later step could link a `feedback` draft to `/review/<targetId>`.
 - DRIFT (found 2026-11-13, fix before gate S345 closes): AI_INTEGRATION §5 lists two Phase 24 features that BUILD_PLAN_2 has no step for, and R25 in IDEA_ADDENDUM requires the §5 uses: **Family rhythm helper** (§5.1, `rhythm_helper`, D1; the key is already in features.rs) and **Placement interpretation** (§5.4, D2; explains placement results from the assessment engine in parent terms; not in features.rs yet). Build both with the S316 framework as part of phase gate 24, before tagging v0.7.0. Narration transcription and voice activity logging (also in §5) are covered by S348 in Phase 25.
+- S344: Against the demo household, the research explainer case (`hearth-cli ai eval research_explainer`) is stopped with `blocked_pii` before any model call ("Hearth stopped this AI request because it still contained private details"), although the same case passes on the test household. The cause is the leak scan's joined-letters check (`ai::pseudo` `joined`): the demo guardian's login `demo` (four letters or more, so it is scanned with spaces and punctuation removed) is found inside "demographics" in the first study's text (`packs/research/core.json`). So any household whose login is part of an ordinary word would have requests containing that word refused. A later step could match a login only at word boundaries, or only when it is longer. Also against the demo household: the guardian's name "Demo Parent" makes "Parent" a name term, so a draft keeping the template placeholder "[PARENT NAME]" gets the `possible_real_name` warning (`message_draft`, `compliance_letter`).
+- S344: `scripts/check.sh` does not run `hearth-cli ai eval all`; the hearth-api test `evals_pass_against_the_mock` already runs every case on the mock. A later step could add the CLI run to the release checklist, next to the real-provider run in DEFERRED.
 
 - S234/S237: Plugin API v1 has no `assessment` content kind; assessment packs keep the pre-v1 manifest. Proposal for v1.1: add `assessments` (directory of assessment packs) to `provides`.
 - S238: PLUGIN_API §5 says report layouts "read from approved data" but defines no binding; v1 layouts are static UI documents and data-driven reports come from code plugins (`run_report`). A v1.1 binding (entity, fields, filter, needing `read:` capabilities) would let content packs ship live reports.

@@ -1,0 +1,38 @@
+{
+  "name": "a birdhouse over two weeks",
+  "setup": [
+    {
+      "command": "subject.create",
+      "input": {
+        "name": "Math",
+        "complianceSubjects": []
+      }
+    }
+  ],
+  "input": {
+    "idea": "Build a birdhouse with Eli and June and measure every piece",
+    "studentIds": [
+      {
+        "$student": "Eli"
+      },
+      {
+        "$student": "June"
+      }
+    ],
+    "from": {
+      "$week": 1
+    },
+    "to": {
+      "$week": [
+        1,
+        11
+      ]
+    }
+  },
+  "expect": {
+    "drafts": 2,
+    "contains": [
+      "birdhouse"
+    ]
+  }
+}

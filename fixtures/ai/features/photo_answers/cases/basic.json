@@ -1,0 +1,173 @@
+{
+  "name": "a photographed page and one photo of work",
+  "setup": [
+    {
+      "command": "textbook.add",
+      "input": {
+        "book": {
+          "title": "Eval Math 5",
+          "kind": "textbook"
+        },
+        "studentId": {
+          "$student": "Eli"
+        },
+        "courseId": {
+          "$course": "Math 5"
+        }
+      },
+      "as": "tb"
+    },
+    {
+      "command": "structure.quickEntry",
+      "input": {
+        "textbookId": {
+          "$ref": "tb.id"
+        },
+        "chapters": 1,
+        "sectionsPerChapter": [
+          1
+        ],
+        "exercisesPerSection": [
+          6
+        ]
+      },
+      "as": "tree"
+    },
+    {
+      "command": "answerKey.set",
+      "input": {
+        "textbookId": {
+          "$ref": "tb.id"
+        },
+        "entries": [
+          {
+            "problemLabel": "4.3.1",
+            "answer": "2/4",
+            "requireLowestTerms": false
+          },
+          {
+            "problemLabel": "4.3.2",
+            "answer": "3/4",
+            "requireLowestTerms": false
+          },
+          {
+            "problemLabel": "4.3.3",
+            "answer": "5",
+            "requireLowestTerms": false
+          },
+          {
+            "problemLabel": "4.3.4",
+            "answer": "8/3",
+            "requireLowestTerms": false
+          },
+          {
+            "problemLabel": "4.3.5",
+            "answer": "7/12",
+            "requireLowestTerms": false
+          },
+          {
+            "problemLabel": "4.3.6",
+            "answer": "355/113",
+            "requireLowestTerms": false
+          }
+        ]
+      }
+    },
+    {
+      "command": "assignment.create",
+      "input": {
+        "courseId": {
+          "$course": "Math 5"
+        },
+        "studentId": {
+          "$student": "Eli"
+        },
+        "title": "Practice 4.3",
+        "structureNodeId": {
+          "$ref": "tree.0.children.0.id"
+        },
+        "answerMode": "answer_photo",
+        "gradingMode": "auto",
+        "pointsPossible": 6,
+        "items": [
+          {
+            "label": "4.3.1"
+          },
+          {
+            "label": "4.3.2"
+          },
+          {
+            "label": "4.3.3"
+          },
+          {
+            "label": "4.3.4"
+          },
+          {
+            "label": "4.3.5"
+          },
+          {
+            "label": "4.3.6"
+          }
+        ]
+      },
+      "as": "work"
+    },
+    {
+      "command": "submission.getOrCreateDraft",
+      "input": {
+        "assignmentId": {
+          "$ref": "work.id"
+        }
+      },
+      "asStudent": "Eli",
+      "as": "draft"
+    },
+    {
+      "command": "attachment.upload",
+      "input": {
+        "ownerType": "submission",
+        "ownerId": {
+          "$ref": "draft.id"
+        },
+        "name": "page.png",
+        "mime": "image/png",
+        "dataBase64": {
+          "$file": "page-4.3.png"
+        }
+      },
+      "asStudent": "Eli",
+      "as": "page"
+    },
+    {
+      "command": "attachment.upload",
+      "input": {
+        "ownerType": "submission",
+        "ownerId": {
+          "$ref": "draft.id"
+        },
+        "name": "4.3.5 · work.jpg",
+        "mime": "image/jpeg",
+        "dataBase64": {
+          "$file": "4.3.5-work.jpg"
+        }
+      },
+      "asStudent": "Eli",
+      "as": "photo"
+    },
+    {
+      "command": "submission.submit",
+      "input": {
+        "id": {
+          "$ref": "draft.id"
+        }
+      },
+      "asStudent": "Eli"
+    }
+  ],
+  "input": {
+    "submissionId": {
+      "$ref": "draft.id"
+    }
+  },
+  "expect": {}
+}

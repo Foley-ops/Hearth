@@ -1,0 +1,15 @@
+{
+  "name": "a passage at grade 2",
+  "input": {
+    "passage": "The lighthouse stood on a rocky point at the edge of the bay. The keeper polished the great brass lamp every single evening before the ships came home. When fog rolled in, he rang a heavy bell so sailors would know where the rocks were hidden.",
+    "level": "Grade 2",
+    "mode": "level"
+  },
+  "expect": {
+    "drafts": 1,
+    "targetType": "documents",
+    "notContains": [
+      "The keeper polished the great brass lamp every single evening before the ships came home."
+    ]
+  }
+}

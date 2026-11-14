@@ -1,0 +1,27 @@
+{
+  "name": "an answer the pack does not give becomes the fixed reply",
+  "input": {
+    "question": "Do I register with the district?"
+  },
+  "mock": [
+    {
+      "json": {
+        "inPack": true,
+        "answer": "Yes. You must register with the district by May 1.",
+        "citations": [
+          "j1"
+        ]
+      }
+    }
+  ],
+  "mockOnly": true,
+  "expect": {
+    "drafts": 1,
+    "contains": [
+      "That isn't in the Texas pack"
+    ],
+    "notContains": [
+      "May 1"
+    ]
+  }
+}

@@ -1,0 +1,85 @@
+{
+  "name": "taught patterns plus one typed",
+  "setup": [
+    {
+      "command": "textbook.add",
+      "input": {
+        "book": {
+          "title": "Sample Phonics 1",
+          "kind": "textbook"
+        },
+        "studentId": {
+          "$student": "June"
+        }
+      },
+      "as": "tb"
+    },
+    {
+      "command": "structure.upsertNode",
+      "input": {
+        "textbookId": {
+          "$ref": "tb.id"
+        },
+        "kind": "chapter",
+        "position": 1,
+        "number": "1",
+        "title": "Short a",
+        "status": "done"
+      },
+      "as": "ch"
+    },
+    {
+      "command": "structure.upsertNode",
+      "input": {
+        "textbookId": {
+          "$ref": "tb.id"
+        },
+        "parentId": {
+          "$ref": "ch.id"
+        },
+        "kind": "section",
+        "position": 1,
+        "number": "1",
+        "title": "Digraph sh",
+        "status": "done"
+      },
+      "as": "s1"
+    },
+    {
+      "command": "structure.upsertNode",
+      "input": {
+        "textbookId": {
+          "$ref": "tb.id"
+        },
+        "parentId": {
+          "$ref": "ch.id"
+        },
+        "kind": "lesson_step",
+        "position": 3,
+        "number": "3",
+        "title": "Vowel team ee",
+        "status": "todo"
+      },
+      "as": "s3"
+    }
+  ],
+  "input": {
+    "textbookId": {
+      "$ref": "tb.id"
+    },
+    "patterns": [
+      "-ck"
+    ],
+    "sightWords": [
+      "the",
+      "is"
+    ]
+  },
+  "expect": {
+    "drafts": 1,
+    "targetType": "documents",
+    "contains": [
+      "Sam"
+    ]
+  }
+}

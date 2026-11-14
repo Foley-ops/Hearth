@@ -1,0 +1,35 @@
+{
+  "name": "a letter that adds a legal duty is refused",
+  "setup": [
+    {
+      "command": "student.update",
+      "input": {
+        "id": {
+          "$student": "Eli"
+        },
+        "gradeLabel": "5th grade",
+        "previouslyEnrolled": true,
+        "homeschoolStart": {
+          "$date": -30
+        }
+      }
+    }
+  ],
+  "input": {
+    "requirementKey": "tx-withdrawal-letter",
+    "tone": "formal"
+  },
+  "mock": [
+    {
+      "json": {
+        "subject": "Withdrawal letter",
+        "body": "[[DATE]]\n\n[PRINCIPAL NAME], Principal\n[SCHOOL NAME]\n[SCHOOL ADDRESS]\n\nDear [PRINCIPAL NAME],\n\nI'm writing to let you know that we are withdrawing Student A [LAST NAME] (grade 5) from [SCHOOL NAME], effective [[DATE]]. Starting [[START]], Student A will be taught at home, which in Texas operates as a private school.\n\nThank you for updating your records, and for everything you've done for our family.\n\nWarmly,\n[PARENT NAME]\n\nYou must register with the district by May 1."
+      }
+    }
+  ],
+  "mockOnly": true,
+  "expect": {
+    "ok": false,
+    "errorContains": "isn't in the Texas pack"
+  }
+}

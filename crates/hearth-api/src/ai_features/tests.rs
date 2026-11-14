@@ -493,6 +493,11 @@ fn context_builders_never_read_forbidden_sources() {
                 continue;
             }
             for t in forbidden {
+                // The evals run a case's setup commands as the guardian (a registry call); they
+                // build no context, so that one token is allowed there.
+                if name == "evals.rs" && t == "registry()" {
+                    continue;
+                }
                 // A module path (`answers::`) is matched only where a name starts: it is the
                 // answer-key module, not the `photo_answers::` feature (S335). Every other token
                 // is matched anywhere.

@@ -60,6 +60,7 @@ pub mod compliance_letter;
 pub mod compliance_qa;
 pub mod coop_agenda;
 pub mod course_descriptions;
+pub mod evals;
 pub mod evidence;
 pub mod flag_explainer;
 pub mod handwriting;

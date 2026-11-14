@@ -1,0 +1,35 @@
+{
+  "name": "one contents page",
+  "setup": [
+    {
+      "command": "textbook.add",
+      "input": {
+        "book": {
+          "title": "Eval Math 5",
+          "kind": "textbook",
+          "publisher": "Example Press"
+        },
+        "studentId": {
+          "$student": "Eli"
+        },
+        "courseId": {
+          "$course": "Math 5"
+        }
+      },
+      "as": "tb"
+    }
+  ],
+  "input": {
+    "textbookId": {
+      "$ref": "tb.id"
+    },
+    "photos": [
+      {
+        "$file": "contents-page.png"
+      }
+    ]
+  },
+  "expect": {
+    "drafts": 1
+  }
+}

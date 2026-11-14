@@ -1,0 +1,32 @@
+{
+  "name": "a museum visit next week",
+  "setup": [
+    {
+      "command": "subject.create",
+      "input": {
+        "name": "Science",
+        "complianceSubjects": []
+      }
+    }
+  ],
+  "input": {
+    "place": "Natural history museum",
+    "on": {
+      "$date": 7
+    },
+    "studentIds": [
+      {
+        "$student": "Eli"
+      },
+      {
+        "$student": "June"
+      }
+    ]
+  },
+  "expect": {
+    "drafts": 3,
+    "contains": [
+      "fossils"
+    ]
+  }
+}

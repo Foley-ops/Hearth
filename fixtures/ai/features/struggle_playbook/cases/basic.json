@@ -1,0 +1,128 @@
+{
+  "name": "a behind-plan flag, with a session to shorten",
+  "setup": [
+    {
+      "command": "textbook.add",
+      "input": {
+        "book": {
+          "title": "Sample Math 6",
+          "kind": "textbook"
+        },
+        "studentId": {
+          "$student": "Eli"
+        },
+        "courseId": {
+          "$course": "Math 5"
+        },
+        "startedOn": {
+          "$date": -21
+        },
+        "paceUnitsPerWeek": 3
+      },
+      "as": "tb"
+    },
+    {
+      "command": "structure.quickEntry",
+      "input": {
+        "textbookId": {
+          "$ref": "tb.id"
+        },
+        "chapters": 2,
+        "sectionsPerChapter": [
+          6
+        ],
+        "exercisesPerSection": [
+          4
+        ]
+      },
+      "as": "tree"
+    },
+    {
+      "command": "structure.setStatus",
+      "input": {
+        "id": {
+          "$ref": "tree.0.children.0.id"
+        },
+        "status": "done"
+      }
+    },
+    {
+      "command": "structure.setStatus",
+      "input": {
+        "id": {
+          "$ref": "tree.0.children.1.id"
+        },
+        "status": "done"
+      }
+    },
+    {
+      "command": "assignment.create",
+      "input": {
+        "courseId": {
+          "$course": "Math 5"
+        },
+        "studentId": {
+          "$student": "Eli"
+        },
+        "title": "Section 1.3"
+      },
+      "as": "work"
+    },
+    {
+      "command": "schedule.createBlock",
+      "input": {
+        "title": "Practice 1.3",
+        "categoryId": {
+          "$category": "Eli"
+        },
+        "startAt": {
+          "$date": [
+            1,
+            0,
+            "15:00"
+          ]
+        },
+        "durationMin": 40,
+        "studentIds": [
+          {
+            "$student": "Eli"
+          }
+        ],
+        "assignmentId": {
+          "$ref": "work.id"
+        }
+      }
+    },
+    {
+      "command": "progress.flags",
+      "input": {
+        "studentId": {
+          "$student": "Eli"
+        }
+      },
+      "as": "flags"
+    }
+  ],
+  "input": {
+    "flagId": {
+      "$ref": "flags.shown.0.id"
+    }
+  },
+  "mock": [
+    {
+      "json": {
+        "intro": "Student A's book is behind plan. A smaller step may help.",
+        "suggestions": [
+          {
+            "strategy": "smaller_chunks",
+            "why": "Shorter sittings are easier to keep up.",
+            "how": "Stop after the first half of the next session."
+          }
+        ]
+      }
+    }
+  ],
+  "expect": {
+    "drafts": 2
+  }
+}

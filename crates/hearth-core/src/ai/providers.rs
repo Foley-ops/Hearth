@@ -327,6 +327,37 @@ pub async fn add_with(
     get(pool, &actor.household_id, &id).await
 }
 
+/// Add a model whose capabilities are already known (guardians only): the evals' mock model and
+/// a maintainer's provider copied into the demo household (`hearth-cli ai eval`). It counts as
+/// probed, so the gateway uses `caps` as they are. Returns the model id.
+pub async fn add_model(
+    pool: &Pool,
+    actor: &Actor,
+    provider_id: &str,
+    name: &str,
+    tier: Option<super::Tier>,
+    caps: &super::types::Caps,
+) -> CoreResult<String> {
+    actor.require_guardian()?;
+    let row = get(pool, &actor.household_id, provider_id).await?;
+    let name = name.trim();
+    if name.is_empty() || name.chars().count() > 200 {
+        return Err(CoreError::invalid("name", "Give the model's name"));
+    }
+    let id = ids::new_id();
+    let tier = tier.and_then(|t| serde_json::to_value(t).ok()).and_then(|v| v.as_str().map(String::from));
+    sqlx::query("INSERT INTO ai_model (id, provider_id, name, tier, caps_json, probed_at) VALUES (?, ?, ?, ?, ?, ?)")
+        .bind(&id)
+        .bind(&row.id)
+        .bind(name)
+        .bind(tier)
+        .bind(serde_json::to_string(caps).map_err(CoreError::internal)?)
+        .bind(time::now_iso())
+        .execute(pool)
+        .await?;
+    Ok(id)
+}
+
 /// Set or clear a provider's key (guardians only).
 pub async fn set_key(
     pool: &Pool,
@@ -444,6 +475,33 @@ pub(crate) mod tests {
     use crate::ai::testing::{FakeServer, Reply};
     use crate::db::open_in_memory;
     use crate::scheduler::testkit::week;
+
+    /// A model added with known capabilities is probed as given, for the household's own provider
+    /// only, by a guardian.
+    #[tokio::test]
+    async fn add_model_counts_as_probed() {
+        let pool = open_in_memory().await.unwrap();
+        let w = week(&pool).await;
+        let secrets = MemorySecrets::default();
+        let new = NewProvider {
+            kind: ProviderKind::OpenaiCompat,
+            label: "Box".into(),
+            base_url: "http://localhost:11434/v1".into(),
+            api_key: None,
+        };
+        let p = add(&pool, &secrets, &w.actor, new, false).await.unwrap();
+        let caps = crate::ai::types::Caps { probe_version: 1, json_schema: true, ..Default::default() };
+        add_model(&pool, &w.actor, &p.id, "llama", Some(crate::ai::Tier::Small), &caps).await.unwrap();
+        let routes = crate::ai::router::load_routes(&pool, &w.actor.household_id).await.unwrap();
+        assert_eq!(routes.len(), 1);
+        assert_eq!((routes[0].model.as_str(), routes[0].tier), ("llama", Some(crate::ai::Tier::Small)));
+        assert_eq!(routes[0].caps.as_ref(), Some(&caps));
+        assert!(add_model(&pool, &w.actor, "nope", "llama", None, &caps).await.is_err(), "not this household's");
+        assert!(add_model(&pool, &w.actor, &p.id, " ", None, &caps).await.is_err(), "a name is needed");
+        let mut co = w.actor.clone();
+        co.role = crate::auth::Role::Coteacher;
+        assert!(add_model(&pool, &co, &p.id, "llama", None, &caps).await.is_err(), "guardians only");
+    }
 
     /// A fixed resolver, so tests never ask real DNS.
     struct Fixed(Vec<(&'static str, &'static str)>);

@@ -1,0 +1,39 @@
+{
+  "name": "a sheet from an assignment's own problems",
+  "setup": [
+    {
+      "command": "assignment.create",
+      "input": {
+        "courseId": {
+          "$course": "Math 5"
+        },
+        "studentId": {
+          "$student": "Eli"
+        },
+        "title": "Fraction practice",
+        "answerMode": "answer",
+        "items": [
+          {
+            "label": "Find 1/2 + 1/4."
+          },
+          {
+            "label": "Find 2/3 - 1/3."
+          },
+          {
+            "label": "Eli shares 3/4 of a pizza equally with 2 friends. How much does each get?"
+          }
+        ]
+      },
+      "as": "work"
+    }
+  ],
+  "input": {
+    "assignmentId": {
+      "$ref": "work.id"
+    }
+  },
+  "expect": {
+    "drafts": 1,
+    "targetType": "documents"
+  }
+}

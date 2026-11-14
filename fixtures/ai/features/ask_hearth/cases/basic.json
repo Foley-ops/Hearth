@@ -1,0 +1,49 @@
+{
+  "name": "what is still to do, with two lookups",
+  "input": {
+    "question": "What does Eli still have to do in Math 5?"
+  },
+  "mock": [
+    {
+      "tool_call": {
+        "name": "hearth_list_assignments",
+        "args": {
+          "studentId": "s1",
+          "status": "in_progress"
+        }
+      }
+    },
+    {
+      "tool_call": {
+        "name": "hearth_get_gradebook",
+        "args": {
+          "studentId": "s1",
+          "courseId": "c1"
+        }
+      }
+    },
+    {
+      "json": {
+        "answered": true,
+        "answer": "Student A has one Math 5 assignment still to do: Section 4.3.",
+        "citations": [
+          {
+            "ref": "a1",
+            "note": "still to do"
+          },
+          {
+            "ref": "c1"
+          }
+        ]
+      }
+    }
+  ],
+  "expect": {
+    "drafts": 1,
+    "targetType": "documents",
+    "contains": [
+      "Section 4.3"
+    ],
+    "cites": true
+  }
+}

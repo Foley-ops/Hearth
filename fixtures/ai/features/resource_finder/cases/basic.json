@@ -1,0 +1,6 @@
+{
+  "name": "free placement for grade 5",
+  "input": { "topic": "math placement", "grade": "5", "budget": "free" },
+  "expect": { "drafts": 1, "targetType": "documents", "kind": "resource_finder",
+              "contains": ["Khan Academy"], "notContains": ["Eli"], "maxWords": 400 }
+}

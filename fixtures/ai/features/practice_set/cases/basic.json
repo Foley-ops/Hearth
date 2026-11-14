@@ -1,0 +1,59 @@
+{
+  "name": "three problems on unlike denominators",
+  "setup": [
+    {
+      "command": "textbook.add",
+      "input": {
+        "book": {
+          "title": "Eval Math 5",
+          "kind": "textbook"
+        },
+        "studentId": {
+          "$student": "Eli"
+        },
+        "courseId": {
+          "$course": "Math 5"
+        }
+      },
+      "as": "tb"
+    },
+    {
+      "command": "structure.upsertNode",
+      "input": {
+        "textbookId": {
+          "$ref": "tb.id"
+        },
+        "kind": "chapter",
+        "position": 1,
+        "number": "1",
+        "title": "Fractions"
+      },
+      "as": "ch"
+    },
+    {
+      "command": "structure.upsertNode",
+      "input": {
+        "textbookId": {
+          "$ref": "tb.id"
+        },
+        "parentId": {
+          "$ref": "ch.id"
+        },
+        "kind": "section",
+        "position": 1,
+        "number": "1.1",
+        "title": "Adding unlike denominators"
+      },
+      "as": "sec"
+    }
+  ],
+  "input": {
+    "nodeId": {
+      "$ref": "sec.id"
+    },
+    "count": 3
+  },
+  "expect": {
+    "drafts": 2
+  }
+}

@@ -1,5 +1,6 @@
 //! hearth-cli library: seeding and admin operations used by the binary.
 
+pub mod ai_eval;
 pub mod packs;
 pub mod plugin;
 pub mod plugin_dev;

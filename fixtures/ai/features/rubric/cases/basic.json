@@ -1,0 +1,29 @@
+{
+  "name": "four levels for a practice assignment",
+  "setup": [
+    {
+      "command": "assignment.create",
+      "input": {
+        "courseId": {
+          "$course": "Math 5"
+        },
+        "studentId": {
+          "$student": "Eli"
+        },
+        "title": "Section 4.3 practice",
+        "answerMode": "answer",
+        "pointsPossible": 6
+      },
+      "as": "work"
+    }
+  ],
+  "input": {
+    "assignmentId": {
+      "$ref": "work.id"
+    }
+  },
+  "expect": {
+    "drafts": 1,
+    "targetType": "rubrics"
+  }
+}

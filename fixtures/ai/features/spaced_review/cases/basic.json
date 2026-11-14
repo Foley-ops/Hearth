@@ -1,0 +1,92 @@
+{
+  "name": "two finished sections",
+  "setup": [
+    {
+      "command": "textbook.add",
+      "input": {
+        "book": {
+          "title": "Eval Math 5",
+          "kind": "textbook"
+        },
+        "studentId": {
+          "$student": "Eli"
+        },
+        "courseId": {
+          "$course": "Math 5"
+        }
+      },
+      "as": "tb"
+    },
+    {
+      "command": "structure.upsertNode",
+      "input": {
+        "textbookId": {
+          "$ref": "tb.id"
+        },
+        "kind": "chapter",
+        "position": 1,
+        "number": "1",
+        "title": "Fractions"
+      },
+      "as": "ch"
+    },
+    {
+      "command": "structure.upsertNode",
+      "input": {
+        "textbookId": {
+          "$ref": "tb.id"
+        },
+        "parentId": {
+          "$ref": "ch.id"
+        },
+        "kind": "section",
+        "position": 1,
+        "number": "1",
+        "title": "Adding unlike denominators"
+      },
+      "as": "s1"
+    },
+    {
+      "command": "structure.upsertNode",
+      "input": {
+        "textbookId": {
+          "$ref": "tb.id"
+        },
+        "parentId": {
+          "$ref": "ch.id"
+        },
+        "kind": "section",
+        "position": 2,
+        "number": "2",
+        "title": "Subtracting unlike denominators"
+      },
+      "as": "s2"
+    },
+    {
+      "command": "structure.setStatus",
+      "input": {
+        "id": {
+          "$ref": "s1.id"
+        },
+        "status": "done"
+      }
+    },
+    {
+      "command": "structure.setStatus",
+      "input": {
+        "id": {
+          "$ref": "s2.id"
+        },
+        "status": "done"
+      }
+    }
+  ],
+  "input": {
+    "textbookId": {
+      "$ref": "tb.id"
+    }
+  },
+  "expect": {
+    "drafts": 2
+  }
+}

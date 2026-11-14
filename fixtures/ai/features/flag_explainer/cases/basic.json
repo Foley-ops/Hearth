@@ -1,0 +1,94 @@
+{
+  "name": "a behind-plan flag explained",
+  "setup": [
+    {
+      "command": "textbook.add",
+      "input": {
+        "book": {
+          "title": "Sample Math 6",
+          "kind": "textbook"
+        },
+        "studentId": {
+          "$student": "Eli"
+        },
+        "courseId": {
+          "$course": "Math 5"
+        },
+        "startedOn": {
+          "$date": -21
+        },
+        "paceUnitsPerWeek": 3
+      },
+      "as": "tb"
+    },
+    {
+      "command": "structure.quickEntry",
+      "input": {
+        "textbookId": {
+          "$ref": "tb.id"
+        },
+        "chapters": 2,
+        "sectionsPerChapter": [
+          6
+        ],
+        "exercisesPerSection": [
+          4
+        ]
+      },
+      "as": "tree"
+    },
+    {
+      "command": "structure.setStatus",
+      "input": {
+        "id": {
+          "$ref": "tree.0.children.0.id"
+        },
+        "status": "done"
+      }
+    },
+    {
+      "command": "structure.setStatus",
+      "input": {
+        "id": {
+          "$ref": "tree.0.children.1.id"
+        },
+        "status": "done"
+      }
+    },
+    {
+      "command": "progress.flags",
+      "input": {
+        "studentId": {
+          "$student": "Eli"
+        }
+      },
+      "as": "flags"
+    }
+  ],
+  "input": {
+    "flagId": {
+      "$ref": "flags.shown.0.id"
+    }
+  },
+  "mock": [
+    {
+      "json": {
+        "meaning": "Sample Math 6 is behind the plan Hearth worked out from its pace and start date.",
+        "otherReasons": [
+          "The pace may be set higher than this term allows.",
+          "Some finished sections may not be marked done yet."
+        ],
+        "toCheck": [
+          "Check which sections are marked done in the book's structure."
+        ]
+      }
+    }
+  ],
+  "expect": {
+    "drafts": 1,
+    "targetType": "documents",
+    "contains": [
+      "behind the plan"
+    ]
+  }
+}

@@ -8,19 +8,18 @@ use std::time::Duration;
 
 use hearth_core::ai::mock::{MockFactory, MockProvider};
 use hearth_core::ai::policy::{FeatureSetting, save_setting};
-use hearth_core::ai::providers::{self, NewProvider, ProviderKind};
-use hearth_core::ai::types::{Caps, ChatRequest};
-use hearth_core::ai::{Cap, DataClass, Locality};
+use hearth_core::ai::types::ChatRequest;
+use hearth_core::ai::{DataClass, Locality};
 use hearth_core::auth::Actor;
 use hearth_core::{CoreError, CoreResult};
 use serde_json::{Value, json};
 
-use super::{dummy, lookup};
+use super::dummy;
 use crate::App;
 use crate::testkit::Kit;
 
 /// The model every kit sets up.
-pub(crate) const MODEL: &str = "mock-small";
+pub(crate) const MODEL: &str = super::evals::MOCK_MODEL;
 
 /// Tables `AiKit::count` may count (what accepting a draft could touch, and the AI's own tables).
 const COUNTABLE: &[&str] = &[
@@ -81,38 +80,14 @@ pub(crate) async fn turn_off(app: &Arc<App>, actor: &Actor, key: &str) {
         .unwrap();
 }
 
-/// A provider at `url` with one probed model that has what `key` needs, and `key` switched on.
-/// Returns the provider id. (S344 moves this into the evals' mock installer.)
+/// The evals' mock installer (one provider, one probed model with what `key` needs, `key` on),
+/// plus the switch for a `test_` key, which `save_setting` does not take. Returns the provider id.
 async fn install_mock(app: &Arc<App>, actor: &Actor, key: &str, url: &str, allow: Option<DataClass>) -> String {
-    let p = providers::add(
-        &app.pool,
-        app.secrets.as_ref(),
-        actor,
-        NewProvider { kind: ProviderKind::OpenaiCompat, label: "Mock".into(), base_url: url.into(), api_key: None },
-        false,
-    )
-    .await
-    .unwrap();
-    let needs = lookup(key).map(|f| f.spec().needs).unwrap_or(&[]);
-    let caps = Caps {
-        probe_version: 1,
-        tools: needs.contains(&Cap::Tools),
-        images: needs.contains(&Cap::Images),
-        json_schema: needs.contains(&Cap::JsonSchema),
-        ..Default::default()
-    };
-    sqlx::query(
-        "INSERT INTO ai_model (id, provider_id, name, tier, caps_json, probed_at) VALUES (?, ?, ?, 'small', ?, '2026-11-13T00:00:00Z')",
-    )
-    .bind(hearth_core::ids::new_id())
-    .bind(&p.id)
-    .bind(MODEL)
-    .bind(serde_json::to_string(&caps).unwrap())
-    .execute(&app.pool)
-    .await
-    .unwrap();
-    turn_on(app, actor, key, allow).await;
-    p.id
+    let p = super::evals::install_mock(app, actor, key, url, allow).await.unwrap();
+    if key.starts_with("test_") {
+        turn_on(app, actor, key, allow).await;
+    }
+    p
 }
 
 /// An API error as a run reports it, back as a `CoreError`.
@@ -140,7 +115,7 @@ impl AiKit {
     /// A local provider and probed model; `key` switched on; the gateway's prompts are the shipped
     /// templates plus the test ones; the mock reads `fixtures/ai/features/<key>/`.
     pub async fn new(key: &str) -> Self {
-        Self::at(key, "http://localhost:11434/v1", None).await
+        Self::at(key, super::evals::MOCK_URL, None).await
     }
 
     /// The same with the model at `url` (an https URL is a cloud model) and a cloud allowance.

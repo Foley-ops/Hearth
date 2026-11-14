@@ -1,4 +1,5 @@
-//! hearth-cli: admin tasks (migrate, seed, export/import, pack validation, feed operations).
+//! hearth-cli: admin tasks (migrate, seed, export/import, pack validation, feed operations, AI
+//! evals).
 
 use std::path::PathBuf;
 
@@ -14,6 +15,11 @@ struct Cli {
 
 #[derive(Subcommand)]
 enum Command {
+    /// AI features: golden-case evals (never against a real provider in CI).
+    Ai {
+        #[command(subcommand)]
+        command: AiCommand,
+    },
     /// Create or upgrade the database in a data directory.
     Migrate {
         #[arg(long, default_value = "./data")]
@@ -49,6 +55,30 @@ enum Command {
         demo: bool,
         #[arg(long, default_value = "./data")]
         data_dir: PathBuf,
+    },
+}
+
+#[derive(Subcommand)]
+enum AiCommand {
+    /// Run a feature's golden cases (or `all`) and score them in code: schema, drafts, rubric.
+    Eval {
+        /// A feature key (e.g. resource_finder), or `all`.
+        feature: String,
+        /// `mock` (fixtures), or a provider id from --data-dir (maintainers only; set
+        /// HEARTH_EVAL_API_KEY for a cloud provider). Only demo data is ever sent.
+        #[arg(long, default_value = "mock")]
+        provider: String,
+        #[arg(long, default_value = "./data")]
+        data_dir: PathBuf,
+        /// The fixtures folder holding <feature>/cases/*.json.
+        #[arg(long, default_value = "fixtures/ai/features")]
+        cases: PathBuf,
+        /// Only this case (its file name without .json).
+        #[arg(long)]
+        case: Option<String>,
+        /// Print the report as JSON.
+        #[arg(long)]
+        json: bool,
     },
 }
 
@@ -159,6 +189,14 @@ enum ResearchCommand {
 async fn main() -> anyhow::Result<()> {
     hearth_core::telemetry::init("warn");
     match Cli::parse().command {
+        Command::Ai { command: AiCommand::Eval { feature, provider, data_dir, cases, case, json } } => {
+            let args = hearth_cli::ai_eval::EvalArgs { feature, provider, data_dir, cases, case, json };
+            let out = hearth_cli::ai_eval::run(args).await?;
+            print!("{}", out.output);
+            if out.code != 0 {
+                std::process::exit(out.code);
+            }
+        }
         Command::Migrate { data_dir } => {
             hearth_core::db::open(&data_dir).await.context("migrating")?;
             println!("Database ready in {}", data_dir.display());

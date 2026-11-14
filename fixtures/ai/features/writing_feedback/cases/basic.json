@@ -1,0 +1,148 @@
+{
+  "name": "a short story against a three-line rubric",
+  "setup": [
+    {
+      "command": "assignment.create",
+      "input": {
+        "courseId": {
+          "$course": "Math 5"
+        },
+        "studentId": {
+          "$student": "Eli"
+        },
+        "title": "Storm story",
+        "answerMode": "typed",
+        "gradingMode": "parent",
+        "pointsPossible": 20
+      },
+      "as": "work"
+    },
+    {
+      "command": "rubric.save",
+      "input": {
+        "title": "Story rubric",
+        "assignmentId": {
+          "$ref": "work.id"
+        },
+        "criteria": [
+          {
+            "label": "Ideas",
+            "levels": [
+              {
+                "label": "Strong",
+                "points": 4,
+                "descriptor": "Clear throughout."
+              },
+              {
+                "label": "Good",
+                "points": 3,
+                "descriptor": "Mostly clear."
+              },
+              {
+                "label": "Developing",
+                "points": 2,
+                "descriptor": "Clear in places."
+              },
+              {
+                "label": "Beginning",
+                "points": 1,
+                "descriptor": "Not yet clear."
+              }
+            ]
+          },
+          {
+            "label": "Organization",
+            "levels": [
+              {
+                "label": "Strong",
+                "points": 4,
+                "descriptor": "Clear throughout."
+              },
+              {
+                "label": "Good",
+                "points": 3,
+                "descriptor": "Mostly clear."
+              },
+              {
+                "label": "Developing",
+                "points": 2,
+                "descriptor": "Clear in places."
+              },
+              {
+                "label": "Beginning",
+                "points": 1,
+                "descriptor": "Not yet clear."
+              }
+            ]
+          },
+          {
+            "label": "Conventions",
+            "levels": [
+              {
+                "label": "Strong",
+                "points": 4,
+                "descriptor": "Clear throughout."
+              },
+              {
+                "label": "Good",
+                "points": 3,
+                "descriptor": "Mostly clear."
+              },
+              {
+                "label": "Developing",
+                "points": 2,
+                "descriptor": "Clear in places."
+              },
+              {
+                "label": "Beginning",
+                "points": 1,
+                "descriptor": "Not yet clear."
+              }
+            ]
+          }
+        ]
+      }
+    },
+    {
+      "command": "submission.getOrCreateDraft",
+      "input": {
+        "assignmentId": {
+          "$ref": "work.id"
+        }
+      },
+      "asStudent": "Eli",
+      "as": "draft"
+    },
+    {
+      "command": "submission.saveDraft",
+      "input": {
+        "id": {
+          "$ref": "draft.id"
+        },
+        "textBody": "<p>The storm came at night. Then the boat rocked hard and we ran inside.</p>"
+      },
+      "asStudent": "Eli"
+    },
+    {
+      "command": "submission.submit",
+      "input": {
+        "id": {
+          "$ref": "draft.id"
+        }
+      },
+      "asStudent": "Eli"
+    }
+  ],
+  "input": {
+    "submissionId": {
+      "$ref": "draft.id"
+    }
+  },
+  "expect": {
+    "drafts": 1,
+    "targetType": "feedback",
+    "contains": [
+      "capital letter"
+    ]
+  }
+}

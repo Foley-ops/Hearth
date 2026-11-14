@@ -10,3 +10,5 @@ or `{ "http": { "status": 503, "body": "" } }`.
 Tests never call a real model; these replies are written by hand.
 
 AI features keep their replies in per-feature folders instead: `fixtures/ai/features/<feature_key>/` (see the README there).
+
+The golden eval cases for AI features are in `fixtures/ai/features/<feature_key>/cases/*.json` (S344). `hearth-cli ai eval <feature|all>` runs them against this mock by default and scores them in code.

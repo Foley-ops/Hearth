@@ -1,0 +1,60 @@
+{
+  "name": "words for a section on cells",
+  "setup": [
+    {
+      "command": "textbook.add",
+      "input": {
+        "book": {
+          "title": "Eval Science 5",
+          "kind": "textbook"
+        },
+        "studentId": {
+          "$student": "Eli"
+        },
+        "courseId": {
+          "$course": "Math 5"
+        }
+      },
+      "as": "tb"
+    },
+    {
+      "command": "structure.upsertNode",
+      "input": {
+        "textbookId": {
+          "$ref": "tb.id"
+        },
+        "kind": "chapter",
+        "position": 1,
+        "number": "1",
+        "title": "Fractions"
+      },
+      "as": "ch"
+    },
+    {
+      "command": "structure.upsertNode",
+      "input": {
+        "textbookId": {
+          "$ref": "tb.id"
+        },
+        "parentId": {
+          "$ref": "ch.id"
+        },
+        "kind": "section",
+        "position": 1,
+        "number": "1.1",
+        "title": "Cells"
+      },
+      "as": "sec"
+    }
+  ],
+  "input": {
+    "nodeId": {
+      "$ref": "sec.id"
+    }
+  },
+  "expect": {
+    "contains": [
+      "nucleus"
+    ]
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "name": "term update for a tutor",
+  "input": {
+    "to": "tutor",
+    "toLabel": "Ms. Rivera",
+    "about": "Update on this term",
+    "studentId": {
+      "$student": "Eli"
+    },
+    "includeProgress": true
+  },
+  "expect": {
+    "drafts": 1,
+    "targetType": "messages",
+    "contains": [
+      "Ms. Rivera"
+    ]
+  }
+}

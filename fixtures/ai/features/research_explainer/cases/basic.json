@@ -1,0 +1,15 @@
+{
+  "name": "the first study in the pack",
+  "input": {
+    "studyId": {
+      "$study": "first"
+    }
+  },
+  "expect": {
+    "drafts": 1,
+    "targetType": "documents",
+    "notContains": [
+      "Eli"
+    ]
+  }
+}

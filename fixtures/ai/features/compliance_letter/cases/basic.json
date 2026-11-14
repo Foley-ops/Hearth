@@ -1,0 +1,29 @@
+{
+  "name": "withdrawal letter, warm",
+  "setup": [
+    {
+      "command": "student.update",
+      "input": {
+        "id": {
+          "$student": "Eli"
+        },
+        "gradeLabel": "5th grade",
+        "previouslyEnrolled": true,
+        "homeschoolStart": {
+          "$date": -30
+        }
+      }
+    }
+  ],
+  "input": {
+    "requirementKey": "tx-withdrawal-letter",
+    "tone": "warm"
+  },
+  "expect": {
+    "drafts": 1,
+    "targetType": "messages",
+    "contains": [
+      "[PRINCIPAL NAME]"
+    ]
+  }
+}

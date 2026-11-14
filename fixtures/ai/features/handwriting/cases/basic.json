@@ -1,0 +1,67 @@
+{
+  "name": "one photographed narration page",
+  "setup": [
+    {
+      "command": "assignment.create",
+      "input": {
+        "courseId": {
+          "$course": "Math 5"
+        },
+        "studentId": {
+          "$student": "Eli"
+        },
+        "title": "Narration: The river",
+        "answerMode": "typed",
+        "gradingMode": "parent",
+        "pointsPossible": 10
+      },
+      "as": "work"
+    },
+    {
+      "command": "submission.getOrCreateDraft",
+      "input": {
+        "assignmentId": {
+          "$ref": "work.id"
+        }
+      },
+      "asStudent": "Eli",
+      "as": "draft"
+    },
+    {
+      "command": "attachment.upload",
+      "input": {
+        "ownerType": "submission",
+        "ownerId": {
+          "$ref": "draft.id"
+        },
+        "name": "narration.png",
+        "mime": "image/png",
+        "dataBase64": {
+          "$file": "narration-page.png"
+        }
+      },
+      "asStudent": "Eli",
+      "as": "page"
+    },
+    {
+      "command": "submission.submit",
+      "input": {
+        "id": {
+          "$ref": "draft.id"
+        }
+      },
+      "asStudent": "Eli"
+    }
+  ],
+  "input": {
+    "attachmentId": {
+      "$ref": "page.id"
+    }
+  },
+  "expect": {
+    "drafts": 1,
+    "contains": [
+      "heron"
+    ]
+  }
+}

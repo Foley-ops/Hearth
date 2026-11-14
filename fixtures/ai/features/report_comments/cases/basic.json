@@ -1,0 +1,53 @@
+{
+  "name": "one graded course",
+  "setup": [
+    {
+      "command": "term.create",
+      "input": {
+        "name": "Fall term",
+        "startDate": {
+          "$date": -60
+        },
+        "endDate": {
+          "$date": 30
+        }
+      }
+    },
+    {
+      "command": "assignment.create",
+      "input": {
+        "courseId": {
+          "$course": "Math 5"
+        },
+        "studentId": {
+          "$student": "Eli"
+        },
+        "title": "Section 4.4",
+        "answerMode": "answer",
+        "pointsPossible": 6
+      },
+      "as": "work"
+    },
+    {
+      "command": "grade.set",
+      "input": {
+        "assignmentId": {
+          "$ref": "work.id"
+        },
+        "score": 5
+      }
+    }
+  ],
+  "input": {
+    "studentId": {
+      "$student": "Eli"
+    }
+  },
+  "expect": {
+    "drafts": 1,
+    "targetType": "documents",
+    "contains": [
+      "worked steadily"
+    ]
+  }
+}

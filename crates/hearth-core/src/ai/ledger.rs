@@ -379,6 +379,28 @@ pub async fn finish(pool: &Pool, id: &CallId, outcome: &str, usage: Usage) -> Co
     Ok(())
 }
 
+/// Where the household's AI log ends now (its last row's position; 0 when empty). An eval reads
+/// only the rows after it ([`outcomes_after`]), so cases run in the same second never mix.
+pub async fn last_rowid(pool: &Pool, household_id: &str) -> CoreResult<i64> {
+    let n: Option<i64> = sqlx::query_scalar("SELECT MAX(rowid) FROM ai_call_log WHERE household_id=?")
+        .bind(household_id)
+        .fetch_one(pool)
+        .await?;
+    Ok(n.unwrap_or(0))
+}
+
+/// The outcomes of one feature's calls logged after `after` (from [`last_rowid`]), oldest first.
+pub async fn outcomes_after(pool: &Pool, household_id: &str, feature_key: &str, after: i64) -> CoreResult<Vec<String>> {
+    Ok(sqlx::query_scalar(
+        "SELECT outcome FROM ai_call_log WHERE household_id=? AND feature_key=? AND rowid > ? ORDER BY rowid",
+    )
+    .bind(household_id)
+    .bind(feature_key)
+    .bind(after)
+    .fetch_all(pool)
+    .await?)
+}
+
 /// Log something that did not reach a provider: a denial, a cache hit, a block.
 pub async fn record(pool: &Pool, r: &CallRecord<'_>, outcome: &str) -> CoreResult<()> {
     insert(pool, r, outcome).await.map(|_| ())
@@ -389,6 +411,33 @@ mod tests {
     use super::*;
     use crate::db::open_in_memory;
     use crate::scheduler::testkit::week;
+
+    /// The evals read only the rows a case wrote: those after the mark, for one feature.
+    #[tokio::test]
+    async fn outcomes_after_reads_only_newer_rows() {
+        let pool = open_in_memory().await.unwrap();
+        let w = week(&pool).await;
+        let h = w.actor.household_id.clone();
+        let rec = |f: &'static str| CallRecord {
+            household_id: &h,
+            actor: "user:x".into(),
+            feature_key: Some(f),
+            mcp_app_id: None,
+            data_class: DataClass::D0,
+            provider_id: None,
+            model: None,
+        };
+        assert_eq!(last_rowid(&pool, &h).await.unwrap(), 0);
+        record(&pool, &rec("a"), "ok").await.unwrap();
+        let mark = last_rowid(&pool, &h).await.unwrap();
+        assert!(mark > 0);
+        record(&pool, &rec("a"), "invalid_output").await.unwrap();
+        record(&pool, &rec("b"), "ok").await.unwrap();
+        record(&pool, &rec("a"), "repaired").await.unwrap();
+        assert_eq!(outcomes_after(&pool, &h, "a", mark).await.unwrap(), ["invalid_output", "repaired"]);
+        assert_eq!(outcomes_after(&pool, &h, "a", 0).await.unwrap().len(), 3);
+        assert!(outcomes_after(&pool, "other", "a", 0).await.unwrap().is_empty());
+    }
 
     #[tokio::test]
     async fn begin_finish_and_record() {

@@ -1,0 +1,75 @@
+{
+  "name": "term narrative from one starred sample",
+  "setup": [
+    {
+      "command": "term.create",
+      "input": {
+        "name": "Fall term",
+        "startDate": {
+          "$date": -60
+        },
+        "endDate": {
+          "$date": 30
+        }
+      }
+    },
+    {
+      "command": "assignment.create",
+      "input": {
+        "courseId": {
+          "$course": "Math 5"
+        },
+        "studentId": {
+          "$student": "Eli"
+        },
+        "title": "Section 4.4",
+        "answerMode": "answer",
+        "pointsPossible": 6
+      },
+      "as": "work"
+    },
+    {
+      "command": "grade.set",
+      "input": {
+        "assignmentId": {
+          "$ref": "work.id"
+        },
+        "score": 5
+      }
+    },
+    {
+      "command": "submission.getOrCreateDraft",
+      "input": {
+        "assignmentId": {
+          "$ref": "work.id"
+        }
+      },
+      "as": "sub"
+    },
+    {
+      "command": "portfolio.star",
+      "input": {
+        "studentId": {
+          "$student": "Eli"
+        },
+        "sourceType": "submission",
+        "sourceId": {
+          "$ref": "sub.id"
+        },
+        "onDate": {
+          "$date": -2
+        }
+      }
+    }
+  ],
+  "input": {
+    "studentId": {
+      "$student": "Eli"
+    },
+    "mode": "narrative"
+  },
+  "expect": {
+    "drafts": 1,
+    "targetType": "documents"
+  }
+}

@@ -1,0 +1,39 @@
+{
+  "name": "chapter 3 of a reading-log book",
+  "setup": [
+    {
+      "command": "book.create",
+      "input": {
+        "title": "Kidnapped",
+        "kind": "reading"
+      },
+      "as": "book"
+    },
+    {
+      "command": "reading.start",
+      "input": {
+        "studentId": {
+          "$student": "Eli"
+        },
+        "bookId": {
+          "$ref": "book.id"
+        },
+        "startedOn": {
+          "$date": -10
+        },
+        "readTogether": false
+      },
+      "as": "entry"
+    }
+  ],
+  "input": {
+    "entryId": {
+      "$ref": "entry.id"
+    },
+    "chapter": 3
+  },
+  "expect": {
+    "drafts": 1,
+    "targetType": "reading_checks"
+  }
+}

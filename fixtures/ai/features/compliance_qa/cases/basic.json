@@ -1,0 +1,14 @@
+{
+  "name": "testing, answered from the Texas pack",
+  "input": {
+    "question": "Do we have to do state testing?"
+  },
+  "expect": {
+    "drafts": 1,
+    "targetType": "documents",
+    "contains": [
+      "Texas pack"
+    ],
+    "cites": true
+  }
+}

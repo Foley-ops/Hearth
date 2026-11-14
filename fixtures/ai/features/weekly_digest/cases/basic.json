@@ -1,0 +1,108 @@
+{
+  "name": "a week with a book behind plan and some reading",
+  "setup": [
+    {
+      "command": "textbook.add",
+      "input": {
+        "book": {
+          "title": "Sample Math 6",
+          "kind": "textbook"
+        },
+        "studentId": {
+          "$student": "Eli"
+        },
+        "courseId": {
+          "$course": "Math 5"
+        },
+        "startedOn": {
+          "$date": -21
+        },
+        "paceUnitsPerWeek": 3
+      },
+      "as": "tb"
+    },
+    {
+      "command": "structure.quickEntry",
+      "input": {
+        "textbookId": {
+          "$ref": "tb.id"
+        },
+        "chapters": 2,
+        "sectionsPerChapter": [
+          6
+        ],
+        "exercisesPerSection": [
+          4
+        ]
+      },
+      "as": "tree"
+    },
+    {
+      "command": "structure.setStatus",
+      "input": {
+        "id": {
+          "$ref": "tree.0.children.0.id"
+        },
+        "status": "done"
+      }
+    },
+    {
+      "command": "structure.setStatus",
+      "input": {
+        "id": {
+          "$ref": "tree.0.children.1.id"
+        },
+        "status": "done"
+      }
+    },
+    {
+      "command": "book.create",
+      "input": {
+        "title": "The Wind in the Willows",
+        "kind": "reading"
+      },
+      "as": "book"
+    },
+    {
+      "command": "reading.start",
+      "input": {
+        "studentId": {
+          "$student": "June"
+        },
+        "bookId": {
+          "$ref": "book.id"
+        },
+        "startedOn": {
+          "$date": 0
+        },
+        "readTogether": false
+      },
+      "as": "entry"
+    },
+    {
+      "command": "reading.logSession",
+      "input": {
+        "entryId": {
+          "$ref": "entry.id"
+        },
+        "onDate": {
+          "$date": 0
+        },
+        "minutes": 30,
+        "chapters": 3
+      }
+    }
+  ],
+  "input": {
+    "weekOf": {
+      "$week": 0
+    }
+  },
+  "expect": {
+    "drafts": 1,
+    "targetType": "documents",
+    "contains": [
+      "Sample Math 6"
+    ]
+  }
+}
