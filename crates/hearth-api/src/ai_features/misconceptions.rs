@@ -12,6 +12,11 @@
 //! one twice in a pattern, refuses the whole answer (and, with no text fallback, nothing is
 //! stored).
 //!
+//! The pattern's explanation and "try this" are the model's words, so `numbers_from_evidence` is
+//! on: the student's answers, the problem labels and the right-answer count are in the prompt and
+//! never warn, but a count or rate the model makes up ("7 of the 9 problems, 78%") adds "Check
+//! numbers" to the draft (IDEA_ADDENDUM 15). It never blocks.
+//!
 //! The answer becomes one pending `documents`/`create` draft of kind `misconceptions`.
 //! Accepting it writes nothing (`command_for("documents", _)` is None): it is a note for the
 //! parent, who decides. Grades, answers and the work are never touched.
@@ -192,6 +197,11 @@ impl AiFeature for Misconceptions {
             json!({ "sections": sections, "studentIds": [k["studentId"]], "submissionId": k["submissionId"] }),
         )])
     }
+
+    /// A count or rate in the model's prose must be one Hearth sent (gate 24, q14).
+    fn numbers_from_evidence(&self) -> bool {
+        true
+    }
 }
 
 #[cfg(test)]
@@ -362,6 +372,48 @@ mod tests {
             assert!(e.to_string().contains("output.patterns[0].examples[1]"), "{examples:?}: {e:?}");
         }
         assert_eq!(a.count("ai_draft").await, 0, "all or nothing");
+    }
+
+    fn warnings(d: &Value) -> Vec<String> {
+        d["payload"]["meta"]["warnings"]
+            .as_array()
+            .map(|a| a.iter().filter_map(|w| w.as_str().map(String::from)).collect())
+            .unwrap_or_default()
+    }
+
+    /// Gate 24, q14: a count or rate the model makes up about the child's work is marked "Check
+    /// numbers" (never blocked); quoting the student's own answers is not.
+    #[tokio::test]
+    async fn misconceptions_flags_made_up_numbers() {
+        let mut a = AiKit::new("misconceptions").await;
+        let (_, sub) = section_work(&a, ["2/5", "3/7", "5/6"]).await;
+        let pattern = |explanation: &str| {
+            MockReply::Json(json!({
+                "patterns": [{
+                    "name": "Adds the denominators",
+                    "explanation": explanation,
+                    "examples": ["wa1", "wa2"],
+                    "sure": "low",
+                    "tryThis": "Use fraction bars.",
+                }],
+                "none": "",
+            }))
+        };
+        a.mock_with(|m| m.on("misconceptions@1", [pattern("Adds denominators in 8 of the 9 problems (89%).")]));
+        a.run(&a.k.guardian, "misconceptions", json!({ "submissionId": sub })).await.unwrap();
+        let d = a.pending("misconceptions").await.pop().unwrap();
+        assert!(warnings(&d).contains(&"number_not_in_evidence".to_string()), "{d}");
+        assert_eq!(d["payload"]["meta"]["unsourced"], json!(["8", "9", "89"]));
+        a.k.guardian("draft.discard", json!({ "id": d["id"] })).await.unwrap();
+
+        // The student's answers, the problem labels and the right count were sent: no warning.
+        a.mock_with(|m| {
+            m.on("misconceptions@1", [pattern("Problems 1 and 2 (2/5 and 3/7) add the bottoms; 1 was right.")])
+        });
+        a.run(&a.k.guardian, "misconceptions", json!({ "submissionId": sub })).await.unwrap();
+        let d = a.pending("misconceptions").await.pop().unwrap();
+        assert!(!warnings(&d).contains(&"number_not_in_evidence".to_string()), "{d}");
+        assert!(d["payload"]["meta"].get("unsourced").is_none(), "{d}");
     }
 
     /// No clear pattern is a valid answer: the note says so and lists no examples.

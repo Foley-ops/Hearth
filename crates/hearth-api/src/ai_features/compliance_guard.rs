@@ -3,7 +3,9 @@
 //!
 //! - [`extra_requirements`]: every sentence of the draft that states a legal duty ("must", "law",
 //!   "register", "within 10 days", …) must find that duty word in the pack text it was given. A
-//!   sentence that doesn't is refused, and the whole draft with it.
+//!   sentence that doesn't is refused, and the whole draft with it. The check knows polarity (S345):
+//!   a duty word the pack only denies ("no registration, no testing") allows a sentence that denies
+//!   it too, never one that asserts it ("Registration and testing are required").
 //! - [`missing_blanks`]: every `[BLANK]` the parent fills and every `[[TOKEN]]` code fills must
 //!   survive the rewrite, and [`added_blanks`]: the rewrite adds none.
 //!
@@ -101,6 +103,76 @@ fn has(words: &str, phrase: &str) -> bool {
     words.contains(&format!(" {phrase} "))
 }
 
+/// Words that deny what follows them ("no registration", "is not required", "isn't" → "isn t").
+const NEGATORS: &[&str] = &["no", "not", "never", "without", "nor", "neither", "none", "cannot", "t"];
+
+/// How many words before a duty word a negator may stand and still deny it ("no registration or
+/// testing" denies "testing").
+const NEGATION_REACH: usize = 3;
+
+/// The only words that may stand between a negator and the duty word it denies, besides other duty
+/// words ("no registration or testing"). Anything else breaks the denial, so "cannot skip testing",
+/// "no exemption from testing" and "no doubt testing is required" read as plain uses (fail-closed).
+const CONNECTORS: &[&str] = &["or", "and", "nor", "any", "a", "an", "the"];
+
+/// The words of `text` as [`words`] finds them, each with the number of its clause: a clause ends
+/// at `,` `;` `:` `.` `!` `?` brackets, dashes and line breaks, so "no registration, testing is
+/// required" does not deny "testing".
+fn clause_words(text: &str) -> Vec<(String, usize)> {
+    let mut out: Vec<(String, usize)> = vec![];
+    let mut word = String::new();
+    let mut clause = 0;
+    for c in text.chars() {
+        if c.is_alphanumeric() {
+            word.extend(c.to_lowercase());
+            continue;
+        }
+        if !word.is_empty() {
+            out.push((std::mem::take(&mut word), clause));
+        }
+        if c == '§' {
+            out.push(("§".to_string(), clause));
+        } else if matches!(c, ',' | ';' | ':' | '.' | '!' | '?' | '(' | ')' | '[' | ']' | '\n' | '—' | '–') {
+            clause += 1;
+        }
+    }
+    if !word.is_empty() {
+        out.push((word, clause));
+    }
+    out
+}
+
+/// Whether `text` uses the duty word or phrase `d` plainly (`.0`) and denied (`.1`): denied when a
+/// [`NEGATORS`] word stands up to [`NEGATION_REACH`] words before it in the same clause, with only
+/// [`CONNECTORS`] or duty words between them. Matches
+/// whole words across clauses, exactly as [`has`] does.
+fn polarity(text: &[(String, usize)], d: &str) -> (bool, bool) {
+    let d: Vec<&str> = d.split(' ').collect();
+    let (mut plain, mut denied) = (false, false);
+    for (i, run) in text.windows(d.len()).enumerate() {
+        if !run.iter().zip(&d).all(|((w, _), dw)| w == dw) {
+            continue;
+        }
+        let clause = run[0].1;
+        let before = &text[i.saturating_sub(NEGATION_REACH)..i];
+        // A negator denies the duty word only when nothing but connectors and duty words stands
+        // between them, in the same clause.
+        let negated = before.iter().enumerate().any(|(j, (w, c))| {
+            *c == clause
+                && NEGATORS.contains(&w.as_str())
+                && before[j + 1..].iter().all(|(m, mc)| {
+                    *mc == clause && (CONNECTORS.contains(&m.as_str()) || DUTY_WORDS.contains(&m.as_str()))
+                })
+        });
+        if negated {
+            denied = true;
+        } else {
+            plain = true;
+        }
+    }
+    (plain, denied)
+}
+
 /// The draft's sentences: split after `.`, `!` or `?` followed by a space (so "25.086" stays whole)
 /// and at line breaks; trimmed, never empty.
 fn sentences(text: &str) -> Vec<&str> {
@@ -124,13 +196,24 @@ fn sentences(text: &str) -> Vec<&str> {
 }
 
 /// The sentences of `draft` that use a duty word or phrase not in `allowed` (the pack text the
-/// draft was written from), in order. Case-insensitive, whole words.
+/// draft was written from), in order. Case-insensitive, whole words, and polarity-aware: a plain use
+/// ("testing is required") needs a plain use in `allowed`; a denied use ("no testing") needs the
+/// word in `allowed` either way (denying a duty never adds one).
 pub fn extra_requirements(draft: &str, allowed: &str) -> Vec<String> {
-    let allowed = words(allowed);
+    let allowed = clause_words(allowed);
+    let terms: Vec<(&str, (bool, bool))> =
+        DUTY_WORDS.iter().chain(DUTY_PHRASES).map(|d| (*d, polarity(&allowed, d))).collect();
     let mut out: Vec<String> = vec![];
     for s in sentences(draft) {
         let w = words(s);
-        let extra = DUTY_WORDS.iter().chain(DUTY_PHRASES).any(|d| has(&w, d) && !has(&allowed, d));
+        let cw = clause_words(s);
+        let extra = terms.iter().any(|(d, (pack_plain, pack_denied))| {
+            if !has(&w, d) {
+                return false;
+            }
+            let (plain, denied) = polarity(&cw, d);
+            (plain && !pack_plain) || (denied && !(*pack_plain || *pack_denied))
+        });
         if extra && !out.iter().any(|o| o == s) {
             out.push(s.to_string());
         }
@@ -246,6 +329,48 @@ mod tests {
             extra_requirements("File with the office.", "the file is with the office"),
             ["File with the office."]
         );
+    }
+
+    /// S345: a duty word the pack only denies ("no registration, no testing") does not allow a
+    /// sentence that asserts it; a sentence that denies it too still passes.
+    #[test]
+    fn a_duty_word_the_pack_only_denies_is_not_allowed_as_a_duty() {
+        let tx = "Texas treats a homeschool as a private school: no registration, no testing, no reporting.\nrequired";
+        let asserted = "Registration with your district and annual testing are required.";
+        assert_eq!(extra_requirements(asserted, tx), [asserted]);
+        assert_eq!(extra_requirements("Testing is required.", "no testing. level required"), ["Testing is required."]);
+        // The denial survives only in its own clause.
+        assert_eq!(extra_requirements("Testing is required.", "no registration, testing is required"), [] as [&str; 0]);
+        assert_eq!(
+            extra_requirements("Testing is required.", "no registration, then no testing; required"),
+            ["Testing is required."]
+        );
+        // Denying what the pack denies passes, in any of the usual ways.
+        for ok in [
+            "There is no testing.",
+            "No. Texas has no registration, no testing and no reporting.",
+            "No registration or testing is required.",
+            "There is no registration and no testing.",
+        ] {
+            assert!(extra_requirements(ok, tx).is_empty(), "{ok}");
+        }
+        // A negator that does not deny the duty word itself leaves it plain, so these assertions of
+        // a duty the pack only denies are refused (gate 24 re-check).
+        for bad in [
+            "You cannot skip annual testing.",
+            "You cannot avoid registration.",
+            "There is no exemption from testing.",
+            "There's no doubt testing is required.",
+            "Never skip testing, it is required.",
+            // Fail-closed: a verb between the negator and the duty word breaks the denial.
+            "You don't need registration.",
+        ] {
+            assert_eq!(extra_requirements(bad, tx), [bad], "{bad}");
+        }
+        // Fail-closed: "testing" is plain here and the pack only denies it.
+        assert_eq!(extra_requirements("Testing is not required.", tx), ["Testing is not required."]);
+        // A plain use the pack states plainly still passes.
+        assert!(extra_requirements("A written withdrawal letter is required.", tx).is_empty());
     }
 
     #[test]

@@ -9,7 +9,8 @@
 //! weeks rendered by code) and, when the guardian asked for weekly blocks, one `schedule`/`batch`
 //! draft of repeating blocks, one per stretch of the term between breaks, so no lesson falls in a
 //! break. Accepting the batch creates every block through `schedule.createBlock`, or none
-//! (ADR-119). Nothing changes until the guardian accepts.
+//! (ADR-119). Nothing changes until the guardian accepts. The model is told to write no numbers;
+//! any number in its overview or focus lines marks the syllabus "Check numbers".
 //!
 //! The model sees the course and book titles, the term's weeks (dates, school-day counts, whether a
 //! week is a break), the chapters still to do (number, title, units left, page span) and the plan's
@@ -33,7 +34,7 @@ use serde_json::{Map, Value, json};
 
 use super::common::{cut, short_range};
 use super::plan;
-use super::{AiFeature, Context, Refs};
+use super::{AiFeature, Context, Refs, evidence};
 use crate::Ctx;
 use crate::commands::proposals::{Proposal, required_text};
 use crate::registry::parse;
@@ -574,6 +575,18 @@ impl AiFeature for Syllabus {
             }
             focus[ch] = Some(required_text(&format!("chapterFocus[{i}].text"), f["text"].as_str().unwrap_or(""))?);
         }
+        // The model's words sit in the body beside code's numbers, and the prompt tells it to write
+        // none: any number in the overview or a focus line is the model's own, so the inbox says
+        // "Check numbers" (IDEA_ADDENDUM 15). Every number, not only ones missing from the prompt:
+        // the prompt's dates, page spans and counts would let a made-up "11 weeks" through.
+        let mut stray: Vec<String> = vec![];
+        for text in std::iter::once(&overview).chain(focus.iter().flatten()) {
+            for n in evidence::unsourced_numbers(text, "") {
+                if !stray.contains(&n) {
+                    stray.push(n);
+                }
+            }
+        }
 
         let days: Vec<u32> = k.weeks.iter().map(|w| w.school_days).collect();
         let unit_chapters: Vec<usize> = k.units.iter().map(|u| u.chapter).collect();
@@ -730,6 +743,13 @@ impl AiFeature for Syllabus {
                 );
                 all.push(plan::batch(&summary, parts, json!({ "termId": k.term_id })));
             }
+        }
+        if !stray.is_empty() {
+            if !doc.meta.is_object() {
+                doc.meta = json!({});
+            }
+            doc.meta["warnings"] = json!(["number_not_in_evidence"]);
+            doc.meta["unsourced"] = json!(stray);
         }
         all.insert(0, doc);
         Ok(all)
@@ -1207,6 +1227,38 @@ mod tests {
 
     /// A chapter Hearth didn't send, or two focus lines for one chapter, are refused after the
     /// model answers; nothing is stored.
+    /// The prompt says "Do not write numbers": a count in the model's overview or a focus line is
+    /// its own, even one that also appears somewhere in the prompt (a date, a page, a week count),
+    /// so the syllabus is marked "Check numbers". The blocks batch carries no model words.
+    #[tokio::test]
+    async fn a_number_in_the_syllabus_prose_says_check_numbers() {
+        let mut a = AiKit::new("syllabus").await;
+        let s = setup(&a).await;
+        let answer = json!({
+            "overview": "At this pace you will finish all 9 chapters in 11 weeks, with 4 review weeks to spare.",
+            "reviewAfter": [],
+            "chapterFocus": [{ "chapter": "n1", "text": "Master 3 kinds of ratio table." }],
+        });
+        a.mock_with(|m| m.on("syllabus@1", [MockReply::Json(answer)]));
+        a.run(&a.k.guardian, "syllabus", input(&s)).await.unwrap();
+        let drafts = a.pending("syllabus").await;
+        assert_eq!(drafts.len(), 2, "{drafts:#?}");
+        let meta = &drafts[0]["payload"]["meta"];
+        assert_eq!(meta["warnings"], json!(["number_not_in_evidence"]), "{meta:#?}");
+        assert_eq!(meta["unsourced"], json!(["9", "11", "4", "3"]));
+        assert!(drafts[1]["payload"]["meta"]["warnings"].is_null(), "the batch is code's");
+
+        // Words alone (and chapter refs) add no warning: the fixture's answer is checked above.
+        let mut a = AiKit::new("syllabus").await;
+        let s = setup(&a).await;
+        let answer = json!({ "overview": "A steady term of ratios, then rates.", "reviewAfter": ["n1"],
+                             "chapterFocus": [{ "chapter": "n2", "text": "Unit rates." }] });
+        a.mock_with(|m| m.on("syllabus@1", [MockReply::Json(answer)]));
+        a.run(&a.k.guardian, "syllabus", input(&s)).await.unwrap();
+        let drafts = a.pending("syllabus").await;
+        assert!(drafts.iter().all(|d| d["payload"]["meta"]["warnings"].is_null()), "{drafts:#?}");
+    }
+
     #[tokio::test]
     async fn syllabus_refuses_chapters_it_was_not_given() {
         let mut a = AiKit::new("syllabus").await;

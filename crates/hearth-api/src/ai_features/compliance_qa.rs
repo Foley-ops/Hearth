@@ -72,6 +72,10 @@ struct Keep {
     pack_sources: Vec<Source>,
     /// Each ref's sources: the pack's, a requirement's, a program window's.
     sources: BTreeMap<String, Vec<Source>>,
+    /// Each program window ref's feed last-checked time (`pw<n>` → RFC 3339): window dates are
+    /// labelled with the feed's check, not the pack's verification (IDEA principle 6).
+    #[serde(default)]
+    checked: BTreeMap<String, String>,
 }
 
 fn no_pack() -> CoreError {
@@ -148,6 +152,7 @@ impl ComplianceQa {
 
         // Program dates only from the signed feed, as the feed gave them.
         let mut windows = vec![];
+        let mut checked = BTreeMap::new();
         for w in window::list(pool, &j.id, Utc::now()).await?.into_iter().take(MAX_WINDOWS) {
             let pw = refs.add("pw", &w.id);
             refs.set_title(&pw, &format!("{} · {}", w.program, w.cycle));
@@ -155,6 +160,7 @@ impl ComplianceQa {
                 pw.clone(),
                 w.sources.iter().map(|s| Source { title: s.name.clone(), url: s.url.clone() }).collect(),
             );
+            checked.insert(pw.clone(), w.last_checked_at.clone());
             allowed.extend([w.program.clone(), w.cycle.clone(), w.headline.clone(), w.sub.clone()]);
             windows.push(json!({
                 "ref": pw,
@@ -185,6 +191,7 @@ impl ComplianceQa {
             allowed: allowed.join("\n"),
             pack_sources: sources_of(&j.sources),
             sources,
+            checked,
         };
         let keep = serde_json::to_value(keep).map_err(CoreError::internal)?;
         Ok(Context::new(prompt, DataClass::D1, vec![], refs).with_keep(keep))
@@ -237,15 +244,27 @@ impl AiFeature for ComplianceQa {
         let invented = !extra_requirements(answer, &k.allowed).is_empty();
         let answered = in_pack && !cited.is_empty() && !answer.is_empty() && !invented;
 
+        // The latest feed check among the cited program windows: their dates are the feed's.
+        let feed_checked =
+            if answered { cited.iter().filter_map(|(r, _, _)| k.checked.get(r)).max().cloned() } else { None };
         let (body, citations, sources) = if answered {
             let verified = k.last_verified.as_deref().map(|d| format!(" (last verified {d})")).unwrap_or_default();
-            let body = format!("{answer}\n\nFrom the {} pack{verified}. Not legal advice.", k.state);
+            let feed = feed_checked
+                .as_deref()
+                .map(|t| {
+                    format!("; program dates from the signed program feed, last checked {}", t.get(..10).unwrap_or(t))
+                })
+                .unwrap_or_default();
+            let body = format!("{answer}\n\nFrom the {} pack{verified}{feed}. Not legal advice.", k.state);
             let mut citations = vec![];
             let mut sources: Vec<Source> = vec![];
             for (r, kind, id) in &cited {
                 let mut item = json!({ "type": citation_type(kind), "key": id });
                 if let Some(t) = c.refs.title(r) {
                     item["title"] = json!(t);
+                }
+                if let Some(t) = k.checked.get(r) {
+                    item["checkedAt"] = json!(t);
                 }
                 citations.push(item);
                 for s in k.sources.get(r).into_iter().flatten() {
@@ -271,6 +290,9 @@ impl AiFeature for ComplianceQa {
             "packVersion": k.pack_version,
             "lastVerified": k.last_verified,
         });
+        if let Some(t) = &feed_checked {
+            p.meta["feedCheckedAt"] = json!(t);
+        }
         if !answered {
             // Code's text only: the dropped answer's numbers and names aren't in the draft.
             p.meta["answerDropped"] = json!(true);
@@ -374,6 +396,7 @@ mod tests {
         assert!(body(d).starts_with("No. The Texas pack says Texas treats a homeschool as a private school"));
         assert!(body(d).ends_with("From the Texas pack (last verified 2026-11-12). Not legal advice."), "{}", body(d));
         assert_eq!(data["citations"], json!([{ "type": "jurisdiction pack", "key": "US-TX", "title": "Texas pack" }]));
+        assert!(d["payload"]["meta"].get("feedCheckedAt").is_none(), "no window cited: {}", d["payload"]["meta"]);
         let urls: Vec<&str> = data["sources"].as_array().unwrap().iter().map(|s| s["url"].as_str().unwrap()).collect();
         assert!(urls.iter().any(|u| u.starts_with("https://tea.texas.gov/")), "{urls:?}");
         assert_eq!(data["sources"][0]["title"], "tea.texas.gov");
@@ -467,6 +490,30 @@ mod tests {
         );
     }
 
+    /// S345: the Texas pack says "no registration, no testing" and its levels say "required", so
+    /// every word of "Registration ... testing are required" is in the pack text, but the pack only
+    /// denies registration and testing. The answer is refused; the pack's own denial still passes.
+    #[tokio::test]
+    async fn compliance_qa_refuses_a_duty_the_pack_denies() {
+        let mut a = AiKit::new("compliance_qa").await;
+        let asserted = "Registration with your district and annual testing are required.";
+        a.mock_with(|m| m.on(KEY, [reply(true, asserted, &["j1"])]));
+        a.run(&a.k.guardian, "compliance_qa", ask("Do I have to register or test?")).await.unwrap();
+        let d = &a.pending("compliance_qa").await[0];
+        let b = body(d);
+        assert!(b.starts_with("That isn't in the Texas pack."), "{b}");
+        assert!(!b.contains("Registration") && !b.contains("testing"), "{b}");
+        assert_eq!(d["payload"]["data"]["inPack"], false);
+        assert_eq!(d["payload"]["meta"]["refused"], "extra_requirements");
+        // The other direction: denying what the pack denies is the pack's answer.
+        let denied = "No. Texas has no registration and no testing for homeschools.";
+        a.mock_with(|m| m.on(KEY, [reply(true, denied, &["j1"])]));
+        a.run(&a.k.guardian, "compliance_qa", ask("Is there testing or registration?")).await.unwrap();
+        let d = a.pending("compliance_qa").await.into_iter().find(|d| d["payload"]["data"]["inPack"] == true).unwrap();
+        assert!(body(&d).starts_with(denied), "{}", body(&d));
+        assert!(d["payload"]["meta"].get("refused").is_none(), "{}", d["payload"]["meta"]);
+    }
+
     /// A ref Hearth never handed out refuses the answer: nothing is stored or cached.
     #[tokio::test]
     async fn compliance_qa_unknown_citation_stores_nothing() {
@@ -514,6 +561,14 @@ mod tests {
         assert_eq!(data["citations"][0]["type"], "program window");
         assert_eq!(data["citations"][0]["key"], "us-tx/tefa/2027-28");
         assert!(data["sources"].as_array().unwrap().iter().any(|s| s["url"] == "https://educationfreedom.texas.gov"));
+        // S345 (q1_10): the window's dates carry the feed's last-checked time, not the pack's date.
+        assert_eq!(data["citations"][0]["checkedAt"], json!(w.last_checked_at));
+        assert_eq!(d["payload"]["meta"]["feedCheckedAt"], json!(w.last_checked_at));
+        let want = format!(
+            "From the Texas pack (last verified 2026-11-12); program dates from the signed program feed, last checked {}. Not legal advice.",
+            &w.last_checked_at[..10]
+        );
+        assert!(body(d).ends_with(&want), "{}", body(d));
 
         a.mock_with(|m| m.on(KEY, [reply(true, "It opens on September 27, 2031.", &["pw1"])]));
         a.run(&a.k.guardian, "compliance_qa", ask("When does it open next time?")).await.unwrap();
@@ -550,6 +605,7 @@ mod tests {
             allowed: String::new(),
             pack_sources: vec![],
             sources: BTreeMap::new(),
+            checked: BTreeMap::new(),
         };
         assert!(not_in_pack(&k).ends_with("Check your state's official sources."));
         assert_eq!(citation_type("q"), "compliance requirement");

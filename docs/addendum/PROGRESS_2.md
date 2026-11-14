@@ -516,6 +516,36 @@ A review workflow checked Phase 23 (the MCP server, S303–S314). There was one 
 - 1–10: The local endpoint is loopback-only and runs only while a stdio connection exists. Nothing is sent until a guardian connects an app. Students are refused everywhere. Nothing needs a phone. Compliance passes feed windows through, and apps cannot add program blocks. The textbook outline is an allow-list with no text or answer key. The Apps tab matches AISettings.dc.html. Tools match AI_INTEGRATION §3. mcp_connection is exported, and imported connections are revoked.
 ```
 
+```
+Gate: S345  Date: 2026-11-14
+1 offline ok: yes
+2 data local unless guardian enabled sync: yes
+3 students blocked from siblings/guardian data: yes
+4 every student feature works in browser + tablet, no phone: yes
+5 schedule changes by drag and drop, undoable: yes
+6 program dates from feed/pack with source + last checked: yes
+7 no textbook text or problems stored or shipped: yes
+8 screens match mockups: yes
+9 every feature traces to R1–R27 / non-negotiables: yes
+10 everything exportable: yes
+11 works with all AI off: yes
+12 every AI/plugin output goes through guardian approval: yes
+13 student data to cloud only where enabled, visible in AI log: yes
+14 charts/trends/flags computed in code, reproducible, with evidence: yes
+15 plug-ins only through the documented API and approved capabilities: yes
+Notes:
+A review workflow checked Phase 24 (guardian AI features, S316–S344, plus the two drift fixes 442792b and ccda944). There was one checker per question group (11; 12 and 13, each split into two feature halves; 14; 15; 1–10; and the S344 eval deferral) and an adversarial verifier for each defect a checker claimed. Seven defects were confirmed and fixed in this commit; each fix has a regression test and was re-checked by an independent verifier.
+- Drift: AI_INTEGRATION §5 listed the family rhythm helper and placement interpretation, but BUILD_PLAN_2 had no step for them. Both are now built with the S316 framework (442792b, ccda944). Every §5 Phase 24 row now has a feature; narration transcription and voice logging are S348.
+- 11: Every AI feature is off by default, and its button is hidden while off. The overnight runner does nothing when a feature is off. Migration 0040 adds no AI rows, and export/restore are unchanged. Fixed: rubrics (S330) could only be made by accepting an AI draft. A guardian-only **New rubric** editor on the Gradebook now calls rubric.save, so rubrics work with AI off; its DEFERRED row is removed (ADR-128).
+- 12: Every feature writes pending drafts only. Accepting applies through the existing validated commands, and suggested scores never fill a grade. Fixed: portfolio::star took a subjectId from edited draft data without checking its household; it now refuses another household's subject (ADR-041). Fixed: the compliance duty guard let a duty word the pack only denies ("no registration, no testing") permit a sentence asserting it. It is now polarity-aware. A negator denies a duty word only with connectors or duty words between them, so "You cannot skip annual testing." is refused (ADR-140).
+- 13: Yes, no defects. D2 goes to cloud only with the feature's allow. D3 is masked or refused, names are pseudonymized, every call and refusal is logged, and other households' ids are refused.
+- 14: Numbers, levels, flags and grades come from code. Fixed: syllabus and misconceptions did not flag numbers the model made up in their prose. Both now add "Check numbers" (ADR-119, misconceptions module).
+- 15: Yes, no defects. Plug-ins and MCP apps reach AI drafts only through documented capabilities, and ai.run and draft.accept are not plug-in callable.
+- 1–10: Fixed: compliance answers labelled dates from the program feed with the pack's verification date. They now carry the feed's last-checked time (item 6).
+- S344: the joined-letters login leak check refused ordinary prompts whenever a single-word login ("demo") appeared inside a word ("demographics"). Only logins split by a separator now get a joined-letters entry; word matches are unchanged. The DEFERRED row now states the remaining eval cases that fit only the test household.
+- Version 0.7.0, release notes added, tag v0.7.0.
+```
+
 ## Noticed (not in the current step)
 
 - S319: The struggle playbook may draft both `smaller_chunks` and `rest` for the same session. Accepting the shorten draft first and then the move works; in the other order the second accept fails and that draft goes back to the inbox (no data is corrupted). A later step could mark the two as alternatives, or rebase the second draft when the first is accepted.
@@ -542,7 +572,7 @@ A review workflow checked Phase 23 (the MCP server, S303–S314). There was one 
 - S345 (placement interpretation): `<AiAction>` has no visually hidden suffix, so the Results table's per-row "Explain (AI)" buttons share one accessible name (the Delete buttons carry the test and date). A later step could add an `srLabel` prop.
 - S345 (placement interpretation): `assessment.report` returns pending items' prompts, rubrics and the child's short-text responses to any adult. That is needed for scoring, but nothing AI-side may use it (the placement explainer refuses unfinished checks and never reads `pending`).
 - S345 (placement interpretation): The gateway masks every word of the household's name (three letters or more and not a stop word, `ai::pseudo` household terms) everywhere in a request, prompt keys and template rules included. The test kit and the demo seed are both "Demo Homeschool", so a prompt key `"demo"` and the rule text "only a demo" reached the model as `"[name]"`; the placement explainer now sends `notForPlacement` and its prompt avoids the word. Any household whose name contains an ordinary word (for example "Check", "Test" or "Reading") would have that word masked in every prompt in the same way. A later step could leave template text and JSON keys unmasked and mask only the data.
-- S344: Against the demo household, the research explainer case (`hearth-cli ai eval research_explainer`) is stopped with `blocked_pii` before any model call ("Hearth stopped this AI request because it still contained private details"), although the same case passes on the test household. The cause is the leak scan's joined-letters check (`ai::pseudo` `joined`): the demo guardian's login `demo` (four letters or more, so it is scanned with spaces and punctuation removed) is found inside "demographics" in the first study's text (`packs/research/core.json`). So any household whose login is part of an ordinary word would have requests containing that word refused. A later step could match a login only at word boundaries, or only when it is longer. Also against the demo household: the guardian's name "Demo Parent" makes "Parent" a name term, so a draft keeping the template placeholder "[PARENT NAME]" gets the `possible_real_name` warning (`message_draft`, `compliance_letter`).
+- RESOLVED at phase gate 24 (S345): a login that is one run of letters no longer gets the joined-letters check (`a_one_word_login_inside_another_word_does_not_block`); against the demo household `research_explainer` now reaches the model and makes its draft, and fails only on the "Parent" warning (on its output key "forParents"). Original note: S344: Against the demo household, the research explainer case (`hearth-cli ai eval research_explainer`) is stopped with `blocked_pii` before any model call ("Hearth stopped this AI request because it still contained private details"), although the same case passes on the test household. The cause is the leak scan's joined-letters check (`ai::pseudo` `joined`): the demo guardian's login `demo` (four letters or more, so it is scanned with spaces and punctuation removed) is found inside "demographics" in the first study's text (`packs/research/core.json`). So any household whose login is part of an ordinary word would have requests containing that word refused. A later step could match a login only at word boundaries, or only when it is longer. Also against the demo household: the guardian's name "Demo Parent" makes "Parent" a name term, so a draft keeping the template placeholder "[PARENT NAME]" gets the `possible_real_name` warning (`message_draft`, `compliance_letter`).
 - S344: `scripts/check.sh` does not run `hearth-cli ai eval all`; the hearth-api test `evals_pass_against_the_mock` already runs every case on the mock. A later step could add the CLI run to the release checklist, next to the real-provider run in DEFERRED.
 
 - S234/S237: Plugin API v1 has no `assessment` content kind; assessment packs keep the pre-v1 manifest. Proposal for v1.1: add `assessments` (directory of assessment packs) to `provides`.

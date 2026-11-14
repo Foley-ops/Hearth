@@ -3,12 +3,13 @@ import { Link } from 'react-router';
 import { useCommand, useMutationCommand } from '../../api/hooks';
 import type { Student } from '../../api/types';
 import { useAiFeatures } from '../../api/ai';
-import { Card, Field, Pill, ProgressBar, studentColors, type Tone } from '../../components';
+import { Button, Card, Field, Pill, ProgressBar, studentColors, type Tone } from '../../components';
 import { AiAction } from '../../components/ai/AiAction';
 import { useSession } from '../../app/session';
 import { t } from '../../i18n';
 import { shortDate } from '../../lib/time';
 import type { Term } from '../settings/TermsSettings';
+import { RubricEditor } from './RubricEditor';
 import type { Assignment, Board, Course, Gradebook, Rubric } from './types';
 import './gradebook.css';
 
@@ -117,7 +118,7 @@ function ScoreCell({ row, scheme }: { row: Gradebook['rows'][number]; scheme: Co
 }
 
 /** Attach one of the household's saved rubrics to an assignment, or none (guardians; S330). Shown
- * only once at least one rubric exists; works with AI off. */
+ * only once at least one rubric exists ("New rubric" in the header writes one); works with AI off. */
 function RubricPicker({ assignment, rubrics }: { assignment: Assignment; rubrics: Rubric[] }) {
   const attach = useMutationCommand('rubric.attach', ['gradebook.', 'assignment.']);
   if (rubrics.length === 0) return null;
@@ -248,6 +249,7 @@ export function GradebookPage() {
   const sc = studentColors(student?.color ?? 'blue');
   const guardian = useSession().data?.me?.role === 'guardian';
   const rubrics = useCommand<Rubric[]>('rubric.list', {}, { enabled: guardian });
+  const [writingRubric, setWritingRubric] = useState(false);
 
   return (
     <main className="page">
@@ -282,6 +284,12 @@ export function GradebookPage() {
           <Link className="btn btn-small" to={student ? `/assessments?student=${student.id}` : '/assessments'}>
             {t('assessments.link')}
           </Link>
+          {/* Rubrics work with AI off (S345 drift fix): guardians write one by hand here. */}
+          {guardian && (
+            <Button size="small" onClick={() => setWritingRubric(true)}>
+              {t('gradebook.newRubric')}
+            </Button>
+          )}
           {student && (
             <AiAction
               key={student.id}
@@ -391,6 +399,12 @@ export function GradebookPage() {
           </Card>
           <LessonsPanel studentId={student.id} courseId={course.id} />
         </div>
+      )}
+      {writingRubric && (
+        <RubricEditor
+          assignments={course && student ? (gb.data?.rows ?? []).map((r) => r.assignment) : []}
+          onClose={() => setWritingRubric(false)}
+        />
       )}
     </main>
   );

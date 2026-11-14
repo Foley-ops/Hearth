@@ -26,7 +26,8 @@
 //!
 //! **The leak scanner** checks the masked text independently: with the labels removed it looks
 //! again for every term, and for full names, logins and the household's name written without any
-//! separators ("elicarter2016"). The gateway blocks the request on any hit.
+//! separators ("elicarter2016"; a login only when its letters are split, as in "eli.carter"). The
+//! gateway blocks the request on any hit.
 //!
 //! Letters are kept per household (`ai:aliases:<household>`), append-only, so a student keeps the
 //! same letter after a sibling is deleted and cached answers still mean the same child. It runs for
@@ -508,9 +509,13 @@ impl Pseudonymizer {
             }
             if let Some(lg) = login.filter(|l| l.chars().count() >= 2) {
                 terms.extend(Term::new(lg, as_label.clone(), LeakKind::Login));
-                let letters: String =
-                    normalize(lg).chars().filter(|c| is_letter(*c)).flat_map(char::to_lowercase).collect();
-                if letters.chars().count() >= 4 {
+                // Only a login whose letters are split ("eli.carter") gets a joined entry: a
+                // single run of letters ("mary", "demo", "mary2016") is already matched as a word
+                // by the term above, and as a bare substring it would hit "summary", "demographics".
+                let norm = normalize(lg);
+                let runs = norm.split(|c: char| !is_letter(c)).filter(|s| !s.is_empty()).count();
+                let letters: String = norm.chars().filter(|c| is_letter(*c)).flat_map(char::to_lowercase).collect();
+                if runs > 1 && letters.chars().count() >= 4 {
                     joined.push((letters, LeakKind::Login));
                 }
             }
@@ -1072,6 +1077,25 @@ mod tests {
         let masked = p.mask_text("ask parent about Eli");
         assert_eq!(masked, "ask Parent A about Student A");
         assert_eq!(p.scan(&masked), None);
+    }
+
+    /// G24 (S344): a one-word login inside an ordinary word is not a leak.
+    #[test]
+    fn a_one_word_login_inside_another_word_does_not_block() {
+        let r = with(roster(), |r| r.adults[0].login = Some("mary".into()));
+        let p = Pseudonymizer::new(&r, "");
+        let masked = p.mask_text("Answer as JSON with \"summary\" and \"changes\".");
+        assert_eq!(p.scan(&masked), None);
+        assert_eq!(p.scan(&p.mask_text("approved by mary")), None, "the word itself is masked");
+        assert_eq!(p.scan("approved by mary"), Some(LeakKind::Login), "and still caught unmasked");
+
+        let r = with(roster(), |r| r.adults[0].login = Some("demo".into()));
+        let p = Pseudonymizer::new(&r, "");
+        assert_eq!(p.scan("Explain the demographics of Texas."), None);
+
+        let r = with(roster(), |r| r.adults[0].login = Some("dana.k".into()));
+        let p = Pseudonymizer::new(&r, "");
+        assert_eq!(p.scan("signed danak"), Some(LeakKind::Login), "a split login written joined");
     }
 
     #[test]

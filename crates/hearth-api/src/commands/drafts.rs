@@ -520,6 +520,28 @@ mod tests {
         assert_eq!(d["payload"]["data"]["body"], "AI");
     }
 
+    /// G24 q12a: an edited portfolio draft cannot point at another household's subject; the draft
+    /// stays pending and nothing is starred.
+    #[tokio::test]
+    async fn edited_portfolio_draft_refuses_another_households_subject() {
+        let k = Kit::new().await;
+        let pool = &k.app.pool;
+        let h = hearth_core::household::create(pool, "Other", "US-TX", "America/Chicago").await.unwrap();
+        let other = hearth_core::auth::Actor { household_id: h.id, user_id: "other".into(), ..k.guardian.clone() };
+        let input = hearth_core::courses::SubjectInput { name: "Their Latin".into(), compliance_subjects: vec![] };
+        let theirs = hearth_core::courses::create_subject(pool, &other, input).await.unwrap();
+        let data = json!({ "studentId": k.eli, "sourceType": "note", "caption": "Museum visit" });
+        let id = plugin_draft(&k, "portfolio", json!({ "op": "create", "data": data })).await;
+        let before: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM portfolio_item").fetch_one(pool).await.unwrap();
+        let edited =
+            json!({ "studentId": k.eli, "sourceType": "note", "caption": "Museum visit", "subjectId": theirs.id });
+        let r = k.guardian("draft.accept", json!({ "id": id, "data": edited })).await;
+        assert!(matches!(&r, Err(CoreError::Invalid { field, .. }) if field == "subjectId"), "{r:?}");
+        let after: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM portfolio_item").fetch_one(pool).await.unwrap();
+        assert_eq!(after, before, "no row inserted");
+        assert_eq!(k.guardian("draft.get", json!({ "id": id })).await.unwrap()["status"], "pending");
+    }
+
     async fn eli_category(k: &Kit) -> String {
         hearth_core::categories::by_key(
             &k.app.pool,

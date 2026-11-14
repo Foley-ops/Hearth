@@ -43,7 +43,7 @@ pub async fn list(pool: &Pool, actor: &Actor, student_id: &str, f: &Filter) -> C
                 p.source_id, p.caption, a.mime
          FROM portfolio_item p
          JOIN student st ON st.id = p.student_id
-         LEFT JOIN subject s ON s.id = p.subject_id
+         LEFT JOIN subject s ON s.id = p.subject_id AND s.household_id = st.household_id
          LEFT JOIN attachment a ON p.source_type = 'attachment' AND a.id = p.source_id
          WHERE p.student_id = ?1 AND st.household_id = ?2 AND (?3 IS NULL OR p.term_id = ?3)
            AND (?4 IS NULL OR p.subject_id = ?4)
@@ -169,8 +169,16 @@ pub async fn star(pool: &Pool, actor: &Actor, s: StarInput, today: NaiveDate) ->
         }
         return get(pool, actor, &existing).await;
     }
-    if s.subject_id.is_some() {
-        subject = s.subject_id.clone();
+    if let Some(sj) = &s.subject_id {
+        // Same check as `notes::create`: the subject must be this household's (an edited draft's data
+        // or a direct call must never store another household's subject; G24 q12a).
+        let ok: Option<String> = sqlx::query_scalar("SELECT id FROM subject WHERE id=? AND household_id=?")
+            .bind(sj)
+            .bind(&actor.household_id)
+            .fetch_optional(pool)
+            .await?;
+        ok.ok_or_else(|| CoreError::invalid("subjectId", "Unknown subject"))?;
+        subject = Some(sj.clone());
     }
     if let Some(d) = &s.on_date {
         parse_date(d).map_err(|_| CoreError::invalid("onDate", "Use a date like 2026-11-12"))?;
@@ -373,6 +381,32 @@ mod tests {
         unstar(&pool, &w.actor, &a.id).await.unwrap();
         assert_eq!(list(&pool, &w.actor, &w.eli, &math_only).await.unwrap().len(), 1);
         assert_eq!(nudges(&pool, &w.actor, today).await.unwrap().len(), 2);
+    }
+
+    /// G24 q12a: a subject from another household is refused, and nothing is stored.
+    #[tokio::test]
+    async fn star_refuses_another_households_subject() {
+        let pool = open_in_memory().await.unwrap();
+        let w = week(&pool).await;
+        let today = NaiveDate::from_ymd_opt(2026, 11, 12).unwrap();
+        let (_, other) = crate::testutil::guardian(&pool).await;
+        let theirs = courses::create_subject(
+            &pool,
+            &other,
+            SubjectInput { name: "Their Latin".into(), compliance_subjects: vec![] },
+        )
+        .await
+        .unwrap();
+        let input = StarInput {
+            student_id: w.eli.clone(),
+            source_type: "note".into(),
+            subject_id: Some(theirs.id.clone()),
+            caption: Some("Museum visit".into()),
+            ..Default::default()
+        };
+        let r = star(&pool, &w.actor, input, today).await;
+        assert!(matches!(&r, Err(CoreError::Invalid { field, .. }) if field == "subjectId"), "{r:?}");
+        assert!(list(&pool, &w.actor, &w.eli, &Filter::default()).await.unwrap().is_empty(), "no row inserted");
     }
 
     /// Starring a sample again with a caption fills an empty caption, and never replaces one (S339:

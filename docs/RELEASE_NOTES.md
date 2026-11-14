@@ -1,5 +1,19 @@
 # Release notes
 
+## v0.7.0
+
+**AI, only if you want it.** Every AI feature is off until a guardian turns it on (Settings → AI), and Hearth works fully without it. Choose a local model (for example through Ollama or any OpenAI-compatible server) or a cloud provider with your own key; a local model is used first when one is set up. Each feature has its own switch and its own choice of whether children's work may go to a cloud model. Children's names are replaced with labels before anything reaches a model, private details are masked, and a book's text and your answer key are never sent. Every call, and every refusal, is listed in the AI log.
+
+**Drafts, never decisions.** Everything an AI feature writes lands in the drafts inbox. Nothing changes your schedule, grades, records or messages until you read it, edit it if you like, and accept it. Numbers, flags, levels and grades always come from Hearth's own calculations; a model may explain them, and any number it adds that Hearth did not give it is marked "Check numbers".
+
+**What the AI features do.** Progress: a weekly digest, flag explanations, a struggle playbook, a mastery gap review, a catch-up plan, a misconception finder and placement interpretation. Planning: a term syllabus, a week plan shown as changes on the week, project, unit study and outing planners, and a family rhythm helper. Materials: original practice sets, spaced review quizzes, comprehension questions and narration prompts, rubrics, leveled and decodable text, vocabulary and flashcards, interest-based word problems and printable worksheets. Grading help: writing feedback with a *suggested* score, reading answers from a photographed worksheet, handwriting transcription, and turning a table of contents into a textbook structure. Documents: message drafts, report-card comments, portfolio captions, term narratives, course descriptions, compliance answers and letters drawn only from the compliance pack, a research explainer, a resource finder and **Ask Hearth**. `hearth-cli ai eval` scores the features against saved cases.
+
+**Connected AI apps (MCP).** A guardian can connect an AI app such as a desktop assistant to Hearth (Settings → AI → Apps). Each connection has a scope (read, draft or admin), expires after 90 days and can be revoked at once. Apps act as the guardian who connected them, can only read summaries and create drafts, and every call is in the AI log. Students can never connect an app.
+
+**Also.** Rubrics can be written by hand in the Gradebook (**New rubric**) and attached to assignments, with or without AI.
+
+**Still to come.** Real-model quality, educator review of the prompts, and AI features for students (Phase 25) are listed in DEFERRED.md.
+
 ## v0.6.0
 
 **Progress.** A new **Progress** page shows, for one child at a time and by range (4 weeks, term, year), how long books take, how long textbook sections take, how a textbook is tracking against its plan, first-try mastery by section, grades over time with their usual range, practice against tests, and planned vs done school hours. Every number is computed on your computer from your own records, every chart can show its numbers as a table and download them as CSV, and selected charts can go into the portfolio PDF.

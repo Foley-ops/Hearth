@@ -2811,7 +2811,7 @@ dependencies = [
 
 [[package]]
 name = "hearth-api"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -2829,7 +2829,7 @@ dependencies = [
 
 [[package]]
 name = "hearth-cli"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
@@ -2848,7 +2848,7 @@ dependencies = [
 
 [[package]]
 name = "hearth-community-client"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "axum",
  "matrix-sdk",
@@ -2860,7 +2860,7 @@ dependencies = [
 
 [[package]]
 name = "hearth-core"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "ammonia",
  "apple-native-keyring-store",
@@ -2908,7 +2908,7 @@ dependencies = [
 
 [[package]]
 name = "hearth-desktop"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "hearth-api",
  "hearth-core",
@@ -2927,7 +2927,7 @@ dependencies = [
 
 [[package]]
 name = "hearth-discovery"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "axum",
  "getrandom 0.4.3",
@@ -2942,7 +2942,7 @@ dependencies = [
 
 [[package]]
 name = "hearth-feedwatch"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "anyhow",
  "base64 0.23.1",
@@ -2962,7 +2962,7 @@ dependencies = [
 
 [[package]]
 name = "hearth-mcp"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "axum",
  "chrono",
@@ -2984,7 +2984,7 @@ dependencies = [
 
 [[package]]
 name = "hearth-server"
-version = "0.6.0"
+version = "0.7.0"
 dependencies = [
  "anyhow",
  "axum",

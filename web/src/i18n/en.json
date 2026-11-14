@@ -351,7 +351,22 @@
     "vocabularyAI": "Vocabulary and flashcards (AI)",
     "wordProblemsAI": "Word problems (AI)",
     "worksheetAI": "Printable worksheet (AI)",
-    "commentsAI": "Report comments (AI)"
+    "commentsAI": "Report comments (AI)",
+    "newRubric": "New rubric",
+    "rubricTitle": "Rubric title",
+    "criterionN": "Criterion {n}",
+    "criterionLabel": "Criterion {n} name",
+    "levelsHint": "Levels best first, each worth fewer points than the one before.",
+    "levelLabel": "Criterion {c}, level {n}",
+    "levelPoints": "Criterion {c}, level {n} points",
+    "levelDescriptor": "Criterion {c}, level {n} description",
+    "addLevel": "Add level",
+    "removeLevel": "Remove last level",
+    "removeCriterion": "Remove criterion {n}",
+    "addCriterion": "Add criterion",
+    "attachTo": "Attach to assignment",
+    "dontAttach": "Don't attach yet",
+    "saveRubric": "Save rubric"
   },
   "lessons": {
     "eyebrow": "To do · doing · done",

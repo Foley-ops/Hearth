@@ -1,5 +1,6 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { expect, test } from 'vitest';
+import { ApiError } from '../../api/call';
 import { axeViolations } from '../../test/axe';
 import { fixtures, mockApi, renderAt, signedInGuardian } from '../../test/render';
 import { GradebookPage } from './GradebookPage';
@@ -175,7 +176,70 @@ test('a co-teacher gets no rubric picker (guardians attach rubrics)', async () =
   const row = (await screen.findByText('Section 4.3')).closest('tr') as HTMLElement;
   expect(await within(row).findByRole('button', { name: 'Rubric (AI)' })).toBeInTheDocument();
   expect(within(row).queryByLabelText('Rubric for Section 4.3')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'New rubric' })).toBeNull();
   expect(calls.some((c) => c.command === 'rubric.list')).toBe(false);
+});
+
+test('with AI off, a guardian writes a rubric by hand and attaches it (S345 drift fix)', async () => {
+  let saved = false;
+  const calls = signedInGuardian({
+    ...base,
+    'gradebook.course': () => oneRow(saved ? 'rb2' : null),
+    'rubric.list': () => (saved ? [{ ...essay, id: 'rb2', title: 'Proof rubric' }] : []),
+    'rubric.save': (p: { criteria: { levels: { points: number }[] }[] }) => {
+      if (p.criteria[0].levels[1].points >= p.criteria[0].levels[0].points) {
+        return new ApiError('invalid', 'List the levels best first, each worth fewer points than the one before', 422, {
+          field: 'criteria[0].levels[1].points',
+        });
+      }
+      saved = true;
+      return { ...essay, id: 'rb2', title: 'Proof rubric' };
+    },
+    'ai.features': { features: [], inbox: true },
+  });
+  const { container } = renderAt(<GradebookPage />);
+  await screen.findByText('Section 4.3');
+  expect(screen.queryByLabelText('Rubric for Section 4.3')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'New rubric' }));
+  const dialog = await screen.findByRole('dialog', { name: 'New rubric' });
+  const type = (label: string, value: string) =>
+    fireEvent.change(within(dialog).getByLabelText(label), { target: { value } });
+  type('Rubric title', 'Proof rubric');
+  type('Criterion 1 name', 'Reasoning');
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Remove last level' }));
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Remove last level' }));
+  expect(within(dialog).getByRole('button', { name: 'Remove last level' })).toBeDisabled();
+  expect(within(dialog).getByLabelText('Criterion 1, level 1 points')).toHaveValue(4);
+  type('Criterion 1, level 1', 'Complete');
+  type('Criterion 1, level 1 description', 'Every step is justified.');
+  type('Criterion 1, level 2', 'Partial');
+  type('Criterion 1, level 2 points', '4');
+  fireEvent.change(within(dialog).getByLabelText('Attach to assignment'), { target: { value: 'p1' } });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Save rubric' }));
+  // The server's check is shown at the field it names; nothing is saved.
+  const points = within(dialog).getByLabelText('Criterion 1, level 2 points');
+  await waitFor(() => expect(points).toHaveAttribute('aria-invalid', 'true'));
+  expect(within(dialog).getByRole('alert')).toHaveTextContent(/each worth fewer points/);
+  expect(await axeViolations(container)).toEqual([]);
+  type('Criterion 1, level 2 points', '1');
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Save rubric' }));
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(calls.filter((c) => c.command === 'rubric.save').pop()?.payload).toEqual({
+    title: 'Proof rubric',
+    criteria: [
+      {
+        label: 'Reasoning',
+        levels: [
+          { label: 'Complete', points: 4, descriptor: 'Every step is justified.' },
+          { label: 'Partial', points: 1, descriptor: '' },
+        ],
+      },
+    ],
+    assignmentId: 'p1',
+  });
+  // The saved rubric now shows in the row's picker, attached.
+  expect(await screen.findByLabelText('Rubric for Section 4.3')).toHaveValue('rb2');
+  expect(calls.some((c) => c.command === 'ai.run')).toBe(false);
 });
 
 test('vocabulary (AI): hidden when off; when on, it asks for a typed topic in the selected course', async () => {
