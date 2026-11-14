@@ -41,16 +41,21 @@ pub async fn prepare(ctx: &Ctx, key: &str, input: Value, deadline: Option<Instan
         ctx.app.ai.record_refusal(&actor.household_id, who, spec.key, spec.class, Denial::FeatureOff.outcome()).await?;
         return Err(Denial::FeatureOff.into_core(&gateway::label(&FeatureRef::Spec(spec))));
     }
-    let context = f.context(ctx, input).await?;
+    let mut context = f.context(ctx, input).await?;
     if context.class == hearth_core::ai::DataClass::D3 {
         return Err(CoreError::Internal("AI features never send sensitive notes".into()));
     }
+    if !context.images.is_empty() && !spec.needs.contains(&hearth_core::ai::Cap::Images) {
+        return Err(CoreError::Internal("Only a feature that needs images may send photos".into()));
+    }
+    // The photos go with the call only; the context kept for the answer doesn't hold them.
+    let images = std::mem::take(&mut context.images);
     let call = AiCall {
         requester: Requester::User(actor),
         feature: FeatureRef::Spec(spec),
         class: context.class,
         subjects: context.subjects.clone(),
-        prompt: PromptInput::Template { feature: f.template().into(), input: context.prompt.clone() },
+        prompt: PromptInput::Template { feature: f.template().into(), input: context.prompt.clone(), images },
         // The template decides the output schema, fallback and length.
         output: OutputSpec::Text,
         tools: vec![],

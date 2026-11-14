@@ -5,6 +5,7 @@ import { attachmentUrl, call, type ApiError } from '../../api/call';
 import { useCommand } from '../../api/hooks';
 import type { Student } from '../../api/types';
 import { Button, Card, Dialog, EmptyState, Field, Pill, useToast, type Tone } from '../../components';
+import { AiAction } from '../../components/ai/AiAction';
 import { t } from '../../i18n';
 import type { Course } from '../gradebook/types';
 import { StarButton } from '../portfolio/PortfolioPage';
@@ -17,6 +18,9 @@ interface Comment {
   body: string;
   createdAt: string;
 }
+
+/** Photo types AI can read answers from (HEIC is shown but never sent, S335). */
+const READABLE = ['image/jpeg', 'image/png', 'image/webp'];
 
 const RESULT: Record<string, [string, Tone]> = {
   correct: ['review.correct', 'success'],
@@ -132,6 +136,9 @@ export function ReviewPage() {
   const photos = (files.data ?? []).filter((f) => f.mime.startsWith('image/'));
   const audio = (files.data ?? []).filter((f) => f.mime.startsWith('audio/'));
   const other = (files.data ?? []).filter((f) => !f.mime.startsWith('image/') && !f.mime.startsWith('audio/'));
+  // Problems with no typed answer can be read from the photos of turned-in work (S335).
+  const unread = a.items.some((it) => !sub.answers.find((x) => x.assignmentItemId === it.id)?.value?.trim());
+  const canRead = sub.status === 'submitted' && unread && photos.some((f) => READABLE.includes(f.mime));
   const done = () => {
     void qc.invalidateQueries({
       predicate: (q) => /^(submission|gradebook|grade|assignment)\./.test(String(q.queryKey[0])),
@@ -178,6 +185,9 @@ export function ReviewPage() {
 
       {a.items.length > 0 && (
         <Card title={t('review.answers')}>
+          {canRead && (
+            <AiAction feature="photo_answers" input={{ submissionId: sub.id }} label={t('review.readAnswersAI')} />
+          )}
           <table className="review-answers">
             <thead>
               <tr>

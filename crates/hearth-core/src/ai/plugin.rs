@@ -44,7 +44,7 @@ pub fn parse_input(v: &Value) -> CoreResult<PluginInput> {
             Value::Null => Value::Object(Default::default()),
             i => i.clone(),
         };
-        PromptInput::Template { feature: t.to_string(), input }
+        PromptInput::Template { feature: t.to_string(), input, images: vec![] }
     } else {
         let list = v["messages"].as_array().ok_or_else(|| bad("send prompt_template or messages"))?;
         if list.is_empty() {

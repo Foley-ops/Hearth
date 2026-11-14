@@ -31,6 +31,9 @@ pub fn command_for(target_type: &str, op: &str) -> CoreResult<Option<&'static st
         ("assignments", "generate") => Some("assignment.generateCommit"),
         // Feedback becomes the guardian's comment on the submission, never a grade.
         ("feedback", "create") => Some("comment.add"),
+        // Answers read from photos, recorded on the turned-in work and checked in code; never a
+        // grade (S335, ADR-134).
+        ("answers", "record") => Some("submission.recordAnswers"),
         ("messages", _) => None,
         // A plan or report comments: accepted for the guardian to use; nothing is written.
         ("documents", _) => None,
@@ -652,6 +655,7 @@ mod tests {
             "feedback",
             "messages",
             "documents",
+            "answers",
             "grades",
             "grade",
             "submissions",
@@ -665,6 +669,15 @@ mod tests {
             }
         }
         assert_eq!(command_for("feedback", "create").unwrap(), Some("comment.add"));
+    }
+
+    #[test]
+    fn command_for_maps_answers_record() {
+        assert_eq!(command_for("answers", "record").unwrap(), Some("submission.recordAnswers"));
+        assert!(command_for("answers", "create").is_err());
+        assert!(command_for("answers", "update").is_err());
+        assert!(applyable("answers", "record").is_ok());
+        assert!(applyable("answers", "batch").is_err());
     }
 
     #[test]

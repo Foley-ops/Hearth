@@ -147,6 +147,7 @@ pub static TEST_FEATURES: &[FeatureSpec] = &[
     needs(f("test_json", D1, Small, Adult, 22), &[Cap::JsonSchema]),
     f("test_student", D2, Small, Student, 22),
     f("test_guardian", D2, Small, Guardian, 22),
+    needs(f("test_vision", D1, Vision, Adult, 22), &[Cap::Images]),
 ];
 
 pub fn lookup(key: &str) -> Option<&'static FeatureSpec> {

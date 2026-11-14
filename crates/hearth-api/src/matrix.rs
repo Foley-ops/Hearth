@@ -163,6 +163,8 @@ pub const ROWS: &[Row] = &[
     ("submission.get", r#"{"id":"$ELI_SUBMISSION"}"#, [A, A, A, D]),
     ("submission.return", r#"{"id":"$ELI_SUBMISSION","feedback":"Show work"}"#, [A, A, D, D]),
     ("submission.markFixed", r#"{"id":"$ELI_SUBMISSION","itemIds":[]}"#, [A, A, A, D]),
+    // answers read from photos (an accepted AI draft, S335): guardians only
+    ("submission.recordAnswers", r#"{"submissionId":"$ELI_SUBMISSION","answers":[]}"#, [A, D, D, D]),
     ("attachment.list", r#"{"ownerType":"submission","ownerId":"$ELI_SUBMISSION"}"#, [A, A, A, D]),
     ("attachment.delete", r#"{"id":"missing"}"#, [A, A, A, A]),
     ("attachment.delete", r#"{"id":"$ELI_ATTACHMENT"}"#, [A, A, A, D]),

@@ -46,10 +46,12 @@ pub enum PromptInput {
         messages: Vec<Message>,
     },
     /// The feature's prompt template (`packs/ai/prompts/<feature>.md`) with this input. The
-    /// template also sets the output schema, fallback and length.
+    /// template also sets the output schema, fallback and length. `images` (`Part::Image` only,
+    /// for features that need `Cap::Images`) go in the same user message, before the text.
     Template {
         feature: String,
         input: Value,
+        images: Vec<Part>,
     },
 }
 
@@ -143,12 +145,44 @@ pub fn input_hash(feature_key: &str, prompt_version: Option<&str>, provider_id: 
         "provider": provider_id,
         "model": req.model,
         "system": req.system,
-        "messages": req.messages,
+        "messages": image_free(&req.messages),
         "tools": req.tools,
         "output": req.output,
         "maxTokens": req.max_tokens,
     });
     hex::encode(sha2::Sha256::digest(canonical.to_string().as_bytes()))
+}
+
+/// The input an image counts as in a cost estimate: about 1,600 tokens (a provider-typical upper
+/// bound for one photo), whatever its byte size.
+pub const IMAGE_ESTIMATE_CHARS: usize = 6_400;
+
+/// Messages with each image's bytes replaced by their SHA-256, for everything that reads a request
+/// as text: the pseudonymizer's source, the leak scan, the cache key and the cost estimate. The
+/// model still gets the real bytes; a different photo still gives a different cache key.
+fn image_free(messages: &[Message]) -> Vec<Message> {
+    messages
+        .iter()
+        .map(|m| Message {
+            role: m.role,
+            parts: m
+                .parts
+                .iter()
+                .map(|p| match p {
+                    Part::Image { media_type, data } => Part::Image {
+                        media_type: media_type.clone(),
+                        data: hex::encode(sha2::Sha256::digest(data)).into_bytes(),
+                    },
+                    p => p.clone(),
+                })
+                .collect(),
+        })
+        .collect()
+}
+
+/// How many images a request carries.
+fn images_in(messages: &[Message]) -> usize {
+    messages.iter().flat_map(|m| &m.parts).filter(|p| matches!(p, Part::Image { .. })).count()
 }
 
 fn rec<'a>(
@@ -300,7 +334,7 @@ impl Gateway {
             PromptInput::Messages { system, messages } => {
                 (system.clone(), messages.clone(), call.output.clone(), call.max_tokens, None)
             }
-            PromptInput::Template { feature, input } => {
+            PromptInput::Template { feature, input, images } => {
                 let lib = self.prompts();
                 let t =
                     lib.get(feature).ok_or_else(|| CoreError::invalid("prompt", format!("No prompt for {feature}")))?;
@@ -312,11 +346,22 @@ impl Gateway {
                     Some(schema) => OutputSpec::Json { schema: schema.clone(), fallback: t.fallback.clone() },
                     None => OutputSpec::Text,
                 };
-                (None, vec![Message::user(t.render(input)?)], output, t.max_tokens, Some(t.version_tag()))
+                if !images.is_empty() && !spec.needs.contains(&super::Cap::Images) {
+                    return Err(CoreError::invalid("images", format!("The {feature} prompt doesn't take photos")));
+                }
+                let mut parts = Vec::with_capacity(images.len() + 1);
+                for p in images {
+                    if !matches!(p, Part::Image { .. }) {
+                        return Err(CoreError::invalid("images", "Only images go with a template"));
+                    }
+                    parts.push(p.clone());
+                }
+                parts.push(Part::Text(t.render(input)?));
+                (None, vec![Message { role: Role::User, parts }], output, t.max_tokens, Some(t.version_tag()))
             }
         };
         let (system, messages) = (&system, &messages);
-        let source = serde_json::to_string(&(system, messages, &call.tools)).unwrap_or_default();
+        let source = serde_json::to_string(&(system, image_free(messages), &call.tools)).unwrap_or_default();
         let tz = household::get(&self.pool, &h).await?.tz();
         let roster = Roster::load(&self.pool, &h, time::today(tz)).await?;
         let pseudo = Pseudonymizer::new(&roster, &source);
@@ -623,7 +668,10 @@ impl Gateway {
         if let Some(t) = *self.tamper.read().expect("tamper") {
             t(&mut req);
         }
-        let masked = serde_json::to_string(&req).unwrap_or_default();
+        // What the leak scan reads: the request as text, each image as its hash (V.4: text inside
+        // a photo can't be scanned; D2 photos stay local unless the guardian allows cloud).
+        let masked = serde_json::to_string(&ChatRequest { messages: image_free(&req.messages), ..req.clone() })
+            .unwrap_or_default();
         if c.pseudo.scan(&masked).is_some() {
             ledger::record(&self.pool, &c.record(route), "blocked_pii").await?;
             return Err(CoreError::Unavailable(
@@ -658,8 +706,10 @@ impl Gateway {
                 )));
             }
             (true, true, Some((pi, po))) => {
-                let chars =
-                    serde_json::to_string(&(&req.system, &req.messages, &req.tools)).map(|s| s.len()).unwrap_or(0);
+                let chars = serde_json::to_string(&(&req.system, image_free(&req.messages), &req.tools))
+                    .map(|s| s.len())
+                    .unwrap_or(0)
+                    + images_in(&req.messages) * IMAGE_ESTIMATE_CHARS;
                 let (month_start_utc, resets_on) = ledger::month_start_utc(chrono::Utc::now(), c.tz);
                 let res = ledger::Reservation {
                     provider_id: route.provider.id.clone(),
@@ -1201,7 +1251,7 @@ pub(crate) mod tests {
 
     fn template_call(g: &G, input: Value) -> AiCall {
         let mut c = call(g, "test_json", "");
-        c.prompt = PromptInput::Template { feature: "test_json".into(), input };
+        c.prompt = PromptInput::Template { feature: "test_json".into(), input, images: vec![] };
         c
     }
 
@@ -1441,5 +1491,161 @@ pub(crate) mod tests {
         save_setting(&g.pool, &g.actor, "test_echo", &FeatureSetting::default()).await.unwrap();
         let e = g.gw.call(call(&g, "test_echo", "x"), None).await.unwrap_err();
         assert!(matches!(e, CoreError::Unavailable(ref s) if s.contains("turned off")), "{e:?}");
+    }
+
+    // ---- S335: images with templates
+
+    const PNG: &[u8] = include_bytes!("../../../../fixtures/uploads/tiny.png");
+
+    fn png(bytes: &[u8]) -> Part {
+        Part::Image { media_type: "image/png".into(), data: bytes.to_vec() }
+    }
+
+    /// A code-built template for `test_vision` (D1, vision tier, needs images).
+    fn vision_library() -> PromptLibrary {
+        let mut lib = PromptLibrary::default();
+        lib.insert(crate::ai::prompts::Template {
+            feature: "test_vision".into(),
+            version: 1,
+            tier: crate::ai::Tier::Vision,
+            data_class: DataClass::D1,
+            input_schema: json!({ "type": "object", "additionalProperties": false, "required": ["what"],
+                                  "properties": { "what": { "type": "string" } } }),
+            output_schema: None,
+            fallback: Fallback::Fail,
+            max_tokens: 64,
+            plugins: false,
+            body: "Read {{what}} in the photo above.".into(),
+        });
+        lib.insert(crate::ai::prompts::Template {
+            feature: "test_echo".into(),
+            version: 1,
+            tier: crate::ai::Tier::Small,
+            data_class: DataClass::D1,
+            input_schema: json!({ "type": "object", "additionalProperties": false, "required": ["what"],
+                                  "properties": { "what": { "type": "string" } } }),
+            output_schema: None,
+            fallback: Fallback::Fail,
+            max_tokens: 64,
+            plugins: false,
+            body: "Echo {{what}}.".into(),
+        });
+        lib
+    }
+
+    fn vision_call(g: &G, feature: &str, images: Vec<Part>) -> AiCall {
+        let mut c = call(g, feature, "");
+        c.prompt = PromptInput::Template { feature: feature.into(), input: json!({ "what": "the answer" }), images };
+        c
+    }
+
+    /// A vision model (`url`), `test_vision` and `test_echo` on (cloud allowed up to D1), the code
+    /// templates, and a mock answering "7/12".
+    async fn vision_setup(url: &str, caps: Caps) -> (G, String, String, Arc<MockProvider>) {
+        let g = setup().await;
+        let (p, m) = model(&g, url, "vision-m", Some(caps)).await;
+        let locality = if url.starts_with("https://") { Locality::Cloud } else { Locality::Local };
+        let mock = Arc::new(
+            MockProvider::new("v", locality)
+                .on("test_vision@1", [MockReply::Text("7/12".into())])
+                .on("test_echo@1", [MockReply::Text("7/12".into())]),
+        );
+        g.gw.set_factory(Arc::new(MockFactory::one(&p, mock.clone())));
+        g.gw.set_prompts(vision_library());
+        turn_on(&g, "test_vision", Some(DataClass::D1), None).await;
+        turn_on(&g, "test_echo", Some(DataClass::D1), None).await;
+        (g, p, m, mock)
+    }
+
+    #[tokio::test]
+    async fn template_images_reach_the_model_before_the_text() {
+        let (g, _, _, mock) = vision_setup("http://localhost:1/v1", caps_all()).await;
+        let jpeg = Part::Image { media_type: "image/jpeg".into(), data: vec![0xFF, 0xD8, 0xFF, 0xE0, 1, 2, 3] };
+        let r = g.gw.call(vision_call(&g, "test_vision", vec![png(PNG), jpeg.clone()]), None).await.unwrap();
+        assert_eq!(r.output, json!("7/12"));
+        assert_eq!(r.provenance.prompt_version.as_deref(), Some("test_vision@1"));
+        let sent = &mock.requests()[0];
+        assert_eq!(sent.messages.len(), 1);
+        assert_eq!(
+            sent.messages[0].parts,
+            vec![png(PNG), jpeg, Part::Text("Read the answer in the photo above.".into())],
+            "the real bytes, in order, then the rendered text"
+        );
+    }
+
+    #[tokio::test]
+    async fn template_images_need_an_images_feature() {
+        let (g, _, _, mock) = vision_setup("http://localhost:1/v1", caps_all()).await;
+        let e = g.gw.call(vision_call(&g, "test_echo", vec![png(PNG)]), None).await.unwrap_err();
+        assert!(matches!(&e, CoreError::Invalid { field, .. } if field == "images"), "{e:?}");
+        let text = Part::Text("not an image".into());
+        let e = g.gw.call(vision_call(&g, "test_vision", vec![text]), None).await.unwrap_err();
+        assert!(matches!(&e, CoreError::Invalid { field, .. } if field == "images"), "{e:?}");
+        assert!(mock.requests().is_empty(), "nothing was sent");
+    }
+
+    #[test]
+    fn images_are_hashed_not_serialized() {
+        let big: Vec<u8> = (0..1_000_000u32).map(|i| (i % 251) as u8).collect();
+        let mut other = big.clone();
+        other[500_000] ^= 1;
+        let req = |bytes: &[u8]| ChatRequest {
+            meta: RequestMeta { prompt_key: "k".into(), feature_key: "f".into() },
+            model: "m".into(),
+            system: None,
+            messages: vec![Message { role: Role::User, parts: vec![png(bytes), Part::Text("Read it".into())] }],
+            tools: vec![],
+            output: OutputFormat::Text,
+            max_tokens: 10,
+            timeout: Duration::from_secs(1),
+        };
+        let a = input_hash("f", Some("f@1"), "p", &req(&big));
+        assert_eq!(a, input_hash("f", Some("f@1"), "p", &req(&big)), "the same photo, the same hash");
+        assert_ne!(a, input_hash("f", Some("f@1"), "p", &req(&other)), "one byte changed, another hash");
+        let scanned = serde_json::to_string(&image_free(&req(&big).messages)).unwrap();
+        assert!(scanned.len() < 10_000, "the scan reads text, not a megabyte of numbers: {}", scanned.len());
+        assert!(scanned.contains("Read it"));
+        assert_eq!(images_in(&req(&big).messages), 1);
+    }
+
+    /// A 4 MB photo is estimated as one image, not as millions of characters: within a budget that
+    /// holds the per-image estimate it is sent; below that estimate it is denied.
+    #[tokio::test]
+    async fn image_cost_is_estimated_per_image() {
+        let photo: Vec<u8> = vec![7; 4 * 1024 * 1024];
+        // 300¢ in / 1500¢ out per Mtok: (≈6,500 chars / 4) × 300 + 64 × 1500 ≈ 0.6¢ at most.
+        let (g, p, m, mock) = vision_setup("https://api.example.com/v1", caps_all()).await;
+        sqlx::query("UPDATE ai_model SET price_in_cents_per_mtok=300, price_out_cents_per_mtok=1500 WHERE id=?")
+            .bind(&m)
+            .execute(&g.pool)
+            .await
+            .unwrap();
+        sqlx::query("UPDATE ai_provider SET monthly_budget_cents=1 WHERE id=?")
+            .bind(&p)
+            .execute(&g.pool)
+            .await
+            .unwrap();
+        let r = g.gw.call(vision_call(&g, "test_vision", vec![png(&photo)]), None).await.unwrap();
+        assert_eq!(r.output, json!("7/12"));
+        assert_eq!(mock.requests().len(), 1);
+
+        // Three photos are more than a cent's estimate.
+        let e =
+            g.gw.call(vision_call(&g, "test_vision", vec![png(&photo), png(&photo), png(&photo)]), None)
+                .await
+                .unwrap_err();
+        assert!(matches!(e, CoreError::Unavailable(_)), "{e:?}");
+        assert_eq!(mock.requests().len(), 1, "nothing more was sent");
+        assert_eq!(outcomes(&g.pool).await, ["ok", "denied_budget"]);
+    }
+
+    #[tokio::test]
+    async fn missing_images_cap_is_refused() {
+        let text_only = Caps { images: false, ..caps_all() };
+        let (g, _, _, mock) = vision_setup("http://localhost:1/v1", text_only).await;
+        let e = g.gw.call(vision_call(&g, "test_vision", vec![png(PNG)]), None).await.unwrap_err();
+        assert!(matches!(e, CoreError::Unavailable(_)), "{e:?}");
+        assert!(mock.requests().is_empty());
+        assert_eq!(outcomes(&g.pool).await, ["denied_missing_caps"]);
     }
 }

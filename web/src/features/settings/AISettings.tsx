@@ -63,6 +63,8 @@ interface Feature {
   class: DataClass;
   tier: Tier;
   audience: string;
+  /** What a model must be able to do ('images': photos are sent, S335). */
+  needs?: string[];
   available: boolean;
   setting: Setting;
 }
@@ -492,7 +494,7 @@ function FeaturesTab({ o }: { o: AiOverview }) {
   const models = o.providers.flatMap((p) => p.models.map((m) => ({ ...m, provider: p })));
   const save = (key: string, s: Setting) =>
     set.mutate({ key, ...s }, { onError: (e) => toast.show((e as ApiError).message, { tone: 'error' }) });
-  const row = (key: string, name: string, cls: DataClass, available: boolean, s: Setting) => (
+  const row = (key: string, name: string, cls: DataClass, available: boolean, s: Setting, photos = false) => (
     <tr key={key}>
       <th scope="row">
         {name}
@@ -525,6 +527,7 @@ function FeaturesTab({ o }: { o: AiOverview }) {
       </td>
       <td>
         <p className="small">{t(`aiSettings.class_${cls}`)}</p>
+        {photos && <p className="small">{t('ai.photosAsTaken')}</p>}
         <SelectField
           label={t('aiSettings.cloudFor', { name })}
           value={s.allowCloud ?? ''}
@@ -557,7 +560,18 @@ function FeaturesTab({ o }: { o: AiOverview }) {
                 <th scope="col">{t('aiSettings.colData')}</th>
               </tr>
             </thead>
-            <tbody>{o.features.map((f) => row(f.key, f.label, f.class, f.available, f.setting))}</tbody>
+            <tbody>
+              {o.features.map((f) =>
+                row(
+                  f.key,
+                  f.label,
+                  f.class,
+                  f.available,
+                  f.setting,
+                  f.class === 'D2' && (f.needs ?? []).includes('images'),
+                ),
+              )}
+            </tbody>
           </table>
         </div>
       </Card>

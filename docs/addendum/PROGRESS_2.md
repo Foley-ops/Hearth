@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, answer IDEA.md questions 1–10 and IDEA_ADDENDUM.md questions 11–15.
 
-**Current step:** S334
+**Current step:** S335
 
 ## Starting point (S233)
 
@@ -306,7 +306,7 @@ New deferrals this plan will need (logged when their steps run): the maintainers
 - [x] S331 · Leveled text, scaffolds, decodable text — 77f31af
 - [x] S332 · Vocabulary and flashcards — b551727
 - [x] S333 · Interest-based word problems and printable worksheets — c50de13
-- [ ] S334 · Writing feedback with suggested score
+- [x] S334 · Writing feedback with suggested score — 132177a
 - [ ] S335 · Photo answer reading
 - [ ] S336 · Handwriting transcription
 - [ ] S337 · Misconception finder
@@ -591,3 +591,8 @@ A review workflow checked Phase 23 (the MCP server, S303–S314). There was one 
 - S328: The drafts inbox doesn't show a spaced review quiz's `meta.sections` and `meta.spacing` (which sections are in it and the interval that made each due), so the guardian sees only the quiz's title and the answer sheet. A line such as "Reviews 1.1 (7 days after done), 1.2 (2 days)" on the draft would make the schedule visible.
 - S328: Nothing records that a section's review was given, so the same sections stay due for the whole 7-day window. Asking again the same week is the same prompt; while the quiz is pending it is a cache hit returning it, but after it is accepted the cache hit stores the same quiz again as new drafts (as with S327's practice sets). Recording the review (or counting accepted runs in `round`) would move the schedule on.
 - S328: The quiz is due on the next school day after the day it was drafted; if the guardian accepts it later, the due date can already be past (materials C16 keeps it editable and never re-dates it silently).
+- S334 (review): The writing feedback input schema caps a rubric level's points at 1,000,000, but `rubric.save` sets no upper limit, so a rubric with a larger level fails the gateway's input check (an `invalid_input` refusal, not a draft). Capping points in `rubric.save` to match would keep the two consistent.
+- S334 (review): A connected-app (MCP) feedback draft with a suggested score but no points possible shows no score line in the drafts inbox; only the writing feedback path always has a total from the rubric.
+- S334 (review): The quote check's `norm` does not apply Unicode NFC normalization (`hearth-api` has no `unicode-normalization` dependency), so a quote whose accents are composed differently from the work (rare in browser-typed text) gets a false `quote_not_in_work` warning.
+- S335 (review): The review page's "Read answers from photos (AI)" sends only `{submissionId}`, and a submission with more than 6 readable photos is refused ("Pick at most 6 photos"), but the page has no way to pick photos (`attachmentIds`), so such work can't be read at all. A photo picker on the answers card (or reading the first 6 and warning) would close the gap.
+- S335 (review): `submission.recordAnswers` gives the result to attempt 1 when it is still `unchecked`. For work that was returned and turned in again with the problem still blank, attempt 1 belongs to the first turn-in, so the paper answer from the second turn-in is counted as the first try. Updating the latest unchecked attempt of the current turn-in would be more exact.

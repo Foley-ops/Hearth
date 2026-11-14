@@ -768,3 +768,49 @@ test('inbox: writing feedback shows its comment, the suggested score for the gua
   expect(within(card).getByText('The storm came at night').tagName).toBe('Q');
   expect(await axeViolations(container)).toEqual([]);
 });
+
+test('inbox: answers read from photos show what is recorded and what to check by hand (S335)', async () => {
+  const calls = signedInGuardian({
+    'draft.list': [
+      draft({
+        id: 'p1',
+        featureKey: 'photo_answers',
+        promptVersion: 'photo_answers@1',
+        targetType: 'answers',
+        targetId: 'sub1',
+        payload: {
+          op: 'record',
+          data: { submissionId: 'sub1', answers: [{ itemId: 'i1', value: '1/2' }] },
+          meta: {
+            summary: 'Read 1 of 3 answers on Practice 4.3; check 2 by hand',
+            read: [{ label: '4.3.1', value: '1/2', confidence: 0.95, photo: 1 }],
+            unsure: [
+              { label: '4.3.2', readAs: '7/12', confidence: 0.55, photo: 2 },
+              { label: '4.3.3', readAs: null, confidence: null, photo: null },
+            ],
+            warnings: ['photo_skipped'],
+          },
+        },
+      }),
+    ],
+    'draft.accept': { ok: true },
+  });
+  const { container } = renderAt(<DraftsInbox names={names} />);
+  const list = await screen.findByRole('list', { name: 'Drafts inbox' });
+  const card = within(list).getByRole('article');
+  expect(within(card).getByText('Read 1 of 3 answers on Practice 4.3; check 2 by hand')).toBeInTheDocument();
+  expect(within(card).queryByText(/submissionId/)).toBeNull();
+  expect(within(card).getByText('A photo was skipped')).toBeInTheDocument();
+  const rows = within(within(card).getByRole('table', { name: 'Answers read from photos' })).getAllByRole('row');
+  expect(rows.map((r) => r.textContent)).toEqual([
+    'ProblemRead asSure?',
+    '4.3.11/2Yes',
+    '4.3.27/12Check by hand',
+    '4.3.3—Check by hand',
+  ]);
+  // The model's confidence is never shown.
+  expect(within(card).queryByText(/0\.55|55/)).toBeNull();
+  expect(await axeViolations(container)).toEqual([]);
+  fireEvent.click(within(card).getByRole('button', { name: /^Accept/ }));
+  await waitFor(() => expect(calls).toContainEqual({ command: 'draft.accept', payload: { id: 'p1' } }));
+});

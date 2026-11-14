@@ -42,6 +42,7 @@ use std::collections::BTreeMap;
 
 use async_trait::async_trait;
 use hearth_core::ai::features::{Audience, FeatureSpec};
+use hearth_core::ai::types::Part;
 use hearth_core::ai::{Cap, DataClass, Tier};
 use hearth_core::auth::Actor;
 use hearth_core::{CoreError, CoreResult};
@@ -55,10 +56,12 @@ pub mod chapter_prompts;
 pub mod common;
 pub mod evidence;
 pub mod flag_explainer;
+pub mod images;
 pub mod mastery_review;
 pub mod materials;
 pub mod outing_plan;
 pub mod overnight;
+pub mod photo_answers;
 pub mod plan;
 pub mod practice_set;
 pub mod project_plan;
@@ -163,11 +166,19 @@ pub struct Context {
     /// `keep.evidence` (an array) adds numbers the answer may cite; `keep.documentExtra` (an
     /// object) adds fields to the plain-text fallback document.
     pub keep: Value,
+    /// Photos sent with the prompt, before its text (`Part::Image`, checked by [`images`]); only
+    /// for features that need `Cap::Images`. Sent once: the context kept for `drafts()` drops them.
+    pub images: Vec<Part>,
 }
 
 impl Context {
     pub fn new(prompt: Value, class: DataClass, subjects: Vec<String>, refs: Refs) -> Context {
-        Context { prompt, class, subjects, refs, keep: Value::Null }
+        Context { prompt, class, subjects, refs, keep: Value::Null, images: vec![] }
+    }
+
+    pub fn with_images(mut self, images: Vec<Part>) -> Context {
+        self.images = images;
+        self
     }
 
     pub fn with_keep(mut self, keep: Value) -> Context {
@@ -269,6 +280,7 @@ pub static CATALOG: &[&'static dyn AiFeature] = &[
     &word_problems::WordProblems,             // S333
     &worksheet::Worksheet,                    // S333
     &writing_feedback::WritingFeedback,       // S334
+    &photo_answers::PhotoAnswers,             // S335
 ];
 
 #[cfg(test)]

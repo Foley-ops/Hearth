@@ -225,3 +225,65 @@ test('writing feedback (AI): with no saved rubric, it says to save one', async (
   expect(await screen.findByText('Save a rubric to get AI feedback.')).toBeInTheDocument();
   expect(screen.queryByRole('button', { name: 'Suggest feedback (AI)' })).toBeNull();
 });
+
+const photoWork = { ...detail, textBody: null, answers: [detail.answers[0]] };
+const pagePhoto = { id: 'f1', mime: 'image/jpeg', originalName: 'page.jpg' };
+const readOn = {
+  'ai.features': { features: [{ key: 'photo_answers', label: 'Photo answers' }], inbox: true },
+  'ai.run': { runId: 'run2' },
+  'ai.run.poll': {
+    seq: 1,
+    done: true,
+    result: { draftIds: ['d2'], summary: 'Read 1 of 1 answers on Section 4.3', status: 'pending' },
+    error: null,
+  },
+};
+
+test('read answers from photos (AI): hidden when off, without readable photos, when all typed or not waiting', async () => {
+  const cases: [string, Record<string, unknown>][] = [
+    [
+      'off',
+      { 'ai.features': { features: [], inbox: true }, 'submission.get': photoWork, 'attachment.list': [pagePhoto] },
+    ],
+    ['no photos', { ...readOn, 'submission.get': photoWork, 'attachment.list': [] }],
+    [
+      'only HEIC',
+      {
+        ...readOn,
+        'submission.get': photoWork,
+        'attachment.list': [{ id: 'f9', mime: 'image/heic', originalName: 'page.heic' }],
+      },
+    ],
+    ['every problem typed', { ...readOn, 'submission.get': detail, 'attachment.list': [pagePhoto] }],
+    ['graded', { ...readOn, 'submission.get': { ...photoWork, status: 'graded' }, 'attachment.list': [pagePhoto] }],
+  ];
+  for (const [why, mocks] of cases) {
+    signedInGuardian({ ...reviewMocks, ...mocks });
+    const view = renderRoutes(routes, '/review/sub1');
+    expect(await screen.findByRole('heading', { name: 'Section 4.3' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Read answers from photos (AI)' }), why).toBeNull();
+    view.unmount();
+  }
+});
+
+test('read answers from photos (AI): asks for this submission; the answers table is unchanged', async () => {
+  const calls = signedInGuardian({
+    ...reviewMocks,
+    ...readOn,
+    'submission.get': photoWork,
+    'attachment.list': [pagePhoto],
+  });
+  const { container } = renderRoutes(routes, '/review/sub1');
+  fireEvent.click(await screen.findByRole('button', { name: 'Read answers from photos (AI)' }));
+  await waitFor(() =>
+    expect(calls).toContainEqual({
+      command: 'ai.run',
+      payload: { feature: 'photo_answers', input: { submissionId: 'sub1' } },
+    }),
+  );
+  expect(await screen.findByText(/Draft ready: Read 1 of 1 answers on Section 4\.3/)).toBeInTheDocument();
+  const rows = within(screen.getByRole('table')).getAllByRole('row');
+  expect(within(rows[2]).getByText('—')).toBeInTheDocument();
+  expect(calls.some((c) => c.command === 'submission.recordAnswers' || c.command === 'grade.set')).toBe(false);
+  expect(await axeViolations(container)).toEqual([]);
+});

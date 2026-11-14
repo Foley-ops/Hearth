@@ -735,7 +735,8 @@
     "returned": "Returned for revision.",
     "feedbackAI": "Suggest feedback (AI)",
     "needRubric": "Save a rubric to get AI feedback.",
-    "rubric": "Rubric"
+    "rubric": "Rubric",
+    "readAnswersAI": "Read answers from photos (AI)"
   },
   "kiosk": {
     "title": "Leaving the student window",
@@ -1675,7 +1676,8 @@
       "check_decodable": "Check it decodes",
       "off_interest": "Check interests",
       "quote_not_in_work": "Check quotes",
-      "score_in_comment": "Check for scores"
+      "score_in_comment": "Check for scores",
+      "photo_skipped": "A photo was skipped"
     },
     "charts": "Charts",
     "changes": "Schedule changes: {n}",
@@ -1695,7 +1697,12 @@
     "workedExample": "Worked example",
     "solution": "Solution: {text}",
     "suggestedScore": "Suggested score: {score} of {max}. You set the grade.",
-    "criteria": "Rubric lines ({n})"
+    "criteria": "Rubric lines ({n})",
+    "answersRead": "Answers read from photos",
+    "readAs": "Read as",
+    "sure": "Sure?",
+    "readClearly": "Yes",
+    "checkByHand": "Check by hand"
   },
   "aiLog": {
     "title": "AI log",
@@ -1754,6 +1761,7 @@
     "stop": "Stop",
     "ready": "Draft ready: {summary}. Nothing changes until you accept it.",
     "openInbox": "Open the drafts inbox",
-    "sentToGuardian": "Sent to the guardian's drafts inbox."
+    "sentToGuardian": "Sent to the guardian's drafts inbox.",
+    "photosAsTaken": "Photos are sent as they are: a name written on the page is not hidden."
   }
 }

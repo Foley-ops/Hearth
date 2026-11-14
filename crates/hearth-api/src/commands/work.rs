@@ -72,6 +72,30 @@ async fn return_(ctx: Ctx, v: Value) -> CoreResult<Value> {
 }
 
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct RecordedAnswer {
+    item_id: String,
+    value: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct RecordReq {
+    submission_id: String,
+    answers: Vec<RecordedAnswer>,
+}
+
+/// Answers the student wrote on paper, recorded on turned-in work (an accepted photo-answers
+/// draft, S335). Guardian only; never overwrites an answer; never sets a grade.
+async fn record_answers(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let actor = ctx.actor()?.clone();
+    let r: RecordReq = parse(v)?;
+    let answers: Vec<submissions::AnswerInput> =
+        r.answers.into_iter().map(|a| submissions::AnswerInput { item_id: a.item_id, value: Some(a.value) }).collect();
+    ok(submissions::record_answers(ctx.pool(), &actor, &r.submission_id, &answers).await?)
+}
+
+#[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 struct FixedReq {
     id: String,
@@ -213,6 +237,7 @@ pub fn register(r: &mut Registry) {
     r.add("submission.get", MinRole::Member, get);
     r.add("submission.return", MinRole::Adult, return_);
     r.add("submission.markFixed", MinRole::Member, mark_fixed);
+    r.add("submission.recordAnswers", MinRole::Guardian, record_answers);
     r.add("attachment.list", MinRole::Member, attachment_list);
     r.add("attachment.delete", MinRole::Member, attachment_delete);
     r.add("attachment.upload", MinRole::Member, attachment_upload);

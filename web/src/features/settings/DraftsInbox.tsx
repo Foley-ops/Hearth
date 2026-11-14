@@ -189,13 +189,13 @@ function preview(d: DraftView) {
 }
 
 /** One line about what a draft would do: its title, subject or caption, or its fields. A body
- * shows under "Show text" instead. */
+ * shows under "Show text" instead; a draft with none of these shows its `meta.summary` (S335). */
 function summary(d: DraftView): string {
   const data = d.payload?.data ?? {};
   const keys = preview(d) ? ['title', 'subject', 'caption', 'name'] : ['title', 'subject', 'caption', 'name', 'body'];
   const pick = keys.map((k) => data[k]).find((v) => typeof v === 'string');
   if (typeof pick === 'string') return pick;
-  return preview(d) ? '' : Object.keys(data).slice(0, 4).join(', ');
+  return preview(d) || text(metaOf(d).summary) ? '' : Object.keys(data).slice(0, 4).join(', ');
 }
 
 /** Drafts of one group (one AI answer) together, in part order; otherwise newest first. */
@@ -268,6 +268,56 @@ function FeedbackDetails({ d }: { d: DraftView }) {
         </details>
       )}
     </>
+  );
+}
+
+/** One problem of an answers draft (`meta.read` / `meta.unsure`, S335). */
+interface ReadLine {
+  label?: unknown;
+  value?: unknown;
+  readAs?: unknown;
+}
+
+/** What AI read from the photos of turned-in work (S335): the clear answers accepting records, and
+ * the ones left for the guardian to check by hand. The model's confidence is never shown. */
+function AnswersDetails({ d }: { d: DraftView }) {
+  const m = d.payload?.meta ?? {};
+  const read = Array.isArray(m.read) ? (m.read as ReadLine[]) : [];
+  const unsure = Array.isArray(m.unsure) ? (m.unsure as ReadLine[]) : [];
+  if (read.length + unsure.length === 0) return null;
+  return (
+    <div className="table-scroll">
+      <table className="data-table">
+        <caption className="visually-hidden">{t('drafts.answersRead')}</caption>
+        <thead>
+          <tr>
+            <th scope="col">{t('student.problem')}</th>
+            <th scope="col">{t('drafts.readAs')}</th>
+            <th scope="col">{t('drafts.sure')}</th>
+          </tr>
+        </thead>
+        <tbody>
+          {read.map((r, n) => (
+            <tr key={`read-${n}`}>
+              <th scope="row">{text(r.label)}</th>
+              <td>{text(r.value)}</td>
+              <td>
+                <Pill tone="success">{t('drafts.readClearly')}</Pill>
+              </td>
+            </tr>
+          ))}
+          {unsure.map((u, n) => (
+            <tr key={`unsure-${n}`}>
+              <th scope="row">{text(u.label)}</th>
+              <td>{text(u.readAs) ?? '—'}</td>
+              <td>
+                <Pill tone="warn">{t('drafts.checkByHand')}</Pill>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   );
 }
 
@@ -467,6 +517,7 @@ export function DraftsInbox({ names }: { names?: Names }) {
                   )}
                   {pv && <DraftText pv={pv} />}
                   {d.targetType === 'feedback' && <FeedbackDetails d={d} />}
+                  {d.targetType === 'answers' && <AnswersDetails d={d} />}
                   <p className="small muted">{meta(d)}</p>
                   <div className="row wrap">
                     <Button

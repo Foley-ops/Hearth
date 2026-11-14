@@ -493,7 +493,13 @@ fn context_builders_never_read_forbidden_sources() {
                 continue;
             }
             for t in forbidden {
-                assert!(!l.contains(t), "{name} uses {t}: {l}");
+                // A module path (`answers::`) is matched only where a name starts: it is the
+                // answer-key module, not the `photo_answers::` feature (S335). Every other token
+                // is matched anywhere.
+                let hit = l.match_indices(t).any(|(i, _)| {
+                    !t.ends_with("::") || !l[..i].chars().next_back().is_some_and(|c| c.is_alphanumeric() || c == '_')
+                });
+                assert!(!hit, "{name} uses {t}: {l}");
             }
         }
         checked += 1;

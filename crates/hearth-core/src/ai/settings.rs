@@ -52,6 +52,8 @@ pub struct FeatureRow {
     pub tier: Tier,
     /// guardian, adult, student
     pub audience: &'static str,
+    /// What a model must be able to do (`images`: the feature sends photos as they are, S335).
+    pub needs: Vec<super::Cap>,
     pub available: bool,
     pub setting: FeatureSetting,
 }
@@ -176,6 +178,7 @@ pub async fn overview(
             class: s.class,
             tier: s.tier,
             audience: audience(s),
+            needs: s.needs.to_vec(),
             available: available(&lib, s.key),
             setting: policy::load_setting(pool, h, s.key).await?,
         });

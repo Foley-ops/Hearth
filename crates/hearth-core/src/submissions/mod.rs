@@ -186,27 +186,37 @@ async fn textbook_of(pool: &Pool, a: &Assignment) -> CoreResult<Option<String>> 
     Ok(sqlx::query_scalar("SELECT textbook_id FROM structure_node WHERE id=?").bind(node).fetch_optional(pool).await?)
 }
 
+/// One final answer against the guardian's key: `correct`, `incorrect`, or `unchecked` (no
+/// answer, or no key for the problem). Shared by auto-check and answers recorded from photos.
+async fn check_value(
+    pool: &Pool,
+    tb: Option<&str>,
+    item: &assignments::Item,
+    value: Option<&str>,
+) -> CoreResult<&'static str> {
+    let key = match tb {
+        Some(t) => keys::lookup(pool, t, &item.label).await?,
+        None => None,
+    };
+    Ok(match (value, key) {
+        (Some(v), Some(k)) if !v.is_empty() => {
+            if normalize::matches(v, &k.answer, k.require_lowest_terms) {
+                "correct"
+            } else {
+                "incorrect"
+            }
+        }
+        _ => "unchecked",
+    })
+}
+
 /// Auto-check final answers. Returns (correct, needing review).
 pub async fn auto_check(pool: &Pool, d: &Detail) -> CoreResult<(usize, usize)> {
     let tb = textbook_of(pool, &d.assignment).await?;
     let (mut correct, mut review) = (0, 0);
     for item in &d.assignment.items {
         let answer = d.answers.iter().find(|a| a.assignment_item_id == item.id);
-        let key = match &tb {
-            Some(t) => keys::lookup(pool, t, &item.label).await?,
-            None => None,
-        };
-        let result = match (answer.and_then(|a| a.value.as_deref()), key) {
-            (Some(v), Some(k)) if !v.is_empty() => {
-                if normalize::matches(v, &k.answer, k.require_lowest_terms) {
-                    "correct"
-                } else {
-                    "incorrect"
-                }
-            }
-            (Some(v), None) if !v.is_empty() => "unchecked",
-            _ => "unchecked",
-        };
+        let result = check_value(pool, tb.as_deref(), item, answer.and_then(|a| a.value.as_deref())).await?;
         if result == "correct" {
             correct += 1;
         } else {
@@ -289,6 +299,118 @@ pub async fn submit(pool: &Pool, actor: &Actor, id: &str) -> CoreResult<Detail> 
             .await?;
         }
     }
+    get(pool, actor, id).await
+}
+
+/// The longest final answer that can be recorded on turned-in work.
+pub const RECORDED_MAX: usize = 40;
+
+/// Record final answers on turned-in work that has none for those problems: the answers the
+/// student wrote on paper, read from photos by AI and accepted by the guardian
+/// (`submission.recordAnswers`, S335). Guardian only. Never overwrites an answer, never sets a
+/// grade. For auto-checked work each answer is checked against the key, and the paper answer
+/// counts as the first try (attempt 1 written at turn-in is updated, not a new attempt).
+pub async fn record_answers(pool: &Pool, actor: &Actor, id: &str, answers: &[AnswerInput]) -> CoreResult<Detail> {
+    actor.require_guardian()?;
+    let d = get(pool, actor, id).await?;
+    if d.submission.status != "submitted" {
+        return Err(CoreError::Conflict("This work isn't waiting for grading".into()));
+    }
+    if answers.is_empty() {
+        return Err(CoreError::invalid("answers", "There are no answers to record"));
+    }
+    // Everything is checked before anything is written.
+    let mut rows: Vec<(&assignments::Item, String)> = Vec::with_capacity(answers.len());
+    for (i, a) in answers.iter().enumerate() {
+        let field = format!("answers[{i}]");
+        let item =
+            d.assignment.items.iter().find(|it| it.id == a.item_id).ok_or_else(|| {
+                CoreError::invalid(format!("{field}.itemId"), "That problem isn't in this assignment")
+            })?;
+        if rows.iter().any(|(it, _)| it.id == item.id) {
+            return Err(CoreError::invalid(format!("{field}.itemId"), "That problem is listed twice"));
+        }
+        let value = a.value.as_deref().unwrap_or_default().trim().to_string();
+        if value.is_empty() || value.chars().count() > RECORDED_MAX {
+            return Err(CoreError::invalid(
+                format!("{field}.value"),
+                format!("An answer is 1 to {RECORDED_MAX} characters"),
+            ));
+        }
+        let current = d.answers.iter().find(|x| x.assignment_item_id == item.id);
+        if current.and_then(|x| x.value.as_deref()).is_some_and(|v| !v.trim().is_empty()) {
+            return Err(CoreError::Conflict(format!("Problem {} already has an answer", item.label)));
+        }
+        rows.push((item, value));
+    }
+    // Checked against the key only when the work is auto-checked, as turning it in does.
+    let auto = d.assignment.row.grading_mode == "auto";
+    let tb = if auto { textbook_of(pool, &d.assignment).await? } else { None };
+    let mut results = Vec::with_capacity(rows.len());
+    for (item, value) in &rows {
+        results.push(if auto { check_value(pool, tb.as_deref(), item, Some(value)).await? } else { "unchecked" });
+    }
+    let mut tx = pool.begin().await?;
+    for ((item, value), result) in rows.iter().zip(results) {
+        match d.answers.iter().find(|x| x.assignment_item_id == item.id) {
+            Some(x) => {
+                // Guarded again at the write: an answer that arrived meanwhile is never replaced.
+                let n = sqlx::query(
+                    "UPDATE submission_answer SET value=?, auto_result=? WHERE id=? AND TRIM(COALESCE(value,''))=''",
+                )
+                .bind(value)
+                .bind(if auto { result } else { x.auto_result.as_str() })
+                .bind(&x.id)
+                .execute(&mut *tx)
+                .await?
+                .rows_affected();
+                if n == 0 {
+                    return Err(CoreError::Conflict(format!("Problem {} already has an answer", item.label)));
+                }
+            }
+            None => {
+                sqlx::query(
+                    "INSERT INTO submission_answer (id,submission_id,assignment_item_id,value,auto_result) VALUES (?,?,?,?,?)",
+                )
+                .bind(new_id())
+                .bind(id)
+                .bind(&item.id)
+                .bind(value)
+                .bind(result)
+                .execute(&mut *tx)
+                .await?;
+            }
+        }
+        if !auto {
+            continue;
+        }
+        // The answer on paper was the first try: attempt 1 (unchecked at turn-in) gets its result,
+        // keeping when it was made.
+        let updated = sqlx::query(
+            "UPDATE item_attempt SET result=? WHERE assignment_item_id=? AND student_id=? AND attempt_no=1 AND result='unchecked'",
+        )
+        .bind(result)
+        .bind(&item.id)
+        .bind(&d.assignment.row.student_id)
+        .execute(&mut *tx)
+        .await?
+        .rows_affected();
+        if updated == 0 {
+            sqlx::query(
+                "INSERT INTO item_attempt (id, assignment_item_id, student_id, attempt_no, result, assisted, at)
+                 SELECT ?1, ?2, ?3, COALESCE(MAX(attempt_no), 0) + 1, ?4, 0, ?5 FROM item_attempt WHERE assignment_item_id=?2 AND student_id=?3",
+            )
+            .bind(new_id())
+            .bind(&item.id)
+            .bind(&d.assignment.row.student_id)
+            .bind(result)
+            .bind(now_iso())
+            .execute(&mut *tx)
+            .await?;
+        }
+    }
+    tx.commit().await?;
+    audit::record(pool, Some(actor), "submission.recordAnswers", id, json!({ "items": rows.len() })).await?;
     get(pool, actor, id).await
 }
 
@@ -491,6 +613,142 @@ pub(crate) mod tests {
         assert_eq!(done.submission.status, "graded");
         assert_eq!(grades::get(&pool, &fx.assignment.row.id).await.unwrap().unwrap().score, Some(3.0));
         assert_eq!(sanitize_html("<b>ok</b><script>alert(1)</script>"), "<b>ok</b>");
+    }
+
+    /// Item ids by label.
+    fn item(fx: &Fx, label: &str) -> String {
+        fx.assignment.items.iter().find(|i| i.label == label).unwrap().id.clone()
+    }
+
+    fn rec(fx: &Fx, label: &str, value: &str) -> AnswerInput {
+        AnswerInput { item_id: item(fx, label), value: Some(value.into()) }
+    }
+
+    async fn attempts(pool: &Pool, fx: &Fx) -> Vec<(String, i64, String)> {
+        sqlx::query_as(
+            "SELECT i.label, a.attempt_no, a.result FROM item_attempt a JOIN assignment_item i ON i.id=a.assignment_item_id
+             WHERE a.student_id=? ORDER BY i.label, a.attempt_no",
+        )
+        .bind(&fx.w.eli)
+        .fetch_all(pool)
+        .await
+        .unwrap()
+    }
+
+    /// S335: answers read from photos are recorded on turned-in work: guardian only, only while it
+    /// waits for grading, only for problems without an answer; checked against the key, the paper
+    /// answer is the first try, and no grade is set.
+    #[tokio::test]
+    async fn record_answers_rules() {
+        let pool = open_in_memory().await.unwrap();
+        let fx = fixture(&pool, "auto").await;
+        let e = |l: &str, a: &str| keys::KeyEntry {
+            problem_label: l.into(),
+            answer: a.into(),
+            require_lowest_terms: false,
+        };
+        keys::set(&pool, &fx.w.actor, &fx.textbook, &[e("4.3.1", "1/2"), e("4.3.2", "12"), e("4.3.3", "5")])
+            .await
+            .unwrap();
+        // Eli typed only 4.3.3 (wrong) and photographed the rest.
+        let d = answer(&pool, &fx, ["", "", "4"]).await;
+        let id = d.submission.id.clone();
+        let g = &fx.w.actor;
+        // Not turned in yet.
+        let r = record_answers(&pool, g, &id, &[rec(&fx, "4.3.1", "2/4")]).await;
+        assert!(matches!(r, Err(CoreError::Conflict(_))), "{r:?}");
+        submit(&pool, &fx.eli, &id).await.unwrap();
+        assert_eq!(
+            attempts(&pool, &fx).await,
+            [
+                ("4.3.1".into(), 1, "unchecked".into()),
+                ("4.3.2".into(), 1, "unchecked".into()),
+                ("4.3.3".into(), 1, "incorrect".into())
+            ]
+        );
+
+        // Guardians only.
+        let co = Actor { role: Role::Coteacher, ..g.clone() };
+        assert!(matches!(
+            record_answers(&pool, &co, &id, &[rec(&fx, "4.3.1", "1/2")]).await,
+            Err(CoreError::Forbidden(_))
+        ));
+        assert!(matches!(
+            record_answers(&pool, &fx.eli, &id, &[rec(&fx, "4.3.1", "1/2")]).await,
+            Err(CoreError::Forbidden(_))
+        ));
+        // Nothing to record, an unknown problem, a blank or too-long answer, a problem twice.
+        assert!(matches!(record_answers(&pool, g, &id, &[]).await, Err(CoreError::Invalid { .. })));
+        let unknown = AnswerInput { item_id: "nope".into(), value: Some("1".into()) };
+        let r = record_answers(&pool, g, &id, &[rec(&fx, "4.3.1", "1/2"), unknown]).await;
+        assert!(matches!(&r, Err(CoreError::Invalid { field, .. }) if field == "answers[1].itemId"), "{r:?}");
+        let r = record_answers(&pool, g, &id, &[rec(&fx, "4.3.1", "  ")]).await;
+        assert!(matches!(&r, Err(CoreError::Invalid { field, .. }) if field == "answers[0].value"), "{r:?}");
+        let r = record_answers(&pool, g, &id, &[rec(&fx, "4.3.1", &"9".repeat(41))]).await;
+        assert!(matches!(r, Err(CoreError::Invalid { .. })), "{r:?}");
+        let r = record_answers(&pool, g, &id, &[rec(&fx, "4.3.1", "1"), rec(&fx, "4.3.1", "2")]).await;
+        assert!(matches!(r, Err(CoreError::Invalid { .. })), "{r:?}");
+        // Never overwrites, and nothing is written when one answer is refused.
+        let r = record_answers(&pool, g, &id, &[rec(&fx, "4.3.1", "1/2"), rec(&fx, "4.3.3", "5")]).await;
+        assert!(matches!(&r, Err(CoreError::Conflict(m)) if m.contains("4.3.3")), "{r:?}");
+        let now = get(&pool, g, &id).await.unwrap();
+        assert!(
+            now.answers
+                .iter()
+                .filter(|a| a.assignment_item_id == item(&fx, "4.3.1"))
+                .all(|a| a.value.as_deref() == Some(""))
+        );
+
+        let done = record_answers(&pool, g, &id, &[rec(&fx, "4.3.1", " 2/4 "), rec(&fx, "4.3.2", "13")]).await.unwrap();
+        let got = |label: &str| {
+            let a = done.answers.iter().find(|a| a.assignment_item_id == item(&fx, label)).unwrap();
+            (a.value.clone().unwrap_or_default(), a.auto_result.clone())
+        };
+        assert_eq!(got("4.3.1"), ("2/4".into(), "correct".into()));
+        assert_eq!(got("4.3.2"), ("13".into(), "incorrect".into()));
+        assert_eq!(got("4.3.3"), ("4".into(), "incorrect".into()));
+        // Attempt 1 is updated in place: no second attempt.
+        assert_eq!(
+            attempts(&pool, &fx).await,
+            [
+                ("4.3.1".into(), 1, "correct".into()),
+                ("4.3.2".into(), 1, "incorrect".into()),
+                ("4.3.3".into(), 1, "incorrect".into())
+            ]
+        );
+        // Still waiting for the guardian's grade, even though nothing is left unchecked.
+        assert_eq!(done.submission.status, "submitted");
+        assert!(grades::get(&pool, &fx.assignment.row.id).await.unwrap().is_none());
+        // Recorded answers can't be recorded again.
+        let r = record_answers(&pool, g, &id, &[rec(&fx, "4.3.1", "1/2")]).await;
+        assert!(matches!(r, Err(CoreError::Conflict(_))), "{r:?}");
+        // Another household's guardian can't reach it.
+        let other = Actor { household_id: "other".into(), ..g.clone() };
+        assert!(matches!(
+            record_answers(&pool, &other, &id, &[rec(&fx, "4.3.1", "1/2")]).await,
+            Err(CoreError::NotFound(_))
+        ));
+    }
+
+    /// Work the parent grades is not checked against the key: the values are stored and the
+    /// results and attempts stay as they were.
+    #[tokio::test]
+    async fn record_answers_in_parent_mode_only_stores_values() {
+        let pool = open_in_memory().await.unwrap();
+        let fx = fixture(&pool, "parent").await;
+        let e = |l: &str, a: &str| keys::KeyEntry {
+            problem_label: l.into(),
+            answer: a.into(),
+            require_lowest_terms: false,
+        };
+        keys::set(&pool, &fx.w.actor, &fx.textbook, &[e("4.3.1", "1/2")]).await.unwrap();
+        let d = get_or_create_draft(&pool, &fx.eli, &fx.assignment.row.id).await.unwrap();
+        submit(&pool, &fx.eli, &d.submission.id).await.unwrap();
+        let done = record_answers(&pool, &fx.w.actor, &d.submission.id, &[rec(&fx, "4.3.1", "1/2")]).await.unwrap();
+        let a = done.answers.iter().find(|a| a.assignment_item_id == item(&fx, "4.3.1")).unwrap();
+        assert_eq!((a.value.as_deref(), a.auto_result.as_str()), (Some("1/2"), "unchecked"));
+        assert!(attempts(&pool, &fx).await.is_empty(), "no attempts for work the parent grades");
+        assert!(grades::get(&pool, &fx.assignment.row.id).await.unwrap().is_none());
     }
 
     /// S261: every auto-check is an attempt per problem; attempt 1 is first-try correctness.

@@ -1,0 +1,12 @@
+{
+  "json": {
+    "answers": [
+      { "problem": "pb1", "answer": "1/2", "confidence": 0.95, "photo": 1 },
+      { "problem": "pb2", "answer": "3/4", "confidence": 0.92, "photo": 1 },
+      { "problem": "pb3", "answer": "5", "confidence": 0.9, "photo": 1 },
+      { "problem": "pb4", "answer": "2 1/3", "confidence": 0.88, "photo": 1 },
+      { "problem": "pb5", "answer": "7/12", "confidence": 0.55, "photo": 2 },
+      { "problem": "pb6", "answer": null, "confidence": 0.1 }
+    ]
+  }
+}

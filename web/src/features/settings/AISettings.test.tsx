@@ -565,3 +565,38 @@ test('the AI log can be filtered by each connected app', async () => {
     expect(calls.filter((c) => c.command === 'ai.log').at(-1)?.payload).toEqual({ feature: 'app:c1' }),
   );
 });
+
+test('a feature that sends photos says names on the page are not hidden (S335)', async () => {
+  const o = overview();
+  o.features.push(
+    {
+      key: 'photo_answers',
+      label: 'Photo answers',
+      class: 'D2',
+      tier: 'vision',
+      audience: 'adult',
+      needs: ['images'],
+      available: true,
+      setting: off,
+    },
+    {
+      key: 'toc_to_structure',
+      label: 'Toc to structure',
+      class: 'D1',
+      tier: 'vision',
+      audience: 'adult',
+      needs: ['images'],
+      available: false,
+      setting: off,
+    },
+  );
+  signedInGuardian({ 'ai.settings': o });
+  renderAt(<AISettings />);
+  fireEvent.click(await screen.findByRole('tab', { name: 'Features' }));
+  const rows = within(screen.getByRole('table', { name: 'Features' })).getAllByRole('row');
+  const row = (name: string) => rows.find((r) => within(r).queryByRole('rowheader', { name: new RegExp(name) }))!;
+  const note = 'Photos are sent as they are: a name written on the page is not hidden.';
+  expect(within(row('Photo answers')).getByText(note)).toBeInTheDocument();
+  expect(within(row('Toc to structure')).queryByText(note)).toBeNull();
+  expect(within(row('Syllabus')).queryByText(note)).toBeNull();
+});
