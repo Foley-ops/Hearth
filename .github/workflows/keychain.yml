@@ -1,0 +1,60 @@
+# The real OS keychains (S291 deferral): stores, reads and deletes one test key in the Windows
+# Credential Manager, the macOS keychain and a Linux Secret Service (gnome-keyring). The everyday
+# tests use keyring-core's in-memory mock; this proves the native stores behind the `keychain`
+# feature. The test key is "hearth-test/roundtrip" and is deleted again by the test.
+name: keychain
+
+on:
+  push:
+    paths:
+      - "crates/hearth-core/src/ai/keychain.rs"
+      - "crates/hearth-core/src/ai/secrets.rs"
+      - "crates/hearth-core/Cargo.toml"
+      - "Cargo.lock"
+      - ".github/workflows/keychain.yml"
+  workflow_dispatch:
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Real keychain round trip (Credential Manager)
+        run: cargo test -p hearth-core --features keychain -- --ignored real_keychain
+
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: A default, unlocked keychain for the runner
+        run: |
+          security create-keychain -p ci hearth-ci.keychain
+          security list-keychains -d user -s hearth-ci.keychain $(security list-keychains -d user | tr -d '"')
+          security default-keychain -s hearth-ci.keychain
+          security unlock-keychain -p ci hearth-ci.keychain
+          security set-keychain-settings hearth-ci.keychain
+      - name: Real keychain round trip (macOS keychain)
+        run: cargo test -p hearth-core --features keychain -- --ignored real_keychain
+
+  linux:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Secret Service (gnome-keyring) and a session bus
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y gnome-keyring dbus-x11
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - name: Build the test
+        run: cargo test -p hearth-core --features keychain --no-run
+      - name: Real keychain round trip (Secret Service)
+        run: |
+          dbus-run-session -- bash -c '
+            echo -n ci | gnome-keyring-daemon --unlock --components=secrets --daemonize > /dev/null
+            cargo test -p hearth-core --features keychain -- --ignored real_keychain
+          '
