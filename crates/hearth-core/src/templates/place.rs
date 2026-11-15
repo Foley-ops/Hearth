@@ -39,6 +39,10 @@ fn matches(title: &str, words: &[String]) -> bool {
     words.iter().any(|w| t.contains(w.as_str()))
 }
 
+/// Portable SQL (ADR-178): runs unchanged on SQLite and, with `$n` placeholders, on Postgres.
+pub(crate) const CANCEL_OCCURRENCE_SQL: &str =
+    "INSERT INTO block_exception (id,block_id,occurrence_start,kind) VALUES (?,?,?,'cancelled') ON CONFLICT DO NOTHING";
+
 /// Link `a` to a block on `due`; returns the block id.
 pub async fn place(pool: &Pool, actor: &Actor, a: &Assignment, due: NaiveDate) -> CoreResult<String> {
     let hid = actor.household_id.clone();
@@ -69,14 +73,12 @@ pub async fn place(pool: &Pool, actor: &Actor, a: &Assignment, due: NaiveDate) -
             return Ok(o.block_id.clone());
         }
         // Recurring subject block: this day's copy becomes a linked block at the same time.
-        sqlx::query(
-            "INSERT OR IGNORE INTO block_exception (id,block_id,occurrence_start,kind) VALUES (?,?,?,'cancelled')",
-        )
-        .bind(new_id())
-        .bind(&o.block_id)
-        .bind(&o.occurrence_start)
-        .execute(pool)
-        .await?;
+        sqlx::query(CANCEL_OCCURRENCE_SQL)
+            .bind(new_id())
+            .bind(&o.block_id)
+            .bind(&o.occurrence_start)
+            .execute(pool)
+            .await?;
         let b = blocks::insert(
             pool,
             &hid,

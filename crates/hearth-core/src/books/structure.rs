@@ -103,7 +103,7 @@ pub async fn insert(pool: &Pool, n: &NodeInput) -> CoreResult<Node> {
         match n.position {
             Some(p) => p,
             None => sqlx::query_scalar(
-                "SELECT COALESCE(MAX(position), 0) + 1 FROM structure_node WHERE textbook_id=?1 AND parent_id IS ?2",
+                "SELECT COALESCE(MAX(position), 0) + 1 FROM structure_node WHERE textbook_id=?1 AND parent_id IS NOT DISTINCT FROM ?2",
             )
             .bind(&n.textbook_id)
             .bind(&n.parent_id)

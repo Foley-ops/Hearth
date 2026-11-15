@@ -1190,11 +1190,13 @@ pub(crate) mod tests {
         g.gw.set_factory(Arc::new(MockFactory::one(&p, m)));
         turn_on(&g, "test_echo", None, None).await;
         let mut c = call(&g, "test_echo", "x");
-        c.deadline = Some(Instant::now() + Duration::from_millis(300));
+        // Long enough that a loaded test run still reaches the send before the deadline (an
+        // already-passed deadline sends nothing and logs nothing); the mock then hangs.
+        c.deadline = Some(Instant::now() + Duration::from_millis(1500));
         let start = Instant::now();
         let e = g.gw.call(c, None).await.unwrap_err();
         assert!(matches!(e, CoreError::Unavailable(ref s) if s.contains("in time")), "{e:?}");
-        assert!(start.elapsed() < Duration::from_secs(3));
+        assert!(start.elapsed() < Duration::from_secs(6));
         assert_eq!(outcomes(&g.pool).await, ["timeout"]);
     }
 

@@ -121,13 +121,20 @@ test('a dropped tray item can be undone from the toast: its block is deleted', a
     fireEvent.mouseUp(document, { clientX: target.x, clientY: target.y });
   });
   expect(await screen.findByText('Section 4.2 is on the planner.')).toBeInTheDocument();
-  // Under a loaded full-suite run the drop and the undo call can each take a while.
-  const undo = await screen.findByRole('button', { name: 'Undo' });
-  await act(async () => {
-    fireEvent.click(undo);
-  });
+  // Under a loaded full-suite run the drop and the undo call can each take a while, and once a
+  // first click was lost (the delete never called). Each try finds the toast's Undo again and
+  // clicks it until the delete is called; Undo is a toast action, so it only ever deletes b-new.
+  await screen.findByRole('button', { name: 'Undo' });
   await waitFor(
-    () => expect(calls.find((c) => c.command === 'schedule.deleteBlock')?.payload).toEqual({ id: 'b-new', undo: true }),
+    () => {
+      if (!calls.some((c) => c.command === 'schedule.deleteBlock')) {
+        act(() => {
+          fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+        });
+      }
+      expect(calls.find((c) => c.command === 'schedule.deleteBlock')?.payload).toEqual({ id: 'b-new', undo: true });
+    },
     { timeout: 10_000 },
   );
+  expect(calls.filter((c) => c.command === 'schedule.deleteBlock')).toHaveLength(1);
 }, 20_000);

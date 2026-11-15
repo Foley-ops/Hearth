@@ -90,7 +90,7 @@ pub async fn load(pool: &Pool, p: &ResearchPack, owner: Option<&crate::plugins::
         "INSERT INTO pack (id, kind, version, title, manifest_json, enabled, installed_at, household_id)
          VALUES (?1,'research',?2,?3,?4,1,?5,?6)
          ON CONFLICT(id) DO UPDATE SET version=?2, title=?3, manifest_json=?4, household_id=?6
-         WHERE pack.household_id IS ?6 OR (pack.household_id IS NULL AND instr(pack.id, '#') > 0)",
+         WHERE pack.household_id IS NOT DISTINCT FROM ?6 OR (pack.household_id IS NULL AND instr(pack.id, '#') > 0)",
     )
     .bind(&pack_id)
     .bind(&p.version)

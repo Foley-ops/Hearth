@@ -102,7 +102,7 @@ pub async fn load_resources(
         "INSERT INTO pack (id, kind, version, title, manifest_json, enabled, installed_at, household_id)
          VALUES (?1,'resources',?2,?3,?4,1,?5,?6)
          ON CONFLICT(id) DO UPDATE SET version=?2, title=?3, manifest_json=?4, household_id=?6
-         WHERE pack.household_id IS ?6 OR (pack.household_id IS NULL AND instr(pack.id, '#') > 0)",
+         WHERE pack.household_id IS NOT DISTINCT FROM ?6 OR (pack.household_id IS NULL AND instr(pack.id, '#') > 0)",
     )
     .bind(&pack_id)
     .bind(&p.version)
@@ -127,7 +127,7 @@ pub async fn load_resources(
              ON CONFLICT(id) DO UPDATE SET name=?3, url=?4, description=?5, cost=?6, grades=?7, subjects_json=?8,
                formats_json=?9, approaches_json=?10, license=?11, household_id=?13,
                link_status=CASE WHEN resource.url=?4 THEN resource.link_status ELSE 'unchecked' END
-             WHERE resource.household_id IS ?13 OR (resource.household_id IS NULL AND resource.source_pack_id IS NOT NULL)",
+             WHERE resource.household_id IS NOT DISTINCT FROM ?13 OR (resource.household_id IS NULL AND resource.source_pack_id IS NOT NULL)",
         )
         .bind(&id)
         .bind(&pack_id)
@@ -248,6 +248,10 @@ pub async fn resource_views(pool: &Pool, household_id: &str) -> CoreResult<Vec<R
     Ok(out)
 }
 
+/// Portable SQL (ADR-178): runs unchanged on SQLite and, with `$n` placeholders, on Postgres.
+pub(crate) const ADD_TO_COURSE_SQL: &str =
+    "INSERT INTO course_resource (course_id, resource_id, added_at) VALUES (?,?,?) ON CONFLICT DO NOTHING";
+
 pub async fn add_to_course(
     pool: &Pool,
     actor: &crate::auth::Actor,
@@ -260,7 +264,7 @@ pub async fn add_to_course(
     if !visible(pool, &actor.household_id, resource_id).await? {
         return Err(CoreError::not_found("resource"));
     }
-    sqlx::query("INSERT OR IGNORE INTO course_resource (course_id, resource_id, added_at) VALUES (?,?,?)")
+    sqlx::query(ADD_TO_COURSE_SQL)
         .bind(course_id)
         .bind(resource_id)
         .bind(crate::time::now_iso())

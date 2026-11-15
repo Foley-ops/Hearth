@@ -365,7 +365,7 @@ pub(crate) async fn put_definition(
     let n = sqlx::query(
         "INSERT INTO plugin_definition (id, plugin_id, kind, key, body_json, household_id) VALUES (?,?,?,?,?,?)
          ON CONFLICT(id) DO UPDATE SET body_json=excluded.body_json, household_id=excluded.household_id
-         WHERE plugin_definition.household_id IS excluded.household_id OR plugin_definition.household_id IS NULL",
+         WHERE plugin_definition.household_id IS NOT DISTINCT FROM excluded.household_id OR plugin_definition.household_id IS NULL",
     )
     .bind(&did)
     .bind(owner.plugin)
@@ -1337,5 +1337,42 @@ mod hosted_tests {
         let (t, r) = seen(&pool, &a.household_id).await;
         assert_eq!(t, [format!("{}@{}", plain.0[0], a.household_id)]);
         assert_eq!(r, [format!("{}@{}", plain.1[0], a.household_id)]);
+    }
+
+    /// `put_definition`'s null-safe owner test (`IS NOT DISTINCT FROM`, ADR-178): a household
+    /// replaces its own row or an unowned one, never another household's.
+    #[tokio::test]
+    async fn put_definition_replaces_only_its_own_row() {
+        let pool = open_in_memory().await.unwrap();
+        let a = crate::household::create(&pool, "A", "US-TX", "America/Chicago").await.unwrap();
+        let b = crate::household::create(&pool, "B", "US-TX", "America/Chicago").await.unwrap();
+        let owner = |household| Owner { plugin: "org.example.p", household, qualified: false };
+        let body = |s: &str| -> (String, Option<String>) { (json!({ "v": s }).to_string(), None) };
+        let row = |id: String| {
+            let pool = pool.clone();
+            async move {
+                sqlx::query_as::<_, (String, Option<String>)>(
+                    "SELECT body_json, household_id FROM plugin_definition WHERE id=?",
+                )
+                .bind(id)
+                .fetch_one(&pool)
+                .await
+                .unwrap()
+            }
+        };
+        let id = put_definition(&pool, &owner(&a.id), "structure", "s", &json!({ "v": "1" })).await.unwrap();
+        put_definition(&pool, &owner(&a.id), "structure", "s", &json!({ "v": "2" })).await.unwrap();
+        assert_eq!(row(id.clone()).await, (body("2").0, Some(a.id.clone())));
+        let other = put_definition(&pool, &owner(&b.id), "structure", "s", &json!({ "v": "3" })).await;
+        assert!(matches!(other, Err(CoreError::Conflict(_))), "{other:?}");
+        assert_eq!(row(id.clone()).await.1, Some(a.id.clone()));
+        // An unowned row (from before household catalogs) is adopted.
+        sqlx::query("UPDATE plugin_definition SET household_id=NULL WHERE id=?")
+            .bind(&id)
+            .execute(&pool)
+            .await
+            .unwrap();
+        put_definition(&pool, &owner(&b.id), "structure", "s", &json!({ "v": "4" })).await.unwrap();
+        assert_eq!(row(id).await, (body("4").0, Some(b.id.clone())));
     }
 }

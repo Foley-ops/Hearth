@@ -1,5 +1,6 @@
 //! SQLite pool and migrations.
 
+pub mod dialect;
 pub mod postgres;
 
 use std::path::Path;

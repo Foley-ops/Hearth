@@ -191,13 +191,13 @@ pub async fn refresh(pool: &Pool, household_id: &str, window_id: &str, now: Date
     Ok(FollowState { window_id: window_id.to_string(), following: true, blocks: out, note })
 }
 
+/// Portable SQL (ADR-178): runs unchanged on SQLite and, with `$n` placeholders, on Postgres.
+pub(crate) const FOLLOW_SQL: &str =
+    "INSERT INTO program_window_follow (window_id, household_id) VALUES (?, ?) ON CONFLICT DO NOTHING";
+
 pub async fn follow(pool: &Pool, actor: &Actor, window_id: &str, now: DateTime<Utc>) -> CoreResult<FollowState> {
     actor.require_guardian()?;
-    sqlx::query("INSERT OR IGNORE INTO program_window_follow (window_id, household_id) VALUES (?, ?)")
-        .bind(window_id)
-        .bind(&actor.household_id)
-        .execute(pool)
-        .await?;
+    sqlx::query(FOLLOW_SQL).bind(window_id).bind(&actor.household_id).execute(pool).await?;
     let st = refresh(pool, &actor.household_id, window_id, now).await?;
     audit::record(pool, Some(actor), "program.follow", window_id, serde_json::json!({})).await?;
     Ok(st)

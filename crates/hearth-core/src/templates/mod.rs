@@ -113,7 +113,7 @@ pub async fn upsert(pool: &Pool, t: &Template, owner: Option<&crate::plugins::Ow
         "INSERT INTO assignment_template (id,key,name,definition_json,source_pack_id,household_id) VALUES (?,?,?,?,?,?)
          ON CONFLICT(key) DO UPDATE SET name=excluded.name, definition_json=excluded.definition_json,
            source_pack_id=excluded.source_pack_id, household_id=excluded.household_id
-         WHERE assignment_template.household_id IS excluded.household_id
+         WHERE assignment_template.household_id IS NOT DISTINCT FROM excluded.household_id
            OR (assignment_template.household_id IS NULL AND assignment_template.source_pack_id IS NOT NULL)",
     )
     // Built-in templates get a stable id so every install (and every export) agrees on it.
@@ -210,5 +210,40 @@ mod tests {
         assert_eq!(ba.range.as_ref().unwrap().kind, "pages");
         assert_eq!(fill("Read section {{node.number}}", &[("node.number", "4.3")]), "Read section 4.3");
         assert!(parse(r#"{"key":"x","name":"X","applies_to":["section"],"steps":[],"range":null,"answer_modes":["answer"],"default_answer_mode":"answer","default_grading_mode":"auto"}"#).is_err());
+    }
+
+    /// The upsert's null-safe owner test (`IS NOT DISTINCT FROM`, ADR-178): built-ins replace
+    /// built-ins, a household replaces its own pack's template, and nothing else is replaced.
+    #[tokio::test]
+    async fn upsert_replaces_only_the_same_owner() {
+        let pool = crate::db::open_in_memory().await.unwrap();
+        ensure_builtin(&pool).await.unwrap();
+        let a = crate::household::create(&pool, "A", "US-TX", "America/Chicago").await.unwrap();
+        let b = crate::household::create(&pool, "B", "US-TX", "America/Chicago").await.unwrap();
+        fn owner(household: &str) -> crate::plugins::Owner<'_> {
+            crate::plugins::Owner { plugin: "pack.x", household, qualified: true }
+        }
+        let (a_id, b_id) = (a.id.as_str(), b.id.as_str());
+        let mut t = get(&pool, "h", "custom").await.unwrap();
+        t.key = "pack.x/template/t".into();
+        upsert(&pool, &t, Some(&owner(a_id))).await.unwrap();
+        t.name = "Renamed".into();
+        upsert(&pool, &t, Some(&owner(a_id))).await.unwrap();
+        let row = || async {
+            sqlx::query_as::<_, (String, Option<String>)>(
+                "SELECT name, household_id FROM assignment_template WHERE key='pack.x/template/t'",
+            )
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+        };
+        assert_eq!(row().await, ("Renamed".to_string(), Some(a.id.clone())));
+        assert!(matches!(upsert(&pool, &t, Some(&owner(b_id))).await, Err(CoreError::Conflict(_))));
+        assert_eq!(row().await.1, Some(a.id.clone()));
+        let mut builtin = get(&pool, "h", "custom").await.unwrap();
+        assert!(matches!(upsert(&pool, &builtin, Some(&owner(a_id))).await, Err(CoreError::Conflict(_))));
+        builtin.name = "Custom again".into();
+        upsert(&pool, &builtin, None).await.unwrap();
+        assert_eq!(get(&pool, "h", "custom").await.unwrap().name, "Custom again");
     }
 }

@@ -83,15 +83,17 @@ fn triggered_by_enrollment(r: &Requirement) -> bool {
         .unwrap_or(false)
 }
 
+/// Portable SQL (ADR-178): `IS NOT DISTINCT FROM` is the null-safe `=` both SQLite and Postgres read.
+pub(crate) const TASK_EXISTS_SQL: &str =
+    "SELECT id FROM compliance_task WHERE household_id=? AND requirement_id=? AND student_id IS NOT DISTINCT FROM ?";
+
 async fn ensure_task(pool: &Pool, household_id: &str, req_id: &str, student_id: Option<&str>) -> CoreResult<()> {
-    let exists: Option<String> = sqlx::query_scalar(
-        "SELECT id FROM compliance_task WHERE household_id=? AND requirement_id=? AND student_id IS ?",
-    )
-    .bind(household_id)
-    .bind(req_id)
-    .bind(student_id)
-    .fetch_optional(pool)
-    .await?;
+    let exists: Option<String> = sqlx::query_scalar(TASK_EXISTS_SQL)
+        .bind(household_id)
+        .bind(req_id)
+        .bind(student_id)
+        .fetch_optional(pool)
+        .await?;
     if exists.is_none() {
         sqlx::query("INSERT INTO compliance_task (id, household_id, requirement_id, student_id) VALUES (?,?,?,?)")
             .bind(new_id())

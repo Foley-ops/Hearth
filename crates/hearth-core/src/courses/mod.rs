@@ -149,14 +149,14 @@ async fn check_refs(pool: &Pool, household_id: &str, c: &CourseInput) -> CoreRes
     Ok(())
 }
 
+/// Portable SQL (ADR-178): runs unchanged on SQLite and, with `$n` placeholders, on Postgres.
+pub(crate) const ENROLL_SQL: &str =
+    "INSERT INTO enrollment (course_id, student_id) VALUES (?,?) ON CONFLICT DO NOTHING";
+
 pub async fn set_enrollment(pool: &Pool, course_id: &str, student_ids: &[String]) -> CoreResult<()> {
     sqlx::query("DELETE FROM enrollment WHERE course_id=?").bind(course_id).execute(pool).await?;
     for sid in student_ids {
-        sqlx::query("INSERT OR IGNORE INTO enrollment (course_id, student_id) VALUES (?,?)")
-            .bind(course_id)
-            .bind(sid)
-            .execute(pool)
-            .await?;
+        sqlx::query(ENROLL_SQL).bind(course_id).bind(sid).execute(pool).await?;
     }
     Ok(())
 }

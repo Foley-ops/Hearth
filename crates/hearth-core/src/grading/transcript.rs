@@ -144,6 +144,10 @@ pub async fn delete(pool: &Pool, actor: &Actor, id: &str) -> CoreResult<()> {
     Ok(())
 }
 
+/// Portable SQL (ADR-178): runs unchanged on SQLite and, with `$n` placeholders, on Postgres.
+pub(crate) const SEED_ENTRY_SQL: &str = "INSERT INTO transcript_entry (id, household_id, student_id, course_id, school_year, grade_label, title, final_grade, credits, created_at)
+     VALUES (?,?,?,?,?,?,?,?,0,?) ON CONFLICT DO NOTHING";
+
 /// Add a line for each of the student's courses not yet on the transcript for `year`, with the
 /// gradebook average as the starting grade and 0 credits.
 pub async fn fill_from_gradebook(pool: &Pool, actor: &Actor, student_id: &str, year: &str) -> CoreResult<Vec<Entry>> {
@@ -157,21 +161,18 @@ pub async fn fill_from_gradebook(pool: &Pool, actor: &Actor, student_id: &str, y
         } else {
             String::new()
         };
-        sqlx::query(
-            "INSERT OR IGNORE INTO transcript_entry (id, household_id, student_id, course_id, school_year, grade_label, title, final_grade, credits, created_at)
-             VALUES (?,?,?,?,?,?,?,?,0,?)",
-        )
-        .bind(new_id())
-        .bind(&actor.household_id)
-        .bind(student_id)
-        .bind(&c.row.id)
-        .bind(&year)
-        .bind(&student.grade_label)
-        .bind(&c.row.title)
-        .bind(grade)
-        .bind(now_iso())
-        .execute(pool)
-        .await?;
+        sqlx::query(SEED_ENTRY_SQL)
+            .bind(new_id())
+            .bind(&actor.household_id)
+            .bind(student_id)
+            .bind(&c.row.id)
+            .bind(&year)
+            .bind(&student.grade_label)
+            .bind(&c.row.title)
+            .bind(grade)
+            .bind(now_iso())
+            .execute(pool)
+            .await?;
     }
     list(pool, actor, student_id).await
 }
