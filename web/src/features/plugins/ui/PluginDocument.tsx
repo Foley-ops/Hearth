@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useId, useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { Button, Checkbox, Dialog, Field, SelectField } from '../../../components';
 import { t } from '../../../i18n';
@@ -213,11 +213,86 @@ function Chart({ b }: { b: Extract<Block, { type: 'chart' }> }) {
   );
 }
 
-function PluginForm({ b, onAction }: { b: Extract<Block, { type: 'form' }>; onAction: ActionHandler }) {
-  const props = Object.entries(b.schema.properties ?? {});
+const scalar = (o: unknown) => typeof o === 'string' || typeof o === 'number';
+const textOrNone = (o: unknown) => o === undefined || typeof o === 'string';
+
+/**
+ * The fields the form block can draw (Plugin API v1 §8): `boolean`, `string`, `number` and
+ * `integer` properties, and choice lists of strings or numbers, with a text `title` and
+ * `description`. Anything else (objects, arrays, untyped, other choices) is not shown and keeps
+ * its default.
+ */
+export function formFields(schema: FormSchema): [string, FieldSchema][] {
+  return Object.entries(schema.properties ?? {}).filter(([, f]) => {
+    if (!f || typeof f !== 'object' || !textOrNone(f.title) || !textOrNone(f.description)) return false;
+    if (f.type === 'boolean') return true;
+    if (f.enum !== undefined) return Array.isArray(f.enum) && f.enum.every(scalar);
+    return ['string', 'number', 'integer'].includes(f.type ?? '');
+  });
+}
+
+/** A yes/no field, with its description and the server's error tied to the checkbox. */
+function BoolField({
+  label,
+  hint,
+  error,
+  checked,
+  onChange,
+}: {
+  label: string;
+  hint?: string;
+  error?: string;
+  checked: boolean;
+  onChange: (v: boolean) => void;
+}) {
+  const id = useId();
+  const [hintId, errId] = [`${id}-hint`, `${id}-err`];
+  const describedBy = [hint ? hintId : null, error ? errId : null].filter(Boolean).join(' ') || undefined;
+  return (
+    <div className="field plugin-check">
+      <Checkbox
+        label={label}
+        checked={checked}
+        aria-invalid={error ? true : undefined}
+        aria-describedby={describedBy}
+        onChange={(e) => onChange(e.target.checked)}
+      />
+      {hint && (
+        <span id={hintId} className="hint">
+          {hint}
+        </span>
+      )}
+      {error && (
+        <span id={errId} className="error" role="alert">
+          {error}
+        </span>
+      )}
+    </div>
+  );
+}
+
+/**
+ * The `form` block: fields from a JSON Schema, submitted to an action. Settings → Plugins draws a
+ * plugin's `config_schema` with it too, passing the current `initial` values and the server's
+ * field `errors`.
+ */
+export function PluginForm({
+  b,
+  onAction,
+  initial,
+  errors = {},
+  busy = false,
+}: {
+  b: Extract<Block, { type: 'form' }>;
+  onAction: ActionHandler;
+  initial?: Record<string, unknown>;
+  errors?: Record<string, string>;
+  busy?: boolean;
+}) {
+  const props = formFields(b.schema);
   const required = new Set(b.schema.required ?? []);
   const [values, setValues] = useState<Record<string, unknown>>(() =>
-    Object.fromEntries(props.map(([k, f]) => [k, f.default ?? (f.type === 'boolean' ? false : '')])),
+    Object.fromEntries(props.map(([k, f]) => [k, initial?.[k] ?? f.default ?? (f.type === 'boolean' ? false : '')])),
   );
   const set = (k: string, v: unknown) => setValues((x) => ({ ...x, [k]: v }));
   const submit = (e: FormEvent) => {
@@ -225,7 +300,9 @@ function PluginForm({ b, onAction }: { b: Extract<Block, { type: 'form' }>; onAc
     const out: Record<string, unknown> = {};
     for (const [k, f] of props) {
       const v = values[k];
-      if (f.type === 'number' || f.type === 'integer') out[k] = v === '' ? null : Number(v);
+      // A choice goes back as the schema's own value (a number stays a number); none chosen is null.
+      if (f.enum) out[k] = v === '' ? null : (f.enum.find((o) => String(o) === String(v)) ?? v);
+      else if (f.type === 'number' || f.type === 'integer') out[k] = v === '' ? null : Number(v);
       else out[k] = v;
     }
     onAction(b.action, out);
@@ -236,7 +313,14 @@ function PluginForm({ b, onAction }: { b: Extract<Block, { type: 'form' }>; onAc
         const label = f.title ?? k;
         if (f.type === 'boolean') {
           return (
-            <Checkbox key={k} label={label} checked={Boolean(values[k])} onChange={(e) => set(k, e.target.checked)} />
+            <BoolField
+              key={k}
+              label={label}
+              hint={f.description}
+              error={errors[k]}
+              checked={Boolean(values[k])}
+              onChange={(v) => set(k, v)}
+            />
           );
         }
         if (f.enum) {
@@ -245,6 +329,7 @@ function PluginForm({ b, onAction }: { b: Extract<Block, { type: 'form' }>; onAc
               key={k}
               label={label}
               hint={f.description}
+              error={errors[k]}
               required={required.has(k)}
               value={String(values[k] ?? '')}
               onChange={(e) => set(k, e.target.value)}
@@ -264,6 +349,7 @@ function PluginForm({ b, onAction }: { b: Extract<Block, { type: 'form' }>; onAc
             key={k}
             label={label}
             hint={f.description}
+            error={errors[k]}
             type={numeric ? 'number' : 'text'}
             step={f.type === 'integer' ? 1 : undefined}
             min={f.minimum}
@@ -276,7 +362,7 @@ function PluginForm({ b, onAction }: { b: Extract<Block, { type: 'form' }>; onAc
         );
       })}
       <div className="row">
-        <Button type="submit" variant="primary">
+        <Button type="submit" variant="primary" disabled={busy}>
           {b.submit_label ?? t('pluginUi.submit')}
         </Button>
       </div>

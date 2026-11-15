@@ -56,6 +56,8 @@ pub struct PluginView {
     pub events: Vec<String>,
     /// Declared actions (`{ id, label, confirm }`), shown as buttons.
     pub actions: Vec<Value>,
+    /// The manifest declares a `config_schema`: Settings → Plugins shows its settings form.
+    pub has_config: bool,
     pub pending: Option<Pending>,
     pub signature: Value,
     pub installed_at: String,
@@ -118,6 +120,7 @@ impl Row {
             },
             events: strings(&m["events"]),
             actions: m["actions"].as_array().cloned().unwrap_or_default(),
+            has_config: m["config_schema"].is_object(),
             pending: self.pending_json.as_deref().and_then(|p| serde_json::from_str(p).ok()),
             signature: serde_json::from_str(&self.signature_json).unwrap_or(json!({})),
             installed_at: self.installed_at.clone(),
@@ -451,10 +454,12 @@ pub(crate) async fn forget(pool: &Pool, household: &str, plugin_id: &str) -> Cor
     Ok(())
 }
 
-/// Plugin API v1 §6: a code plugin's `hearth_init` runs at install, update, approval and enable,
-/// with the capabilities it will hold. A plugin that does not start (an error, or no `{ "ok": true }`)
-/// is not activated. With the kill switch on nothing runs, so this waits for the next enable.
-/// `public_only` is the hosted server's guard, as for any other run.
+/// Plugin API v1 §6: a code plugin's `hearth_init` runs at install, update, approval, enable and
+/// config change, with the capabilities it will hold and its settings: the `config_schema`
+/// defaults with the guardian's saved values over them ([`super::config::effective`], ADR-171).
+/// A plugin that does not start (an error, or no `{ "ok": true }`) is not activated. With the kill
+/// switch on nothing runs, so this waits for the next enable. `public_only` is the hosted server's
+/// guard, as for any other run.
 pub(crate) async fn init(
     pool: &Pool,
     actor: &Actor,
@@ -463,19 +468,26 @@ pub(crate) async fn init(
     public_only: Option<&Guard>,
 ) -> CoreResult<()> {
     let Loaded::V1(p) = loaded else { return Ok(()) };
+    let saved = super::config::saved(pool, &actor.household_id, &p.manifest.id).await?;
+    let config = super::config::effective(p.manifest.config_schema.as_ref(), &saved);
+    init_with(pool, actor, loaded, granted, &config, public_only).await
+}
+
+/// [`init`] with these settings (a config change runs it before it saves them).
+pub(crate) async fn init_with(
+    pool: &Pool,
+    actor: &Actor,
+    loaded: &Loaded,
+    granted: &[String],
+    config: &serde_json::Map<String, Value>,
+    public_only: Option<&Guard>,
+) -> CoreResult<()> {
+    let Loaded::V1(p) = loaded else { return Ok(()) };
     let Some(code) = &p.manifest.code else { return Ok(()) };
     if !code.exports.iter().any(|e| e == "hearth_init") || super::kill_switch_on(pool).await? {
         return Ok(());
     }
     let wasm = p.files.get(&code.module).ok_or_else(|| bad(format!("{} is missing from the package", code.module)))?;
-    // No config screen yet (DEFERRED.md): the plugin gets the defaults its config_schema declares.
-    let config: serde_json::Map<String, Value> = p
-        .manifest
-        .config_schema
-        .as_ref()
-        .and_then(|s| s["properties"].as_object())
-        .map(|props| props.iter().filter_map(|(k, v)| v.get("default").map(|d| (k.clone(), d.clone()))).collect())
-        .unwrap_or_default();
     let input = json!({ "api": "1", "plugin_id": p.manifest.id, "config": config });
     let limits = super::host::Limits::resolve(&code.limits);
     let opts = super::runtime::RunOptions { public_only: public_only.cloned(), ..Default::default() };

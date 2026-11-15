@@ -94,3 +94,10 @@
   border-radius: 8px;
   padding: 10px 12px;
 }
+
+/* A form block's checkbox keeps the plain checkbox label inside a field (hint and error below). */
+.field.plugin-check .check {
+  font-size: var(--fs-body);
+  font-weight: 400;
+  color: inherit;
+}

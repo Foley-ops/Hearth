@@ -24,6 +24,8 @@ export interface PackView {
   requested: string[];
   events: string[];
   actions: PluginAction[];
+  /** The manifest declares a `config_schema` (Settings → Plugins shows its settings form). */
+  hasConfig?: boolean;
   pending: { version: string; blob: string; requested: string[]; added: string[] } | null;
   signature: { status?: string };
   installedAt: string;

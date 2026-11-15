@@ -358,6 +358,8 @@ pub const ROWS: &[Row] = &[
     ("plugin.settings", "{}", [A, D, D, D]),
     ("plugin.setKillSwitch", r#"{"on":false}"#, [A, D, D, D]),
     ("plugin.callLog", "{}", [A, D, D, D]),
+    ("plugin.config", r#"{"id":"missing"}"#, [A, D, D, D]),
+    ("plugin.setConfig", r#"{"id":"missing","values":{}}"#, [A, D, D, D]),
     ("pack.pause", r#"{"id":"missing"}"#, [A, D, D, D]),
     // library
     ("library.resources", "{}", [A, A, D, D]),

@@ -4,6 +4,7 @@ import { useCommand, useMutationCommand } from '../../api/hooks';
 import { Button, Card, EmptyState, Pill, SelectField } from '../../components';
 import { t } from '../../i18n';
 import type { PackView } from '../plugins/PluginsPage';
+import { PluginForm, formFields, type FormSchema } from '../plugins/ui/PluginDocument';
 
 interface LoggedCall {
   pluginId: string;
@@ -17,11 +18,99 @@ interface LoggedCall {
 
 const INVALIDATE = ['pack.', 'plugin.'];
 
-/** Settings → Plugins (Plugin API v1 §10): the kill switch, per-plugin pause, and the host-call log. */
+interface ConfigView {
+  pluginId: string;
+  schema: FormSchema;
+  values: Record<string, unknown>;
+}
+
+/**
+ * A plugin's settings (its `config_schema`), drawn with the plugin form block. The server checks
+ * them against the schema and starts the plugin again with them; its field errors show under the
+ * field (ADR-171).
+ */
+function PluginConfig({ plugin, state }: { plugin: PackView; state: 'running' | 'paused' | 'off' | 'stopped' }) {
+  const running = state === 'running';
+  // With the kill switch on nothing starts, so the server refuses a save (ADR-171).
+  const stopped = state === 'stopped';
+  const cfg = useCommand<ConfigView>('plugin.config', { id: plugin.id });
+  const save = useMutationCommand<ConfigView, { id: string; values: Record<string, unknown> }>('plugin.setConfig', [
+    'plugin.config',
+    'plugin.callLog',
+  ]);
+  const [errors, setErrors] = useState<Record<string, string>>({});
+  const [failed, setFailed] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+  const title = t('pluginSettings.configTitle', { name: plugin.name });
+  if (cfg.error) {
+    return (
+      <p className="small" role="alert">
+        {t('pluginSettings.configFailed', { why: cfg.error.message })}
+      </p>
+    );
+  }
+  if (!cfg.data) return null;
+  const fields = formFields(cfg.data.schema);
+  const onSave = (_action: string, submitted: Record<string, unknown>) => {
+    setErrors({});
+    setFailed(null);
+    setSaved(false);
+    // A text left empty, with no default, is a setting the guardian did not set: send it as unset.
+    const values = Object.fromEntries(
+      Object.entries(submitted).map(([k, v]) => {
+        const f = cfg.data?.schema.properties?.[k];
+        return [k, v === '' && f?.default === undefined ? null : v];
+      }),
+    );
+    save.mutate(
+      { id: plugin.id, values },
+      {
+        onSuccess: () => setSaved(true),
+        onError: (e) => {
+          const field = e.details.field;
+          if (typeof field === 'string' && fields.some(([k]) => k === field)) setErrors({ [field]: e.message });
+          else setFailed(e.message);
+        },
+      },
+    );
+  };
+  return (
+    <section className="plugin-config stack" aria-label={title}>
+      <h3>{title}</h3>
+      <p className="small muted">{t('pluginSettings.configBody')}</p>
+      {stopped && fields.length > 0 && <p className="small">{t('pluginSettings.configKillSwitch')}</p>}
+      {fields.length === 0 ? (
+        <p className="small muted">{t('pluginSettings.configNoFields')}</p>
+      ) : (
+        <PluginForm
+          key={JSON.stringify(cfg.data.values)}
+          b={{ type: 'form', schema: cfg.data.schema, action: 'save', submit_label: t('pluginSettings.configSave') }}
+          initial={cfg.data.values}
+          errors={errors}
+          busy={save.isPending || stopped}
+          onAction={onSave}
+        />
+      )}
+      {failed && (
+        <p className="small" role="alert">
+          {failed}
+        </p>
+      )}
+      {saved && (
+        <p className="small" role="status">
+          {t(running ? 'pluginSettings.configSaved' : 'pluginSettings.configSavedLater', { name: plugin.name })}
+        </p>
+      )}
+    </section>
+  );
+}
+
+/** Settings → Plugins (Plugin API v1 §10): the kill switch, per-plugin pause, settings, and the host-call log. */
 export function PluginSettings() {
   const settings = useCommand<{ killSwitch: boolean }>('plugin.settings', {});
   const packs = useCommand<PackView[]>('pack.list', {});
   const [filter, setFilter] = useState('');
+  const [open, setOpen] = useState<string | null>(null);
   const log = useCommand<LoggedCall[]>('plugin.callLog', filter ? { pluginId: filter, limit: 200 } : { limit: 200 });
   const kill = useMutationCommand('plugin.setKillSwitch', INVALIDATE);
   const pause = useMutationCommand('pack.pause', INVALIDATE);
@@ -55,23 +144,36 @@ export function PluginSettings() {
           {code.map((p) => {
             const state = !p.enabled ? 'off' : p.paused ? 'paused' : off ? 'stopped' : 'running';
             return (
-              <li key={p.id} className="row wrap">
-                <strong>{p.name}</strong>
-                <Pill tone={state === 'running' ? 'success' : state === 'off' ? 'neutral' : 'warn'}>
-                  {t(`pluginSettings.state_${state}`)}
-                </Pill>
-                {p.enabled &&
-                  (p.paused ? (
-                    <Button size="small" onClick={() => resume.mutate({ id: p.id })}>
-                      {t('plugins.resume')}
+              <li key={p.id} className="stack">
+                <div className="row wrap">
+                  <strong>{p.name}</strong>
+                  <Pill tone={state === 'running' ? 'success' : state === 'off' ? 'neutral' : 'warn'}>
+                    {t(`pluginSettings.state_${state}`)}
+                  </Pill>
+                  {p.enabled &&
+                    (p.paused ? (
+                      <Button size="small" onClick={() => resume.mutate({ id: p.id })}>
+                        {t('plugins.resume')}
+                        <span className="visually-hidden">{`: ${p.name}`}</span>
+                      </Button>
+                    ) : (
+                      <Button size="small" onClick={() => pause.mutate({ id: p.id })}>
+                        {t('pluginSettings.pause')}
+                        <span className="visually-hidden">{`: ${p.name}`}</span>
+                      </Button>
+                    ))}
+                  {p.hasConfig && (
+                    <Button
+                      size="small"
+                      aria-expanded={open === p.id}
+                      onClick={() => setOpen((o) => (o === p.id ? null : p.id))}
+                    >
+                      {t('pluginSettings.configure')}
                       <span className="visually-hidden">{`: ${p.name}`}</span>
                     </Button>
-                  ) : (
-                    <Button size="small" onClick={() => pause.mutate({ id: p.id })}>
-                      {t('pluginSettings.pause')}
-                      <span className="visually-hidden">{`: ${p.name}`}</span>
-                    </Button>
-                  ))}
+                  )}
+                </div>
+                {p.hasConfig && open === p.id && <PluginConfig plugin={p} state={state} />}
               </li>
             );
           })}

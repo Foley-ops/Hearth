@@ -122,9 +122,17 @@ Rules:
   API major version. This Hearth reads API `"1"` (and the older pre-v1 content-pack and
   code-plugin manifests from Hearth 0.2–0.5); any other `api` is refused. Unknown keys fail
   validation.
-- `config_schema` is validated, but there is no screen yet where a guardian changes a plugin's
-  settings. `hearth_init` gets each property's `default` as `config`, so give every property a
-  default.
+- `config_schema` is a JSON Schema object. Settings → Plugins draws it as a settings form with the
+  same fields as the `form` UI block (§8): `string`, `number`, `integer` and `boolean` properties,
+  and `enum` choices of strings or numbers, labelled by `title` and explained by `description`;
+  other properties are not shown and keep their `default`. Saving checks the values against the
+  whole schema on the server, then runs `hearth_init` again. Hearth keeps only the values that differ
+  from a `default` (an empty text with no `default` counts as not set), so a new `default` in a
+  later version still reaches households that saved. Settings cannot be saved while the kill switch
+  is on. `hearth_init` gets each property's `default` with the guardian's saved values over them
+  as `config` (at install, update, approval, enable, resume and each save). If it does not start
+  with the new values, they are not saved. Give every property a default, so the plugin starts
+  before a guardian changes anything.
 - `mcp.expose_actions` is validated (it needs at least one action) and otherwise has no effect in
   this Hearth (§11).
 - Every `ui` view needs its slot's capability (`sidebar` needs `ui:sidebar`, and so on), and is a
@@ -354,6 +362,15 @@ views. There are no student-facing slots, and plugins cannot show anything to st
 Buttons and forms run the plugin's declared actions. An action with `confirm` text asks first.
 The result shows as a message, says how many drafts are waiting, or saves the returned file.
 
+What a `form` draws and submits: `boolean`, `string`, `number` and `integer` properties, and
+`enum` choices whose entries are all strings or numbers, with a text `title` and `description`.
+Any other property (an object, an array, an untyped one, an `enum` of other values, a `title`
+that is not text) is not shown and is not submitted. The action's `params` hold every field shown:
+a checkbox as `true` or `false`, text as a string (`""` when empty), a number as a number, and an
+`enum` choice as the entry's own JSON value (a numeric choice stays a number). An empty number
+field or an empty choice is `null`. (Earlier builds sent an empty choice as `""`, a numeric choice
+as a string, and drew other properties as text fields.)
+
 ## 10. Signing, install and trust
 
 - Sign packages with an ed25519 publisher key (`plugin keygen`, `plugin sign`). The signature
@@ -366,8 +383,8 @@ The result shows as a message, says how many drafts are waiting, or saves the re
 - Compliance rules from a plugin stay unverified unless the maintainers signed the package.
 - The maintainers' key in this repository (`packs/keys/maintainers.pub`) is still a development key.
   The bundled packages are signed with it until the maintainers' key ceremony replaces it.
-- Settings → Plugins has a kill switch for all code plugins, a pause for each one, and the
-  host-call log.
+- Settings → Plugins has a kill switch for all code plugins, a pause for each one, each plugin's
+  settings form (from `config_schema`), and the host-call log.
 
 ## 11. MCP
 

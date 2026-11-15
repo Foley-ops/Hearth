@@ -105,7 +105,37 @@ async fn call_log(ctx: Ctx, v: Value) -> CoreResult<Value> {
     ok(rows)
 }
 
+#[derive(Deserialize)]
+struct ConfigReq {
+    id: String,
+}
+
+/// Settings → Plugins: a plugin's settings form (its `config_schema`) and the values it gets now.
+async fn config(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let r: ConfigReq = parse(v)?;
+    ok(hearth_core::plugins::config::get(ctx.pool(), ctx.actor()?, &r.id).await?)
+}
+
+#[derive(Deserialize)]
+struct SetConfigReq {
+    id: String,
+    #[serde(default)]
+    values: serde_json::Map<String, Value>,
+}
+
+/// Save a plugin's settings: checked against its `config_schema`, then `hearth_init` runs with them.
+async fn set_config(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let r: SetConfigReq = parse(v)?;
+    let actor = ctx.actor()?.clone();
+    let guard = ctx.app.plugin_run_options().public_only;
+    let view =
+        hearth_core::plugins::config::set(ctx.pool(), &ctx.blobs()?, &actor, &r.id, &r.values, guard.as_ref()).await?;
+    ok(view)
+}
+
 pub fn register(r: &mut Registry) {
+    r.add("plugin.config", MinRole::Guardian, config);
+    r.add("plugin.setConfig", MinRole::Guardian, set_config);
     r.add("plugin.settings", MinRole::Guardian, plugin_settings);
     r.add("plugin.setKillSwitch", MinRole::Guardian, set_kill_switch);
     r.add("plugin.callLog", MinRole::Guardian, call_log);

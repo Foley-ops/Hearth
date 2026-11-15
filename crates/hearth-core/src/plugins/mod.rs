@@ -8,6 +8,7 @@
 
 pub mod actions;
 pub mod audit_log;
+pub mod config;
 pub mod content;
 pub mod control;
 pub mod events;

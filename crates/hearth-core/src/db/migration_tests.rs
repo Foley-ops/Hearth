@@ -451,3 +451,17 @@ async fn m0043_block_tombstone() {
         sqlx::query_scalar("SELECT deleted_at FROM schedule_block WHERE id='b'").fetch_one(&pool).await.unwrap();
     assert_eq!(deleted, None);
 }
+
+/// ADR-171: a plugin's saved settings start empty (the plugin gets its schema's defaults).
+#[tokio::test]
+async fn m0044_plugin_config() {
+    let pool = assert_tables(&["plugin_install"]).await;
+    household(&pool).await;
+    sqlx::query("INSERT INTO plugin_install (household_id,plugin_id,api,kind,version,name,manifest_json,package_blob,installed_at,updated_at) VALUES ('h','org.example.p','1','code','1.0.0','P','{}','b',?,?)")
+        .bind(NOW).bind(NOW).execute(&pool).await.unwrap();
+    let config: String = sqlx::query_scalar("SELECT config_json FROM plugin_install WHERE plugin_id='org.example.p'")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(config, "{}");
+}

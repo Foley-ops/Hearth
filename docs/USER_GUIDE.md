@@ -303,9 +303,10 @@ Plugins add courses, assignment templates, library resources, research, calendar
 
 - a **Kill switch** (**Turn off all code plugins**) that stops every code plugin at once;
 - **Pause** for one plugin. A plugin that fails five times in a row is paused for you, with a notice on Today and a **Resume** button;
+- **Settings** for a plugin that has its own settings. Change them and choose **Save settings**. Hearth checks them first and tells you under a setting what is wrong; the plugin then starts again with them. If it does not start, your old settings stay. While the kill switch is on, settings can be read but not changed. Only guardians see this;
 - **Host calls**: every time a plugin asked Hearth for something, whether it was allowed, and how much data moved.
 
-**What plugins can't do.** Plugins never show anything to students: the student portal has no plugin pages. They can't read answer keys, settings, passwords, the community or another plugin's data. They can't change anything themselves. They reach the internet only for the sites you approved. A plugin that reads progress or compliance runs only for guardians, not co-teachers. **Not yet available:** a screen for a plugin's own settings, and offering a plugin's actions to connected AI apps.
+**What plugins can't do.** Plugins never show anything to students: the student portal has no plugin pages. They can't read answer keys, settings, passwords, the community or another plugin's data. They can't change anything themselves. They reach the internet only for the sites you approved. A plugin that reads progress or compliance runs only for guardians, not co-teachers. **Not yet available:** offering a plugin's actions to connected AI apps.
 
 ## 13. Connecting an AI app
 

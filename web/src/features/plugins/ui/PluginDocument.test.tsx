@@ -106,6 +106,45 @@ test('form fields come from the schema and submit to the action', async () => {
   expect(onAction).toHaveBeenCalledWith('set_goal', { minutes: 200, note: 'fall goal', who: 'June', aloud: true });
 });
 
+test('a numeric choice goes back as a number, and no choice as null', async () => {
+  const { onAction } = await show([
+    {
+      type: 'form',
+      action: 'set_days',
+      schema: {
+        type: 'object',
+        properties: { days: { type: 'integer', title: 'School days', enum: [4, 5] }, who: { enum: ['Eli', 'June'] } },
+      },
+    },
+  ]);
+  fireEvent.change(screen.getByLabelText('School days'), { target: { value: '5' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
+  expect(onAction).toHaveBeenCalledWith('set_days', { days: 5, who: null });
+});
+
+test('fields the form cannot draw are left out instead of breaking the page', async () => {
+  const { onAction } = await show([
+    {
+      type: 'form',
+      action: 'set_mode',
+      schema: {
+        type: 'object',
+        properties: {
+          mode: { enum: [{ a: 1 }, { a: 2 }] },
+          odd: { type: 'string', title: { text: 'x' } },
+          list: { type: 'array' },
+          name: { type: 'string', title: 'Name' },
+        },
+      } as never,
+    },
+  ]);
+  expect(screen.getByLabelText('Name')).toBeInTheDocument();
+  expect(screen.queryByRole('combobox')).not.toBeInTheDocument();
+  expect(screen.getAllByRole('textbox')).toHaveLength(1);
+  fireEvent.click(screen.getByRole('button', { name: 'Submit' }));
+  expect(onAction).toHaveBeenCalledWith('set_mode', { name: '' });
+});
+
 test('button calls its action with its params', async () => {
   const { onAction } = await show([
     { type: 'button', label: 'Export CSV', action: 'export_csv', params: { week: 'W42' } },
