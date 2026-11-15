@@ -4,6 +4,7 @@
 use std::borrow::Cow;
 use std::sync::Arc;
 
+use hearth_core::mcp::connections::OAUTH_MAX_SCOPE;
 use rmcp::model::{
     CallToolRequestParams, CallToolResponse, CallToolResult, ContentBlock, ErrorData, GetPromptRequestParams,
     GetPromptResponse, GetPromptResult, Implementation, JsonObject, ListPromptsResult, ListResourceTemplatesResult,
@@ -23,6 +24,15 @@ use crate::surface::{Caller, McpSurface, PromptInfo, ProtocolError, ToolInfo, To
 /// The protocol versions Hearth answers: 2026-07-28 (stateless, `server/discover`) and
 /// 2025-11-25 (`initialize`) clients. A `const` so the slice can be borrowed for `'static`.
 const SUPPORTED: &[ProtocolVersion] = &[ProtocolVersion::V_2025_11_25, ProtocolVersion::V_2026_07_28];
+
+/// Whether an `MCP-Protocol-Version` header names a version the SDK knows but Hearth does not
+/// speak (2024-11-05, 2025-03-26, 2025-06-18). rmcp's HTTP transport refuses only versions it has
+/// never heard of, so the guard refuses these itself (docs/MCP_CONFORMANCE.md). A version unknown to
+/// both is left to rmcp, which still answers a per-request `_meta` version with -32022.
+pub(crate) fn header_version_unsupported(value: &str) -> bool {
+    ProtocolVersion::KNOWN_VERSIONS.iter().any(|v| v.as_str() == value)
+        && !SUPPORTED.iter().any(|v| v.as_str() == value)
+}
 
 const INSTRUCTIONS: &str = "Hearth homeschool data. Draft tools only propose; the guardian accepts in Hearth.";
 
@@ -172,7 +182,14 @@ impl<S: McpSurface> ServerHandler for RmcpServer<S> {
     ) -> Result<ListToolsResult, ErrorData> {
         let caller = self.caller(&ctx).await?;
         self.surface.log_list(&caller, "tools/list").await.map_err(to_error)?;
-        Ok(ListToolsResult::with_all_items(self.surface.tools(caller.scope).iter().map(to_tool).collect()))
+        // A signed-in app is shown every tool sign-in can grant, so calling one above its scope
+        // gets the 403 step-up challenge (ADR-163); admin tools stay hidden, since asking again can
+        // never get them. A connection token's scope can't change, so it sees only its own tools.
+        let shown = match caller.transport {
+            Transport::Oauth => caller.scope.max(OAUTH_MAX_SCOPE),
+            _ => caller.scope,
+        };
+        Ok(ListToolsResult::with_all_items(self.surface.tools(shown).iter().map(to_tool).collect()))
     }
 
     async fn call_tool(

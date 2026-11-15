@@ -6,9 +6,11 @@
 mod common;
 
 use common::Local;
-use common::test_as::{self, TestAuthServer};
+use common::test_as::{self, JwksAnswer, TestAuthServer};
 use hearth_core::mcp::connections;
 use hearth_core::time::now_utc;
+use hearth_mcp::oauth::{OAuth, OAuthFailure};
+use jsonwebtoken::{Algorithm, EncodingKey, Header};
 use rmcp::model::{CallToolRequestParams, ClientConfig, ProtocolVersion};
 use rmcp::service::{RoleClient, RunningService};
 use rmcp::transport::StreamableHttpClientTransport;
@@ -38,11 +40,13 @@ impl Hosted {
         let as_ = TestAuthServer::start().await;
         let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
         let public_url = format!("http://{}", listener.local_addr().unwrap());
-        let (issuer, introspection_url) = (as_.issuer(), as_.introspection_url());
+        let (issuer, introspection_url, jwks_url) = (as_.issuer(), as_.introspection_url(), as_.jwks_url());
         let l = Local::with_config(|c| {
             c.mcp.public_url = public_url;
             c.mcp.oauth.issuer = issuer;
             c.mcp.oauth.introspection_url = introspection_url;
+            // Read only in the JWT modes.
+            c.mcp.oauth.jwks_url = jwks_url;
             c.mcp.oauth.client_id = test_as::CLIENT_ID.into();
             c.mcp.oauth.client_secret = test_as::CLIENT_SECRET.into();
             edit(c);
@@ -73,6 +77,40 @@ impl Hosted {
     /// Register `token` for the Kit's guardian with `scope`.
     fn guardian_token(&self, token: &str, scope: &str) {
         self.as_.add(token, self.answer("nick", scope, |_| {}));
+    }
+
+    /// The same Hearth checking JWT access tokens against the test server's JWK Set, in `mode`
+    /// (`jwt` or `both`).
+    async fn jwt(mode: &str) -> Self {
+        let mode = mode.to_string();
+        Self::with_config(move |c| c.mcp.oauth.mode = mode).await
+    }
+
+    /// JWT claims for `login` with `scope`, meant for this Hearth (the same as an introspection
+    /// answer, without `active`); `edit` changes them.
+    fn claims(&self, login: &str, scope: &str, edit: impl FnOnce(&mut serde_json::Map<String, Value>)) -> Value {
+        let mut c = self.answer(login, scope, |m| _ = m.remove("active"));
+        edit(c.as_object_mut().unwrap());
+        c
+    }
+
+    /// A JWT for the Kit's guardian with `scope`, signed with the key `kid`.
+    fn guardian_jwt(&self, kid: &str, scope: &str) -> String {
+        self.as_.mint(kid, &self.claims("nick", scope, |_| {}))
+    }
+
+    /// POST one JSON-RPC request with `token`.
+    async fn rpc(&self, token: &str, body: &Value) -> reqwest::Response {
+        reqwest_client()
+            .post(format!("{}/mcp", self.url))
+            .header("Accept", "application/json, text/event-stream")
+            .header("Content-Type", "application/json")
+            .header("MCP-Protocol-Version", "2025-11-25")
+            .header("Authorization", format!("Bearer {token}"))
+            .body(body.to_string())
+            .send()
+            .await
+            .unwrap()
     }
 
     async fn client(&self, token: &str) -> RunningService<RoleClient, ClientConfig> {
@@ -244,24 +282,96 @@ async fn rejected_tokens() {
     assert_eq!(wrong.post(Some("tok")).await.status().as_u16(), 401);
 }
 
-/// `hearth:read` lists only the read tools; a draft tool is a tool error and logged `denied_scope`.
+fn call(name: &str, args: Value) -> Value {
+    json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": { "name": name, "arguments": args } })
+}
+
+fn draft_message() -> Value {
+    call("hearth_draft_message", json!({ "kind": "note", "body": "Hi" }))
+}
+
+async fn drafts(h: &Hosted) -> i64 {
+    sqlx::query_scalar("SELECT COUNT(*) FROM ai_draft").fetch_one(&h.l.kit.app.pool).await.unwrap()
+}
+
+/// The JSON-RPC result of a 200 answer.
+async fn result(r: reqwest::Response) -> Value {
+    assert_eq!(r.status().as_u16(), 200);
+    let body: Value = r.json().await.unwrap();
+    body["result"].clone()
+}
+
+/// `hearth:read` is shown the draft tools too (never admin), so that calling one starts step-up: it
+/// gets 403 with an `insufficient_scope` challenge and is logged `denied_scope`; a token with
+/// `hearth:draft` then works and raises the app's connection. Admin is never challenged (sign-in
+/// can't grant it), and connection tokens keep their own listing and the tool error.
 #[tokio::test(flavor = "multi_thread")]
-async fn read_scope_hides_draft_tools() {
+async fn read_scope_gets_a_step_up_challenge() {
     let h = Hosted::start().await;
     h.guardian_token("tok", "hearth:read");
     let client = h.client("tok").await;
     let tools = client.list_all_tools().await.unwrap();
-    assert_eq!(tools.len(), 9, "{:?}", names(&tools));
-    assert!(!names(&tools).iter().any(|n| n.starts_with("hearth_draft_")));
-    let args = json!({ "kind": "note", "body": "Hi" }).as_object().unwrap().clone();
-    let r = client.call_tool(CallToolRequestParams::new("hearth_draft_message").with_arguments(args)).await.unwrap();
-    assert_eq!(r.is_error, Some(true), "{r:?}");
+    assert_eq!(tools.len(), 15, "the read and draft tools: {:?}", names(&tools));
+    assert!(names(&tools).contains(&"hearth_draft_message".to_string()));
+    assert!(!names(&tools).contains(&"hearth_apply_draft".to_string()), "admin is never shown");
     client.cancel().await.unwrap();
-    let id = &h.oauth_rows().await[0].0;
-    let log = h.l.log(id).await;
-    assert!(log.contains(&("mcp:hearth_draft_message".into(), "denied_scope".into())), "{log:?}");
-    let drafts: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM ai_draft").fetch_one(&h.l.kit.app.pool).await.unwrap();
-    assert_eq!(drafts, 0);
+
+    let r = h.rpc("tok", &draft_message()).await;
+    assert_eq!(r.status().as_u16(), 403);
+    let metadata = format!("{}/.well-known/oauth-protected-resource/mcp", h.url);
+    assert_eq!(
+        challenge(&r),
+        format!(
+            r#"Bearer error="insufficient_scope", scope="hearth:read hearth:draft", resource_metadata="{metadata}", error_description="This needs hearth:draft""#
+        )
+    );
+    let body: Value = r.json().await.unwrap();
+    assert_eq!(body["error"]["details"]["requiredScope"], "hearth:draft", "{body}");
+    let rows = h.oauth_rows().await;
+    let id = rows[0].0.clone();
+    assert_eq!(rows[0].2, "read");
+    assert_eq!(h.l.log(&id).await.last(), Some(&("mcp:hearth_draft_message".into(), "denied_scope".into())));
+    assert_eq!(drafts(&h).await, 0);
+
+    // The SDK client reads the challenge as an insufficient-scope error.
+    let client = h.client("tok").await;
+    let args = json!({ "kind": "note", "body": "Hi" }).as_object().unwrap().clone();
+    let e = client
+        .call_tool(CallToolRequestParams::new("hearth_draft_message").with_arguments(args))
+        .await
+        .expect_err("a 403");
+    assert!(format!("{e:?}").contains("insufficient_scope"), "{e:?}");
+    drop(client);
+
+    // A read tool, and an admin tool (a tool error, as before: asking again can't get admin).
+    assert_eq!(result(h.rpc("tok", &call("hearth_list_students", json!({}))).await).await["isError"], false);
+    let admin = call("hearth_apply_draft", json!({ "draftId": "x" }));
+    assert_eq!(result(h.rpc("tok", &admin).await).await["isError"], true);
+
+    // Step-up: the guardian allows draft; the same app's row is raised, not replaced.
+    h.guardian_token("tok2", "hearth:read hearth:draft");
+    let r = result(h.rpc("tok2", &draft_message()).await).await;
+    assert_eq!(r["isError"], false, "{r}");
+    assert_eq!(drafts(&h).await, 1);
+    let rows = h.oauth_rows().await;
+    assert_eq!((rows.len(), rows[0].0.as_str(), rows[0].2.as_str()), (1, id.as_str(), "draft"), "{rows:?}");
+    assert_eq!(result(h.rpc("tok2", &admin).await).await["isError"], true, "draft is the most sign-in gets");
+    // The old read token still gets only read.
+    assert_eq!(h.rpc("tok", &draft_message()).await.status().as_u16(), 403);
+
+    // A connection token is not signed in: it keeps the tool error.
+    let n = connections::NewConnection {
+        app_name: "Desk app".into(),
+        scope: hearth_core::mcp::Scope::Read,
+        transport: hearth_core::mcp::Transport::Http,
+        acknowledge_admin: false,
+    };
+    let c = connections::create_at(&h.l.kit.app.pool, &h.l.kit.guardian, n, false, now_utc()).await.unwrap();
+    let listed = result(h.rpc(&c.token, &serde_json::from_str(TOOLS_LIST).unwrap()).await).await;
+    assert_eq!(listed["tools"].as_array().unwrap().len(), 9, "a read connection token lists only read tools");
+    let r = h.rpc(&c.token, &draft_message()).await;
+    assert!(r.headers().get("www-authenticate").is_none());
+    assert_eq!(result(r).await["isError"], true);
 }
 
 /// Sign-in never grants admin: the token's `hearth:admin` is capped at draft.
@@ -331,8 +441,13 @@ async fn revocation_sticks_until_a_newer_consent() {
     // A token that doesn't say when it was issued is refused too (fail closed).
     h.as_.add("no-iat", h.answer("nick", "hearth:read", |m| _ = m.remove("iat")));
     assert_eq!(h.post(Some("no-iat")).await.status().as_u16(), 401);
+    // An authorization server whose clock runs 20 s ahead dates a token issued before the
+    // revocation after it: still refused.
+    let skewed = now_utc().timestamp() + 20;
+    h.as_.add("skewed", h.answer("nick", "hearth:read", |m| _ = m.insert("iat".into(), json!(skewed))));
+    assert_eq!(h.post(Some("skewed")).await.status().as_u16(), 401);
 
-    let later = now_utc().timestamp() + 5;
+    let later = now_utc().timestamp() + connections::REVOCATION_LEEWAY_SECS + 5;
     h.as_.add("new", h.answer("nick", "hearth:read", |m| _ = m.insert("iat".into(), json!(later))));
     assert_eq!(h.post(Some("new")).await.status().as_u16(), 200);
     let rows = h.oauth_rows().await;
@@ -369,4 +484,226 @@ async fn hosted_d2_is_refused() {
     let r = h.post(Some(&c.token)).await;
     assert_eq!(r.status().as_u16(), 401);
     assert!(challenge(&r).contains("resource_metadata=") && challenge(&r).contains("invalid_token"));
+}
+
+/// RFC 9068 JWT access tokens (ADR-163): a token signed with a published key (RS256, ES256 or
+/// EdDSA) and meeting every claim requirement works, with no introspection; every other token is
+/// 401 `invalid_token`, and no connection is made for it.
+#[tokio::test(flavor = "multi_thread")]
+async fn jwt_access_tokens_are_verified_with_the_jwks() {
+    let h = Hosted::jwt("jwt").await;
+    for kid in [test_as::RSA_KID, test_as::EC_KID, test_as::ED_KID] {
+        let r = h.post(Some(&h.guardian_jwt(kid, "hearth:read hearth:draft"))).await;
+        assert_eq!(r.status().as_u16(), 200, "{kid}");
+    }
+    let client = h.client(&h.guardian_jwt(test_as::RSA_KID, "hearth:read hearth:draft")).await;
+    assert_eq!(client.list_all_tools().await.unwrap().len(), 15, "draft scope");
+    client.cancel().await.unwrap();
+    assert_eq!(h.oauth_rows().await.len(), 1, "one app, one connection");
+    assert_eq!(h.as_.hits(), 0, "no introspection in jwt mode");
+    assert_eq!(h.as_.jwks_hits(), 1, "the JWK Set is fetched once and kept");
+
+    // A forger's key, under a published key's name and under its own.
+    h.as_.add_unpublished_key(Algorithm::RS256, "forged");
+    let good = h.claims("nick", "hearth:read", |_| {});
+    let header = |alg, kid: &str, typ: Option<&str>| {
+        let mut t = Header::new(alg);
+        t.typ = typ.map(str::to_string);
+        t.kid = Some(kid.into());
+        t
+    };
+    let wrong_signature = h.as_.mint_with(&header(Algorithm::RS256, test_as::RSA_KID, Some("at+jwt")), "forged", &good);
+    let unknown_kid = h.as_.mint("forged", &good);
+    // An ES256 key named in an RS256 header.
+    let wrong_key_type =
+        h.as_.mint_with(&header(Algorithm::RS256, test_as::EC_KID, Some("at+jwt")), test_as::RSA_KID, &good);
+    // Algorithm confusion: HS256 "signed" with the RSA public key as the shared secret.
+    let secret = h.as_.public_jwk(test_as::RSA_KID).to_string();
+    let alg_confusion = jsonwebtoken::encode(
+        &header(Algorithm::HS256, test_as::RSA_KID, Some("at+jwt")),
+        &good,
+        &EncodingKey::from_secret(secret.as_bytes()).unwrap(),
+    )
+    .unwrap();
+    let typed = |typ| h.as_.mint_with(&header(Algorithm::ES256, test_as::EC_KID, typ), test_as::EC_KID, &good);
+    let now = now_utc().timestamp();
+    let with = |edit: &dyn Fn(&mut serde_json::Map<String, Value>)| {
+        h.as_.mint(test_as::RSA_KID, &h.claims("nick", "hearth:read", |m| edit(m)))
+    };
+    let mut tampered: Vec<String> =
+        h.guardian_jwt(test_as::EC_KID, "hearth:read").split('.').map(str::to_string).collect();
+    tampered[1] = b64(&h.claims("nick", "hearth:read hearth:draft", |_| {}));
+    let unsigned = test_as::unsigned(test_as::RSA_KID, &good);
+    let cases: Vec<(&str, String)> = vec![
+        ("wrong signature", wrong_signature),
+        ("unknown kid", unknown_kid),
+        ("key of another type", wrong_key_type),
+        ("tampered claims", tampered.join(".")),
+        ("alg none", unsigned.clone()),
+        ("alg none, no signature part", unsigned.trim_end_matches('.').into()),
+        ("HS256 with the public key as secret", alg_confusion),
+        ("typ JWT", typed(Some("JWT"))),
+        ("no typ", typed(None)),
+        ("expired", with(&|m| _ = m.insert("exp".into(), json!(now - 120)))),
+        ("not yet valid", with(&|m| _ = m.insert("nbf".into(), json!(now + 600)))),
+        ("issued in the future", with(&|m| _ = m.insert("iat".into(), json!(now + 600)))),
+        ("wrong iss", with(&|m| _ = m.insert("iss".into(), json!("https://evil.example")))),
+        ("no iss", with(&|m| _ = m.remove("iss"))),
+        ("wrong aud", with(&|m| _ = m.insert("aud".into(), json!(["https://x.example/mcp"])))),
+        ("no Hearth scope", with(&|m| _ = m.insert("scope".into(), json!("openid profile")))),
+        ("no client", with(&|m| _ = m.remove("client_id"))),
+        ("an opaque token", "opaque-token".into()),
+        ("not base64", "a.b.c".into()),
+    ];
+    for (what, token) in &cases {
+        let r = h.post(Some(token)).await;
+        assert_eq!(r.status().as_u16(), 401, "{what}");
+        assert!(challenge(&r).contains(r#"error="invalid_token""#), "{what}: {}", challenge(&r));
+    }
+    assert_eq!(h.oauth_rows().await.len(), 1, "no connection for a refused token");
+    assert_eq!(h.as_.hits(), 0);
+    // The two missing-key cases fetch again only if 10 s have passed since the first fetch (a slow
+    // run); the rate limit itself is checked with a moved clock in `jwks_rotation_is_picked_up`.
+    assert!(h.as_.jwks_hits() <= 2, "at most one refetch for unknown kids: {}", h.as_.jwks_hits());
+}
+
+/// Base64url without padding, as in a JWT.
+fn b64(claims: &Value) -> String {
+    use base64::Engine;
+    base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(serde_json::to_vec(claims).unwrap())
+}
+
+/// Key rotation: a token naming a new key makes Hearth fetch the JWK Set again (at most once every
+/// 10 s), and a key taken out of the set stops working. Driven through `OAuth::verify` so the
+/// clock can move.
+#[tokio::test(flavor = "multi_thread")]
+async fn jwks_rotation_is_picked_up() {
+    let h = Hosted::jwt("jwt").await;
+    let oauth = OAuth::from_config(&h.l.kit.app.config).unwrap();
+    let pool = &h.l.kit.app.pool;
+    let t0 = now_utc();
+    let at = |secs: i64| t0 + chrono::Duration::seconds(secs);
+    let old = h.guardian_jwt(test_as::RSA_KID, "hearth:read");
+    assert!(oauth.verify(pool, &old, at(0)).await.is_ok());
+    assert_eq!(h.as_.jwks_hits(), 1);
+
+    h.as_.add_key(Algorithm::ES256, "ec-2");
+    h.as_.unpublish(test_as::RSA_KID);
+    let new = h.guardian_jwt("ec-2", "hearth:read");
+    assert_eq!(oauth.verify(pool, &new, at(1)).await.unwrap_err(), OAuthFailure::Invalid, "rate-limited");
+    assert_eq!(h.as_.jwks_hits(), 1, "no fetch within 10 s of the last one");
+    assert!(oauth.verify(pool, &new, at(11)).await.is_ok(), "the new key is fetched");
+    assert_eq!(h.as_.jwks_hits(), 2);
+    assert_eq!(oauth.verify(pool, &old, at(12)).await.unwrap_err(), OAuthFailure::Invalid, "the old key is gone");
+    assert!(oauth.verify(pool, &new, at(13)).await.is_ok());
+    assert_eq!(h.as_.jwks_hits(), 2);
+    // Past five minutes the set is fetched again; if that fails, its keys are no longer used.
+    h.as_.set_jwks(JwksAnswer::Fail);
+    assert_eq!(oauth.verify(pool, &new, at(11 + 300)).await.unwrap_err(), OAuthFailure::Invalid);
+    assert_eq!(h.as_.jwks_hits(), 3);
+    h.as_.set_jwks(JwksAnswer::Keys);
+    assert!(oauth.verify(pool, &new, at(11 + 311)).await.is_ok());
+    assert_eq!(h.as_.jwks_hits(), 4);
+}
+
+/// A JWK Set that can't be reached, fails, is too large or isn't one: 401, never a panic or a 500.
+#[tokio::test(flavor = "multi_thread")]
+async fn an_unusable_jwks_is_401() {
+    let closed = {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        format!("http://{}/jwks", l.local_addr().unwrap())
+    };
+    let h = Hosted::with_config(move |c| {
+        c.mcp.oauth.mode = "jwt".into();
+        c.mcp.oauth.jwks_url = closed;
+    })
+    .await;
+    let r = h.post(Some(&h.guardian_jwt(test_as::RSA_KID, "hearth:read"))).await;
+    assert_eq!(r.status().as_u16(), 401, "unreachable");
+    assert!(challenge(&r).contains("invalid_token"));
+
+    let big = format!(r#"{{"keys":[],"pad":"{}"}}"#, "x".repeat(70 * 1024));
+    let answers =
+        [JwksAnswer::Fail, JwksAnswer::Raw(big), JwksAnswer::Raw("[1,2]".into()), JwksAnswer::Raw("{".into())];
+    for answer in answers {
+        let h = Hosted::jwt("jwt").await;
+        h.as_.set_jwks(answer);
+        let r = h.post(Some(&h.guardian_jwt(test_as::RSA_KID, "hearth:read"))).await;
+        assert_eq!(r.status().as_u16(), 401);
+        assert_eq!(h.as_.jwks_hits(), 1);
+    }
+}
+
+/// Mode `both`: a token whose header says `at+jwt` is verified as a JWT, never introspected;
+/// any other token (opaque, or a JWT of another type) is introspected.
+#[tokio::test(flavor = "multi_thread")]
+async fn mode_both_introspects_tokens_that_are_not_access_jwts() {
+    let h = Hosted::jwt("both").await;
+    h.guardian_token("opaque", "hearth:read");
+    assert_eq!(h.post(Some("opaque")).await.status().as_u16(), 200);
+    assert_eq!((h.as_.hits(), h.as_.jwks_hits()), (1, 0));
+
+    assert_eq!(h.post(Some(&h.guardian_jwt(test_as::EC_KID, "hearth:read"))).await.status().as_u16(), 200);
+    assert_eq!((h.as_.hits(), h.as_.jwks_hits()), (1, 1), "a JWT access token is not introspected");
+
+    // A JWT that is not an RFC 9068 access token: the authorization server decides.
+    let mut t = Header::new(Algorithm::ES256);
+    t.kid = Some(test_as::EC_KID.into());
+    let other_jwt = h.as_.mint_with(&t, test_as::EC_KID, &h.claims("nick", "hearth:read", |_| {}));
+    assert_eq!(h.post(Some(&other_jwt)).await.status().as_u16(), 401, "inactive at introspection");
+    assert_eq!(h.as_.hits(), 2);
+    h.as_.add(&other_jwt, h.answer("nick", "hearth:read", |_| {}));
+    assert_eq!(h.post(Some(&other_jwt)).await.status().as_u16(), 200);
+    assert_eq!(h.as_.hits(), 3);
+
+    // A bad access JWT is refused without falling back to introspection.
+    h.as_.add_unpublished_key(Algorithm::ES256, "forged");
+    let mut forged = Header::new(Algorithm::ES256);
+    forged.typ = Some("at+jwt".into());
+    forged.kid = Some(test_as::EC_KID.into());
+    let bad = h.as_.mint_with(&forged, "forged", &h.claims("nick", "hearth:read", |_| {}));
+    h.as_.add(&bad, h.answer("nick", "hearth:read", |_| {}));
+    assert_eq!(h.post(Some(&bad)).await.status().as_u16(), 401);
+    assert_eq!(h.as_.hits(), 3, "no fallback for a JWT access token");
+    assert_eq!(h.oauth_rows().await.len(), 1);
+}
+
+/// A read-scope JWT gets the same step-up challenge as an introspected token.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_read_scope_jwt_gets_a_step_up_challenge() {
+    let h = Hosted::jwt("jwt").await;
+    let r = h.rpc(&h.guardian_jwt(test_as::ED_KID, "hearth:read"), &draft_message()).await;
+    assert_eq!(r.status().as_u16(), 403);
+    let metadata = format!(r#"resource_metadata="{}/.well-known/oauth-protected-resource/mcp""#, h.url);
+    assert!(challenge(&r).starts_with(r#"Bearer error="insufficient_scope", scope="hearth:read hearth:draft""#));
+    assert!(challenge(&r).contains(&metadata), "{}", challenge(&r));
+    let r = result(h.rpc(&h.guardian_jwt(test_as::ED_KID, "hearth:draft"), &draft_message()).await).await;
+    assert_eq!(r["isError"], false, "{r}");
+}
+
+/// Revoking the app blocks JWTs issued up to then (the existing revocation rule, with 30 s for a
+/// clock that runs ahead), logged; a JWT issued later is a new consent.
+#[tokio::test(flavor = "multi_thread")]
+async fn revocation_blocks_earlier_jwts() {
+    let h = Hosted::jwt("jwt").await;
+    let old = h.guardian_jwt(test_as::RSA_KID, "hearth:read");
+    assert_eq!(h.post(Some(&old)).await.status().as_u16(), 200);
+    let id = h.oauth_rows().await[0].0.clone();
+    // Revoked 40 s ago, so that a JWT issued since can still be dated within its own 30 s leeway.
+    let revoked_at = now_utc() - chrono::Duration::seconds(40);
+    connections::revoke_at(&h.l.kit.app.pool, &h.l.kit.guardian, &id, revoked_at).await.unwrap();
+    let r = h.post(Some(&old)).await;
+    assert_eq!(r.status().as_u16(), 401);
+    assert!(challenge(&r).contains("invalid_token"));
+    assert_eq!(h.l.log(&id).await.last(), Some(&("mcp:auth".to_string(), "denied_revoked".to_string())));
+    let jwt_issued = |iat: i64| {
+        let claims = h.claims("nick", "hearth:read", |m| _ = m.insert("iat".into(), json!(iat)));
+        h.as_.mint(test_as::RSA_KID, &claims)
+    };
+    let skewed = jwt_issued(revoked_at.timestamp() + 20);
+    assert_eq!(h.post(Some(&skewed)).await.status().as_u16(), 401, "20 s after, by a clock running ahead");
+
+    assert_eq!(h.post(Some(&jwt_issued(now_utc().timestamp() + 5))).await.status().as_u16(), 200);
+    assert_eq!(h.oauth_rows().await.len(), 2);
+    assert_eq!(h.post(Some(&old)).await.status().as_u16(), 401, "the old token stays refused");
 }

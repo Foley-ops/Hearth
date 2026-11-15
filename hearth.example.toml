@@ -34,8 +34,10 @@ public_url = ""           # public base URL of a hosted Hearth (hosted sign-in)
 
 [mcp.oauth]               # hosted sign-in for AI apps (OAuth 2.1); empty issuer = off
 issuer = ""               # the authorization server's issuer URL
-introspection_url = ""    # its RFC 7662 token introspection endpoint
-client_id = ""            # Hearth's client id there
+mode = ""                 # how access tokens are checked; empty = "introspection", or "jwt" (RFC 9068 JWTs) or "both"
+introspection_url = ""    # its RFC 7662 token introspection endpoint (introspection, both)
+jwks_url = ""             # its JWK Set, the jwks_uri in its RFC 8414 metadata (jwt, both)
+client_id = ""            # Hearth's client id there (introspection)
 client_secret = ""        # set with HEARTH_MCP_OAUTH_CLIENT_SECRET; never commit it
 audience = ""             # empty = <public_url>/mcp
 login_claim = ""          # empty = "username", falling back to "sub"

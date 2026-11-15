@@ -6,11 +6,11 @@
 //!
 //! Cases 1–8 run over both transports: raw `POST /mcp` requests (a real bearer token) and raw lines
 //! through the real `hearth-mcp` binary over stdio (a real stdio token, the desktop's local endpoint
-//! running in this test). Cases 9–14 are HTTP only. No network beyond loopback, no AI model.
+//! running in this test). Cases 9–15 are HTTP only. No network beyond loopback, no AI model.
 //!
 //! Where rmcp 3.10.0 answers differently from the design's table, the test asserts what rmcp does
-//! and says so beside the assertion (with the rmcp file and line); those gaps are listed in
-//! `docs/DEFERRED.md`.
+//! and says so beside the assertion (with the rmcp file and line); those gaps, and the run of the
+//! official suite and Inspector, are in `docs/MCP_CONFORMANCE.md`.
 
 mod common;
 
@@ -465,6 +465,34 @@ async fn case_14_sep_2243_headers() {
     assert_eq!(r.status().as_u16(), 400, "the header must match the body");
     let v: Value = r.json().await.unwrap();
     assert_eq!(v["error"]["code"], -32020, "{v}");
+}
+
+/// Case 15 (found by the official suite run, docs/MCP_CONFORMANCE.md): an `MCP-Protocol-Version`
+/// header naming a version Hearth does not speak is HTTP 400, even one rmcp knows (rmcp
+/// `tower.rs:434-466` refuses only versions it has never heard of). `initialize` is still answered
+/// with 2025-11-25 when its header repeats the older version it asks for (ADR-103), and a
+/// supported header is served.
+#[tokio::test(flavor = "multi_thread")]
+async fn case_15_unsupported_protocol_version_header() {
+    let b = Both::new().await;
+    let list = fixture("tools-list-2025-11-25");
+    for old in ["2024-11-05", "2025-03-26", "2025-06-18"] {
+        let r = b.http.raw(&list, &["MCP-Protocol-Version"], &[("MCP-Protocol-Version", old)]).await;
+        assert_eq!(r.status().as_u16(), 400, "{old}");
+        assert!(r.text().await.unwrap().contains(old), "{old}: the answer names the version");
+    }
+    let r = b.http.raw(&list, &[], &[]).await;
+    assert_eq!(r.status().as_u16(), 200, "2025-11-25 is served");
+
+    let init = fixture("initialize-2025-06-18");
+    let r = b.http.raw(&init, &[], &[("MCP-Protocol-Version", "2025-06-18")]).await;
+    assert_eq!(r.status().as_u16(), 200);
+    let v: Value = r.json().await.unwrap();
+    assert_eq!(v["result"]["protocolVersion"], "2025-11-25", "{v}");
+
+    let nobody = Http { url: b.http.url.clone(), token: String::new() };
+    let r = nobody.raw(&list, &["MCP-Protocol-Version"], &[("MCP-Protocol-Version", "2025-06-18")]).await;
+    assert_eq!(r.status().as_u16(), 401, "authentication is still checked first");
 }
 
 /// Every conformance request that reached Hearth is in the AI log, under the connection that made

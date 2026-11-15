@@ -137,6 +137,38 @@ impl RegistrySurface {
         ResourceInfo { uri: r.uri(), name, description }
     }
 
+    /// The scope a JSON-RPC `tools/call` or `resources/read` request needs, when it is more than
+    /// `caller` has: what the AI log calls the request, its data class, and the scope. `None` for
+    /// any other request, a tool or URI Hearth does not know, or a scope the caller has. Static:
+    /// the HTTP guard asks before the request reaches the SDK (step-up, ADR-163).
+    pub(crate) fn scope_needed(&self, caller: &Caller, request: &Value) -> Option<(String, DataClass, Scope)> {
+        let params = request.get("params")?;
+        let (what, class, scope) = match request.get("method")?.as_str()? {
+            "tools/call" => {
+                let t = self.find(params.get("name")?.as_str()?)?;
+                (t.info.name.to_string(), t.class.unwrap_or(DataClass::D0), t.info.scope)
+            }
+            "resources/read" => {
+                let r = uri::parse(params.get("uri")?.as_str()?)?;
+                let t = self.template(r.template())?;
+                (format!("resource:{}", t.info.uri_template), t.class, t.scope)
+            }
+            _ => return None,
+        };
+        (scope > caller.scope).then_some((what, class, scope))
+    }
+
+    /// Log a request refused for want of scope (`denied_scope`), as `call_tool` and
+    /// `read_resource` do.
+    pub(crate) async fn log_denied_scope(
+        &self,
+        caller: &Caller,
+        what: &str,
+        class: DataClass,
+    ) -> Result<(), ProtocolError> {
+        self.log(caller, what, class, "denied_scope").await
+    }
+
     /// Write the AI log row; a call whose row can't be written fails rather than go unlogged.
     async fn log(&self, caller: &Caller, what: &str, class: DataClass, outcome: &str) -> Result<(), ProtocolError> {
         log_call(&self.app.pool, caller, what, class, outcome)

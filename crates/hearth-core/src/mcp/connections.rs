@@ -280,6 +280,11 @@ pub async fn authenticate_at(
 /// the guardian's "I understand" in Hearth, which sign-in at an authorization server can't give.
 pub const OAUTH_MAX_SCOPE: Scope = Scope::Draft;
 
+/// How far ahead of Hearth's clock the authorization server's may run when a revocation is
+/// checked: a token whose `iat` is up to this long after the revocation still counts as issued
+/// before it. The same 30 s that JWT time claims are allowed.
+pub const REVOCATION_LEEWAY_SECS: i64 = 30;
+
 /// A signed-in app's access, as the authorization server vouched for it by introspection (S311,
 /// ADR-110). Only Hearth-side checks remain.
 #[derive(Debug, Clone)]
@@ -303,8 +308,8 @@ pub enum OAuthRefusal {
     /// `(household id, user id)` when the login is a Hearth user, so the refusal can be logged for
     /// that household's guardians to see.
     NotGuardian { user: Option<(String, String)> },
-    /// The guardian revoked this app, and the token was issued no later than that (or doesn't say
-    /// when it was issued). `id` is the revoked connection, so the refusal can be logged.
+    /// The guardian revoked this app, and the token was issued no later than that, allowing
+    /// [`REVOCATION_LEEWAY_SECS`] of clock difference (or doesn't say when it was issued). `id` is the revoked connection, so the refusal can be logged.
     Revoked { household_id: String, id: String },
     /// The database could not be read.
     Internal(String),
@@ -314,7 +319,9 @@ pub enum OAuthRefusal {
 /// be a guardian's, the guardian must not have revoked this app since the token was issued, and the
 /// app gets one connection row per `(household, guardian, client id)`, created on first use, so it
 /// shows in the connected-apps screen and the AI log like any other. The scope is the token's,
-/// capped at [`OAUTH_MAX_SCOPE`] and at the row's own.
+/// capped at [`OAUTH_MAX_SCOPE`]. A token broader than the row raises the row to match (audited
+/// `mcp.connection.scope`): it is the guardian's newer consent at the authorization server, such as
+/// a step-up after a 403 `insufficient_scope` (ADR-163).
 pub async fn authorize_oauth_at(pool: &Pool, g: &OAuthGrant, now: UtcTime) -> Result<Caller, OAuthRefusal> {
     let internal = |e: CoreError| OAuthRefusal::Internal(e.to_string());
     let login = g.login.trim().to_lowercase();
@@ -336,7 +343,9 @@ pub async fn authorize_oauth_at(pool: &Pool, g: &OAuthGrant, now: UtcTime) -> Re
         return Err(OAuthRefusal::NotGuardian { user: other });
     };
 
-    // The latest revocation of this app by this guardian blocks every token issued up to then.
+    // The latest revocation of this app by this guardian blocks every token issued up to then, and
+    // in the [`REVOCATION_LEEWAY_SECS`] after it, so an authorization server whose clock runs ahead
+    // can't date a token issued before the revocation as after it (fail closed).
     let revoked: Option<(String, String)> = sqlx::query_as(
         "SELECT id, revoked_at FROM mcp_connection
          WHERE household_id=? AND created_by=? AND oauth_client_id=? AND transport='oauth' AND revoked_at IS NOT NULL
@@ -351,7 +360,7 @@ pub async fn authorize_oauth_at(pool: &Pool, g: &OAuthGrant, now: UtcTime) -> Re
     if let Some((id, at)) = revoked {
         // No `iat`, or an unreadable revocation time: fail closed (Critique C10).
         let blocked = match (g.issued_at, parse_iso(&at)) {
-            (Some(iat), Ok(at)) => iat <= at,
+            (Some(iat), Ok(at)) => iat <= at + Duration::seconds(REVOCATION_LEEWAY_SECS),
             _ => true,
         };
         if blocked {
@@ -407,7 +416,23 @@ pub async fn authorize_oauth_at(pool: &Pool, g: &OAuthGrant, now: UtcTime) -> Re
     let Some((id, app_name, scope)) = usable else {
         return Err(OAuthRefusal::Internal("the sign-in connection could not be made".into()));
     };
-    let row_scope = Scope::parse(&scope).ok_or_else(|| OAuthRefusal::Internal(format!("bad scope {scope}")))?;
+    let mut row_scope = Scope::parse(&scope).ok_or_else(|| OAuthRefusal::Internal(format!("bad scope {scope}")))?;
+    if granted > row_scope {
+        // Only the request that changes the row writes the audit entry.
+        let raised = sqlx::query("UPDATE mcp_connection SET scope=?1 WHERE id=?2 AND scope=?3")
+            .bind(granted.as_str())
+            .bind(&id)
+            .bind(row_scope.as_str())
+            .execute(pool)
+            .await
+            .map_err(|e| internal(e.into()))?
+            .rows_affected();
+        if raised == 1 {
+            let detail = json!({ "from": row_scope.as_str(), "to": granted.as_str(), "transport": "oauth" });
+            audit::record(pool, Some(&actor), "mcp.connection.scope", &id, detail).await.map_err(internal)?;
+        }
+        row_scope = granted;
+    }
     sqlx::query(
         "UPDATE mcp_connection SET last_used_at=?1 WHERE id=?2 AND (last_used_at IS NULL OR last_used_at < ?3)",
     )
@@ -828,8 +853,35 @@ mod tests {
         .unwrap()
     }
 
+    /// A broader token raises the app's row (a step-up consent, ADR-163), once and audited; a
+    /// narrower one leaves the row as it is and the request gets only the token's scope.
+    #[tokio::test]
+    async fn oauth_a_broader_token_raises_the_row() {
+        let pool = open_in_memory().await.unwrap();
+        guardian(&pool, "sam").await;
+        let c = authorize_oauth_at(&pool, &grant("sam", Scope::Read, Some(t0())), t0()).await.unwrap();
+        assert_eq!(c.scope, Scope::Read);
+        assert_eq!(oauth_rows(&pool).await[0].1, "read");
+        let up = authorize_oauth_at(&pool, &grant("sam", Scope::Admin, Some(t0())), t0()).await.unwrap();
+        assert_eq!((up.connection_id.as_str(), up.scope), (c.connection_id.as_str(), Scope::Draft), "capped at draft");
+        assert_eq!(oauth_rows(&pool).await[0].1, "draft");
+        let down = authorize_oauth_at(&pool, &grant("sam", Scope::Read, Some(t0())), t0()).await.unwrap();
+        assert_eq!(down.scope, Scope::Read, "never more than the token says");
+        authorize_oauth_at(&pool, &grant("sam", Scope::Draft, Some(t0())), t0()).await.unwrap();
+        assert_eq!(oauth_rows(&pool).await.len(), 1);
+        let audit: Vec<(String, String)> =
+            sqlx::query_as("SELECT target, detail_json FROM audit_log WHERE action='mcp.connection.scope'")
+                .fetch_all(&pool)
+                .await
+                .unwrap();
+        assert_eq!(audit.len(), 1, "{audit:?}");
+        assert_eq!(audit[0].0, c.connection_id);
+        let detail: serde_json::Value = serde_json::from_str(&audit[0].1).unwrap();
+        assert_eq!(detail, json!({ "from": "read", "to": "draft", "transport": "oauth" }));
+    }
+
     /// A signed-in guardian's app gets one connection row, reused on every request; the scope is
-    /// capped at draft and at the row's own.
+    /// capped at draft.
     #[tokio::test]
     async fn oauth_creates_one_connection_per_guardian_and_app() {
         let pool = open_in_memory().await.unwrap();
@@ -916,8 +968,10 @@ mod tests {
         assert!(oauth_rows(&pool).await.is_empty(), "no row for a refused login");
     }
 
-    /// Revoking blocks every token issued up to the revocation (and any token that doesn't say when
-    /// it was issued); a token issued afterwards is a new consent and gets a new row.
+    /// Revoking blocks every token issued up to the revocation, or up to 30 s after it by the
+    /// token's own clock (an authorization server's clock may run ahead of Hearth's), and any token
+    /// that doesn't say when it was issued; a token issued later is a new consent and gets a new
+    /// row.
     #[tokio::test]
     async fn oauth_revocation_sticks_until_a_newer_token() {
         let pool = open_in_memory().await.unwrap();
@@ -926,12 +980,13 @@ mod tests {
         let revoked_at = t0() + Duration::minutes(5);
         revoke_at(&pool, &g, &c.connection_id, revoked_at).await.unwrap();
         let blocked = OAuthRefusal::Revoked { household_id: g.household_id.clone(), id: c.connection_id.clone() };
-        for iat in [Some(t0()), Some(revoked_at), None] {
+        let skewed = revoked_at + Duration::seconds(REVOCATION_LEEWAY_SECS);
+        for iat in [Some(t0()), Some(revoked_at), Some(revoked_at + Duration::seconds(20)), Some(skewed), None] {
             let r =
                 authorize_oauth_at(&pool, &grant("sam", Scope::Draft, iat), revoked_at + Duration::minutes(1)).await;
             assert_eq!(r.unwrap_err(), blocked, "{iat:?}");
         }
-        let fresh = Some(revoked_at + Duration::seconds(1));
+        let fresh = Some(skewed + Duration::seconds(1));
         let n = authorize_oauth_at(&pool, &grant("sam", Scope::Draft, fresh), revoked_at + Duration::minutes(1))
             .await
             .unwrap();

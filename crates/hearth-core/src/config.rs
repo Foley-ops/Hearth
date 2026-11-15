@@ -89,14 +89,21 @@ pub struct Mcp {
 }
 
 /// `[mcp.oauth]`: AI apps sign in through an OAuth 2.1 authorization server the operator runs, and
-/// Hearth checks each access token by RFC 7662 introspection (ADR-110). Off while `issuer` is empty.
+/// Hearth checks each access token by RFC 7662 introspection (ADR-110), as an RFC 9068 JWT signed
+/// with a key from the server's JWK Set (ADR-163), or both. Off while `issuer` is empty.
 #[derive(Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(default)]
 pub struct McpOAuth {
     /// The authorization server's issuer URL. Empty: sign-in is off.
     pub issuer: String,
-    /// The authorization server's RFC 7662 token introspection endpoint.
+    /// How access tokens are checked: `introspection` (also when empty), `jwt` (RFC 9068 JWTs,
+    /// verified with the keys at `jwks_url`), or `both` (a token whose header says `at+jwt` is
+    /// checked as a JWT, any other token by introspection).
+    pub mode: String,
+    /// The authorization server's RFC 7662 token introspection endpoint (`introspection`, `both`).
     pub introspection_url: String,
+    /// The authorization server's JWK Set, the `jwks_uri` of its RFC 8414 metadata (`jwt`, `both`).
+    pub jwks_url: String,
     /// Hearth's client id at the authorization server (for introspection).
     pub client_id: String,
     /// Hearth's client secret there. Set it with `HEARTH_MCP_OAUTH_CLIENT_SECRET`; never commit it.
@@ -112,7 +119,9 @@ impl std::fmt::Debug for McpOAuth {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.debug_struct("McpOAuth")
             .field("issuer", &self.issuer)
+            .field("mode", &self.mode)
             .field("introspection_url", &self.introspection_url)
+            .field("jwks_url", &self.jwks_url)
             .field("client_id", &self.client_id)
             .field("client_secret", &if self.client_secret.is_empty() { "<empty>" } else { "<set>" })
             .field("audience", &self.audience)

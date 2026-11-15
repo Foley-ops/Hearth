@@ -8,7 +8,15 @@
 //!    the answer is 401 `invalid_token` (a refused known connection is in the AI log);
 //! 4. with hosted sign-in configured (`[mcp.oauth]`, S311, ADR-110), any other token is an OAuth
 //!    access token, checked by introspection ([`OAuth::verify`]); a valid token whose login is not
-//!    a guardian gets 403.
+//!    a guardian gets 403;
+//!    An access token is introspected or verified as an RFC 9068 JWT, as `[mcp.oauth] mode` says
+//!    (ADR-163);
+//! 5. an `MCP-Protocol-Version` header naming a version Hearth does not speak (such as 2025-06-18)
+//!    gets 400, except on `initialize` (docs/MCP_CONFORMANCE.md);
+//! 6. a signed-in app whose token lacks the scope a `tools/call` or `resources/read` needs gets
+//!    403 with `WWW-Authenticate: Bearer error="insufficient_scope", scope=…, resource_metadata=…`,
+//!    so it can ask the guardian for more (step-up, ADR-163). Connection tokens and stdio keep the
+//!    tool error, since signing in again can't change them.
 //!
 //! Cookies are never read: a guardian's signed-in browser session is not an MCP credential. The
 //! SDK then serves the request statelessly (no sessions), answering in JSON.
@@ -26,14 +34,14 @@ use axum::routing::get;
 use hearth_api::{App, Registry};
 use hearth_core::CoreError;
 use hearth_core::config::Mcp;
-use hearth_core::mcp::connections::{AuthFailure, TOKEN_PREFIX};
+use hearth_core::mcp::connections::{AuthFailure, OAUTH_MAX_SCOPE, TOKEN_PREFIX};
 use hearth_core::mcp::log::log_login_refusal;
 use hearth_core::mcp::log_denial;
 use http::{HeaderMap, HeaderValue, StatusCode, header};
 use serde_json::json;
 
-use crate::oauth::{OAuth, OAuthFailure};
-use crate::surface::{McpSurface, Transport};
+use crate::oauth::{OAuth, OAuthFailure, SCOPES};
+use crate::surface::{Caller, McpSurface, Transport};
 use crate::{RegistrySurface, RmcpServer};
 
 /// The challenge sent with every 401 (RFC 6750).
@@ -105,7 +113,7 @@ impl Guard {
     }
 }
 
-async fn guard(State(g): State<Guard>, mut req: Request, next: Next) -> Response {
+async fn guard(State(g): State<Guard>, req: Request, next: Next) -> Response {
     if let Some(origin) = req.headers().get(header::ORIGIN)
         && !origin_allowed(&g.origins, origin)
     {
@@ -160,8 +168,90 @@ async fn guard(State(g): State<Guard>, mut req: Request, next: Next) -> Response
             }
         },
     };
+    let req = match old_protocol_version(req).await {
+        Ok(req) => req,
+        Err(version) => {
+            let text = format!("Bad Request: Unsupported MCP-Protocol-Version: {version}");
+            return (StatusCode::BAD_REQUEST, text).into_response();
+        }
+    };
+    let mut req = match &g.oauth {
+        Some(oauth) if caller.transport == Transport::Oauth && caller.scope < OAUTH_MAX_SCOPE => {
+            match step_up(&g, oauth, &caller, req).await {
+                Ok(req) => req,
+                Err(refused) => return *refused,
+            }
+        }
+        _ => req,
+    };
     req.extensions_mut().insert(caller);
     next.run(req).await
+}
+
+/// The most of a request body read to see whether a signed-in app's call needs more scope. Only
+/// apps below [`OAUTH_MAX_SCOPE`] are read, and their calls are small.
+const STEP_UP_BODY_LIMIT: usize = 1024 * 1024;
+
+/// A signed-in app's `tools/call` or `resources/read` that needs a scope its token lacks gets 403
+/// with an `insufficient_scope` challenge naming every scope it needs (MCP authorization, "Scope
+/// challenge handling"), and is logged `denied_scope` like the tool error stdio gets. A need above
+/// what sign-in can grant ([`OAUTH_MAX_SCOPE`]) is left to the handler's tool error: asking again
+/// could never get it.
+async fn step_up(g: &Guard, oauth: &OAuth, caller: &Caller, req: Request) -> Result<Request, Box<Response>> {
+    let (parts, body) = req.into_parts();
+    let Ok(bytes) = axum::body::to_bytes(body, STEP_UP_BODY_LIMIT).await else {
+        let body = json!({ "error": { "code": "invalid", "message": "This request is too large", "details": {} } });
+        return Err(Box::new((StatusCode::PAYLOAD_TOO_LARGE, axum::Json(body)).into_response()));
+    };
+    let needed = serde_json::from_slice::<serde_json::Value>(&bytes)
+        .ok()
+        .and_then(|v| g.surface.scope_needed(caller, &v))
+        .filter(|(_, _, scope)| *scope <= OAUTH_MAX_SCOPE);
+    let Some((what, class, scope)) = needed else {
+        return Ok(Request::from_parts(parts, axum::body::Body::from(bytes)));
+    };
+    // The request is refused either way; a log row that can't be written goes to the server log.
+    if let Err(e) = g.surface.log_denied_scope(caller, &what, class).await {
+        tracing::warn!("MCP: could not log a refused call: {e:?}");
+    }
+    let wanted = SCOPES.iter().find(|(_, s)| *s == scope).map_or("", |(name, _)| *name);
+    let body = json!({ "error": {
+        "code": "forbidden",
+        "message": format!("This app's access doesn't include {what}. Sign in again and allow {wanted}."),
+        "details": { "requiredScope": wanted },
+    } });
+    let challenge = [(header::WWW_AUTHENTICATE, oauth.scope_challenge(scope))];
+    Err(Box::new((StatusCode::FORBIDDEN, challenge, axum::Json(body)).into_response()))
+}
+
+/// The most of a request body read to find its method when the `MCP-Protocol-Version` header
+/// names an older version (only `initialize` is let through, and it is small).
+const OLD_VERSION_BODY_LIMIT: usize = 64 * 1024;
+
+/// An `MCP-Protocol-Version` header naming a version Hearth does not speak gets 400, as the
+/// Streamable HTTP transport requires ("unsupported MCP-Protocol-Version"). `initialize` is let
+/// through, since its header only repeats the version the client asks for and Hearth answers with
+/// 2025-11-25 (ADR-103). Requests without the header, or with a supported version, are untouched
+/// and their body is not read here. The refused version is the `Err`.
+async fn old_protocol_version(req: Request) -> Result<Request, String> {
+    let Some(version) = req
+        .headers()
+        .get("mcp-protocol-version")
+        .and_then(|v| v.to_str().ok())
+        .filter(|v| crate::rmcp_adapter::header_version_unsupported(v))
+        .map(str::to_owned)
+    else {
+        return Ok(req);
+    };
+    let (parts, body) = req.into_parts();
+    let bytes = axum::body::to_bytes(body, OLD_VERSION_BODY_LIMIT).await.map_err(|_| version.clone())?;
+    let method = serde_json::from_slice::<serde_json::Value>(&bytes)
+        .ok()
+        .and_then(|v| v.get("method").and_then(|m| m.as_str()).map(str::to_owned));
+    if method.as_deref() != Some("initialize") {
+        return Err(version);
+    }
+    Ok(Request::from_parts(parts, axum::body::Body::from(bytes)))
 }
 
 fn unauthorized(challenge: HeaderValue, message: &str) -> Response {

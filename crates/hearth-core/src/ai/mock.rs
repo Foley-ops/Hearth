@@ -125,9 +125,18 @@ impl MockProvider {
         self.seen.lock().expect("mock seen").clone()
     }
 
-    /// Everything "sent" to this provider, as one string, for "never contains" checks.
+    /// Everything "sent" to this provider, as one string, for "never contains" checks. The
+    /// request's remaining `timeout` is zeroed first: it is a local deadline that no provider
+    /// receives as text, and its nanoseconds would otherwise make a digit check like "47" flaky.
     pub fn seen_text(&self) -> String {
-        self.requests().iter().map(|r| serde_json::to_string(r).unwrap_or_default()).collect::<Vec<_>>().join("\n")
+        self.requests()
+            .into_iter()
+            .map(|mut r| {
+                r.timeout = std::time::Duration::ZERO;
+                serde_json::to_string(&r).unwrap_or_default()
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
     }
 
     fn reply_for(&self, key: &str, req: &ChatRequest) -> Result<MockReply, AiError> {
