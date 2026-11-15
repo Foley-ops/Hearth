@@ -1,9 +1,92 @@
 # DEFERRED
 
+## Overnight report (2026-11-14 to 2026-11-15)
+
+The owner's list was worked through in order. Every commit tonight is titled `DEFERRED: …`. Some tasks took several commits; tasks 1, 14 and 15 needed no code commit. `bash scripts/check.sh` passed before every commit with one exception: the speech commit `4befb12` landed on a run where an unrelated Tray web test failed, and `88f93ab` fixed that test. No secret or signing key was generated, printed or committed, and no compliance pack was marked verified. Tonight added migrations 0043–0046, each with its Postgres twin. A final `CHECK_E2E=1 bash scripts/check.sh` on the finished tree passed: fmt, clippy, the Rust and web tests, and all 16 Playwright e2e tests.
+
+### Resolved tonight
+
+| # | Task | Commit(s) | What changed |
+|---|---|---|---|
+| 2 | DNS rebinding | `32c093d` | On a hosted Hearth, outbound requests use a DNS resolver that drops non-public answers on every connection (ADR-160). A name that rebinds to an internal address after the first check is refused when it connects. Literal non-public IPs, and redirects to them, are refused too. This covers AI providers, plugin network calls and the library link check. The row is removed. |
+| 3 | MCP conformance suite and Inspector; JWT/JWKS; 403 `insufficient_scope` | `58bbd02` | The official suite and the Inspector were run against a real build (`docs/MCP_CONFORMANCE.md`). The gap they found is fixed: a known but unsupported `MCP-Protocol-Version` now gets 400. JWT access tokens are checked against the issuer's JWK Set, and a token without enough scope gets 403 `insufficient_scope` for step-up (ADR-162, ADR-163). The S314 row is removed. The S311 row still lists the operator's authorization server, an account-linking design, and legal review of student data over hosted MCP. |
+| 4 | Keychain | `610ee40` | The real Windows Credential Manager test passed on this machine. `keychain.yml` runs the same test on Windows, macOS and Linux runners (ADR-161). The S291 row stays until someone reads the macOS and Linux results. |
+| 5 | Local AI provider Edit | `87f088e` | `ai.provider.update` and an Edit dialog (ADR-164). The row is removed. |
+| 6 | The owner's decisions | `9a34704`, `63b7ee6`, `cc69ec6`, `27990d4`, `5991c13`, `00c5c9d`, `f9e1d32` | **License** (ADR-165): AGPL-3.0-or-later; MIT for the plugin PDK, the templates and the example packs. There are SPDX fields everywhere, and the example packs were re-signed with the development key. This change went into the C2 commit `9a34704`. **AI prices:** guardian-entered prices are kept (ADR-166). **C2 note** (ADR-167). **"Dates have passed" pill** (ADR-168). **Atkinson Hyperlegible** bundled (ADR-169). **Deleted blocks** keep their history (ADR-170, migration 0043). **Plugin settings screen** (ADR-171, migration 0044). **Plugin actions as MCP tools:** off by default, draft-only, no storage writes or network when an AI app starts them, and switched off again when an update adds tools (ADR-172, migration 0045). **Term comments** drafted overnight (ADR-173). |
+| 7 | Speech | `4befb12` | `speech.yml` builds whisper-cli and runs the real test with the tiny model, and checks sherpa-onnx with Kokoro (ADR-175). Running the real engines found argv, path and voice-list bugs, which are fixed. The model catalog is pinned to one whisper.cpp commit by exact size and SHA-256 (ADR-174), and the fingerprint row is removed. |
+| 8 | Mobile | `89a9c13` | The mobile entry point and `#[cfg(desktop)]` gates; `kiosk.open` is refused on a tablet and points to the student portal (ADR-176). `mobile.yml` builds an unsigned Android debug APK. No Android build has compiled yet: this machine has no SDK or NDK. |
+| 9 | Hosted mode: per-household content packs and calendar accounts | `d4dacc3` | **Per household (ADR-177, migration 0046):** each household has its own pack catalog, plugin settings and calendar accounts. Calendar tokens move to the secret store. Hosted CalDAV is https to public addresses only, with a 30 s timeout, a 5 MB cap and a 2,000-event cap per sync. **Still refused on hosted:** backups, imports and the plugin kill switch (403 with the reason); code plugins and compliance packs for a household (`plugins::hosted_refusal`); Google and Microsoft calendars, until a server redirect is registered. Four rows replace the old one. |
+| 10 | PostgreSQL repository layer | `fcfeec8` (steps 1–2 of 8) | The five `INSERT OR IGNORE` sites became `ON CONFLICT DO NOTHING`, and seven null-safe `IS` comparisons became `IS NOT DISTINCT FROM`, both proved on SQLite. A dialect inventory test fails if any SQLite-only construct grows. A Postgres test of six rewritten statements waits for the CI `postgres` job (ADR-178). **Not finished:** see below. |
+| 11 | State compliance pack drafts | `3765e82` | The five drafts were filled from primary sources, each requirement citing a URL and section. All are `verified: false`, version `0.1.0-draft`. `drafts_never_appear_in_the_picker` now also checks that every requirement cites a source. See "Ready for owner review". |
+| 12 | Sensitive terms (warn-only) | `5958ecd` | A draft list, `packs/ai/sensitive_terms.json`. Six typed or spoken AI fields warn as you type, and the resulting draft records the class. Nothing is blocked or masked (ADR-179). |
+| 13 | Feed workflows | `cd80c20` | `feed-watch.yml` runs on a schedule and opens a pull request; `feed-publish.yml` signs on merge in a protected environment and deploys to Pages (ADR-180). The one-time setup is in `docs/FEED_OPERATIONS.md`. |
+
+**Flaky tests fixed:**
+- the Tray planner drag tests (`88f93ab`);
+- the Tray undo/toast race (`2ae0997`, `fcfeec8`);
+- the gateway deadline test (`fcfeec8`);
+- the mock provider's digit check (`58bbd02`).
+
+### Ready for owner review (not final)
+
+- **State compliance packs** (task 11): `packs/compliance/_drafts/{us-ca,us-fl,us-ny,us-oh,us-pa}/pack.yaml`. Review guide: `docs/review/STATE_PACKS_REVIEW.md`. Verifying a pack also needs evaluator work. The drafts use triggers (`legal_route`, employs staff, and others) that `compliance::evaluate` does not understand yet, so a verified pack would turn them into tasks for every household.
+- **Sensitive terms** (task 12): `packs/ai/sensitive_terms.json` (`"reviewed": false`). Review guide: `docs/review/SENSITIVE_TERMS_REVIEW.md`. It has nine open questions, including whether D3 should ever block and whether co-teachers should get the check.
+- **Feed workflows** (task 13): `.github/workflows/feed-watch.yml`, `.github/workflows/feed-publish.yml`, ADR-180, and `docs/FEED_OPERATIONS.md` ("Publishing from GitHub"). An independent review found 12 problems before commit, and all were fixed. Neither workflow has run.
+- **Naming** (task 15): `docs/review/NAMING.md` lists 10 candidate names. It is an automated first search, not a trademark clearance; the row "Trademark search for the name 'Hearth'" is still open. No code changed.
+
+### Not done, and what still needs a person
+
+- **Task 1, CI on GitHub: blocked.** The repository has no git remote and this machine has no GitHub credentials, so nothing was pushed and nothing has run. That covers `ci.yml` (its check job with e2e, plus the docker and postgres jobs), `keychain.yml`, `speech.yml`, `mobile.yml`, `feed-watch.yml` and `feed-publish.yml`. To unblock it, a person runs:
+  - `gh auth login`
+  - `gh repo create --private --source . --push`
+  - then `gh run watch` and `gh run view --log-failed`
+
+  The keychain (S291), mobile (S231), speech (S346/S347), PostgreSQL and feed rows each say what their first run must show.
+- **Task 14, Ollama evals: skipped.** Nothing answered on `localhost:11434` tonight. The "AI evals against real models (S344)" row is unchanged.
+- **Task 10, PostgreSQL:** steps 3–8 of ADR-178 remain:
+  - placeholders: 344 `?N` and 1,564 `?` in 108 files;
+  - a `Db` enum for the pool;
+  - row decoding;
+  - JSON: 16 `json_*` calls;
+  - catalog, PRAGMA, backup and import;
+  - `rowid` (31), case-insensitive `LIKE` (13) and `instr` (6);
+  - then the whole suite on both databases.
+
+  Each step needs the CI `postgres` job to prove it. Hosted mode still runs on SQLite.
+- **New person rows tonight:**
+  - third-party license notices for binaries (ADR-165);
+  - hosted Google and Microsoft calendars;
+  - hosted CalDAV syncs over 2,000 events (paging);
+  - hosted code plugins and compliance packs for a household (an operator approval process);
+  - hosted per-household backups and imports.
+- **Other person-only work.** This is a selection; see the table below for all of it:
+  - the feed key ceremony and the `feed-signing` environment;
+  - Pages hosting and `feeds.url`;
+  - code signing and notarization;
+  - signing and bundling whisper-cli and sherpa-onnx into installers (the Linux and macOS sherpa-onnx archives are hashed but have never run);
+  - the espeak-ng GPL review, which may instead decide to leave it out;
+  - iOS and signed Android releases;
+  - Google and Microsoft OAuth registrations;
+  - the authorization server for hosted MCP;
+  - legal review for hosted mode and the privacy notes;
+  - parental consent on hosted;
+  - SQLCipher encryption at rest;
+  - the Matrix homeserver and discovery hosting;
+  - a KMS for hosted AI keys;
+  - the maintainers' plugin signing key;
+  - calibrated item banks and educator content;
+  - verifying the state packs;
+  - reviewing the sensitive-terms list;
+  - educator reviews of the AI prompts;
+  - human translations;
+  - the trademark search.
+
+
 Things that need a person. Each is built behind configuration with a mock or fixture so the build never blocks.
 
 | Item | Why it needs a person | Where the mock lives |
 |---|---|---|
+| First push to GitHub and the first CI runs (overnight task 1) | The repository has no git remote, and this machine has no GitHub credentials (the device sign-in was not completed). A person must run `gh auth login`, then `gh repo create --private --source . --push`, and read the results with `gh run watch` and `gh run view --log-failed`. | Every workflow is written and passes the YAML check, but none has run: `ci.yml` (its check job with e2e, plus the docker and postgres jobs), `keychain.yml`, `speech.yml`, `mobile.yml`, `feed-watch.yml` and `feed-publish.yml`. `scripts/check.sh` (fmt, clippy, the Rust and web tests) passes locally, including e2e (`CHECK_E2E=1`). |
 | Third-party license notices for binaries (ADR-165) | Before binaries are given to anyone outside the project, a maintainer must generate a notices file with each shipped dependency's license text and copyright lines (for example with `cargo-about` for the Rust crates and the `web/package-lock.json` runtime packages plus the bundled OFL fonts; the tool must be installed from the network) and check it against each license's attribution terms | Hearth's own `LICENSE` ships in the Docker image (`/usr/share/doc/hearth/LICENSE`) and the desktop bundle (Tauri `bundle.resources`). ADR-165 lists the dependency licenses (all compatible with AGPL-3.0-or-later). Atkinson Hyperlegible's `OFL.txt` already ships beside its fonts in `web/dist/fonts/atkinson-hyperlegible/` (ADR-169). No third-party notices file exists yet; when it does, add it beside `LICENSE` in the `Dockerfile` runtime stage and in `crates/hearth-desktop/tauri.conf.json` `bundle.resources`. |
 | Code signing (Windows Authenticode) and macOS notarization | Needs certificates and developer accounts owned by a person | Installers build unsigned: `npm --prefix web exec tauri build` in `crates/hearth-desktop` (debug NSIS verified in S054; release `Hearth_0.1.0_x64-setup.exe`, 8.4 MiB, built in S192). macOS/Linux bundles need those hosts. |
 | Program feed signing key ceremony | A maintainer must generate and hold the production ed25519 key (`HEARTH_FEED_SK`) | `feeds/public.key` is a development key (private half kept out of git as `feeds/*.sk`); tests sign fixtures with a test-only key (`programs::verify::testkey`). Replace `feeds/public.key` after the ceremony. |
