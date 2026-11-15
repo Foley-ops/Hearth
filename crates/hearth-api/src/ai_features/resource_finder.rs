@@ -234,6 +234,11 @@ impl AiFeature for ResourceFinder {
         *SPEC
     }
 
+    /// What the asker typed (or said), checked against the sensitive-terms list (ADR-179).
+    fn typed_fields(&self) -> &'static [&'static str] {
+        &["topic"]
+    }
+
     async fn context(&self, ctx: &Ctx, input: Value) -> CoreResult<Context> {
         let req: Req = parse(input)?;
         self.build(ctx, req).await
@@ -288,7 +293,7 @@ mod tests {
     use hearth_core::ai::mock::MockReply;
 
     use super::*;
-    use crate::ai_features::testing::AiKit;
+    use crate::ai_features::testing::{AiKit, warnings};
 
     const KEY: &str = "resource_finder@1";
 
@@ -551,5 +556,26 @@ mod tests {
             (&d["payload"]["data"]["grade"], d["payload"]["data"]["budget"].as_str()),
             (&Value::Null, Some("low"))
         );
+    }
+
+    /// ADR-179: a topic that names a learning difference still finds materials; the draft records
+    /// D3. A plain topic gets no such warning.
+    #[tokio::test]
+    async fn resource_finder_records_a_sensitive_topic_without_blocking() {
+        let a = AiKit::new("resource_finder").await;
+        a.run(&a.k.guardian, "resource_finder", input()).await.unwrap();
+        assert_eq!(warnings(&a.pending("resource_finder").await[0]), Vec::<String>::new());
+        let d = &a.pending("resource_finder").await[0];
+        a.k.guardian("draft.discard", json!({ "id": d["id"] })).await.unwrap();
+
+        a.run(
+            &a.k.guardian,
+            "resource_finder",
+            json!({ "topic": "math placement, he has dyslexia", "budget": "free" }),
+        )
+        .await
+        .unwrap();
+        assert!(a.sent().contains("he has dyslexia"), "sent as typed");
+        assert_eq!(warnings(&a.pending("resource_finder").await[0]), ["sensitive_d3"]);
     }
 }

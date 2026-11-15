@@ -165,6 +165,14 @@ pub trait AiFeature: Send + Sync + 'static {
         false
     }
 
+    /// The prompt keys that hold the asker's own words (a typed topic, question or note, or the
+    /// words heard in a recording, put there by [`AiFeature::heard`]). Each is checked against the
+    /// sensitive-terms list (ADR-179) once the answer is in: a match adds `sensitive_d2` /
+    /// `sensitive_d3` to the drafts' `meta.warnings`. Warn-only: the request was sent unchanged.
+    fn typed_fields(&self) -> &'static [&'static str] {
+        &[]
+    }
+
     /// The read tools the model may call before it answers (Ask Hearth, S340): names from
     /// `tools::specs`. Each call runs in-process as `ctx.actor()`, with refs in and refs out
     /// (`tools::run`), and each turn is its own logged gateway call. Empty for every other feature.

@@ -205,7 +205,7 @@ test('inbox: any draft with text shows it, and warning codes become pills', asyn
         payload: {
           op: 'create',
           data: { kind: 'weekly_digest', title: 'Week of Nov 9', body: 'A plain answer' },
-          meta: { unstructured: true, warnings: ['placeholder_name'] },
+          meta: { unstructured: true, warnings: ['placeholder_name', 'sensitive_d2', 'sensitive_d3'] },
         },
       }),
     ],
@@ -222,6 +222,10 @@ test('inbox: any draft with text shows it, and warning codes become pills', asyn
   expect(within(doc).getByText('A plain answer')).toBeInTheDocument();
   expect(within(doc).getByText('Plain text answer')).toBeInTheDocument();
   expect(within(doc).getByText('Check names')).toBeInTheDocument();
+  // The request looked sensitive (ADR-179): the class, never the words.
+  expect(within(doc).getByText('Asked with grades or behavior (D2)')).toBeInTheDocument();
+  expect(within(doc).getByText('Asked with health or learning details (D3)')).toBeInTheDocument();
+  expect(within(feedback).queryByText(/Asked with/)).toBeNull();
   expect(await axeViolations(container)).toEqual([]);
 });
 

@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router';
 import { useAiFeatures, useAiRun } from '../../api/ai';
 import { Button, Dialog, SelectField, TextAreaField, useToast } from '../../components';
+import { AiPrivacyHint } from '../../components/ai/AiPrivacyHint';
 import { t } from '../../i18n';
 import { blobToBase64, toSpeechWav, VOICE_LOG_MAX_MS } from '../../lib/speech/wav';
 import { recorderSupported, useMicRecorder } from '../student/useMicRecorder';
@@ -134,8 +135,8 @@ function VoiceLogDialog({
           rows={3}
           maxLength={2000}
           onChange={(e) => setText(e.target.value)}
+          hint={<AiPrivacyHint text={text} note={t('voiceLog.noPrivate')} />}
         />
-        <p className="small muted">{t('voiceLog.noPrivate')}</p>
         {mic && <p className="small muted">{t('voiceLog.local')}</p>}
         {status === 'done' &&
           (inbox ? (

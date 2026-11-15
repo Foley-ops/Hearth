@@ -27,3 +27,15 @@
   margin: var(--space-2) 0 var(--space-1);
   font-weight: 600;
 }
+
+/* A sensitive-terms warning under an AI field (AiPrivacyHint, ADR-179): warn-only. */
+.ai-sensitive {
+  display: block;
+  margin: 0;
+}
+.ai-sensitive-line {
+  display: block;
+  margin-top: var(--space-1);
+  color: var(--status-warn-fg);
+  font-weight: 600;
+}

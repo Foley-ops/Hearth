@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Button, Dialog, Field, SelectField } from '../../components';
 import { AiAction } from '../../components/ai/AiAction';
+import { AiPrivacyHint } from '../../components/ai/AiPrivacyHint';
 import { t } from '../../i18n';
 import { dayName, shortDate, timeRange, zoned } from '../../lib/time';
 import type { Category } from '../settings/CategoriesSettings';
@@ -73,7 +74,7 @@ export function CoopAgendaDialog({
         </SelectField>
         <Field
           label={t('week.coopTopic')}
-          hint={t('ai.noPrivateDetails')}
+          hint={<AiPrivacyHint text={topic} />}
           value={topic}
           maxLength={MAX_TOPIC}
           onChange={(e) => setTopic(e.target.value)}

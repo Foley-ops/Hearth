@@ -3,6 +3,7 @@
 //! [`run_now`]), following any read tools the model calls first ([`follow_tools`], Ask Hearth),
 //! then turn the checked answer into pending drafts ([`finish`]).
 
+use std::collections::BTreeSet;
 use std::time::Instant;
 
 use hearth_core::ai::cache;
@@ -14,6 +15,7 @@ use hearth_core::ai::runs::RunSink;
 use hearth_core::ai::speech::run::NOT_SET_UP;
 use hearth_core::ai::speech::{Heard, SttCall};
 use hearth_core::ai::types::{Message, Part, Role};
+use hearth_core::ai::{DataClass, sensitive};
 use hearth_core::auth::Actor;
 use hearth_core::{CoreError, CoreResult, drafts};
 use serde_json::{Map, Value, json};
@@ -53,7 +55,7 @@ pub async fn prepare(ctx: &Ctx, key: &str, input: Value, deadline: Option<Instan
         return Err(Denial::FeatureOff.into_core(&gateway::label(&FeatureRef::Spec(spec))));
     }
     let mut context = f.context(ctx, input).await?;
-    if context.class == hearth_core::ai::DataClass::D3 {
+    if context.class == DataClass::D3 {
         return Err(CoreError::Internal("AI features never send sensitive notes".into()));
     }
     if !context.images.is_empty() && !spec.needs.contains(&hearth_core::ai::Cap::Images) {
@@ -342,6 +344,12 @@ pub async fn finish(ctx: &Ctx, f: &'static dyn AiFeature, c: &Context, res: AiRe
     if strings(&res.output).into_iter().any(|t| leftover_label(t).is_some()) {
         codes.push("placeholder_name".into());
     }
+    // 5b. The asker's own words looked like grades or behavior (D2) or health or learning details
+    // (D3): the draft records the class, never the words (ADR-179). Warn-only: what was sent is
+    // unchanged. About the request, so it stays on a draft whose answer was dropped.
+    let typed = f.typed_fields().iter().filter_map(|k| c.prompt.get(*k).and_then(Value::as_str));
+    let classes: BTreeSet<DataClass> = typed.flat_map(sensitive::classes).collect();
+    codes.extend(classes.into_iter().filter_map(sensitive::warning_code).map(String::from));
     let n = list.len();
     let group = (n > 1).then(hearth_core::ids::new_id);
     let first_title = list.first().and_then(|p| p.data["title"].as_str()).unwrap_or(&label).to_string();

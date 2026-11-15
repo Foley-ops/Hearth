@@ -1947,3 +1947,71 @@ Remaining, in order:
 - Steps 5 and 6.
 - Step 8, then switching hosted mode to Postgres.
 Reason: owner task ("PostgreSQL repository layer…"); CLAUDE.md (keep the suite green; tests never touch the network; never ask a human: log what needs one in DEFERRED.md); ADR-034; ADR-177. Doing the port blind, without a Postgres to run it against, would be worse than an honest, checked partial with an inventory that cannot silently grow.
+
+## ADR-179: A warn-only sensitive-terms check (D2/D3) on the words an adult types or says to an AI feature
+
+Date: 2026-11-15
+Status: accepted as a DRAFT pending maintainer review of the list (docs/review/SENSITIVE_TERMS_REVIEW.md). Narrows the DEFERRED rows S338, S341, S342, S345 and S348.
+Context: Six AI fields carry an adult's own free text to a model: a message's "What's it about?" (`message_draft`, D2) and a co-op agenda topic (`coop_agenda`, D1), the Compliance page's "Ask about {state} rules" (`compliance_qa`, D1), Library → "Find materials with AI" (`resource_finder`, D0), "Suggest a day rhythm (AI)" → "Anything else about the day?" (`rhythm_helper`, D1), and a voice log, typed or heard (`voice_logging`, D1). Each feature is registered below D3, so its request may go to a cloud model the guardian allowed. The gateway masks names and runs its leak scan, but nothing noticed when the words themselves held grades or behavior (D2) or health, diagnoses, disabilities, learning differences, medication, therapy, mental health or IEP/504 (D3). Each field could only say "Don't include health or learning details". The owner asked for warn-only detection from a data list, prepared for review, not shipped as final.
+Decision:
+- **The list is data:** `packs/ai/sensitive_terms.json` (`hearth-sensitive-terms/1`, `en-core` 0.1.0, `"reviewed": false`, with a note that a maintainer must review it). It has nine categories: two D2 (grades and scores, behavior and discipline) and seven D3 (learning differences, IEP/504 and special education, disabilities, health and medical, medication, therapy and evaluations, mental health). A category holds:
+  - **terms:** whole words or phrases; `his|her|their grades` means any one of those words at that position.
+  - **a few regular-expression patterns,** for letter grades, scores, and failing or cheating on a test with a word between ("failed the math test").
+  The list also has:
+  - **`ignore` phrases,** taken out of the text before matching ("great depression", "search and seizure", "vitamin d").
+  - **`examples`:** sentences that must warn, each with its exact classes, and sentences that must stay quiet. Its tests check every example.
+  Terms are chosen for few false alarms in a homeschool household: no bare "grade", "test", "add", "odd", "medicine", "counselor" or "report card". docs/review/SENSITIVE_TERMS_REVIEW.md lists every entry, why it is there, its known false-alarm risks, what was left out, and the owner's open questions.
+- **Matching:** `hearth_core::ai::sensitive` embeds the list with `include_str!` and parses and validates it once (`LazyLock`). `parse` refuses a bad list:
+  - an unknown format, or a class other than D2/D3;
+  - a duplicate category id;
+  - a term not written in matching form (lower case, single spaces, apostrophes and `|` only);
+  - the same phrase twice after expanding the `a|b` choices;
+  - a pattern that does not compile, matches empty text or has no `why`.
+  The text is read like this:
+  - Normalized: NFKC, so full-width letters fold; typographic apostrophes fold to `'`; then lower case.
+  - Split into words: runs of letters, digits and marks, with apostrophes kept inside a word and `%` a word of its own. Everything else separates words, so "self-harm" is "self harm".
+  - Matched as whole word sequences, and patterns run on the words joined by single spaces.
+  - Nothing is stemmed, so plurals are listed ("dyslexics"), and a dotted acronym ("I.E.P.") is listed letter by letter ("i e p") rather than rejoined in code (rejoining would also turn "U.S." into "us").
+  - Only the first 4,000 characters are read (`MAX_CHARS`, the longest typed request).
+  `scan` returns `Hit { class, category, label }`; `classes` returns the classes. No error, log line or hit ever holds the text.
+- **Warn-only.** A match blocks nothing and masks nothing. It never raises `Context.class`, so the router's choice of model and the run's refusal of D3 (`run::prepare`) are unchanged. The scan runs outside the gateway.
+- **Before sending: `ai.sensitiveCheck {text}` → `{classes, categories}`.** It is a local read command, registered with `add` (not MCP, so connected AI apps can't call it).
+  - It reads no records and writes nothing: no audit row, no AI log row, no cache.
+  - It reads the request by hand rather than with serde, so no error can quote the words. Anything but `{text: string}`, or text over 4,000 characters, is `Invalid text` with a fixed message.
+  - **Role: `MinRole::Adult`, not Guardian-only as the task first suggested.** Four of the six features (co-op agenda, resource finder, rhythm helper, voice log) are adult features a co-teacher can run, and a Guardian-only check would show co-teachers no warning on the fields they type into. A student is still refused (`Forbidden`), as for `ai.run` and `ai.features`.
+  - In the web, `useSensitiveCheck(text)` (web/src/api/ai.ts) calls it 400 ms after typing stops. It calls `call()` directly, not `useCommand`, so the words never enter the React Query cache. It skips text under 3 characters, ignores stale replies, and treats any error as no warning.
+  - A result is kept with the exact text it was for, and shown only while it still describes the field (`sensitiveFor`): the same text, or that text with more typed after a whole word, so the warning does not flicker while typing on. A cleared, shortened or rewritten field shows no warning until its own check answers, so an old D3 line never sits under new, innocent words.
+  - `AiPrivacyHint` (web/src/components/ai/AiPrivacyHint.tsx) is the field's existing hint ("Don't include health or learning details…", after the rhythm notes' own hint) plus, while the words match, one warn-colored line per class inside a `role="status"` span. The span is always rendered, even empty, so a screen reader announces a line when it appears, and it sits inside the field's hint, so it is part of the field's `aria-describedby`:
+    - D2: "This may include grades or behavior details (D2). It will still be sent to the AI model you set up if you continue."
+    - D3: "This may include health or learning details (D3). It will still be sent to the AI model you set up if you continue."
+  - The voice log passes its own note ("Say what you did and for how long, not grades, health or behavior notes.") as `AiPrivacyHint`'s `note`, as the textarea's hint, so its warning is part of the textarea's description like the other five fields.
+  - This needs no change to the field components and is consistent with the existing field hints in the mockups.
+- **After: the draft records it.** A new `AiFeature::typed_fields()` lists the prompt keys holding the asker's own words: `about`, `topic`, `question`, `topic`, `constraints` and `said`. `run::finish` scans those values in the final context and adds `sensitive_d2` / `sensitive_d3` to every draft's `meta.warnings`. The final context comes after `heard()`, so for a recording the check runs on the transcript on this Hearth. These codes are about the request, not the answer, so they stay on a draft whose answer was dropped (`answerDropped`, e.g. compliance "That isn't in the pack"). The inbox shows them as warn pills like "Check numbers": "Asked with grades or behavior (D2)" and "Asked with health or learning details (D3)". The evals' failing warnings are unchanged.
+Consequences:
+- hearth-core `ai::sensitive::tests`:
+  - The shipped list parses and says `reviewed: false`.
+  - Every example in the list holds.
+  - The owner's positives warn: "his grades are slipping", "failed the test", "got a D", "ADHD", "dyslexia", "IEP", "anxiety", "on medication".
+  - These stay quiet: "5th grade fractions", "grade level", "test prep", "Great Depression", "We got a new atlas".
+  - Normalization, case and word boundaries; ignore phrases; hits never hold the words; the 4,000-character cap; and a bad list is refused for each rule.
+- hearth-api:
+  - `commands::ai::tests::sensitive_check_warns_stores_nothing_and_is_for_adults`:
+    - The guardian and the co-teacher get classes; a student and someone signed out are refused.
+    - Bad and over-long requests are `Invalid`, and the error never holds the words.
+    - The isolation `dump`, `audit_log` and `ai_call_log` are unchanged.
+  - The authorization matrix (`[A, A, D, D]`) and the student AI matrix (`[Y, Y, No, No]`) have rows for it, and its prefix is in `GUARDED`.
+  - Each of the six features has a test where the run still succeeds, the words are sent as typed, and the draft carries the class: message, co-op agenda as a co-teacher, compliance question in and out of the pack, resource topic, rhythm notes, and the voice log both typed and heard through `FakeStt`.
+- web tests:
+  - The inline warning on the compliance question, the resource topic, the message topic and the voice log, each part of its field's accessible description.
+  - An old warning never shows under cleared or rewritten words while their check is pending.
+  - A failed check shows nothing.
+  - The inbox pills.
+- What remains for a person (DEFERRED): a maintainer review of the list, and the owner's decision on whether a D3 match should ever block, force a local-only model, or mask the words. Also open: which other fields need the check (Ask Hearth's question carries the same note), and languages other than English.
+Rejected:
+- **Blocking, masking, or forcing a local model on a match.** The owner asked for warn-only, and an unreviewed list must not refuse a guardian's request.
+- **Raising `Context.class` to D3 on a match.** That would make the run refuse (`prepare`) or reroute it: blocking by another name.
+- **Checking in the browser with a copy of the list.** That is two copies to keep in step, and the voice transcript exists only on the server.
+- **`useCommand` for the check.** It would keep the typed words in the in-memory query cache keyed by payload.
+- **A classifier model.** It would have to run before the guardian sends anything, and no local one is set up by default.
+- **Guardian-only.** The reason is under Decision.
+Reason: owner task ("Sensitive terms: warn-only D2/D3 detection"), prepared for owner review; CLAUDE.md (local-first; students see only their own work, and the check refuses students; build only what is described; the mockups are the design); DEFERRED S338, S341, S342, S345 and S348.

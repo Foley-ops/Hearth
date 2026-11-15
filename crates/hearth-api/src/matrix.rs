@@ -338,6 +338,8 @@ pub const ROWS: &[Row] = &[
     // here, so the co-teacher row stays allowed once it ships).
     ("ai.features", "{}", [A, A, D, D]),
     ("ai.run", r#"{"feature":"syllabus","input":{"textbookId":"$ELI_TEXTBOOK"}}"#, [A, A, D, D]),
+    // The warning under an AI field (ADR-179): adults, who type those requests; reads and stores nothing.
+    ("ai.sensitiveCheck", r#"{"text":"He has ADHD"}"#, [A, A, D, D]),
     ("draft.list", "{}", [A, D, D, D]),
     ("draft.get", r#"{"id":"missing"}"#, [A, D, D, D]),
     ("draft.accept", r#"{"id":"missing"}"#, [A, D, D, D]),

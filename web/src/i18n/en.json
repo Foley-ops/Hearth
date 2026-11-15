@@ -1930,7 +1930,9 @@
       "pages_out_of_order": "Check pages",
       "rhythm_overlap": "Check overlaps",
       "minutes_not_heard": "Check minutes",
-      "dates_passed": "Dates have passed"
+      "dates_passed": "Dates have passed",
+      "sensitive_d2": "Asked with grades or behavior (D2)",
+      "sensitive_d3": "Asked with health or learning details (D3)"
     },
     "charts": "Charts",
     "changes": "Schedule changes: {n}",
@@ -2077,6 +2079,10 @@
     "photosAsTaken": "Photos are sent as they are: a name written on the page is not hidden.",
     "draftMessage": "Draft message (AI)",
     "noPrivateDetails": "Don't include health or learning details: this may be sent to the AI model you set up.",
+    "sensitive": {
+      "D2": "This may include grades or behavior details (D2). It will still be sent to the AI model you set up if you continue.",
+      "D3": "This may include health or learning details (D3). It will still be sent to the AI model you set up if you continue."
+    },
     "compose": {
       "title": "Write with AI",
       "to": "To",

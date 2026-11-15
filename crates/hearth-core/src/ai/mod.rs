@@ -38,6 +38,7 @@ pub mod pseudo;
 pub mod router;
 pub mod runs;
 pub mod secrets;
+pub mod sensitive;
 pub mod settings;
 pub mod speech;
 mod sse;

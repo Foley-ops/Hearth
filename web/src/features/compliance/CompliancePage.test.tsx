@@ -228,3 +228,30 @@ test('ask (AI): asks once the question is long enough and shows the pack answer 
   );
   expect(await axeViolations(container)).toEqual([]);
 });
+
+test('ask (AI): a question with health or learning details warns as it is typed, and still asks', async () => {
+  const calls = signedInGuardian({
+    ...page,
+    ...qaOn,
+    'ai.sensitiveCheck': (p: { text: string }) => ({ classes: /IEP/.test(p.text) ? ['D3'] : [], categories: [] }),
+  });
+  const { container } = renderAt(<CompliancePage />);
+  const field = await screen.findByLabelText('Ask about Texas rules');
+  fireEvent.change(field, { target: { value: 'Do we have to do state testing?' } });
+  await waitFor(() => expect(calls.some((c) => c.command === 'ai.sensitiveCheck')).toBe(true));
+  expect(screen.queryByText(/This may include health or learning details/)).toBeNull();
+
+  const q = 'Does the state need his IEP?';
+  fireEvent.change(field, { target: { value: q } });
+  expect(await screen.findByText(/This may include health or learning details \(D3\)/)).toBeInTheDocument();
+  expect(field).toHaveAccessibleDescription(/It will still be sent to the AI model you set up if you continue/);
+  // Warn-only: the question goes as typed.
+  fireEvent.click(screen.getByRole('button', { name: 'Ask (AI)' }));
+  await waitFor(() =>
+    expect(calls).toContainEqual({ command: 'ai.run', payload: { feature: 'compliance_qa', input: { question: q } } }),
+  );
+  expect(
+    calls.filter((c) => c.command === 'ai.sensitiveCheck').every((c) => Object.keys(c.payload).join() === 'text'),
+  ).toBe(true);
+  expect(await axeViolations(container)).toEqual([]);
+});

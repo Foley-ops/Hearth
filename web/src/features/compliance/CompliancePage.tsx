@@ -6,6 +6,7 @@ import type { Student } from '../../api/types';
 import { Card, EmptyState, Field, SelectField } from '../../components';
 import { AiAction } from '../../components/ai/AiAction';
 import { AiAnswer } from '../../components/ai/AiAnswer';
+import { AiPrivacyHint } from '../../components/ai/AiPrivacyHint';
 import { t } from '../../i18n';
 import './compliance.css';
 import type { ComplianceStatus, Coverage, Document, Requirement, Windows } from './types';
@@ -81,7 +82,7 @@ function ComplianceAsk({ state }: { state: string }) {
       <div className="stack">
         <Field
           label={t('compliance.askLabel', { state })}
-          hint={t('ai.noPrivateDetails')}
+          hint={<AiPrivacyHint text={question} />}
           placeholder={t('compliance.askPlaceholder')}
           value={question}
           maxLength={MAX_QUESTION}

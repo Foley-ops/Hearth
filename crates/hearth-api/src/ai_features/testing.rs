@@ -269,6 +269,14 @@ impl AiKit {
     }
 }
 
+/// A listed draft's `meta.warnings` codes (none: empty).
+pub(crate) fn warnings(draft: &Value) -> Vec<String> {
+    draft["payload"]["meta"]["warnings"]
+        .as_array()
+        .map(|a| a.iter().filter_map(|w| w.as_str().map(String::from)).collect())
+        .unwrap_or_default()
+}
+
 /// Give a textbook an answer key (`(problem, answer)` pairs), to prove it is never sent.
 pub(crate) async fn seed_answer_key(k: &Kit, textbook_id: &str, entries: &[(&str, &str)]) {
     let entries: Vec<hearth_core::answers::keys::KeyEntry> = entries

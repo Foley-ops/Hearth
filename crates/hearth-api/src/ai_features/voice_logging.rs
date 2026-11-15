@@ -135,6 +135,11 @@ impl AiFeature for VoiceLogging {
         *SPEC
     }
 
+    /// What the asker typed (or said), checked against the sensitive-terms list (ADR-179).
+    fn typed_fields(&self) -> &'static [&'static str] {
+        &["said"]
+    }
+
     fn listens(&self) -> bool {
         true
     }
@@ -469,7 +474,7 @@ mod tests {
     use hearth_core::scheduler::ops;
 
     use super::*;
-    use crate::ai_features::testing::{AiKit, local_today, speech_b64};
+    use crate::ai_features::testing::{AiKit, local_today, speech_b64, warnings};
 
     const SAID: &str = "We did thirty minutes of fractions and an hour nature walk with June.";
     const WAV: &str = "we-did-fractions.wav";
@@ -888,5 +893,36 @@ mod tests {
         let drafts = a.pending("voice_logging").await;
         assert_eq!(drafts[0]["payload"]["data"]["blockId"], json!(spelling), "o1 is the block not yet done");
         assert!(drafts.iter().all(|x| x["targetId"] != json!(d.math)));
+    }
+
+    /// ADR-179: the words of a voice log are checked on this Hearth, typed or heard. A behavior
+    /// note typed in, or a health detail heard in a recording, still makes the drafts, and every
+    /// draft of the log records the class.
+    #[tokio::test]
+    async fn voice_log_words_are_checked_typed_or_heard() {
+        let (a, d) = kit(|d| vec![reply(d, Some("thirty minutes"), Some("an hour"))]).await;
+        let typed = format!("{SAID} Eli had a meltdown over the worksheet.");
+        a.run(&a.k.guardian, "voice_logging", json!({ "date": date(d.today), "text": typed })).await.unwrap();
+        let drafts = a.pending("voice_logging").await;
+        assert_eq!(drafts.len(), 3);
+        assert!(drafts.iter().all(|x| warnings(x) == ["sensitive_d2"]), "{drafts:#?}");
+        for x in &drafts {
+            a.k.guardian("draft.discard", json!({ "id": x["id"] })).await.unwrap();
+        }
+
+        let heard = format!("{SAID} June needs her inhaler before walks.");
+        let mut a =
+            AiKit::new("voice_logging").await.with_stt(hearth_core::ai::speech::mock::FakeStt::new().on(&heard));
+        let d = day(&a).await;
+        let replies = vec![reply(&d, Some("thirty minutes"), Some("an hour"))];
+        a.mock_with(|m| m.on("voice_logging@1", replies));
+        a.run(&a.k.guardian, "voice_logging", json!({ "date": date(d.today), "audio": speech_b64(WAV) }))
+            .await
+            .unwrap();
+        assert_eq!(a.stt().calls(), 1);
+        assert!(a.sent().contains("her inhaler before walks"), "the words heard were sent unchanged");
+        let drafts = a.pending("voice_logging").await;
+        assert!(!drafts.is_empty());
+        assert!(drafts.iter().all(|x| warnings(x) == ["sensitive_d3"]), "{drafts:#?}");
     }
 }

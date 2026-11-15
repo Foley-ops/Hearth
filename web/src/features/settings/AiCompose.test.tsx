@@ -77,3 +77,38 @@ test('write with AI: without a student, progress is never asked for', async () =
     }),
   );
 });
+
+test('write with AI: what it is about warns on grades or health details, and still drafts', async () => {
+  const calls = signedInGuardian({
+    ...on,
+    'ai.sensitiveCheck': (p: { text: string }) => ({
+      classes: [...(/grades/i.test(p.text) ? ['D2'] : []), ...(/ADHD/.test(p.text) ? ['D3'] : [])],
+      categories: [],
+    }),
+  });
+  renderAt(<AiCompose />);
+  const about = await screen.findByLabelText("What's it about?");
+  fireEvent.change(about, { target: { value: 'His grades are slipping since the ADHD diagnosis' } });
+  expect(await screen.findByText(/This may include grades or behavior details \(D2\)/)).toBeInTheDocument();
+  expect(screen.getByText(/This may include health or learning details \(D3\)/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Draft message (AI)' }));
+  await waitFor(() =>
+    expect(calls).toContainEqual({
+      command: 'ai.run',
+      payload: {
+        feature: 'message_draft',
+        input: { to: 'tutor', about: 'His grades are slipping since the ADHD diagnosis', includeProgress: false },
+      },
+    }),
+  );
+});
+
+test('write with AI: a check that fails (an older server, a student) shows no warning', async () => {
+  signedInGuardian(on);
+  renderAt(<AiCompose />);
+  const about = await screen.findByLabelText("What's it about?");
+  fireEvent.change(about, { target: { value: 'He has ADHD' } });
+  await new Promise((r) => setTimeout(r, 600));
+  expect(screen.queryByText(/This may include/)).toBeNull();
+  expect(about).toHaveAccessibleDescription(/Don't include health or learning details/);
+});

@@ -1,11 +1,12 @@
 //! ai.* commands: follow and stop an AI answer that is being written (AI_INTEGRATION §4.2; only
 //! the person who started a run sees it), and Settings → AI (§7; guardians only).
 
+use std::collections::BTreeSet;
 use std::time::Duration;
 
 use hearth_core::ai::policy::FeatureSetting;
 use hearth_core::ai::settings::{self, ModelUpdate};
-use hearth_core::ai::{ApiKey, NewProvider, ProviderKind, probe, providers};
+use hearth_core::ai::{ApiKey, NewProvider, ProviderKind, probe, providers, sensitive};
 use hearth_core::{CoreError, CoreResult};
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -277,6 +278,27 @@ async fn log(ctx: Ctx, v: Value) -> CoreResult<Value> {
     ok(hearth_core::ai::ledger::list(ctx.pool(), &actor, &f).await?)
 }
 
+/// `{text}` → `{classes, categories}` (ADR-179): whether words an adult is typing for an AI
+/// feature look like grades or behavior (`D2`) or health or learning details (`D3`), for the
+/// warning under the field. Warn-only and local: it reads no records, writes nothing (no audit
+/// row, no log, no cache) and never returns or echoes the text. Not MCP; students are refused.
+async fn sensitive_check(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    ctx.actor()?;
+    // Read by hand, not with serde: a parse error could quote the words back.
+    let text = match &v {
+        Value::Object(m) if m.len() == 1 => m.get("text").and_then(Value::as_str),
+        _ => None,
+    };
+    let Some(text) = text else { return Err(CoreError::invalid("text", "Send {text}: the words to check")) };
+    if text.chars().count() > sensitive::MAX_CHARS {
+        return Err(CoreError::invalid("text", "Too long to check"));
+    }
+    let hits = sensitive::scan(text);
+    let classes: BTreeSet<&str> = hits.iter().map(|h| h.class.as_str()).collect();
+    let categories: Vec<&str> = hits.iter().map(|h| h.category).collect();
+    ok(json!({ "classes": classes, "categories": categories }))
+}
+
 pub fn register(r: &mut Registry) {
     r.add("ai.run.poll", MinRole::Member, poll);
     r.add("ai.run.cancel", MinRole::Member, cancel);
@@ -284,6 +306,7 @@ pub fn register(r: &mut Registry) {
     // household's models through Hearth.
     r.add("ai.features", MinRole::Adult, features_on);
     r.add("ai.run", MinRole::Adult, run_feature);
+    r.add("ai.sensitiveCheck", MinRole::Adult, sensitive_check);
     r.add("ai.settings", MinRole::Guardian, settings_get);
     r.add("ai.log", MinRole::Guardian, log);
     r.add("ai.provider.add", MinRole::Guardian, provider_add);
@@ -561,5 +584,57 @@ mod tests {
             assert!(matches!(r, Err(CoreError::Forbidden(_))), "{r:?}");
         }
         assert_eq!(k.guardian("ai.settings", json!({})).await.unwrap()["providers"][0]["label"], json!("Box upstairs"));
+    }
+
+    /// ADR-179: the check under an AI field. Adults get the classes (never the words back);
+    /// students and anyone signed out are refused; nothing is stored, logged or audited, and a bad
+    /// or over-long request's error never quotes the text.
+    #[tokio::test]
+    async fn sensitive_check_warns_stores_nothing_and_is_for_adults() {
+        let k = Kit::new().await;
+        let audit = |k: &Kit| {
+            let pool = k.app.pool.clone();
+            async move {
+                let a: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM audit_log").fetch_one(&pool).await.unwrap();
+                let c: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM ai_call_log").fetch_one(&pool).await.unwrap();
+                (a, c)
+            }
+        };
+        let rows = crate::isolation::dump(&k.app.pool).await;
+        let logged = audit(&k).await;
+
+        let text = "Her grades dropped since the ADHD diagnosis";
+        let r = k.guardian("ai.sensitiveCheck", json!({ "text": text })).await.unwrap();
+        assert_eq!(r, json!({ "classes": ["D2", "D3"], "categories": ["grades", "learning_difference", "health"] }));
+        let r = k.as_actor(&k.coteacher, "ai.sensitiveCheck", json!({ "text": "He has dyslexia" })).await.unwrap();
+        assert_eq!(r["classes"], json!(["D3"]));
+        let r = k.guardian("ai.sensitiveCheck", json!({ "text": "5th grade fractions" })).await.unwrap();
+        assert_eq!(r, json!({ "classes": [], "categories": [] }));
+        assert!(!r.to_string().contains("fractions"));
+
+        for r in [
+            k.as_student(&k.eli, "ai.sensitiveCheck", json!({ "text": text })).await,
+            k.as_anon("ai.sensitiveCheck", json!({ "text": text })).await,
+        ] {
+            let e = r.unwrap_err();
+            assert!(matches!(e, CoreError::Forbidden(_)), "{e:?}");
+            assert!(!e.to_string().contains("ADHD"), "{e}");
+        }
+        let secret = "He has ADHD and takes Ritalin";
+        for bad in [
+            json!(secret),
+            json!({ "text": secret, "extra": 1 }),
+            json!({ "words": secret }),
+            json!({ "text": [secret] }),
+            json!({ "text": format!("{secret} {}", "x".repeat(4000)) }),
+        ] {
+            let e = k.guardian("ai.sensitiveCheck", bad).await.unwrap_err();
+            assert!(matches!(&e, CoreError::Invalid { field, .. } if field == "text"), "{e:?}");
+            let shown = format!("{e} {e:?}");
+            assert!(!shown.contains("ADHD") && !shown.contains("Ritalin"), "{shown}");
+        }
+
+        assert_eq!(crate::isolation::dump(&k.app.pool).await, rows, "no row written or changed");
+        assert_eq!(audit(&k).await, logged, "no audit row and no AI log row");
     }
 }

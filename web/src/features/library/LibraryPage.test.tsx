@@ -156,3 +156,75 @@ test('find materials (AI): hidden when off; needs a topic; a click sends topic, 
   expect(screen.getAllByRole('article')).toHaveLength(3);
   expect(await axeViolations(container)).toEqual([]);
 });
+
+test('find materials (AI): a topic naming a learning difference warns, and still finds', async () => {
+  const calls = signedInGuardian({
+    'library.resources': resources,
+    'ai.features': { features: [{ key: 'resource_finder', label: 'Resource finder' }], inbox: true },
+    'ai.sensitiveCheck': (p: { text: string }) => ({
+      classes: /dyslexia/i.test(p.text) ? ['D3'] : [],
+      categories: [],
+    }),
+    'ai.run': { runId: 'run1' },
+    'ai.run.poll': {
+      seq: 1,
+      done: true,
+      result: { draftIds: ['d1'], summary: 'Materials for reading', status: 'pending' },
+      error: null,
+    },
+  });
+  renderRoutes(routes, '/library');
+  const topic = await screen.findByLabelText('Topic');
+  fireEvent.change(topic, { target: { value: '5th grade fractions' } });
+  await waitFor(() =>
+    expect(calls).toContainEqual({ command: 'ai.sensitiveCheck', payload: { text: '5th grade fractions' } }),
+  );
+  expect(screen.queryByText(/This may include/)).toBeNull();
+  fireEvent.change(topic, { target: { value: 'reading help, he has dyslexia' } });
+  expect(await screen.findByText(/This may include health or learning details \(D3\)/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Find materials (AI)' }));
+  await waitFor(() =>
+    expect(calls).toContainEqual({
+      command: 'ai.run',
+      payload: {
+        feature: 'resource_finder',
+        input: { topic: 'reading help, he has dyslexia', grade: '', budget: 'any' },
+      },
+    }),
+  );
+  // Clearing the words clears the warning.
+  fireEvent.change(topic, { target: { value: '' } });
+  await waitFor(() => expect(screen.queryByText(/This may include/)).toBeNull());
+});
+
+test('find materials (AI): an old warning never shows under new words while their check is pending', async () => {
+  let release: (v: unknown) => void = () => undefined;
+  signedInGuardian({
+    'library.resources': resources,
+    'ai.features': { features: [{ key: 'resource_finder', label: 'Resource finder' }], inbox: true },
+    'ai.sensitiveCheck': (p: { text: string }) =>
+      /dyslexia/i.test(p.text)
+        ? { classes: ['D3'], categories: [] }
+        : new Promise((resolve) => {
+            release = resolve;
+          }),
+  });
+  renderRoutes(routes, '/library');
+  const topic = await screen.findByLabelText('Topic');
+  fireEvent.change(topic, { target: { value: 'reading help, he has dyslexia' } });
+  expect(await screen.findByText(/This may include health or learning details \(D3\)/)).toBeInTheDocument();
+  // Typing on past a whole word keeps the warning (no flicker) until the next check answers.
+  fireEvent.change(topic, { target: { value: 'reading help, he has dyslexia and' } });
+  expect(screen.getByText(/This may include health or learning details \(D3\)/)).toBeInTheDocument();
+  // Cleared, then innocent words: no warning at once, before their check has answered.
+  fireEvent.change(topic, { target: { value: '' } });
+  fireEvent.change(topic, { target: { value: 'fractions' } });
+  expect(screen.queryByText(/This may include/)).toBeNull();
+  // Rewritten without the term (no clear in between): no warning either.
+  fireEvent.change(topic, { target: { value: 'reading help, he has dyslexia' } });
+  expect(await screen.findByText(/This may include health or learning details \(D3\)/)).toBeInTheDocument();
+  fireEvent.change(topic, { target: { value: 'reading help, he has' } });
+  expect(screen.queryByText(/This may include/)).toBeNull();
+  release({ classes: [], categories: [] });
+  await waitFor(() => expect(screen.queryByText(/This may include/)).toBeNull());
+});

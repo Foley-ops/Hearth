@@ -146,3 +146,51 @@ export function useAiRun(onDone?: (r: AiRunResult) => void) {
 
   return { start, cancel, state };
 }
+
+/** The longest text the check reads (the server's `sensitive::MAX_CHARS`). */
+const SENSITIVE_MAX = 4000;
+/** Shorter than this is never checked. */
+const SENSITIVE_MIN = 3;
+
+/** Data classes ('D2' grades or behavior, 'D3' health or learning details) that what an adult is
+ * typing for an AI feature looks like it holds (ADR-179): `ai.sensitiveCheck` on this Hearth, a
+ * moment after typing stops. Warn-only: it changes nothing about the request. The words go only
+ * to that check, never into the query cache; a failed check (a student, an older server) shows
+ * no warning. */
+export function useSensitiveCheck(text: string, delayMs = 400): string[] {
+  const words = text.trim().slice(0, SENSITIVE_MAX);
+  const short = words.length < SENSITIVE_MIN;
+  // The last result, with the exact text it was for: it is shown only while it still describes
+  // what is in the field (`sensitiveFor`), so a cleared or rewritten field never shows an old one.
+  const [found, setFound] = useState<{ text: string; classes: string[] } | null>(null);
+  useEffect(() => {
+    if (short) return;
+    let live = true;
+    const timer = setTimeout(() => {
+      call<{ classes?: unknown }>('ai.sensitiveCheck', { text: words }).then(
+        (r) => {
+          if (!live) return;
+          const classes = Array.isArray(r?.classes) ? r.classes.filter((c): c is string => typeof c === 'string') : [];
+          setFound({ text: words, classes });
+        },
+        () => {
+          if (live) setFound({ text: words, classes: [] });
+        },
+      );
+    }, delayMs);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [words, short, delayMs]);
+  return short || !found ? [] : sensitiveFor(words, found);
+}
+
+/** A check's classes, if they still describe `words`: the exact text checked, or that text with
+ * more typed after a whole word (so the warning does not flicker while typing on). Anything else
+ * (a deletion, a cleared field, a word still being typed) shows nothing until its own check. */
+export function sensitiveFor(words: string, found: { text: string; classes: string[] }): string[] {
+  if (words === found.text) return found.classes;
+  const extends_ = words.startsWith(found.text) && !/[\p{L}\p{N}'’]/u.test(words.charAt(found.text.length));
+  return extends_ ? found.classes : [];
+}

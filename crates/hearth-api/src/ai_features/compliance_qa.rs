@@ -218,6 +218,11 @@ impl AiFeature for ComplianceQa {
         *SPEC
     }
 
+    /// What the asker typed (or said), checked against the sensitive-terms list (ADR-179).
+    fn typed_fields(&self) -> &'static [&'static str] {
+        &["question"]
+    }
+
     async fn context(&self, ctx: &Ctx, input: Value) -> CoreResult<Context> {
         let req: Req = parse(input)?;
         self.build(ctx, req).await
@@ -319,7 +324,7 @@ mod tests {
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
 
     use super::*;
-    use crate::ai_features::testing::AiKit;
+    use crate::ai_features::testing::{AiKit, warnings};
 
     const KEY: &str = "compliance_qa@1";
 
@@ -611,5 +616,26 @@ mod tests {
         assert_eq!(citation_type("q"), "compliance requirement");
         assert_eq!(citation_type("j"), "jurisdiction pack");
         assert_eq!(citation_type("pw"), "program window");
+    }
+
+    /// ADR-179: a question that mentions an IEP and dyslexia is answered as before, and the draft
+    /// records D3, also when the answer was dropped ("That isn't in the pack"): the warning is
+    /// about the question, not the answer.
+    #[tokio::test]
+    async fn compliance_qa_records_a_sensitive_question_without_blocking() {
+        let mut a = AiKit::new("compliance_qa").await;
+        let q = "Do we have to do state testing? My son has dyslexia and an IEP.";
+        a.run(&a.k.guardian, "compliance_qa", ask(q)).await.unwrap();
+        assert!(a.sent().contains("dyslexia and an IEP"), "sent as typed");
+        let d = &a.pending("compliance_qa").await[0];
+        assert_eq!(d["payload"]["data"]["inPack"], true);
+        assert_eq!(warnings(d), ["sensitive_d3"]);
+
+        a.mock_with(|m| m.on(KEY, [reply(false, "You must register by May 1.", &[])]));
+        a.run(&a.k.guardian, "compliance_qa", ask("Is there a sign-up deadline? He takes Ritalin.")).await.unwrap();
+        let drafts = a.pending("compliance_qa").await;
+        let dropped = drafts.iter().find(|d| d["payload"]["data"]["inPack"] == false).unwrap();
+        assert_eq!(dropped["payload"]["meta"]["answerDropped"], true);
+        assert_eq!(warnings(dropped), ["sensitive_d3"]);
     }
 }

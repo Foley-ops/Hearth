@@ -4,6 +4,7 @@ import { useAiFeatures } from '../../api/ai';
 import { useCommand } from '../../api/hooks';
 import type { Student } from '../../api/types';
 import { AiAction } from '../../components/ai/AiAction';
+import { AiPrivacyHint } from '../../components/ai/AiPrivacyHint';
 import { Card, Checkbox, Field, SelectField, TextAreaField } from '../../components';
 import { t } from '../../i18n';
 
@@ -52,7 +53,7 @@ export function AiCompose() {
         </div>
         <TextAreaField
           label={t('ai.compose.about')}
-          hint={t('ai.noPrivateDetails')}
+          hint={<AiPrivacyHint text={about} />}
           value={about}
           maxLength={MAX_ABOUT}
           rows={3}

@@ -94,6 +94,7 @@ pub const ROWS: &[Row] = &[
     // Students get no adult features; student features never run through `ai.run`.
     ("ai.features", "{}", [Y, Y, No, No]),
     ("ai.run", r#"{"feature":"hint_tutor","input":{}}"#, [E, E, No, No]),
+    ("ai.sensitiveCheck", r#"{"text":"He has ADHD"}"#, [Y, Y, No, No]),
     ("ai.settings", "{}", [Y, No, No, No]),
     ("ai.log", "{}", [Y, No, No, No]),
     // A provider's name and address (ADR-164): the guardian only.
@@ -590,6 +591,7 @@ const GUARDED: &[&str] = &[
     "ai.student.",
     "ai.privateTerms.",
     "ai.features",
+    "ai.sensitiveCheck",
     "answerKey.",
     "plugin.",
     "pack.",

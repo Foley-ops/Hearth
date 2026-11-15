@@ -351,6 +351,11 @@ impl AiFeature for RhythmHelper {
         *SPEC
     }
 
+    /// What the asker typed (or said), checked against the sensitive-terms list (ADR-179).
+    fn typed_fields(&self) -> &'static [&'static str] {
+        &["constraints"]
+    }
+
     async fn context(&self, ctx: &Ctx, input: Value) -> CoreResult<Context> {
         let req: Req = parse(input)?;
         self.build(ctx, req).await
@@ -477,7 +482,7 @@ mod tests {
     use hearth_core::students;
 
     use super::*;
-    use crate::ai_features::testing::{AiKit, MODEL, fixtures, local_today, turn_on};
+    use crate::ai_features::testing::{AiKit, MODEL, fixtures, local_today, turn_on, warnings};
 
     /// The fixture's summary as the model wrote it ("Student A") and as stored (names restored).
     const SUMMARY: &str = "Read-aloud together before co-op, lunch at home, then short independent work while the house stays quiet (Eli starts with math), and outside time to finish.";
@@ -955,5 +960,18 @@ mod tests {
         assert_eq!(blocks.len(), 2);
         assert_eq!((blocks[0]["startTime"].as_str(), blocks[0]["durationMin"].as_i64()), (Some("09:00"), Some(180)));
         assert_eq!(d["payload"]["meta"]["warnings"], json!(["rhythm_overlap"]));
+    }
+
+    /// ADR-179: rhythm notes that mention therapy still make the rhythm; the draft records D3.
+    #[tokio::test]
+    async fn rhythm_helper_records_sensitive_notes_without_blocking() {
+        let a = AiKit::new("rhythm_helper").await;
+        let mut req = input(&a);
+        req["constraints"] = json!("June naps after lunch; Eli has speech therapy on Wednesdays.");
+        a.run(&a.k.guardian, "rhythm_helper", req).await.unwrap();
+        assert!(a.sent().contains("speech therapy on Wednesdays"), "sent as typed");
+        let d = &a.pending("rhythm_helper").await[0];
+        let w = warnings(d);
+        assert!(w.contains(&"sensitive_d3".into()) && !w.contains(&"sensitive_d2".into()), "{w:?}");
     }
 }

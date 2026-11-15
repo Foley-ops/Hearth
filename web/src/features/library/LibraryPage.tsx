@@ -4,6 +4,7 @@ import { useAiFeatures } from '../../api/ai';
 import { useCommand, useMutationCommand } from '../../api/hooks';
 import { Button, Card, Dialog, Field, SelectField } from '../../components';
 import { AiAction } from '../../components/ai/AiAction';
+import { AiPrivacyHint } from '../../components/ai/AiPrivacyHint';
 import { t } from '../../i18n';
 import type { Course } from '../gradebook/types';
 import { ResearchTab } from './ResearchTab';
@@ -79,7 +80,7 @@ function ResourceFinder() {
       <div className="row wrap resource-finder-form">
         <Field
           label={t('library.findTopic')}
-          hint={t('ai.noPrivateDetails')}
+          hint={<AiPrivacyHint text={topic} />}
           placeholder={t('library.findTopicPlaceholder')}
           value={topic}
           maxLength={120}

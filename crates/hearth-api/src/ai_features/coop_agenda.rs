@@ -109,6 +109,11 @@ impl AiFeature for CoopAgenda {
         *SPEC
     }
 
+    /// What the asker typed (or said), checked against the sensitive-terms list (ADR-179).
+    fn typed_fields(&self) -> &'static [&'static str] {
+        &["topic"]
+    }
+
     async fn context(&self, ctx: &Ctx, input: Value) -> CoreResult<Context> {
         let req: Req = parse(input)?;
         self.build(ctx, req).await
@@ -191,7 +196,7 @@ mod tests {
     use hearth_core::ai::mock::MockReply;
 
     use super::*;
-    use crate::ai_features::testing::AiKit;
+    use crate::ai_features::testing::{AiKit, warnings};
 
     /// A one-off 60-minute co-op block on Tue Nov 10 with a private note. Returns its id. (The
     /// Kit's co-teacher is named and logs in as "Co", which the gateway would mask inside
@@ -324,5 +329,19 @@ mod tests {
         assert_eq!(a.count("ai_draft").await, 0);
         let e = a.k.as_student(&a.k.eli, "ai.run", json!({ "feature": "coop_agenda", "input": {} })).await.unwrap_err();
         assert!(matches!(e, CoreError::Forbidden(_)), "{e:?}");
+    }
+
+    /// ADR-179: a co-teacher's topic that names a diagnosis still makes the agenda; the draft
+    /// says the request looked like it held health or learning details.
+    #[tokio::test]
+    async fn coop_agenda_records_a_sensitive_topic_without_blocking() {
+        let a = AiKit::new("coop_agenda").await;
+        let block = coop_block(&a).await;
+        let mut req = input(&block);
+        req["topic"] = json!("Nature journaling; one boy is autistic and hates loud rooms");
+        a.run(&a.k.coteacher, "coop_agenda", req).await.unwrap();
+        assert!(a.sent().contains("autistic and hates loud rooms"), "sent as typed");
+        let d = &a.pending("coop_agenda").await[0];
+        assert_eq!(warnings(d), ["sensitive_d3"]);
     }
 }

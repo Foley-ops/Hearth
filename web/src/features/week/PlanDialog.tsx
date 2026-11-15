@@ -3,6 +3,7 @@ import { useCommand } from '../../api/hooks';
 import type { Student } from '../../api/types';
 import { Button, Checkbox, Dialog, Field, SelectField, TextAreaField } from '../../components';
 import { AiAction } from '../../components/ai/AiAction';
+import { AiPrivacyHint } from '../../components/ai/AiPrivacyHint';
 import { t } from '../../i18n';
 import { addDays, parseHm } from '../../lib/time';
 
@@ -389,7 +390,7 @@ function RhythmFields({ students }: { students: Student[] }) {
         value={notes}
         maxLength={MAX_NOTES}
         rows={3}
-        hint={`${t('week.rhythmNotesHint')} ${t('ai.noPrivateDetails')}`}
+        hint={<AiPrivacyHint text={notes} before={t('week.rhythmNotesHint')} />}
         onChange={(e) => setNotes(e.target.value)}
       />
       <AiAction

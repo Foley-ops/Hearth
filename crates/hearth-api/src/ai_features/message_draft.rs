@@ -115,6 +115,11 @@ impl AiFeature for MessageDraft {
         *SPEC
     }
 
+    /// What the asker typed (or said), checked against the sensitive-terms list (ADR-179).
+    fn typed_fields(&self) -> &'static [&'static str] {
+        &["about"]
+    }
+
     async fn context(&self, ctx: &Ctx, input: Value) -> CoreResult<Context> {
         let req: Req = parse(input)?;
         self.build(ctx, req).await
@@ -150,7 +155,7 @@ mod tests {
     use hearth_core::ai::mock::MockReply;
 
     use super::*;
-    use crate::ai_features::testing::AiKit;
+    use crate::ai_features::testing::{AiKit, warnings};
 
     fn input(a: &AiKit, include_progress: bool) -> Value {
         json!({ "to": "tutor", "toLabel": "Ms. Rivera", "about": "Update on this term",
@@ -294,5 +299,21 @@ mod tests {
         assert!(matches!(e, CoreError::NotFound(_)), "{e:?}");
         assert!(a.requests().is_empty(), "nothing was sent");
         assert_eq!(a.count("ai_draft").await, 0);
+    }
+
+    /// ADR-179: "What's it about?" words that look like grades and a diagnosis are sent as typed
+    /// (warn-only: nothing masked, refused or routed differently) and the draft records the
+    /// classes, never the words.
+    #[tokio::test]
+    async fn message_draft_records_sensitive_words_without_blocking() {
+        let a = AiKit::new("message_draft").await;
+        let mut req = input(&a, false);
+        req["about"] = json!("His grades are slipping since the ADHD diagnosis");
+        a.run(&a.k.guardian, "message_draft", req).await.unwrap();
+        assert!(a.sent().contains("grades are slipping since the ADHD diagnosis"), "sent as typed");
+        let d = &a.pending("message_draft").await[0];
+        let w = warnings(d);
+        assert!(w.contains(&"sensitive_d2".into()) && w.contains(&"sensitive_d3".into()), "{w:?}");
+        assert!(!d["payload"]["meta"].to_string().contains("ADHD"), "{}", d["payload"]["meta"]);
     }
 }

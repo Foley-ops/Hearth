@@ -160,3 +160,29 @@ test('voiceLogDays counts back across a month', () => {
   expect(d.map((x) => x.value).slice(0, 4)).toEqual(['2026-03-02', '2026-03-01', '2026-02-28', '2026-02-27']);
   expect(d[1].label).toBe('Sunday, March 1');
 });
+
+test('typed words with a behavior note warn before sending, and still make drafts', async () => {
+  noMic();
+  const calls = signedInGuardian({
+    ...on(true),
+    'ai.sensitiveCheck': (p: { text: string }) => ({ classes: /meltdown/.test(p.text) ? ['D2'] : [], categories: [] }),
+  });
+  const { baseElement } = renderAt(<VoiceLog today="2026-11-14" />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Log by voice (AI)' }));
+  const words = '30 minutes of fractions, then a meltdown';
+  const field = await screen.findByLabelText('Type what you did');
+  // The note and its (empty) live region are part of the field's description from the start.
+  expect(field).toHaveAccessibleDescription(/Say what you did and for how long/);
+  expect(screen.getAllByRole('status').some((s) => s.classList.contains('ai-sensitive'))).toBe(true);
+  fireEvent.change(field, { target: { value: words } });
+  expect(await screen.findByText(/This may include grades or behavior details \(D2\)/)).toBeInTheDocument();
+  expect(field).toHaveAccessibleDescription(/This may include grades or behavior details \(D2\)/);
+  fireEvent.click(screen.getByRole('button', { name: 'Make drafts' }));
+  await waitFor(() =>
+    expect(calls).toContainEqual({
+      command: 'ai.run',
+      payload: { feature: 'voice_logging', input: { date: '2026-11-14', text: words } },
+    }),
+  );
+  expect(await axeViolations(baseElement)).toEqual([]);
+});
