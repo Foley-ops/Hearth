@@ -71,7 +71,7 @@ test('DotTimeline: shapes per kind, a trend line and the normal band', async () 
       points={[
         { on: '2026-09-01', value: 85, shape: 'circle', group: 'Practice', label: 'Lesson 1' },
         { on: '2026-09-03', value: 70, shape: 'square', group: 'Test', label: 'Quiz 1' },
-        { on: '2026-09-05', value: 60, shape: 'triangle', group: 'Project', label: 'Poster', flagged: true },
+        { on: '2026-09-05', value: 60, shape: 'diamond', group: 'Project', label: 'Poster', flagged: true },
       ]}
       trend={{ name: 'Trend', values: [85, 80.5, 74.4] }}
       band={{ low: 75, high: 95, name: 'Usual range' }}
@@ -81,8 +81,11 @@ test('DotTimeline: shapes per kind, a trend line and the normal band', async () 
   const table = await check(container, 'Math grades');
   expect(within(table).getByRole('rowheader', { name: /Poster \(flagged\)/ })).toBeInTheDocument();
   expect(container.querySelector('rect.dot')).not.toBeNull(); // square
-  expect(container.querySelector('path.dot.tone-danger')).not.toBeNull(); // the flagged triangle
+  expect(container.querySelector('path.dot.tone-danger')).not.toBeNull(); // the flagged diamond
   expect(container.querySelector('.hchart-legend')).toHaveTextContent(/Practice.*Test.*Project/);
+  // The legend draws each kind's own shape: circle, square, diamond.
+  const keys = [...container.querySelectorAll('.hchart-legend .legend')].slice(0, 3);
+  expect(keys.map((k) => k.querySelector('svg > *')?.tagName)).toEqual(['circle', 'rect', 'path']);
 });
 
 test('Heatmap: cells in bands, gray without data', async () => {
@@ -112,9 +115,13 @@ test('BurnUp: planned and done with the projected finish', async () => {
       done={[2, 3, 4]}
       total={10}
       projection={{ likely: 'Dec 3', early: 'Nov 24', late: 'Dec 10' }}
+      note="2 behind plan."
     />,
   );
   const table = await check(container, 'Plan vs actual');
+  // An end dot on the done line, and the projection and the note read as two sentences.
+  expect(container.querySelector('g.tone-blue circle.dot')).not.toBeNull();
+  expect(container.querySelector('.hchart-note')?.textContent).toMatch(/Dec 10\)\. 2 behind plan\.$/);
   const last = within(table).getAllByRole('row')[3];
   expect(within(last).getByRole('rowheader')).toHaveTextContent('Oct 19');
   expect(

@@ -20,7 +20,12 @@ function item(n: number, kind: GradedItem['kind'], percent: number, mapped = fal
   };
 }
 
-function course(id: string, title: string, items: GradedItem[]): CourseCharts {
+function course(
+  id: string,
+  title: string,
+  items: GradedItem[],
+  c2Mean: CourseCharts['c2Mean'] = { practice: 89.4, practiceN: 6, test: 68.2, testN: 3 },
+): CourseCharts {
   return {
     courseId: id,
     title,
@@ -34,6 +39,7 @@ function course(id: string, title: string, items: GradedItem[]): CourseCharts {
       { weekStart: '2026-10-26', practice: 90, test: 70 },
       { weekStart: '2026-11-02', practice: 92, test: null },
     ],
+    c2Mean,
     c3: { courseId: id, assistedPct: 90, assistedN: 10, unassistedPct: 55, unassistedN: 12 },
   };
 }
@@ -49,7 +55,7 @@ function summary(tutorUsed = false): Summary {
       item(5, 'test', 70),
       item(6, 'project', 75, true),
     ]),
-    course('sci', 'Science', [item(1, 'practice', 80)]),
+    course('sci', 'Science', [item(1, 'practice', 80)], { practice: 80, practiceN: 1, test: null, testN: 0 }),
   ];
   s.flags.shown = [
     flag({
@@ -74,15 +80,19 @@ test('C1: marks by kind with the trend and the usual range; the declines flagged
   ).toBeInTheDocument();
   expect(within(fig).getByText(/mastery levels are shown as percent/)).toBeInTheDocument();
   expect(container.querySelector('rect.dot')).not.toBeNull(); // tests are squares
-  expect(container.querySelector('path.dot')).not.toBeNull(); // projects are triangles
+  expect(container.querySelector('path.dot')).not.toBeNull(); // projects are diamonds
+  // The legend shows each kind's shape, as the chart does.
+  const legend = [...fig.querySelectorAll('.hchart-legend .legend svg > *')];
+  expect(legend.slice(0, 3).map((m) => m.tagName)).toEqual(['circle', 'rect', 'path']);
   expect(container.querySelector('rect.band')).not.toBeNull();
   expect(await axeViolations(container)).toEqual([]);
 });
 
-test('C2: practice and tests per week; C3 hidden until the tutor has been used', () => {
+test('C2: the title and sentence state the finding; C3 hidden until the tutor has been used', () => {
   const { unmount } = render(<GradeCharts s={summary()} student={eli} />);
-  const fig = screen.getByRole('figure', { name: 'Practice and tests in Math 5' });
+  const fig = screen.getByRole('figure', { name: 'Practice 89% vs quizzes 68%' });
   expect(within(fig).getByRole('columnheader', { name: 'Quiz / test (%)' })).toBeInTheDocument();
+  expect(within(fig).getByText(/A gap of 21 points\. Short spaced review quizzes/)).toBeInTheDocument();
   expect(screen.queryByRole('figure', { name: 'Right on the first try, with and without hints' })).toBeNull();
   unmount();
   render(<GradeCharts s={summary(true)} student={eli} />);
@@ -94,7 +104,35 @@ test('the course picker switches C1 and C2', () => {
   render(<GradeCharts s={summary()} student={eli} />);
   fireEvent.change(screen.getByLabelText('Course'), { target: { value: 'sci' } });
   expect(screen.getByRole('figure', { name: 'Science grades over time' })).toBeInTheDocument();
-  expect(screen.getByRole('figure', { name: 'Practice and tests in Science' })).toBeInTheDocument();
+  const c2 = screen.getByRole('figure', { name: 'Practice only so far' });
+  expect(
+    within(c2).getByText(/No quizzes yet in Science\. The comparison appears once there are a few\./),
+  ).toBeInTheDocument();
+});
+
+test('C2: a practice/test gap flag titles the chart; quizzes level with practice say so', () => {
+  const s = summary();
+  // The flag's 4-week window shows a 25-point gap while the 8-week means are level: the note follows the flag.
+  s.courses[0].c2Mean = { practice: 90, practiceN: 6, test: 90, testN: 3 };
+  s.flags.shown.push(
+    flag({
+      rule: 'practice_test_gap',
+      metric: 'C2',
+      subject: 'math',
+      title: 'Tests in Math 5 lag behind practice',
+      numbers: { practice: 90, tests: 65, gap: 25 },
+    }),
+  );
+  const { unmount } = render(<GradeCharts s={s} student={eli} />);
+  const gapFig = screen.getByRole('figure', { name: 'Tests in Math 5 lag behind practice' });
+  expect(within(gapFig).getByText(/A gap of 25 points\./)).toBeInTheDocument();
+  expect(within(gapFig).queryByText(/Quizzes are keeping up with practice\./)).not.toBeInTheDocument();
+  unmount();
+  const level = summary();
+  level.courses[0].c2Mean = { practice: 80, practiceN: 6, test: 82, testN: 3 };
+  render(<GradeCharts s={level} student={eli} />);
+  const fig = screen.getByRole('figure', { name: 'Practice 80% vs quizzes 82%' });
+  expect(within(fig).getByText(/Quizzes are keeping up with practice\./)).toBeInTheDocument();
 });
 
 test('no grades yet', () => {

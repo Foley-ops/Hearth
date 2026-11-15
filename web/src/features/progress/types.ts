@@ -111,6 +111,8 @@ export interface CourseCharts {
     baseline: { mean: number; sd: number; low: number; high: number; items: number } | null;
   };
   c2: { weekStart: string; practice: number | null; test: number | null }[];
+  /** C2's headline: every practice and test item in the same 8 weeks, each counted once. */
+  c2Mean: { practice: number | null; practiceN: number; test: number | null; testN: number };
   c3: {
     courseId: string;
     assistedPct: number | null;

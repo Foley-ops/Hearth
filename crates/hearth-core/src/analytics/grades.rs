@@ -112,7 +112,9 @@ pub struct GapWeek {
 
 pub const GAP_WEEKS: i64 = 8;
 
-/// C2: mean practice and test percent per week for the 8 weeks ending this week.
+/// C2: mean practice and test percent per week for the 8 weeks ending this week. Items after
+/// `today` (the range end, or a future-dated item) are left out, as in `category_mean`, so the
+/// headline and the lines cover the same items.
 pub fn category_gap(items: &[GradedItem], course_id: &str, today: NaiveDate) -> Vec<GapWeek> {
     let last = week_start(today);
     (0..GAP_WEEKS)
@@ -123,7 +125,7 @@ pub fn category_gap(items: &[GradedItem], course_id: &str, today: NaiveDate) -> 
                 stats::mean(
                     &items
                         .iter()
-                        .filter(|g| g.course_id == course_id && g.kind == k && week_start(g.on) == w)
+                        .filter(|g| g.course_id == course_id && g.kind == k && week_start(g.on) == w && g.on <= today)
                         .map(|g| g.percent)
                         .collect::<Vec<_>>(),
                 )
@@ -131,6 +133,30 @@ pub fn category_gap(items: &[GradedItem], course_id: &str, today: NaiveDate) -> 
             GapWeek { week_start: w, practice: mean(Kind::Practice), test: mean(Kind::Test) }
         })
         .collect()
+}
+
+/// C2's headline: mean practice and test percent over every item in the same 8 weeks (each item
+/// counts once, so a busy week weighs more than a light one), with how many items each mean has.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct GapMean {
+    pub practice: Option<f64>,
+    pub practice_n: usize,
+    pub test: Option<f64>,
+    pub test_n: usize,
+}
+
+pub fn category_mean(items: &[GradedItem], course_id: &str, today: NaiveDate) -> GapMean {
+    let from = week_start(today) - Duration::weeks(GAP_WEEKS - 1);
+    let of = |k: Kind| {
+        items
+            .iter()
+            .filter(|g| g.course_id == course_id && g.kind == k && g.on >= from && g.on <= today)
+            .map(|g| g.percent)
+            .collect::<Vec<_>>()
+    };
+    let (p, t) = (of(Kind::Practice), of(Kind::Test));
+    GapMean { practice: stats::mean(&p), practice_n: p.len(), test: stats::mean(&t), test_n: t.len() }
 }
 
 /// One first-try result on an auto-checked problem.
@@ -272,12 +298,48 @@ mod tests {
             item(3, "2026-11-12", Kind::Test, 60.0),
             item(4, "2026-11-03", Kind::Test, 70.0),
             item(5, "2026-11-03", Kind::Project, 100.0), // projects are in neither line
+            item(6, "2026-11-13", Kind::Test, 0.0),      // after `today`, in the same week: left out
         ];
         let g = category_gap(&items, "math", d("2026-11-12"));
         assert_eq!(g.len(), 8);
         assert_eq!(g[7], GapWeek { week_start: d("2026-11-09"), practice: Some(85.0), test: Some(60.0) });
         assert_eq!(g[6], GapWeek { week_start: d("2026-11-02"), practice: None, test: Some(70.0) });
         assert_eq!(g[0].week_start, d("2026-09-21"));
+    }
+
+    #[test]
+    fn c2_headline_and_lines_cover_the_same_items() {
+        // A range that ends on a Wednesday, with a later item that week and one dated in the future.
+        let items = [
+            item(1, "2026-11-10", Kind::Practice, 90.0),
+            item(2, "2026-11-11", Kind::Test, 70.0),
+            item(3, "2026-11-13", Kind::Test, 10.0),
+            item(4, "2026-11-14", Kind::Practice, 10.0),
+        ];
+        let today = d("2026-11-11");
+        let last = category_gap(&items, "math", today)[7].clone();
+        let m = category_mean(&items, "math", today);
+        assert_eq!((last.practice, last.test), (Some(90.0), Some(70.0)));
+        assert_eq!((m.practice, m.test), (last.practice, last.test));
+        assert_eq!((m.practice_n, m.test_n), (1, 1));
+    }
+
+    #[test]
+    fn c2_mean_counts_each_item_once_over_the_8_weeks() {
+        let items = [
+            item(1, "2026-11-10", Kind::Practice, 90.0),
+            item(2, "2026-11-11", Kind::Practice, 80.0),
+            item(3, "2026-11-12", Kind::Test, 60.0),
+            item(4, "2026-11-03", Kind::Practice, 70.0),
+            item(5, "2026-11-03", Kind::Project, 100.0), // projects are in neither mean
+            item(6, "2026-09-20", Kind::Test, 10.0),     // the Sunday before the first shown week
+            GradedItem { course_id: "reading".into(), ..item(7, "2026-11-10", Kind::Test, 0.0) },
+        ];
+        let m = category_mean(&items, "math", d("2026-11-12"));
+        // (90 + 80 + 70) / 3 = 80, not the mean of the weekly means (85 and 70, so 77.5).
+        assert_eq!(m, GapMean { practice: Some(80.0), practice_n: 3, test: Some(60.0), test_n: 1 });
+        let none = category_mean(&items[..2], "math", d("2026-11-12"));
+        assert_eq!((none.test, none.test_n), (None, 0));
     }
 
     #[test]

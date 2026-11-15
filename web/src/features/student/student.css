@@ -588,16 +588,209 @@ fieldset.choices label {
   color: var(--student-teal-on-solid, #ffffff);
 }
 
+/* The dashed "+" slot: room for the next book. */
+.my-progress .spine-next {
+  width: 34px;
+  height: 150px;
+  box-sizing: border-box;
+  border: 2px dashed var(--student-blue-border);
+  background: transparent;
+  color: var(--student-blue-ink);
+  align-items: center;
+  padding-bottom: 0;
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.my-progress .progress-block {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.my-progress .progress-block h2 {
+  margin: 0;
+}
+
+.my-progress .block-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+}
+
+.my-progress .block-aside {
+  font-size: var(--fs-body);
+  color: var(--color-text2);
+}
+
 .my-progress .stat-row {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
   gap: 12px;
 }
 
-.my-progress .stat-card {
+.my-progress .stat-tile {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: var(--color-ground);
+}
+
+.my-progress .stat-tile-streak {
+  background: var(--student-blue-tint);
+  color: var(--student-blue-ink);
+}
+
+.my-progress .stat-label {
+  font-size: var(--fs-sm);
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-muted);
+}
+
+.my-progress .stat-tile-streak .stat-label {
+  color: inherit;
+}
+
+.my-progress .stat-big {
+  font-family: var(--font-heading);
+  font-size: 28px;
+  font-weight: 700;
+}
+
+.my-progress .stat-book {
+  font-size: 18px;
+  font-style: italic;
+}
+
+.my-progress .stat-sub {
+  font-size: 13px;
+  color: var(--color-text2);
+}
+
+/* Off squares: the mockup's pale blue (#c9d4f5), which has no token. */
+.my-progress .streak-days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.my-progress .streak-days span {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+  background: #c9d4f5;
+}
+
+.my-progress .streak-days span.on {
+  background: var(--student-blue-solid);
+}
+
+.my-progress .tb-week {
+  font-size: var(--fs-body);
+  font-weight: 600;
+  color: var(--color-primary-ink);
+}
+
+.my-progress .tb-bar {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.my-progress .tb-label {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: var(--fs-body);
+}
+
+.my-progress .chapter-strip {
+  display: grid;
+  grid-template-columns: repeat(15, minmax(0, 1fr));
+  gap: 4px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.my-progress .chapter-strip li {
+  height: 30px;
+  box-sizing: border-box;
+  border-radius: var(--radius-chip);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--fs-sm);
+  font-weight: 700;
+}
+
+.my-progress .chapter-done {
+  background: var(--color-primary);
+  color: var(--color-on-primary);
+}
+
+.my-progress .chapter-current {
+  background: var(--color-primary-tint);
+  color: var(--color-primary-ink);
+  border: 2px solid var(--color-primary);
+}
+
+.my-progress .chapter-todo {
+  background: var(--color-divider);
+  color: var(--color-muted);
+}
+
+.my-progress .progress-note {
+  margin: 0;
+  padding: 14px 16px;
+  border-radius: 12px;
+  background: var(--status-success-bg);
+  color: var(--status-success-fg);
+  font-size: var(--fs-md);
+  line-height: 1.5;
+}
+
+.my-progress .trend-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.my-progress .trend-tile {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--color-surface-subtle);
+}
+
+.my-progress .trend-course {
+  font-size: var(--fs-md);
+  font-weight: 600;
+}
+
+/* Never red: down stays in the ordinary text colour. */
+.my-progress .trend-dir {
+  font-size: var(--fs-body);
+  font-weight: 700;
+  color: var(--color-ink-strong);
+}
+
+.my-progress .trend-up {
+  color: var(--status-success-fg);
 }
 
 .young-progress .sticker-count {

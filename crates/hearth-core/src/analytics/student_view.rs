@@ -3,12 +3,15 @@
 //! - a shelf of the books finished this term (or this school year when there is no term);
 //! - the current reading streak in days;
 //! - personal bests: the fastest book and the longest book;
-//! - progress through each textbook, and how many sections were done this week;
+//! - progress through each textbook, and how many sections were done this week, with a strip of
+//!   its chapters (done, current, still to come);
 //! - a "getting faster" note when the student's own section times trend down;
 //! - per-course trend arrows (up, steady, down), only if the guardian turned that on.
 //!
 //! It never shows red flags, comparisons with siblings or percentiles. Younger-student mode shows
 //! only the shelf and a sticker-style count.
+
+use std::collections::HashMap;
 
 use chrono::{DateTime, Duration, NaiveDate, Utc};
 use serde::{Deserialize, Serialize};
@@ -16,6 +19,7 @@ use serde::{Deserialize, Serialize};
 use super::stats::{self, Direction};
 use super::{Range, grades, reading, textbooks, week_start};
 use crate::auth::Actor;
+use crate::books::structure::{Node, nodes};
 use crate::db::Pool;
 use crate::{CoreError, CoreResult, household, settings, terms, time};
 
@@ -72,6 +76,21 @@ pub struct TextbookProgress {
     pub done_this_week: i64,
     /// The student's own section times are trending down.
     pub getting_faster: bool,
+    /// The book's chapters in order (empty when it has no chapter level).
+    pub chapters: Vec<ChapterTile>,
+}
+
+/// One chapter on a textbook's chapter strip.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ChapterTile {
+    /// 1-based place among the book's chapters: the fallback label when `number` is missing, and a stable key.
+    pub n: i64,
+    /// The chapter's printed number (e.g. "4", or "0" in a book that starts at zero), when it has one.
+    pub number: Option<String>,
+    pub title: Option<String>,
+    /// `done` (every unit in it done), `current` (the first one not done) or `todo`.
+    pub state: &'static str,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize)]
@@ -86,6 +105,11 @@ pub struct CourseTrend {
 pub struct StudentView {
     pub enabled: bool,
     pub younger: bool,
+    /// The current term's name; `None` when today is in no term (the shelf then covers the school year).
+    pub term: Option<String>,
+    /// Class trends are turned on (always for an adult's preview). `courses` can still be empty
+    /// while there is too little graded work for a trend.
+    pub show_grades: bool,
     pub shelf: Vec<ShelfBook>,
     /// Books finished this term (the younger page's sticker count).
     pub stickers: usize,
@@ -104,6 +128,8 @@ impl StudentView {
         StudentView {
             enabled: false,
             younger: false,
+            term: None,
+            show_grades: false,
             shelf: vec![],
             stickers: 0,
             reading_now: None,
@@ -135,6 +161,53 @@ pub fn getting_faster(book: &textbooks::Book) -> bool {
     stats::theil_sen(&pts, 6, 1).is_some_and(|t| t.direction() == Direction::Down)
 }
 
+/// The chapter strip: each chapter node in book order, done when all its work units are done (or,
+/// when the units are the chapters themselves, when it is marked done). The first chapter not done
+/// is the current one.
+pub fn chapter_tiles(all: &[Node], sections: &[textbooks::Section]) -> Vec<ChapterTile> {
+    let by_id: HashMap<&str, &Node> = all.iter().map(|n| (n.id.as_str(), n)).collect();
+    let chapter_of = |id: &str| {
+        let mut cur = by_id.get(id).copied();
+        while let Some(n) = cur {
+            if n.kind == "chapter" {
+                return Some(n.id.clone());
+            }
+            cur = n.parent_id.as_deref().and_then(|p| by_id.get(p).copied());
+        }
+        None
+    };
+    // Per chapter: (units, units done).
+    let mut units: HashMap<String, (usize, usize)> = HashMap::new();
+    for s in sections {
+        if let Some(c) = chapter_of(&s.node_id) {
+            let e = units.entry(c).or_default();
+            e.0 += 1;
+            e.1 += usize::from(s.done);
+        }
+    }
+    let mut seen_current = false;
+    textbooks::book_order(all)
+        .iter()
+        .filter(|n| n.kind == "chapter")
+        .enumerate()
+        .map(|(i, n)| {
+            let done = match units.get(&n.id) {
+                Some((total, done)) => total == done,
+                None => n.status == "done",
+            };
+            let state = if done {
+                "done"
+            } else if !seen_current {
+                seen_current = true;
+                "current"
+            } else {
+                "todo"
+            };
+            ChapterTile { n: i as i64 + 1, number: n.number.clone(), title: n.title.clone(), state }
+        })
+        .collect()
+}
+
 /// The student's view. A student sees only their own; adults may preview any of the household's.
 pub async fn view(pool: &Pool, actor: &Actor, student_id: &str, now: DateTime<Utc>) -> CoreResult<StudentView> {
     actor.require_student_scope(student_id)?;
@@ -148,11 +221,11 @@ pub async fn view(pool: &Pool, actor: &Actor, student_id: &str, now: DateTime<Ut
     let term = terms::list(pool, &actor.household_id).await?.into_iter().find_map(|t| {
         let a = NaiveDate::parse_from_str(&t.term.start_date, "%Y-%m-%d").ok()?;
         let b = NaiveDate::parse_from_str(&t.term.end_date, "%Y-%m-%d").ok()?;
-        (a <= today && today <= b).then_some((a, b))
+        (a <= today && today <= b).then_some((a, t.term.name.clone()))
     });
     // This term, or this school year when there is no term.
-    let from = match term {
-        Some((start, _)) => start,
+    let from = match &term {
+        Some((start, _)) => *start,
         None => Range::Year.bounds(today, None).0,
     };
 
@@ -162,8 +235,9 @@ pub async fn view(pool: &Pool, actor: &Actor, student_id: &str, now: DateTime<Ut
         |b: &reading::FinishedBook| ShelfBook { title: b.title.clone(), finished_on: b.finished_on, days: b.days };
     let shelf: Vec<ShelfBook> = a1.books.iter().filter(|b| b.finished_on >= from).map(shelf_book).collect();
     let stickers = shelf.len();
+    let term = term.map(|(_, name)| name);
     if o.younger && actor.is_student() {
-        return Ok(StudentView { enabled: true, younger: true, shelf, stickers, ..StudentView::off() });
+        return Ok(StudentView { enabled: true, younger: true, term, shelf, stickers, ..StudentView::off() });
     }
     let fastest_book = a1.books.iter().min_by_key(|b| (b.days, b.finished_on)).map(shelf_book);
     let longest_book = a1.books.iter().max_by_key(|b| (b.days, std::cmp::Reverse(b.finished_on))).map(shelf_book);
@@ -186,11 +260,13 @@ pub async fn view(pool: &Pool, actor: &Actor, student_id: &str, now: DateTime<Ut
             total: b.sections.len() as i64,
             done_this_week: b.sections.iter().filter(|s| s.done_on.is_some_and(|d| d >= week)).count() as i64,
             getting_faster: getting_faster(&b),
+            chapters: chapter_tiles(&nodes(pool, &id).await?, &b.sections),
         });
     }
 
+    let show_grades = o.show_grades || !actor.is_student();
     let mut courses = Vec::new();
-    if o.show_grades || !actor.is_student() {
+    if show_grades {
         let (items, _) = grades::load(pool, student_id, tz).await?;
         let mut ids: Vec<String> = items.iter().filter(|i| i.on >= from).map(|i| i.course_id.clone()).collect();
         ids.sort();
@@ -212,6 +288,8 @@ pub async fn view(pool: &Pool, actor: &Actor, student_id: &str, now: DateTime<Ut
     Ok(StudentView {
         enabled: o.enabled,
         younger: o.younger,
+        term,
+        show_grades,
         shelf,
         stickers,
         reading_now,
@@ -243,6 +321,88 @@ mod tests {
         assert_eq!(streak(&[], d("2026-11-13")), 0);
     }
 
+    fn node(id: &str, parent: Option<&str>, kind: &str, position: i64, status: &str) -> Node {
+        Node {
+            id: id.into(),
+            textbook_id: "tb".into(),
+            parent_id: parent.map(Into::into),
+            kind: kind.into(),
+            position,
+            number: None,
+            title: Some(format!("Title {id}")),
+            numbering: None,
+            problem_count: None,
+            page_from: None,
+            page_to: None,
+            status: status.into(),
+        }
+    }
+
+    fn section(id: &str, done: bool) -> textbooks::Section {
+        textbooks::Section {
+            node_id: id.into(),
+            label: id.into(),
+            done,
+            done_on: None,
+            active_minutes: None,
+            first_opened: None,
+            last_submitted: None,
+            first_try_correct: 0,
+            first_try_total: 0,
+        }
+    }
+
+    #[test]
+    fn chapter_strip_marks_done_current_and_todo_in_book_order() {
+        let all = vec![
+            node("c2", None, "chapter", 2, "todo"),
+            node("c1", None, "chapter", 1, "todo"),
+            node("c3", None, "chapter", 3, "todo"),
+            node("s1a", Some("c1"), "section", 1, "done"),
+            node("s1b", Some("c1"), "section", 2, "done"),
+            node("s2a", Some("c2"), "section", 1, "done"),
+            node("s2b", Some("c2"), "section", 2, "todo"),
+            node("s3a", Some("c3"), "section", 1, "todo"),
+        ];
+        let secs = [
+            section("s1a", true),
+            section("s1b", true),
+            section("s2a", true),
+            section("s2b", false),
+            section("s3a", false),
+        ];
+        let got: Vec<(i64, &str, Option<String>)> =
+            chapter_tiles(&all, &secs).into_iter().map(|t| (t.n, t.state, t.title)).collect();
+        assert_eq!(
+            got,
+            vec![
+                (1, "done", Some("Title c1".into())),
+                (2, "current", Some("Title c2".into())),
+                (3, "todo", Some("Title c3".into()))
+            ]
+        );
+        // Chapters as the work units: their own status decides.
+        let only = vec![node("c1", None, "chapter", 1, "done"), node("c2", None, "chapter", 2, "todo")];
+        let states: Vec<&str> =
+            chapter_tiles(&only, &[section("c1", true), section("c2", false)]).iter().map(|t| t.state).collect();
+        assert_eq!(states, vec!["done", "current"]);
+        // A finished book has no current chapter; a book with no chapter level has no strip.
+        let finished = vec![node("c1", None, "chapter", 1, "done")];
+        assert_eq!(chapter_tiles(&finished, &[section("c1", true)])[0].state, "done");
+        assert!(chapter_tiles(&[node("s", None, "section", 1, "done")], &[section("s", true)]).is_empty());
+    }
+
+    #[test]
+    fn chapter_tiles_keep_the_printed_number_after_an_unnumbered_intro() {
+        let chapter = |id: &str, position: i64, number: Option<&str>| Node {
+            number: number.map(Into::into),
+            ..node(id, None, "chapter", position, "todo")
+        };
+        let all = vec![chapter("intro", 1, None), chapter("c0", 2, Some("0")), chapter("c4", 3, Some("4"))];
+        let got: Vec<(i64, Option<String>)> = chapter_tiles(&all, &[]).into_iter().map(|t| (t.n, t.number)).collect();
+        assert_eq!(got, vec![(1, None), (2, Some("0".into())), (3, Some("4".into()))]);
+    }
+
     #[tokio::test]
     async fn off_until_a_guardian_turns_it_on_and_never_for_a_sibling() {
         let pool = open_in_memory().await.unwrap();
@@ -258,7 +418,13 @@ mod tests {
         );
         set_options(&pool, &w.actor, &w.eli, &Options { enabled: true, ..Default::default() }).await.unwrap();
         let v = view(&pool, &eli, &w.eli, now).await.unwrap();
-        assert!(v.enabled && v.courses.is_empty());
+        assert!(v.enabled && v.courses.is_empty() && !v.show_grades);
+        assert_eq!(v.term.as_deref(), Some("Fall term"));
+        set_options(&pool, &w.actor, &w.eli, &Options { enabled: true, show_grades: true, ..Default::default() })
+            .await
+            .unwrap();
+        let v = view(&pool, &eli, &w.eli, now).await.unwrap();
+        assert!(v.show_grades && v.courses.is_empty(), "turned on, before there is enough work for a trend");
         set_options(&pool, &w.actor, &w.eli, &Options { enabled: true, younger: true, ..Default::default() })
             .await
             .unwrap();

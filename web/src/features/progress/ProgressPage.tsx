@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { useSearchParams } from 'react-router';
 import { useCommand } from '../../api/hooks';
 import type { Student } from '../../api/types';
-import { Avatar, EmptyState, SegmentedControl } from '../../components';
+import { EmptyState, SegmentedControl, studentColors } from '../../components';
 import { t } from '../../i18n';
 import { PluginReports } from '../plugins/ui/PluginSlot';
 import { ProgressSection } from './cards';
@@ -20,6 +20,11 @@ export interface ProgressParts {
 }
 
 const RANGES: Range[] = ['weeks4', 'term', 'year'];
+
+function pressedStyle(color: string) {
+  const c = studentColors(color);
+  return { background: c.solid, borderColor: c.solid, color: c.onSolid };
+}
 
 function termWeeks(s: Summary): string | null {
   if (!s.scope.term || s.scope.range !== 'term') return s.scope.term;
@@ -57,9 +62,12 @@ export function ProgressPage({ parts = DEFAULT_PARTS }: { parts?: ProgressParts 
               type="button"
               className="pill-toggle"
               aria-pressed={x.id === studentId}
+              // The pressed pill is filled with the student's color, the palette every chart uses. No avatar
+              // disc: on the filled pill it would vanish into the fill (Progress.dc.html pills are names only).
+              style={x.id === studentId ? pressedStyle(x.color) : undefined}
               onClick={() => set('student', x.id)}
             >
-              <Avatar name={x.displayName} color={x.color} size={22} /> {x.displayName}
+              {x.displayName}
             </button>
           ))}
           <SegmentedControl<Range>

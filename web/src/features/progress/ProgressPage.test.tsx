@@ -28,6 +28,12 @@ test('shell: header, student toggle, range picker, sections in order', async () 
     }),
   );
   expect(screen.getByRole('button', { name: /June/ })).toHaveAttribute('aria-pressed', 'true');
+  // The pressed pill is filled with that student's color; the other stays plain.
+  expect(screen.getByRole('button', { name: /June/ }).getAttribute('style')).toContain('var(--student-amber-solid)');
+  expect(screen.getByRole('button', { name: /Eli/ }).getAttribute('style') ?? '').not.toContain('--student-');
+  // Pills are names only, as in the mockup: no avatar disc lost in the pressed pill's fill.
+  expect(screen.getByRole('button', { name: /June/ }).textContent).toBe('June');
+  expect(screen.getByRole('button', { name: /June/ }).querySelector('.avatar')).toBeNull();
 
   const ranges = screen.getByRole('group', { name: 'Range' });
   fireEvent.click(within(ranges).getByRole('button', { name: '4 weeks' }));

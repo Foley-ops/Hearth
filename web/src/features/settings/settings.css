@@ -127,6 +127,120 @@
 .ai-settings .ai-model-fields .field {
   max-width: 16rem;
 }
+/* "What leaves this computer": the blue summary bar above the tabs (AISettings.dc.html). */
+.ai-settings .ai-leaves {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 24px;
+  padding: 14px 18px;
+  border-radius: 12px;
+  background: var(--color-primary-tint);
+  color: var(--color-primary-ink);
+  font-size: 14px;
+}
+/* Providers: local, cloud and the dashed "Add a provider" card side by side. */
+.ai-settings .ai-providers {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(380px, 100%), 1fr));
+  gap: 16px;
+  align-items: start;
+}
+.ai-settings .ai-add-provider {
+  border: 1.5px dashed var(--color-border-input);
+}
+.ai-settings .ai-spend {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.ai-settings .ai-spend p {
+  margin: 0;
+}
+.ai-settings .ai-budget {
+  height: 8px;
+  border-radius: 999px;
+  background: var(--color-divider);
+  overflow: hidden;
+}
+.ai-settings .ai-budget > div {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--student-amber-solid);
+}
+/* Features: the name over a one-line description. */
+.ai-settings .ai-feature-name {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  text-align: left;
+}
+.ai-settings .ai-feature-label {
+  font-weight: 600;
+}
+.ai-settings .ai-feature-name .small {
+  font-weight: 400;
+}
+/* Students: the cards side by side. */
+.ai-settings .ai-students {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(340px, 100%), 1fr));
+  gap: 16px;
+  align-items: start;
+}
+/* The on/off switch (48×28 track, 22px knob): on is primary, off the input border. */
+.ai-settings input[type='checkbox'][role='switch'] {
+  appearance: none;
+  -webkit-appearance: none;
+  flex: none;
+  position: relative;
+  width: 48px;
+  height: 28px;
+  margin: 0;
+  border-radius: 999px;
+  background: var(--color-border-input);
+  cursor: pointer;
+  transition: background 0.15s;
+}
+.ai-settings input[type='checkbox'][role='switch']::before {
+  content: '';
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--color-surface);
+  transition: left 0.15s;
+}
+.ai-settings input[type='checkbox'][role='switch']:checked {
+  background: var(--color-primary);
+}
+.ai-settings input[type='checkbox'][role='switch']:checked::before {
+  left: 23px;
+}
+.ai-settings input[type='checkbox'][role='switch']:focus-visible {
+  outline: 2px solid var(--color-focus-ring);
+  outline-offset: 2px;
+}
+.ai-settings input[type='checkbox'][role='switch']:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+/* Forced colours (Windows High Contrast) replace the background tokens, so on/off is drawn in system colours. */
+@media (forced-colors: active) {
+  .ai-settings input[type='checkbox'][role='switch'] {
+    border: 1px solid ButtonText;
+  }
+  .ai-settings input[type='checkbox'][role='switch']::before {
+    background: ButtonText;
+  }
+  .ai-settings input[type='checkbox'][role='switch']:checked {
+    background: Highlight;
+  }
+  .ai-settings input[type='checkbox'][role='switch']:checked::before {
+    background: HighlightText;
+  }
+}
 
 /* Settings → AI → Connected apps */
 .ai-settings .mcp-apps {

@@ -44,6 +44,7 @@ pub struct CourseCharts {
     pub title: String,
     pub c1: grades::CourseGrades,
     pub c2: Vec<grades::GapWeek>,
+    pub c2_mean: grades::GapMean,
     pub c3: Option<grades::Assisted>,
 }
 
@@ -147,6 +148,7 @@ pub async fn summary(
         courses.push(CourseCharts {
             c1: grades::course_grades(&id, &in_range, band(&id)),
             c2: grades::category_gap(&items, &id, to),
+            c2_mean: grades::category_mean(&items, &id, to),
             c3: c3.iter().find(|a| a.course_id == id).cloned(),
             course_id: id,
             title,

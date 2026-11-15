@@ -108,6 +108,18 @@ test('providers: models with what they can do, the budget, and where the key is'
   expect(within(cloud).getByText(/This month \$0\.42 of \$5\.00 budget/)).toBeInTheDocument();
   expect(within(cloud).getByText('Not checked yet')).toBeInTheDocument();
   expect(screen.queryByText(/sk-/)).toBeNull();
+  // The mockup's layout: the blue summary bar, header pills, the budget bar and the dashed add card.
+  const leaves = screen.getByText('What leaves this computer').parentElement;
+  expect(leaves).toHaveClass('ai-leaves');
+  expect(leaves).toHaveAttribute('role', 'status');
+  expect(within(local).getByText('Connected')).toHaveClass('pill');
+  // Nothing uses the cloud model yet, so the cloud card has no "Used by" pill.
+  expect(within(cloud).queryByText(/Used by/)).toBeNull();
+  // $0.42 of $5.00: the bar is filled from the numbers, not drawn.
+  expect(within(cloud).getByTestId('ai-budget').firstElementChild).toHaveStyle({ width: '8.4%' });
+  expect(screen.getByRole('button', { name: 'Add local' })).toHaveClass('btn-primary');
+  expect(screen.getByRole('button', { name: 'Add cloud' })).not.toHaveClass('btn-primary');
+  expect(container.querySelector('.ai-providers .ai-add-provider')).not.toBeNull();
   expect(await axeViolations(container)).toEqual([]);
 
   fireEvent.click(within(cloud).getByRole('button', { name: 'Check: claude-haiku-5-5' }));
@@ -150,11 +162,112 @@ test('adding a cloud provider sends the key once and never shows it', async () =
   expect(await screen.findByText('Added, with 3 models.')).toBeInTheDocument();
 });
 
+test("a cloud card's Edit changes the key (sent once, never shown) and the budget", async () => {
+  const o = overview();
+  // A feature on the cloud model: the card's header says it is used.
+  o.features[0] = { ...o.features[0], setting: { ...off, enabled: true, modelId: 'm2' } };
+  const calls = signedInGuardian({
+    'ai.settings': o,
+    'ai.provider.setKey': { ok: true },
+    'ai.provider.setBudget': { ok: true },
+  });
+  const { container } = renderAt(<AISettings />);
+  const cloud = await screen.findByRole('region', { name: 'Cloud' });
+  expect(within(cloud).getByText('Used by 1 feature')).toHaveClass('pill');
+  fireEvent.click(within(cloud).getByRole('button', { name: 'Edit: Anthropic API' }));
+  const dialog = screen.getByRole('dialog', { name: 'Edit Anthropic API' });
+  const key = within(dialog).getByLabelText('New API key');
+  expect(key).toHaveAttribute('type', 'password');
+  expect(key).toHaveValue('');
+  expect(within(dialog).getByLabelText('Budget per month ($)')).toHaveValue('5.00');
+  expect(await axeViolations(container)).toEqual([]);
+  fireEvent.change(key, { target: { value: 'sk-ant-new-456' } });
+  fireEvent.change(within(dialog).getByLabelText('Budget per month ($)'), { target: { value: '8' } });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(calls.some((c) => c.command === 'ai.provider.setBudget')).toBe(true));
+  const sent = calls.filter((c) => c.command.startsWith('ai.provider.'));
+  expect(sent.map((c) => c.command)).toEqual(['ai.provider.setKey', 'ai.provider.setBudget']);
+  expect(sent[0].payload).toEqual({ id: 'p2', apiKey: 'sk-ant-new-456' });
+  expect(sent[1].payload).toEqual({ id: 'p2', monthlyBudgetCents: 800 });
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  expect(screen.queryByText(/sk-ant-new/)).toBeNull();
+});
+
+test('a blank key in Edit keeps the current key: only the budget is sent', async () => {
+  const calls = signedInGuardian({ 'ai.settings': overview(), 'ai.provider.setBudget': { ok: true } });
+  renderAt(<AISettings />);
+  const cloud = await screen.findByRole('region', { name: 'Cloud' });
+  fireEvent.click(within(cloud).getByRole('button', { name: 'Edit: Anthropic API' }));
+  const dialog = screen.getByRole('dialog', { name: 'Edit Anthropic API' });
+  fireEvent.change(within(dialog).getByLabelText('Budget per month ($)'), { target: { value: '' } });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+  await waitFor(() =>
+    expect(calls.find((c) => c.command === 'ai.provider.setBudget')?.payload).toEqual({
+      id: 'p2',
+      monthlyBudgetCents: null,
+    }),
+  );
+  expect(calls.some((c) => c.command === 'ai.provider.setKey')).toBe(false);
+});
+
+test('a whitespace-only key in Edit keeps the current key: only the budget is sent', async () => {
+  const calls = signedInGuardian({ 'ai.settings': overview(), 'ai.provider.setBudget': { ok: true } });
+  renderAt(<AISettings />);
+  const cloud = await screen.findByRole('region', { name: 'Cloud' });
+  fireEvent.click(within(cloud).getByRole('button', { name: 'Edit: Anthropic API' }));
+  const dialog = screen.getByRole('dialog', { name: 'Edit Anthropic API' });
+  fireEvent.change(within(dialog).getByLabelText('New API key'), { target: { value: '   ' } });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+  await waitFor(() =>
+    expect(calls.find((c) => c.command === 'ai.provider.setBudget')?.payload).toEqual({
+      id: 'p2',
+      monthlyBudgetCents: 500,
+    }),
+  );
+  expect(calls.some((c) => c.command === 'ai.provider.setKey')).toBe(false);
+});
+
+test('a budget that is not a number is refused before anything is sent', async () => {
+  const calls = signedInGuardian({
+    'ai.settings': overview(),
+    'ai.provider.setKey': { ok: true },
+    'ai.provider.setBudget': { ok: true },
+  });
+  renderAt(<AISettings />);
+  const cloud = await screen.findByRole('region', { name: 'Cloud' });
+  fireEvent.click(within(cloud).getByRole('button', { name: 'Edit: Anthropic API' }));
+  const dialog = screen.getByRole('dialog', { name: 'Edit Anthropic API' });
+  fireEvent.change(within(dialog).getByLabelText('New API key'), { target: { value: 'sk-ant-new-456' } });
+  const budget = within(dialog).getByLabelText('Budget per month ($)');
+  fireEvent.change(budget, { target: { value: 'abc' } });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+  expect(await within(dialog).findByText(/Enter an amount in dollars/)).toBeInTheDocument();
+  expect(budget).toHaveAttribute('aria-invalid', 'true');
+  expect(screen.getByRole('dialog', { name: 'Edit Anthropic API' })).toBeInTheDocument();
+  expect(calls.some((c) => c.command === 'ai.provider.setKey' || c.command === 'ai.provider.setBudget')).toBe(false);
+});
+
+test('a local provider with no models says none were found', async () => {
+  const o = overview();
+  o.providers[0] = { ...o.providers[0], models: [] };
+  signedInGuardian({ 'ai.settings': o });
+  renderAt(<AISettings />);
+  const local = await screen.findByRole('region', { name: 'On this computer' });
+  expect(within(local).getByText('No models found')).toHaveClass('pill');
+  expect(within(local).queryByText('Connected')).toBeNull();
+  expect(within(local).queryByText('Not checked yet')).toBeNull();
+});
+
 test('features: off by default, not-yet-available ones cannot be turned on, cloud is chosen per feature', async () => {
   const calls = signedInGuardian({ 'ai.settings': overview(), 'ai.feature.set': { ok: true } });
   const { container } = renderAt(<AISettings />);
   fireEvent.click(await screen.findByRole('tab', { name: 'Features' }));
   const table = screen.getByRole('table', { name: 'Features' });
+  // Each row says what the feature does, under its name (the mockup's wording).
+  expect(within(table).getByRole('rowheader', { name: /Weekly digest/ })).toHaveTextContent(
+    'Summary of the week from your charts, ready Monday morning',
+  );
+  expect(within(table).getByText('Term plan from a textbook, your calendar and a pace')).toBeInTheDocument();
   expect(within(table).getByRole('switch', { name: 'Turn Weekly digest on' })).toBeDisabled();
   const syllabus = within(table).getByRole('switch', { name: 'Turn Syllabus on' });
   expect(syllabus).not.toBeChecked();
@@ -199,6 +312,8 @@ test('students and connected apps', async () => {
   fireEvent.click(await screen.findByRole('tab', { name: 'Students' }));
   expect(screen.getByRole('switch', { name: 'Hint tutor for Eli' })).toBeDisabled();
   expect(screen.getByText('Hints on assignment problems, never answers')).toBeInTheDocument();
+  // Student cards sit in the mockup's grid.
+  expect(screen.getByRole('region', { name: 'Eli' }).parentElement).toHaveClass('ai-students');
   fireEvent.click(screen.getByRole('tab', { name: 'Connected apps' }));
   expect(await screen.findByText('No AI apps are connected.')).toBeInTheDocument();
   expect(screen.getByText(/Students can never connect an app/)).toBeInTheDocument();

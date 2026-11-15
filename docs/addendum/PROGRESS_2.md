@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, answer IDEA.md questions 1–10 and IDEA_ADDENDUM.md questions 11–15.
 
-**Current step:** S360
+**Current step:** S361
 
 ## Starting point (S233)
 
@@ -338,7 +338,7 @@ New deferrals this plan will need (logged when their steps run): the maintainers
 ### Phase 26 — Release
 
 - [x] S359 · Docs — 8d34a76
-- [ ] S360 · Privacy review notes
+- [x] S360 · Privacy review notes — 9516ee9
 - [ ] S361 · Full check
 - [ ] S362 · Release v0.8.0
 

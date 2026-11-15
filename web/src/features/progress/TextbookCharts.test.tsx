@@ -84,6 +84,34 @@ test('B2: plan vs actual with the projection, not flagged under the threshold', 
   const fig = screen.getByRole('figure', { name: 'Slightly behind plan' });
   expect(within(fig).getByText(/2 behind the plan through last week \(7 done so far, 9 planned\)/)).toBeInTheDocument();
   expect(within(fig).getByText(/Likely finish Dec 21 \(no earlier than Dec 10\)\./)).toBeInTheDocument();
+  expect(fig.querySelector('g.tone-blue circle.dot')).not.toBeNull(); // the end dot on the done line
+});
+
+test('B2: the note opens with the gap, ahead, on plan or behind and flagged', () => {
+  const s = summary();
+  // behindBy = plannedNow − doneNow, as the backend computes it (textbooks.rs burn_up).
+  const at = (doneNow: number, plannedNow: number) =>
+    Object.assign(s.textbooks[0].b2, { doneNow, plannedNow, behindBy: plannedNow - doneNow });
+  at(9, 7);
+  const { unmount } = render(<TextbookCharts s={s} student={eli} />);
+  const ahead = screen.getByRole('figure', { name: 'On or ahead of plan' });
+  expect(
+    within(ahead).getByText(/\. 2 ahead of plan\. 9 of 20 sections done; 7 planned by the end of last week\.$/),
+  ).toBeInTheDocument();
+  unmount();
+  at(8, 8);
+  const { unmount: unmount2 } = render(<TextbookCharts s={s} student={eli} />);
+  expect(
+    screen.getByText(/Exactly on plan\. 8 of 20 sections done; 8 planned by the end of last week\.$/),
+  ).toBeInTheDocument();
+  unmount2();
+  at(5, 9);
+  s.flags.shown.push(flag({ rule: 'behind_plan', metric: 'B2', subject: 'tb1', title: 'Prealgebra is 4 behind' }));
+  render(<TextbookCharts s={s} student={eli} />);
+  const behind = screen.getByRole('figure', { name: 'Prealgebra is 4 behind' });
+  expect(
+    within(behind).getByText(/4 behind plan\. 5 of 20 sections done; 9 planned by the end of last week\.$/),
+  ).toBeInTheDocument();
 });
 
 test('B3: first-try mastery, gray with no data; the picker switches books', () => {

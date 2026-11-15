@@ -324,7 +324,7 @@ impl AiFeature for WeeklyDigest {
 mod tests {
     use chrono::{NaiveTime, TimeZone};
     use hearth_core::ai::mock::MockReply;
-    use hearth_core::analytics::grades::{Baseline, CourseGrades, GradedItem, Kind};
+    use hearth_core::analytics::grades::{Baseline, CourseGrades, GapMean, GradedItem, Kind};
     use hearth_core::analytics::summary::CourseCharts;
 
     use super::*;
@@ -442,6 +442,7 @@ mod tests {
                 baseline: Some(Baseline { mean: 84.4, sd: 5.0, low: 74.4, high: 94.4, items: 6 }),
             },
             c2: vec![],
+            c2_mean: GapMean { practice: None, practice_n: 0, test: None, test_n: 0 },
             c3: None,
         }];
         let mut refs = Refs::default();

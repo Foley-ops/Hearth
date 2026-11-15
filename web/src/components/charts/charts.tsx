@@ -30,7 +30,13 @@ function Frame({
 }: {
   title: string;
   label?: string;
-  legend: { name: string; tone: Tone | 'danger'; mark?: 'line' | 'dash' | 'dot' | 'bar' | 'band' }[];
+  legend: {
+    name: string;
+    tone: Tone | 'danger';
+    mark?: 'line' | 'dash' | 'dot' | 'bar' | 'band';
+    /** For a 'dot' entry: the mark's shape, so the legend tells the shapes apart as the chart does. */
+    shape?: TimelinePoint['shape'];
+  }[];
   columns: string[];
   rows: (string | number | null)[][];
   children: ReactNode;
@@ -50,7 +56,9 @@ function Frame({
           {legend.map((l) => (
             <span key={l.name} className={`legend tone-${l.tone}`}>
               <svg width="18" height="10" aria-hidden="true">
-                {l.mark === 'dot' ? (
+                {l.mark === 'dot' && l.shape ? (
+                  <Mark shape={l.shape} x={9} y={5} className="dot" />
+                ) : l.mark === 'dot' ? (
                   <circle cx="9" cy="5" r="4" />
                 ) : l.mark === 'band' ? (
                   <rect width="18" height="10" className="band" />
@@ -385,7 +393,7 @@ export interface TimelinePoint {
   on: string;
   value: number;
   /** Marks are told apart by shape as well as color. */
-  shape: 'circle' | 'square' | 'triangle';
+  shape: 'circle' | 'square' | 'diamond';
   group: string;
   label: string;
   flagged?: boolean;
@@ -393,8 +401,8 @@ export interface TimelinePoint {
 
 function Mark({ shape, x, y, className }: { shape: TimelinePoint['shape']; x: number; y: number; className: string }) {
   if (shape === 'square') return <rect x={x - 4} y={y - 4} width={8} height={8} className={className} />;
-  if (shape === 'triangle')
-    return <path d={`M ${x} ${y - 5} L ${x + 5} ${y + 4} L ${x - 5} ${y + 4} Z`} className={className} />;
+  if (shape === 'diamond')
+    return <path d={`M ${x} ${y - 5} L ${x + 5} ${y} L ${x} ${y + 5} L ${x - 5} ${y} Z`} className={className} />;
   return <circle cx={x} cy={y} r={4} className={className} />;
 }
 
@@ -436,7 +444,7 @@ export function DotTimeline({
       label={label}
       note={note}
       legend={[
-        ...groups.map(([g]) => ({ name: g, tone, mark: 'dot' as const })),
+        ...groups.map(([g, shape]) => ({ name: g, tone, mark: 'dot' as const, shape })),
         ...(trend ? [{ name: trend.name, tone, mark: 'line' as const }] : []),
         ...(band ? [{ name: band.name, tone: 'muted' as const, mark: 'band' as const }] : []),
       ]}
@@ -583,6 +591,7 @@ export function BurnUp({
             (projection.late
               ? t('charts.projected', { likely: projection.likely, early: projection.early, late: projection.late })
               : t('charts.projectedOpen', { likely: projection.likely, early: projection.early }))}
+          {projection && note ? ' ' : null}
           {note}
         </>
       }
@@ -607,6 +616,7 @@ export function BurnUp({
       <g className={`tone-${tone}`}>
         <path d={doneArea(done) ?? ''} className="area" />
         <path d={pathOf(done) ?? ''} className="line" />
+        {done.length > 0 && <circle cx={at(done.length - 1)} cy={y(done[done.length - 1])} r={5} className="dot" />}
       </g>
       <g className="tone-muted">
         <path d={pathOf(planned) ?? ''} className="line" strokeDasharray="6 4" />

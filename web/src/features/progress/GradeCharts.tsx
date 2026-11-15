@@ -11,7 +11,7 @@ import { shortDate, type CourseCharts, type GradedItem, type Summary } from './t
 const SHAPE: Record<GradedItem['kind'], TimelinePoint['shape']> = {
   practice: 'circle',
   test: 'square',
-  project: 'triangle',
+  project: 'diamond',
 };
 
 /** C1 for the chosen course, C2 practice vs tests, and C3 once the hint tutor exists. */
@@ -43,6 +43,26 @@ export function GradeCharts({ s, student }: { s: Summary; student: Student }) {
   }));
   const mapped = items.some((it) => it.mapped);
   const c2 = course.c2;
+  // C2's headline numbers come from the summary (every item in the 8 weeks, counted once).
+  const p = course.c2Mean.practice == null ? null : Math.round(course.c2Mean.practice);
+  const q = course.c2Mean.test == null ? null : Math.round(course.c2Mean.test);
+  const c2Title = gapFlag
+    ? gapFlag.title
+    : p != null && q != null
+      ? t('progress.c2Vs', { p, q })
+      : q == null && p != null
+        ? t('progress.c2PracticeOnly')
+        : t('progress.c2Title', { course: course.title });
+  // A shown gap flag owns the sentence too, so the title, the note and the flag card share one window.
+  const c2Finding = gapFlag
+    ? t('progress.c2Gap', { n: Math.round(Number(gapFlag.numbers.gap)) })
+    : q == null
+      ? t('progress.c2NoQuizzes', { course: course.title })
+      : p == null
+        ? null
+        : p > q
+          ? t('progress.c2Gap', { n: p - q })
+          : t('progress.c2NoGap');
   const c3 = s.courses.filter((c) => c.c3 && (c.c3.assistedN > 0 || c.c3.unassistedN > 0));
   return (
     <>
@@ -87,7 +107,7 @@ export function GradeCharts({ s, student }: { s: Summary; student: Student }) {
             <EmptyState>{t('progress.c2Empty')}</EmptyState>
           ) : (
             <LineChart
-              title={gapFlag ? gapFlag.title : t('progress.c2Title', { course: course.title })}
+              title={c2Title}
               label={t('progress.c2Label', { course: course.title })}
               x={c2.map((w) => shortDate(w.weekStart))}
               series={[
@@ -102,7 +122,17 @@ export function GradeCharts({ s, student }: { s: Summary; student: Student }) {
               ]}
               yMax={100}
               unit="%"
-              note={t('progress.c2Note')}
+              note={
+                <>
+                  {t('progress.c2Note')}
+                  {c2Finding && (
+                    <>
+                      <br />
+                      {c2Finding}
+                    </>
+                  )}
+                </>
+              }
             />
           )}
         </ChartCard>

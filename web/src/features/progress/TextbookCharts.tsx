@@ -42,10 +42,20 @@ export function TextbookCharts({ s, student }: { s: Summary; student: Student })
       : behind
         ? behind.title
         : t('progress.b2SlightlyBehind');
+  // The note opens with the gap (the mockup's "2 ahead of plan"), except once the book is done.
+  const b2Gap =
+    b2.behindBy < 0
+      ? t('progress.b2AheadBy', { n: -b2.behindBy })
+      : b2.behindBy === 0
+        ? t('progress.b2OnPlan')
+        : t('progress.b2BehindBy', { n: b2.behindBy });
+  const b2Counts = t('progress.b2Counts', { done: doneNow, planned: plannedNow, total: b2.total, unit });
   const b2Note =
-    b2.behindBy > 0 && !behind
+    b2.behindBy > 0 && !behind && !b2.finished
       ? t('progress.b2NotFlagged', { n: b2.behindBy, done: doneNow, planned: plannedNow })
-      : t('progress.b2Counts', { done: doneNow, planned: plannedNow, total: b2.total, unit });
+      : b2.finished
+        ? b2Counts
+        : `${b2Gap} ${b2Counts}`;
   const hasMastery = book.b3.some((c) => c.firstTryPct != null);
   const hasGap = book.b3.some(isGap);
   return (

@@ -22,7 +22,7 @@ import {
   TextAreaField,
   useToast,
 } from '../../components';
-import { t } from '../../i18n';
+import { has, t } from '../../i18n';
 
 type Locality = 'local' | 'cloud';
 type DataClass = 'D0' | 'D1' | 'D2' | 'D3';
@@ -167,11 +167,12 @@ export function AISettings() {
     <div className="stack ai-settings">
       <p className="muted">{t('aiSettings.intro')}</p>
       {o && (
-        <Card title={t('aiSettings.leavesTitle')}>
-          <p>{t('aiSettings.leavesLocal', { n: on.length - cloud })}</p>
-          <p>{cloud ? t('aiSettings.leavesCloud', { n: cloud }) : t('aiSettings.leavesNone')}</p>
-          <p className="small muted">{t('aiSettings.namesReplaced')}</p>
-        </Card>
+        <div className="ai-leaves" role="status">
+          <strong>{t('aiSettings.leavesTitle')}</strong>
+          <span>{t('aiSettings.leavesLocal', { n: on.length - cloud })}</span>
+          <span>{cloud ? t('aiSettings.leavesCloud', { n: cloud }) : t('aiSettings.leavesNone')}</span>
+          <span>{t('aiSettings.namesReplaced')}</span>
+        </div>
       )}
       <Tabs
         label={t('aiSettings.tabs')}
@@ -217,29 +218,34 @@ function ProvidersTab({ o }: { o: AiOverview }) {
   return (
     <div className="stack">
       {o.providers.length === 0 && <EmptyState>{t('aiSettings.noProviders')}</EmptyState>}
-      {/* Shown without local providers too, so speech can be set up on its own (S346). */}
-      <section aria-labelledby="ai-local-h" className="stack">
-        <h2 id="ai-local-h">{t('aiSettings.local')}</h2>
-        {local.map((p) => (
-          <ProviderCard key={p.id} p={p} o={o} />
-        ))}
-        <SpeechCard hosted={o.hosted} />
-      </section>
-      {cloud.length > 0 && (
-        <section aria-labelledby="ai-cloud-h" className="stack">
-          <h2 id="ai-cloud-h">{t('aiSettings.cloud')}</h2>
-          {cloud.map((p) => (
+      {/* The mockup's grid: local, cloud and the dashed "Add a provider" card side by side. */}
+      <div className="ai-providers">
+        {/* Shown without local providers too, so speech can be set up on its own (S346). */}
+        <section aria-labelledby="ai-local-h" className="stack">
+          <h2 id="ai-local-h">{t('aiSettings.local')}</h2>
+          {local.map((p) => (
             <ProviderCard key={p.id} p={p} o={o} />
           ))}
+          <SpeechCard hosted={o.hosted} />
         </section>
-      )}
-      <Card title={t('aiSettings.addTitle')}>
-        <p className="small muted">{t('aiSettings.addBody')}</p>
-        <div className="row">
-          <Button onClick={() => setAdding('local')}>{t('aiSettings.addLocal')}</Button>
-          <Button onClick={() => setAdding('cloud')}>{t('aiSettings.addCloud')}</Button>
-        </div>
-      </Card>
+        {cloud.length > 0 && (
+          <section aria-labelledby="ai-cloud-h" className="stack">
+            <h2 id="ai-cloud-h">{t('aiSettings.cloud')}</h2>
+            {cloud.map((p) => (
+              <ProviderCard key={p.id} p={p} o={o} />
+            ))}
+          </section>
+        )}
+        <Card className="ai-add-provider" title={t('aiSettings.addTitle')}>
+          <p className="small muted">{t('aiSettings.addBody')}</p>
+          <div className="row">
+            <Button variant="primary" onClick={() => setAdding('local')}>
+              {t('aiSettings.addLocal')}
+            </Button>
+            <Button onClick={() => setAdding('cloud')}>{t('aiSettings.addCloud')}</Button>
+          </div>
+        </Card>
+      </div>
       <PrivateWords terms={o.privateTerms} />
       {adding && <AddProvider where={adding} hosted={o.hosted} onClose={() => setAdding(null)} />}
     </div>
@@ -250,23 +256,42 @@ function ProviderCard({ p, o }: { p: Provider; o: AiOverview }) {
   const toast = useToast();
   const refresh = useMutationCommand('ai.provider.refreshModels', INVALIDATE);
   const remove = useMutationCommand('ai.provider.remove', INVALIDATE);
-  const [budget, setBudget] = useState(false);
+  const [editing, setEditing] = useState(false);
   const fail = (e: unknown) => toast.show((e as ApiError).message, { tone: 'error' });
   const used = o.features.filter((f) => f.setting.enabled && p.models.some((m) => m.id === f.setting.modelId)).length;
   const keyWhere = t(`aiSettings.key_${o.secrets}`);
+  // The header pill: a local provider is connected once it listed models (adding it and Re-check
+  // both list them, so none means none were found); a cloud one says how many features use it.
+  const status =
+    p.locality === 'local' ? (
+      p.models.length > 0 ? (
+        <Pill tone="success">{t('aiSettings.connected')}</Pill>
+      ) : (
+        <Pill tone="warn">{t('aiSettings.noModelsPill')}</Pill>
+      )
+    ) : used > 0 ? (
+      <Pill tone="warn">{used === 1 ? t('aiSettings.usedByOne') : t('aiSettings.usedBy', { n: used })}</Pill>
+    ) : null;
   return (
-    <Card title={p.label}>
+    <Card title={p.label} actions={status}>
       <p className="small muted">
         {`${p.baseUrl} · ${t(`aiSettings.kind_${p.kind}`)}`}
         {p.locality === 'cloud' && ` · ${p.hasKey ? keyWhere : t('aiSettings.noKey')}`}
       </p>
       {p.locality === 'cloud' && (
-        <p className="small">
-          {p.monthlyBudgetCents != null
-            ? t('aiSettings.spent', { spent: dollars(p.spentCents), budget: dollars(p.monthlyBudgetCents) })
-            : t('aiSettings.spentNoBudget', { spent: dollars(p.spentCents) })}
-          {used > 0 && ` · ${t('aiSettings.usedBy', { n: used })}`}
-        </p>
+        <div className="ai-spend">
+          <p className="small">
+            {p.monthlyBudgetCents != null
+              ? t('aiSettings.spent', { spent: dollars(p.spentCents), budget: dollars(p.monthlyBudgetCents) })
+              : t('aiSettings.spentNoBudget', { spent: dollars(p.spentCents) })}
+          </p>
+          {/* The line above says the same, so the bar is hidden from screen readers. */}
+          {p.monthlyBudgetCents != null && p.monthlyBudgetCents > 0 && (
+            <div className="ai-budget" aria-hidden="true" data-testid="ai-budget">
+              <div style={{ width: `${Math.min(100, (p.spentCents / p.monthlyBudgetCents) * 100)}%` }} />
+            </div>
+          )}
+        </div>
       )}
       {p.models.length === 0 && <p className="small muted">{t('aiSettings.noModels')}</p>}
       <ul className="plain-list stack" aria-label={t('aiSettings.modelsOf', { name: p.label })}>
@@ -281,8 +306,8 @@ function ProviderCard({ p, o }: { p: Provider; o: AiOverview }) {
           <span className="visually-hidden">{`: ${p.label}`}</span>
         </Button>
         {p.locality === 'cloud' && (
-          <Button size="small" onClick={() => setBudget(true)}>
-            {t('aiSettings.editBudget')}
+          <Button size="small" onClick={() => setEditing(true)}>
+            {t('aiSettings.editProvider')}
             <span className="visually-hidden">{`: ${p.label}`}</span>
           </Button>
         )}
@@ -291,7 +316,7 @@ function ProviderCard({ p, o }: { p: Provider; o: AiOverview }) {
           <span className="visually-hidden">{`: ${p.label}`}</span>
         </Button>
       </div>
-      {budget && <BudgetDialog p={p} onClose={() => setBudget(false)} />}
+      {editing && <EditCloudDialog p={p} onClose={() => setEditing(false)} />}
     </Card>
   );
 }
@@ -371,30 +396,55 @@ function ModelRow({ m, cloud }: { m: Model; cloud: boolean }) {
   );
 }
 
-function BudgetDialog({ p, onClose }: { p: Provider; onClose: () => void }) {
+/** The cloud card's Edit (AISettings.dc.html): a new API key, sent once and never shown, and the
+ * monthly budget. A blank key keeps the current one. */
+function EditCloudDialog({ p, onClose }: { p: Provider; onClose: () => void }) {
   const set = useMutationCommand('ai.provider.setBudget', INVALIDATE);
+  const setKey = useMutationCommand('ai.provider.setKey', INVALIDATE);
   const [v, setV] = useState(p.monthlyBudgetCents != null ? (p.monthlyBudgetCents / 100).toFixed(2) : '');
+  const [key, setKeyV] = useState('');
+  const [err, setErr] = useState<string | null>(null);
   const submit = (e: FormEvent) => {
     e.preventDefault();
-    const cents = v.trim() === '' ? null : Math.round(Number(v) * 100);
-    set.mutate({ id: p.id, monthlyBudgetCents: cents }, { onSuccess: onClose });
+    // Check the budget before anything is sent, so a typo never clears the cap or half-saves.
+    const n = Number(v);
+    if (v.trim() !== '' && (!Number.isFinite(n) || n < 0)) {
+      setErr(t('aiSettings.budgetInvalid'));
+      return;
+    }
+    setErr(null);
+    const cents = v.trim() === '' ? null : Math.round(n * 100);
+    const saveBudget = () => set.mutate({ id: p.id, monthlyBudgetCents: cents }, { onSuccess: onClose });
+    // A blank or whitespace-only key keeps the current one (the server would treat it as "delete").
+    const k = key.trim();
+    if (k) setKey.mutate({ id: p.id, apiKey: k }, { onSuccess: saveBudget });
+    else saveBudget();
   };
   return (
-    <Dialog open title={t('aiSettings.budgetTitle', { name: p.label })} onClose={onClose}>
+    <Dialog open title={t('aiSettings.editTitle', { name: p.label })} onClose={onClose}>
       <form onSubmit={submit} className="stack">
+        <Field
+          label={t('aiSettings.newKey')}
+          hint={t(p.hasKey ? 'aiSettings.newKeyHint' : 'aiSettings.newKeyHintNone')}
+          type="password"
+          autoComplete="off"
+          value={key}
+          onChange={(e) => setKeyV(e.target.value)}
+          error={setKey.error ? (setKey.error as ApiError).message : null}
+        />
         <Field
           label={t('aiSettings.budgetLabel')}
           hint={t('aiSettings.budgetHint')}
           inputMode="decimal"
           value={v}
           onChange={(e) => setV(e.target.value)}
-          error={set.error ? (set.error as ApiError).message : null}
+          error={err ?? (set.error ? (set.error as ApiError).message : null)}
         />
         <div className="dialog-actions">
           <Button type="button" onClick={onClose}>
             {t('common.cancel')}
           </Button>
-          <Button type="submit" variant="primary">
+          <Button type="submit" variant="primary" disabled={set.isPending || setKey.isPending}>
             {t('common.save')}
           </Button>
         </div>
@@ -546,13 +596,20 @@ function FeaturesTab({ o }: { o: AiOverview }) {
   ) => (
     <tr key={key}>
       <th scope="row">
-        {name}
-        {!available && (
-          <>
-            {' '}
-            <Pill tone="neutral">{t('aiSettings.notYet')}</Pill>
-          </>
-        )}
+        <div className="ai-feature-name">
+          <span className="ai-feature-label">
+            {name}
+            {!available && (
+              <>
+                {' '}
+                <Pill tone="neutral">{t('aiSettings.notYet')}</Pill>
+              </>
+            )}
+          </span>
+          {has(`aiSettings.featureDesc_${key}`) && (
+            <span className="small muted">{t(`aiSettings.featureDesc_${key}`)}</span>
+          )}
+        </div>
       </th>
       <td>
         <Switch
@@ -833,9 +890,11 @@ function StudentsTab({ o }: { o: AiOverview }) {
   return (
     <div className="stack">
       <p className="small muted">{t('aiSettings.studentsBody')}</p>
-      {o.students.map((s) => (
-        <StudentCard key={s.id} s={s} interests={interests} />
-      ))}
+      <div className="ai-students">
+        {o.students.map((s) => (
+          <StudentCard key={s.id} s={s} interests={interests} />
+        ))}
+      </div>
     </div>
   );
 }
