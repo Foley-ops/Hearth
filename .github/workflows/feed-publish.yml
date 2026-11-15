@@ -1,0 +1,110 @@
+# Program feed publishing (docs/FEED_OPERATIONS.md, ADR-180). When an approved feed lands on the
+# default branch, this signs every feeds/published/<jurisdiction>.json with the HEARTH_FEED_SK
+# secret, checks each signature against feeds/public.key, and deploys the files to GitHub Pages,
+# where installs download them (set `feeds.url` to the Pages address).
+#
+# Before the first run, a maintainer must (see docs/FEED_OPERATIONS.md, "Publishing from GitHub"):
+#   - hold the key ceremony and commit the new feeds/public.key (this refuses the development key);
+#   - create the `feed-signing` environment: deployment branches limited to `main`, required
+#     reviewers, "Prevent self-review" on, and the HEARTH_FEED_SK secret stored there;
+#   - turn on Pages with "GitHub Actions" as the source.
+# The secret is read only by the signing step, which builds hearth-cli from source with no cache.
+# .sig files are made here and never committed.
+name: feed-publish
+on:
+  push:
+    branches: [main]
+    paths:
+      - "feeds/published/**"
+      - "feeds/public.key"
+      - ".github/workflows/feed-publish.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  check:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      publish: ${{ steps.guard.outputs.publish }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - name: Refuse the development key; skip when there is nothing to publish
+        id: guard
+        run: |
+          # The public half of the development key that ships in the repository until the key ceremony.
+          dev="gy/8MfdL8Mta5WWKoz62oyaBPWd+9EssXy0mWTHH+VM="
+          if [ "$(tr -d '[:space:]' < feeds/public.key)" = "$dev" ]; then
+            echo "::error::feeds/public.key is still the development key. Hold the key ceremony first (docs/FEED_OPERATIONS.md)."
+            exit 1
+          fi
+          shopt -s nullglob
+          files=(feeds/published/*.json)
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "::notice::feeds/published/ has no feeds yet; nothing to sign or deploy."
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          fi
+
+  sign:
+    needs: check
+    if: github.ref == 'refs/heads/main' && needs.check.outputs.publish == 'true'
+    runs-on: ubuntu-latest
+    environment: feed-signing
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+      # No build cache here on purpose: a cache other jobs can write must not feed a binary that
+      # holds the signing key.
+      - name: Build hearth-cli
+        env:
+          CARGO_INCREMENTAL: "0"
+        run: cargo build --locked --release -p hearth-cli
+      - name: Sign and verify every feed
+        env:
+          HEARTH_FEED_SK: ${{ secrets.HEARTH_FEED_SK }}
+        run: |
+          if [ -z "$HEARTH_FEED_SK" ]; then
+            echo "::error::HEARTH_FEED_SK is not set in the feed-signing environment."
+            exit 1
+          fi
+          site="$RUNNER_TEMP/site"
+          mkdir -p "$site"
+          for f in feeds/published/*.json; do
+            jurisdiction=$(jq -r .jurisdiction "$f")
+            ./target/release/hearth-cli feed sign "$jurisdiction" --feeds feeds
+            ./target/release/hearth-cli feed verify "$f" --feeds feeds
+            cp "$f" "$f.sig" "$site/"
+          done
+          cp feeds/public.key "$site/"
+          touch "$site/.nojekyll"
+          ls -l "$site"
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: ${{ runner.temp }}/site
+
+  deploy:
+    needs: sign
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/configure-pages@45bfe0192ca1faeb007ade9deae92b16b8254a0d # v6.0.0
+      - id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1

@@ -1,0 +1,146 @@
+# Program feed watcher (docs/FEED_OPERATIONS.md, ADR-180). Every six hours it runs hearth-feedwatch
+# over feeds/sources/. When an official page shows dates that differ from feeds/published/, it
+# opens a pull request with the proposal (feeds/pending/<id>.json). A maintainer checks the
+# official page, runs `hearth-cli feed approve` on the branch and merges; feed-publish.yml then
+# signs and deploys. Nothing here signs or publishes, and no secret is used.
+#
+# Two jobs: `watch` reads web pages with a read-only token; `propose` opens the pull requests with a
+# write token, and never runs the watcher or anything built from a cache.
+#
+# The same change is proposed only once: the branch name is a hash of the program, window and
+# dates, so later runs that find the same dates skip it while that branch exists.
+name: feed-watch
+on:
+  schedule:
+    - cron: "17 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: feed-watch
+  cancel-in-progress: false
+
+jobs:
+  watch:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Run the watcher
+        run: |
+          set -o pipefail
+          cargo run --locked --release -p hearth-feedwatch -- --feeds feeds 2>&1 | tee "$RUNNER_TEMP/watch.txt"
+          if grep -q '^source failed:' "$RUNNER_TEMP/watch.txt"; then
+            echo "::warning::Some official pages could not be read; see watch.txt in the run's artifacts."
+          fi
+          mkdir -p "$RUNNER_TEMP/proposals"
+          cp feeds/pending/*.json "$RUNNER_TEMP/proposals/" 2>/dev/null || true
+          cp "$RUNNER_TEMP/watch.txt" "$RUNNER_TEMP/proposals/watch.txt"
+      - name: Keep this run's page snapshots
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: feed-snapshots-${{ github.run_id }}
+          path: feeds/snapshots/
+          if-no-files-found: ignore
+          retention-days: 30
+      - name: Hand the proposals to the next job
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: feed-proposals-${{ github.run_id }}
+          path: ${{ runner.temp }}/proposals/
+          if-no-files-found: error
+          retention-days: 7
+
+  propose:
+    needs: watch
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: feed-proposals-${{ github.run_id }}
+          path: ${{ runner.temp }}/proposals
+      - name: Open a pull request for each new proposal
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE: ${{ github.event.repository.default_branch }}
+        run: |
+          shopt -s nullglob
+          files=("$RUNNER_TEMP"/proposals/*.json)
+          if [ ${#files[@]} -eq 0 ]; then
+            echo "No changes on the official pages."
+            exit 0
+          fi
+          git config user.name "hearth-feedwatch"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          start=$(git rev-parse HEAD)
+          remote="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          failed=0
+          for src in "${files[@]}"; do
+            name=$(basename "$src")
+            f="feeds/pending/$name"
+            if git ls-files --error-unmatch -- "$f" > /dev/null 2>&1; then
+              echo "::warning::$f is committed on $BASE. Move it to feeds/pending/approved/ or delete it."
+              continue
+            fi
+            key=$(jq -cS '{program, window_id, before, after}' "$src" | sha256sum | cut -c1-12)
+            program=$(jq -r '.program | gsub("[^A-Za-z0-9._-]"; "-")' "$src")
+            id=$(jq -r '.id | gsub("[^A-Za-z0-9._-]"; "-")' "$src")
+            branch="feed-watch/${program}-${key}"
+            if git ls-remote --exit-code --heads "$remote" "$branch" > /dev/null; then
+              echo "$name: already proposed on $branch"
+              continue
+            fi
+            git switch --quiet -c "$branch" "$start"
+            mkdir -p feeds/pending
+            cp "$src" "$f"
+            git add -f -- "$f"
+            git commit --quiet -m "feed-watch: proposed dates for ${program} (${id})"
+            git push --quiet "$remote" "$branch"
+            {
+              echo "hearth-feedwatch found dates on an official page that differ from the published feed."
+              echo
+              echo "Before:"
+              echo '~~~~json'
+              jq .before "$src"
+              echo '~~~~'
+              echo "After:"
+              echo '~~~~json'
+              jq .after "$src"
+              echo '~~~~'
+              echo "Evidence (text copied from the pages, shown as plain text; do not follow links in it):"
+              echo '~~~~text'
+              jq -r '.evidence[] | "- \(.kind) \(.date) (\(.source_url)): \(.evidence[0:500])"' "$src" | sed 's/~~~/~ ~ ~/g'
+              echo '~~~~'
+              echo
+              echo "To approve, open the official page yourself and check the dates, then on this branch run:"
+              echo
+              echo '~~~~sh'
+              echo "hearth-cli feed approve ${id} --by \"Your Name\""
+              echo "git add -A feeds/published feeds/pending"
+              echo "git commit -m \"Approve ${id}\""
+              echo '~~~~'
+              echo
+              echo "Push, then merge. If the proposal is wrong, close this pull request, delete the branch and fix the pattern in feeds/sources/. See docs/FEED_OPERATIONS.md."
+            } > "$RUNNER_TEMP/body.md"
+            if ! gh pr create --base "$BASE" --head "$branch" \
+              --title "Program dates changed: ${program} (${id})" --body-file "$RUNNER_TEMP/body.md"; then
+              echo "::error::Could not open a pull request for $name. Its branch was removed so the next run tries again."
+              git push --quiet "$remote" --delete "$branch" || true
+              failed=1
+            fi
+          done
+          exit $failed
