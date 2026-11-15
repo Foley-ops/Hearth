@@ -104,7 +104,7 @@ pub async fn delete_household(
             // Household-keyed settings only (a desktop Hearth's global settings stay).
             Some("instr(key, ?1) > 0".to_string())
         } else {
-            scope::rule(t, cols.iter().any(|c| c == "household_id")).map_err(CoreError::Internal)?
+            scope::delete_rule(t, cols.iter().any(|c| c == "household_id")).map_err(CoreError::Internal)?
         };
         if let Some(r) = rule {
             // The household row itself goes last.

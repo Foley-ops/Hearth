@@ -33,7 +33,8 @@ async fn key_set(ctx: Ctx, v: Value) -> CoreResult<Value> {
 }
 
 async fn template_list(ctx: Ctx, _v: Value) -> CoreResult<Value> {
-    ok(hearth_core::templates::list(ctx.pool()).await?)
+    let household = ctx.actor()?.household_id.clone();
+    ok(hearth_core::templates::list(ctx.pool(), &household).await?)
 }
 
 async fn generate_preview(ctx: Ctx, v: Value) -> CoreResult<Value> {

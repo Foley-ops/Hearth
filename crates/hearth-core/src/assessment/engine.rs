@@ -167,7 +167,8 @@ pub async fn list(pool: &Pool, actor: &Actor) -> CoreResult<Vec<Installed>> {
     actor.require_adult()?;
     let rows: Vec<AssessmentRow> = sqlx::query_as(
         "SELECT id, pack_json FROM assessment WHERE household_id=?
-             AND (source_pack_id IS NULL OR source_pack_id IN (SELECT plugin_id FROM active_plugin)) ORDER BY title",
+             AND (source_pack_id IS NULL OR source_pack_id IN
+                  (SELECT plugin_id FROM active_install i WHERE i.household_id = assessment.household_id)) ORDER BY title",
     )
     .bind(&actor.household_id)
     .fetch_all(pool)

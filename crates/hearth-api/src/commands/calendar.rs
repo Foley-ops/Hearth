@@ -24,8 +24,9 @@ async fn rotate(ctx: Ctx, v: Value) -> CoreResult<Value> {
 }
 
 async fn providers(ctx: Ctx, _: Value) -> CoreResult<Value> {
-    ctx.actor()?.require_guardian()?;
-    ok(accounts::states(ctx.pool(), &ctx.app.config).await?)
+    let actor = ctx.actor()?.clone();
+    actor.require_guardian()?;
+    ok(accounts::states(ctx.pool(), &ctx.app.config, &ctx.app.calendar_env(), &actor.household_id).await?)
 }
 
 #[derive(Deserialize)]
@@ -40,9 +41,11 @@ struct ConnectReq {
 async fn connect(ctx: Ctx, v: Value) -> CoreResult<Value> {
     let actor = ctx.actor()?.clone();
     let r: ConnectReq = parse(v)?;
+    let env = ctx.app.calendar_env();
     if r.provider == "caldav" {
         let cals = accounts::connect_caldav(
             ctx.pool(),
+            &env,
             &actor,
             r.url.as_deref().unwrap_or_default(),
             r.user.as_deref().unwrap_or_default(),
@@ -53,7 +56,7 @@ async fn connect(ctx: Ctx, v: Value) -> CoreResult<Value> {
             json!({ "connected": true, "calendars": cals.into_iter().map(|(id, name)| json!({ "id": id, "name": name })).collect::<Vec<_>>() }),
         );
     }
-    let url = accounts::begin_oauth(ctx.pool(), &ctx.app.config, &actor, &r.provider).await?;
+    let url = accounts::begin_oauth(ctx.pool(), &ctx.app.config, &env, &actor, &r.provider).await?;
     ok(json!({ "authUrl": url }))
 }
 
@@ -63,9 +66,11 @@ struct ProviderReq {
 }
 
 async fn remote_calendars(ctx: Ctx, v: Value) -> CoreResult<Value> {
-    ctx.actor()?.require_guardian()?;
+    let actor = ctx.actor()?.clone();
+    actor.require_guardian()?;
     let p = parse::<ProviderReq>(v)?.provider;
-    let cals = accounts::remote_calendars(ctx.pool(), &ctx.app.config, &p).await?;
+    let env = ctx.app.calendar_env();
+    let cals = accounts::remote_calendars(ctx.pool(), &ctx.app.config, &env, &actor.household_id, &p).await?;
     ok(cals.into_iter().map(|(id, name)| json!({ "id": id, "name": name })).collect::<Vec<_>>())
 }
 
@@ -104,7 +109,8 @@ async fn add_link(ctx: Ctx, v: Value) -> CoreResult<Value> {
         push: r.push,
         ..Default::default()
     };
-    ok(json!({ "id": sync::create_link(ctx.pool(), &actor, &r.provider, &cfg).await? }))
+    let hosted = ctx.app.config.server.hosted;
+    ok(json!({ "id": sync::create_link(ctx.pool(), &actor, &r.provider, &cfg, hosted).await? }))
 }
 
 #[derive(Deserialize)]
@@ -120,14 +126,15 @@ async fn remove_link(ctx: Ctx, v: Value) -> CoreResult<Value> {
 
 async fn disconnect(ctx: Ctx, v: Value) -> CoreResult<Value> {
     let actor = ctx.actor()?.clone();
-    accounts::disconnect(ctx.pool(), &actor, &parse::<ProviderReq>(v)?.provider).await?;
+    accounts::disconnect(ctx.pool(), &ctx.app.calendar_env(), &actor, &parse::<ProviderReq>(v)?.provider).await?;
     ok(json!({ "ok": true }))
 }
 
 async fn sync_now(ctx: Ctx, _: Value) -> CoreResult<Value> {
     let actor = ctx.actor()?.clone();
     actor.require_guardian()?;
-    let results = accounts::sync_all(ctx.pool(), &ctx.app.config, &actor.household_id).await?;
+    let env = ctx.app.calendar_env();
+    let results = accounts::sync_all(ctx.pool(), &ctx.app.config, &env, &actor.household_id).await?;
     ok(results
         .into_iter()
         .map(|(id, r)| match r {

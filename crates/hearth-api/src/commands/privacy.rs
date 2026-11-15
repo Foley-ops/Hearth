@@ -34,6 +34,11 @@ async fn delete_household(ctx: Ctx, v: Value) -> CoreResult<Value> {
         {
             tracing::warn!("some AI keys could not be deleted with the household: {e}");
         }
+        // Calendar tokens and app passwords live in the same store (ADR-177).
+        let calendar = hearth_core::calendar::accounts::secret_refs();
+        if let Err(e) = ctx.app.secrets.delete_household(&actor.household_id, &calendar).await {
+            tracing::warn!("some calendar sign-ins could not be deleted with the household: {e}");
+        }
     }
     let mut out = hearth_core::privacy::delete_household(ctx.pool(), &ctx.blobs()?, &actor, &r.confirm, hosted).await?;
     out[LOGOUT_KEY] = json!(true);

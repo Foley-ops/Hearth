@@ -238,6 +238,27 @@ async fn m0021_plugin_namespacing_on_a_v05_database() {
             .await
             .unwrap();
     assert_eq!(program, 0, "pack dates are an overlay, not program-feed dates");
+    // 0046: the pack's catalog rows belong to the one household that has the pack; built-ins stay
+    // shared (ADR-177).
+    let home: String = sqlx::query_scalar("SELECT id FROM household").fetch_one(&pool).await.unwrap();
+    for sql in [
+        "SELECT household_id FROM assignment_template WHERE id='t1'",
+        "SELECT household_id FROM resource WHERE name='BibleProject'",
+        "SELECT household_id FROM pack WHERE id='org.hearth.example.faith-studies#resources'",
+    ] {
+        let h: Option<String> = sqlx::query_scalar(sql).fetch_one(&pool).await.unwrap();
+        assert_eq!(h.as_deref(), Some(home.as_str()), "{sql}");
+    }
+    let shared: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM assignment_template WHERE source_pack_id IS NULL AND household_id IS NOT NULL",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(shared, 0, "built-in templates stay shared");
+    let core_pack: Option<String> =
+        sqlx::query_scalar("SELECT household_id FROM pack WHERE id='core-resources'").fetch_one(&pool).await.unwrap();
+    assert_eq!(core_pack, None);
     let blob: String = sqlx::query_scalar(
         "SELECT package_blob FROM plugin_install WHERE plugin_id='org.hearth.example.faith-studies'",
     )
@@ -464,6 +485,48 @@ async fn m0044_plugin_config() {
         .await
         .unwrap();
     assert_eq!(config, "{}");
+}
+
+/// ADR-177: calendar accounts are per household (no secrets in the table); the packs a household
+/// shows come from its own switches only.
+#[tokio::test]
+async fn m0046_household_catalogs() {
+    let pool = assert_tables(&["calendar_account"]).await;
+    household(&pool).await;
+    sqlx::query("INSERT INTO household (id,name,jurisdiction_id,timezone,created_at,updated_at) VALUES ('h2','H2','US-TX','America/Chicago',?,?)")
+        .bind(NOW).bind(NOW).execute(&pool).await.unwrap();
+    let account = |h: &'static str, p: &'static str| {
+        sqlx::query("INSERT INTO calendar_account (household_id,provider,caldav_url,connected_at) VALUES (?,?,'https://dav.example/',?)")
+            .bind(h)
+            .bind(p)
+            .bind(NOW)
+    };
+    account("h", "caldav").execute(&pool).await.unwrap();
+    account("h2", "caldav").execute(&pool).await.unwrap();
+    assert!(account("h", "caldav").execute(&pool).await.is_err(), "one account per provider and household");
+    assert!(account("h", "icloud").execute(&pool).await.is_err(), "unknown provider");
+    for (h, enabled) in [("h", 1), ("h2", 0)] {
+        sqlx::query("INSERT INTO plugin_install (household_id,plugin_id,api,kind,version,name,manifest_json,package_blob,enabled,installed_at,updated_at) VALUES (?,'org.example.p','1','content','1.0.0','P','{}','b',?,?,?)")
+            .bind(h).bind(enabled).bind(NOW).bind(NOW).execute(&pool).await.unwrap();
+    }
+    let active: Vec<(String, String)> =
+        sqlx::query_as("SELECT household_id, plugin_id FROM active_install").fetch_all(&pool).await.unwrap();
+    assert_eq!(active, [("h".to_string(), "org.example.p".to_string())]);
+    let qualified: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM plugin_install WHERE qualified_ids != 0")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(qualified, 0, "an install made before keeps its plain ids");
+    let old: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM sqlite_master WHERE name='active_plugin'")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(old, 0, "the view that mixed households is gone");
+    let shared: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM resource WHERE household_id IS NOT NULL")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(shared, 0, "built-in resources are shared");
 }
 
 /// ADR-172: a plugin's "Allow in AI apps" switch starts off.

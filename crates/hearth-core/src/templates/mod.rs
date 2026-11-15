@@ -104,21 +104,31 @@ pub fn validate(t: &Template) -> CoreResult<()> {
     Ok(())
 }
 
-/// Insert or replace a template.
-pub async fn upsert(pool: &Pool, t: &Template, source_pack_id: Option<&str>) -> CoreResult<()> {
+/// Insert or replace a template: a built-in one (`owner` None, shared by every household) or a
+/// pack's, in the installing household's catalog (ADR-177). A row of another household, or a
+/// built-in, is never replaced by a pack.
+pub async fn upsert(pool: &Pool, t: &Template, owner: Option<&crate::plugins::Owner<'_>>) -> CoreResult<()> {
     validate(t)?;
-    sqlx::query(
-        "INSERT INTO assignment_template (id,key,name,definition_json,source_pack_id) VALUES (?,?,?,?,?)
-         ON CONFLICT(key) DO UPDATE SET name=excluded.name, definition_json=excluded.definition_json, source_pack_id=excluded.source_pack_id",
+    let n = sqlx::query(
+        "INSERT INTO assignment_template (id,key,name,definition_json,source_pack_id,household_id) VALUES (?,?,?,?,?,?)
+         ON CONFLICT(key) DO UPDATE SET name=excluded.name, definition_json=excluded.definition_json,
+           source_pack_id=excluded.source_pack_id, household_id=excluded.household_id
+         WHERE assignment_template.household_id IS excluded.household_id
+           OR (assignment_template.household_id IS NULL AND assignment_template.source_pack_id IS NOT NULL)",
     )
     // Built-in templates get a stable id so every install (and every export) agrees on it.
-    .bind(if source_pack_id.is_none() { format!("builtin:{}", t.key) } else { new_id() })
+    .bind(if owner.is_none() { format!("builtin:{}", t.key) } else { new_id() })
     .bind(&t.key)
     .bind(&t.name)
     .bind(serde_json::to_string(t).map_err(CoreError::internal)?)
-    .bind(source_pack_id)
+    .bind(owner.map(|o| o.plugin))
+    .bind(owner.map(|o| o.household))
     .execute(pool)
-    .await?;
+    .await?
+    .rows_affected();
+    if n == 0 {
+        return Err(CoreError::Conflict(format!("The template {} is already in use", t.key)));
+    }
     Ok(())
 }
 
@@ -130,20 +140,31 @@ pub async fn ensure_builtin(pool: &Pool) -> CoreResult<()> {
     Ok(())
 }
 
-pub async fn list(pool: &Pool) -> CoreResult<Vec<Template>> {
-    let rows: Vec<(String,)> =
-        sqlx::query_as("SELECT definition_json FROM assignment_template WHERE (source_pack_id IS NULL OR source_pack_id IN (SELECT plugin_id FROM active_plugin)) ORDER BY rowid")
-            .fetch_all(pool)
-            .await?;
+/// The templates a household sees (ADR-177): the built-ins, and its own packs' while it has them
+/// enabled. Another household's templates never show.
+const VISIBLE: &str = "(household_id IS NULL OR household_id = ?1)
+    AND (source_pack_id IS NULL OR source_pack_id IN (SELECT plugin_id FROM active_install WHERE household_id = ?1))";
+
+pub async fn list(pool: &Pool, household_id: &str) -> CoreResult<Vec<Template>> {
+    let rows: Vec<(String,)> = sqlx::query_as(sqlx::AssertSqlSafe(format!(
+        "SELECT definition_json FROM assignment_template WHERE {VISIBLE} ORDER BY rowid"
+    )))
+    .bind(household_id)
+    .fetch_all(pool)
+    .await?;
     rows.into_iter().map(|(j,)| serde_json::from_str(&j).map_err(CoreError::internal)).collect()
 }
 
-pub async fn get(pool: &Pool, key: &str) -> CoreResult<Template> {
-    let j: String = sqlx::query_scalar("SELECT definition_json FROM assignment_template WHERE key=?")
-        .bind(key)
-        .fetch_optional(pool)
-        .await?
-        .ok_or_else(|| CoreError::not_found("template"))?;
+/// One template the household sees; another household's is "not found".
+pub async fn get(pool: &Pool, household_id: &str, key: &str) -> CoreResult<Template> {
+    let j: String = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT definition_json FROM assignment_template WHERE {VISIBLE} AND key=?2"
+    )))
+    .bind(household_id)
+    .bind(key)
+    .fetch_optional(pool)
+    .await?
+    .ok_or_else(|| CoreError::not_found("template"))?;
     serde_json::from_str(&j).map_err(CoreError::internal)
 }
 
@@ -168,7 +189,7 @@ mod tests {
     #[tokio::test]
     async fn loads_all_seven() {
         let pool = crate::db::open_in_memory().await.unwrap();
-        let all = list(&pool).await.unwrap();
+        let all = list(&pool, "h").await.unwrap();
         let keys: Vec<_> = all.iter().map(|t| t.key.as_str()).collect();
         assert_eq!(
             keys,
@@ -182,10 +203,10 @@ mod tests {
                 "custom"
             ]
         );
-        let s = get(&pool, "aops-section").await.unwrap();
+        let s = get(&pool, "h", "aops-section").await.unwrap();
         assert_eq!(s.steps[0].label, "Try the section’s opening problems before reading the solutions");
         assert_eq!((s.default_answer_mode.as_str(), s.default_grading_mode.as_str()), ("answer_photo", "auto"));
-        let ba = get(&pool, "beast-academy-lesson").await.unwrap();
+        let ba = get(&pool, "h", "beast-academy-lesson").await.unwrap();
         assert_eq!(ba.range.as_ref().unwrap().kind, "pages");
         assert_eq!(fill("Read section {{node.number}}", &[("node.number", "4.3")]), "Read section 4.3");
         assert!(parse(r#"{"key":"x","name":"X","applies_to":["section"],"steps":[],"range":null,"answer_modes":["answer"],"default_answer_mode":"answer","default_grading_mode":"auto"}"#).is_err());

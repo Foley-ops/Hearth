@@ -44,6 +44,55 @@ pub fn namespaced(plugin_id: &str, kind: &str, key: &str) -> String {
     format!("{plugin_id}/{kind}/{key}")
 }
 
+/// Whose catalog a pack's rows go into (ADR-177). A pack's templates, resources, studies and
+/// definitions belong to the household that installed it. An install made on a hosted Hearth has
+/// `qualified` ids that also carry that household (`<plugin id>/<kind>/<key>@<household id>`), so
+/// two households' copies of one plugin never share a row. Every other install (a desktop's, and
+/// one made before the database was served hosted) keeps the plain ids its rows, and the course
+/// links and assignments that point at them, already have. The scheme is the install's
+/// (`plugin_install.qualified_ids`), never the current configuration's.
+#[derive(Debug, Clone, Copy)]
+pub struct Owner<'a> {
+    pub plugin: &'a str,
+    pub household: &'a str,
+    pub qualified: bool,
+}
+
+impl Owner<'_> {
+    /// The id of one of the pack's definitions.
+    pub fn id(&self, kind: &str, key: &str) -> String {
+        self.qualify(namespaced(self.plugin, kind, key))
+    }
+
+    /// The id of the pack's resource or research sub-pack (`<plugin id>#resources`).
+    pub fn sub_pack(&self, sub: &str) -> String {
+        self.qualify(format!("{}#{sub}", self.plugin))
+    }
+
+    fn qualify(&self, id: String) -> String {
+        if self.qualified { format!("{id}@{}", self.household) } else { id }
+    }
+}
+
+/// What a household may not install on a hosted Hearth (ADR-177): code plugins (their code would
+/// run on the shared server) and compliance packs (the states households choose from are one list
+/// shared by every household). Content packs go into the household's own catalog.
+pub fn hosted_refusal(loaded: &install::Loaded) -> CoreResult<()> {
+    if loaded.kind() == "code" || matches!(loaded, install::Loaded::V1(p) if p.manifest.code.is_some()) {
+        return Err(CoreError::forbidden(
+            "On a hosted Hearth a household can install content packs only: a code plugin would run on the \
+             shared server, so only the server operator can add one",
+        ));
+    }
+    if loaded.provides_compliance() {
+        return Err(CoreError::forbidden(
+            "On a hosted Hearth a household can't install a compliance pack: every household on the server \
+             chooses from the same list of states, so only the server operator can add one",
+        ));
+    }
+    Ok(())
+}
+
 /// A key from a title: lowercase letters, digits and dashes.
 pub fn slug(title: &str) -> String {
     let s: String = title.to_lowercase().chars().map(|c| if c.is_alphanumeric() { c } else { '-' }).collect();
@@ -57,9 +106,6 @@ pub const KILL_SWITCH: &str = "plugins.kill_switch";
 pub async fn kill_switch_on(pool: &Pool) -> CoreResult<bool> {
     Ok(crate::settings::get::<bool>(pool, KILL_SWITCH).await?.unwrap_or(false))
 }
-
-/// The SQL condition that hides definitions of disabled, paused or uninstalled packs (§4).
-pub const ACTIVE: &str = "(source_pack_id IS NULL OR source_pack_id IN (SELECT plugin_id FROM active_plugin))";
 
 /// Pre-v1 `provides` kinds.
 pub const LEGACY_PROVIDES: [&str; 8] =
@@ -238,9 +284,18 @@ pub(crate) async fn apply_compliance(pool: &Pool, id: &str, yaml: &str, maintain
     Ok(c.jurisdiction)
 }
 
-/// Apply a pre-v1 pack's definitions (namespaced, tagged with the pack).
-pub(crate) async fn apply(pool: &Pool, actor: &Actor, p: &Pack, maintainers: bool) -> CoreResult<Keep> {
+/// Apply a pre-v1 pack's definitions (namespaced, tagged with the pack, in the household's
+/// catalog). `hosted` refuses compliance; `qualified` is the install's id scheme ([`Owner`]).
+pub(crate) async fn apply(
+    pool: &Pool,
+    actor: &Actor,
+    p: &Pack,
+    maintainers: bool,
+    hosted: bool,
+    qualified: bool,
+) -> CoreResult<Keep> {
     let id = p.manifest.id.as_str();
+    let owner = Owner { plugin: id, household: &actor.household_id, qualified };
     let mut keep = Keep::default();
     for (what, text) in &p.files {
         match what.as_str() {
@@ -248,21 +303,19 @@ pub(crate) async fn apply(pool: &Pool, actor: &Actor, p: &Pack, maintainers: boo
                 let list: Vec<Value> = serde_json::from_str(text).map_err(|e| bad(format!("templates: {e}")))?;
                 for t in list {
                     let mut t = templates::parse(&t.to_string())?;
-                    t.key = namespaced(id, "template", &t.key);
-                    templates::upsert(pool, &t, Some(id)).await?;
+                    t.key = owner.id("template", &t.key);
+                    templates::upsert(pool, &t, Some(&owner)).await?;
                     keep.templates.insert(t.key);
                 }
             }
             "resources" => {
-                let mut r = library::parse_resources(text)?;
-                r.id = format!("{id}#resources");
-                library::load_resources(pool, &r).await?;
-                keep.resources.extend(r.resources.iter().map(|x| namespaced(id, "resource", &x.id)));
+                let r = library::parse_resources(text)?;
+                library::load_resources(pool, &r, Some(&owner)).await?;
+                keep.resources.extend(r.resources.iter().map(|x| owner.id("resource", &x.id)));
             }
             "studies" => {
-                let mut r = library::research::parse(text)?;
-                r.id = format!("{id}#research");
-                library::research::load(pool, &r).await?;
+                let r = library::research::parse(text)?;
+                library::research::load(pool, &r, Some(&owner)).await?;
             }
             "assessment" => {
                 let dir: std::collections::BTreeMap<String, String> =
@@ -272,22 +325,15 @@ pub(crate) async fn apply(pool: &Pool, actor: &Actor, p: &Pack, maintainers: boo
                 crate::assessment::engine::install(pool, actor, &a, Some(id)).await?;
             }
             "compliance" => {
+                if hosted {
+                    return Err(CoreError::forbidden("Compliance packs are added by the server operator"));
+                }
                 keep.jurisdictions.insert(apply_compliance(pool, id, text, maintainers).await?);
             }
             "structure" => {
                 let doc: Value = serde_json::from_str(text).map_err(|e| bad(format!("structure: {e}")))?;
                 crate::books::pack::validate(&doc)?;
-                let did = namespaced(id, "structure", "structure");
-                sqlx::query(
-                    "INSERT INTO plugin_definition (id, plugin_id, kind, key, body_json) VALUES (?,?,'structure','structure',?)
-                     ON CONFLICT(id) DO UPDATE SET body_json=excluded.body_json",
-                )
-                .bind(&did)
-                .bind(id)
-                .bind(doc.to_string())
-                .execute(pool)
-                .await?;
-                keep.definitions.insert(did);
+                keep.definitions.insert(put_definition(pool, &owner, "structure", "structure", &doc).await?);
             }
             "calendar-overlay" => apply_overlay(pool, actor, id, &p.manifest.title, text).await?,
             "courses" => {
@@ -304,6 +350,37 @@ pub(crate) async fn apply(pool: &Pool, actor: &Actor, p: &Pack, maintainers: boo
         }
     }
     Ok(keep)
+}
+
+/// Store one of a pack's structures, report layouts or AI prompts in the household's catalog.
+/// Returns its id.
+pub(crate) async fn put_definition(
+    pool: &Pool,
+    owner: &Owner<'_>,
+    kind: &str,
+    key: &str,
+    body: &Value,
+) -> CoreResult<String> {
+    let did = owner.id(kind, key);
+    let n = sqlx::query(
+        "INSERT INTO plugin_definition (id, plugin_id, kind, key, body_json, household_id) VALUES (?,?,?,?,?,?)
+         ON CONFLICT(id) DO UPDATE SET body_json=excluded.body_json, household_id=excluded.household_id
+         WHERE plugin_definition.household_id IS excluded.household_id OR plugin_definition.household_id IS NULL",
+    )
+    .bind(&did)
+    .bind(owner.plugin)
+    .bind(kind)
+    .bind(key)
+    .bind(body.to_string())
+    .bind(owner.household)
+    .execute(pool)
+    .await?
+    .rows_affected();
+    if n == 0 {
+        // Another household's row has this id: it is never overwritten.
+        return Err(CoreError::Conflict(format!("{did} is already in use")));
+    }
+    Ok(did)
 }
 
 /// Build a pre-v1 `.hpack` from (name, contents) pairs; used by tests and the example packs.
@@ -393,21 +470,43 @@ mod tests {
                 .fetch_one(&pool)
                 .await
                 .unwrap();
-        assert!(templates::list(&pool).await.unwrap().iter().any(|t| t.key.ends_with("/nature-journal")));
-        assert!(library::resources(&pool).await.unwrap().iter().any(|r| r.name == "Field guide"));
+        assert!(
+            templates::list(&pool, &w.actor.household_id)
+                .await
+                .unwrap()
+                .iter()
+                .any(|t| t.key.ends_with("/nature-journal"))
+        );
+        assert!(
+            library::resources(&pool, &w.actor.household_id).await.unwrap().iter().any(|r| r.name == "Field guide")
+        );
         assert_eq!(overlay_blocks(&pool, &w.actor.household_id).await, 1);
         let picker = crate::compliance::selectable_jurisdictions(&pool).await.unwrap();
         assert!(picker.iter().all(|j| !j.id.contains("US-ZZ")), "plugin compliance packs stay hidden");
 
-        set_enabled(&pool, &b, &w.actor, &v.id, false, None).await.unwrap();
-        assert!(!templates::list(&pool).await.unwrap().iter().any(|t| t.key.ends_with("/nature-journal")));
-        assert!(!library::resources(&pool).await.unwrap().iter().any(|r| r.name == "Field guide"));
+        set_enabled(&pool, &b, &w.actor, &v.id, false, None, false).await.unwrap();
+        assert!(
+            !templates::list(&pool, &w.actor.household_id)
+                .await
+                .unwrap()
+                .iter()
+                .any(|t| t.key.ends_with("/nature-journal"))
+        );
+        assert!(
+            !library::resources(&pool, &w.actor.household_id).await.unwrap().iter().any(|r| r.name == "Field guide")
+        );
         assert_eq!(overlay_blocks(&pool, &w.actor.household_id).await, 0);
         assert_eq!(count(&pool, TEMPLATE).await, 1, "hidden, not deleted");
         assert_eq!(count(&pool, "SELECT COUNT(*) FROM schedule_block WHERE source_pack_id IS NOT NULL").await, 1);
 
-        set_enabled(&pool, &b, &w.actor, &v.id, true, None).await.unwrap();
-        assert!(templates::list(&pool).await.unwrap().iter().any(|t| t.key.ends_with("/nature-journal")));
+        set_enabled(&pool, &b, &w.actor, &v.id, true, None, false).await.unwrap();
+        assert!(
+            templates::list(&pool, &w.actor.household_id)
+                .await
+                .unwrap()
+                .iter()
+                .any(|t| t.key.ends_with("/nature-journal"))
+        );
         let again: String =
             sqlx::query_scalar("SELECT id FROM assignment_template WHERE source_pack_id='org.example.test-pack'")
                 .fetch_one(&pool)
@@ -475,7 +574,7 @@ mod tests {
         assert_eq!(count(&pool, "SELECT COUNT(*) FROM enrollment").await, 1);
     }
 
-    fn v1(version: &str, kind: &str, caps: &[&str], templates: &[&str]) -> Vec<u8> {
+    pub(super) fn v1(version: &str, kind: &str, caps: &[&str], templates: &[&str]) -> Vec<u8> {
         let mut provides = serde_json::Map::new();
         if !templates.is_empty() {
             provides.insert("templates".into(), json!("content/templates/"));
@@ -556,12 +655,12 @@ mod tests {
         let p = v.pending.unwrap();
         assert_eq!((p.version.as_str(), p.added.clone()), ("1.1.0", vec!["read:grades".to_string()]));
         assert!(
-            approve_update(&pool, &b, &w.actor, "org.example.v1", &["read:everything".into()], &[], None)
+            approve_update(&pool, &b, &w.actor, "org.example.v1", &["read:everything".into()], &[], None, false)
                 .await
                 .is_err()
         );
         let both = ["read:students".to_string(), "read:grades".to_string()];
-        let v = approve_update(&pool, &b, &w.actor, "org.example.v1", &both, &[], None).await.unwrap();
+        let v = approve_update(&pool, &b, &w.actor, "org.example.v1", &both, &[], None, false).await.unwrap();
         assert_eq!((v.version.as_str(), v.granted.len(), v.pending.is_none()), ("1.1.0", 2, true));
         // An update that asks for nothing new activates at once.
         let same = v1("1.2.0", "code", &["read:students"], &[]);
@@ -720,7 +819,7 @@ mod example_pack {
         let r = report::report(&pool, &w.actor, &at.id).await.unwrap();
         assert_eq!(r.placement.as_deref(), Some("Demo result: finished the stretch"));
         // Disabling hides it from the picker; uninstalling keeps the taken attempt.
-        set_enabled(&pool, &blobs, &w.actor, &v.id, false, None).await.unwrap();
+        set_enabled(&pool, &blobs, &w.actor, &v.id, false, None, false).await.unwrap();
         assert!(engine::list(&pool, &w.actor).await.unwrap().is_empty());
         uninstall(&pool, &w.actor, &v.id, true).await.unwrap();
         assert_eq!(engine::attempts(&pool, &w.actor, Some(&w.eli)).await.unwrap().len(), 1);
@@ -963,5 +1062,280 @@ mod example_pack {
         let b = blobs.clone();
         assert_eq!(events::deliver(&pool, &move |_: &str| b.clone(), &run).await.unwrap().delivered, 0);
         let _ = v;
+    }
+}
+
+/// ADR-177: on a hosted Hearth each household installs content packs into its own catalog.
+#[cfg(test)]
+mod hosted_tests {
+    use super::*;
+    use crate::blobs::BlobStore;
+    use crate::db::open_in_memory;
+    use crate::ids::new_id;
+    use crate::scheduler::testkit::week;
+    use serde_json::json;
+
+    /// The test pack without its compliance file: content only.
+    fn content_pack() -> Vec<u8> {
+        let mut files = package::unzip(&super::tests::fixture()).unwrap();
+        files.remove("pack.yaml");
+        let mut m: Value = serde_json::from_slice(&files["manifest.json"]).unwrap();
+        m["provides"] = json!(["courses", "templates", "resources", "calendar-overlay"]);
+        m["files"].as_object_mut().unwrap().remove("compliance");
+        files.insert("manifest.json".into(), m.to_string().into_bytes());
+        let refs: Vec<(&str, &[u8])> = files.iter().map(|(n, b)| (n.as_str(), b.as_slice())).collect();
+        package::build(&refs)
+    }
+
+    fn hosted() -> InstallOptions {
+        InstallOptions { allow_unsigned: true, hosted: true, ..Default::default() }
+    }
+
+    fn blobs() -> BlobStore {
+        BlobStore::new(&std::env::temp_dir().join(format!("hearth-hosted-{}", new_id())))
+    }
+
+    async fn second_household(pool: &Pool) -> Actor {
+        let (_, g) = crate::auth::users::signup_guardian(
+            pool,
+            crate::auth::users::SetupGuardian {
+                guardian_name: "Ada".into(),
+                login: "ada".into(),
+                password: "another long password".into(),
+                household_name: "Other Homeschool".into(),
+                jurisdiction_id: "US-TX".into(),
+                timezone: "America/Chicago".into(),
+            },
+        )
+        .await
+        .unwrap();
+        g.actor().unwrap()
+    }
+
+    /// Every row of the catalog tables, and every course link, that belongs to `household`.
+    async fn rows_of(pool: &Pool, household: &str) -> Vec<String> {
+        let mut out = Vec::new();
+        for t in crate::export::scope::CATALOG {
+            let cols: Vec<String> =
+                sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT name FROM pragma_table_info('{t}')")))
+                    .fetch_all(pool)
+                    .await
+                    .unwrap();
+            let pairs: Vec<String> = cols.iter().map(|c| format!("'{c}', \"{c}\"")).collect();
+            let rows: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+                "SELECT json_object({}) FROM \"{t}\" WHERE household_id=? ORDER BY rowid",
+                pairs.join(", ")
+            )))
+            .bind(household)
+            .fetch_all(pool)
+            .await
+            .unwrap();
+            out.extend(rows.into_iter().map(|r| format!("{t}:{r}")));
+        }
+        let links: Vec<String> = sqlx::query_scalar(
+            "SELECT cr.course_id || '>' || cr.resource_id FROM course_resource cr JOIN course c ON c.id = cr.course_id
+             WHERE c.household_id=? ORDER BY 1",
+        )
+        .bind(household)
+        .fetch_all(pool)
+        .await
+        .unwrap();
+        out.extend(links);
+        out
+    }
+
+    /// The pack's templates and resources a household sees.
+    async fn seen(pool: &Pool, household: &str) -> (Vec<String>, Vec<String>) {
+        let t = templates::list(pool, household).await.unwrap().into_iter().map(|t| t.key).filter(|k| k.contains('/'));
+        let r =
+            library::resources(pool, household).await.unwrap().into_iter().map(|r| r.id).filter(|k| k.contains('/'));
+        (t.collect(), r.collect())
+    }
+
+    #[tokio::test]
+    async fn two_hosted_households_each_keep_their_own_catalog() {
+        let pool = open_in_memory().await.unwrap();
+        let w = week(&pool).await;
+        let (a, b) = (w.actor.clone(), second_household(&pool).await);
+        let (blobs_a, blobs_b) = (blobs(), blobs());
+        let pack = content_pack();
+        let v = install(&pool, &blobs_a, &a, &pack, &hosted()).await.unwrap();
+        install(&pool, &blobs_b, &b, &pack, &hosted()).await.unwrap();
+        // Each household's copy is its own rows, with its own ids.
+        let (ta, ra) = seen(&pool, &a.household_id).await;
+        let (tb, rb) = seen(&pool, &b.household_id).await;
+        assert_eq!(ta, [format!("org.example.test-pack/template/nature-journal@{}", a.household_id)]);
+        assert_eq!(tb, [format!("org.example.test-pack/template/nature-journal@{}", b.household_id)]);
+        assert_eq!(ra, [format!("org.example.test-pack/resource/field-guide@{}", a.household_id)]);
+        assert_eq!(rb.len(), 1);
+        assert_ne!(ra, rb);
+        // The built-ins are shared and read-only: both see them.
+        assert!(templates::list(&pool, &b.household_id).await.unwrap().iter().any(|t| t.key == "aops-section"));
+        let shared = library::resources(&pool, &b.household_id).await.unwrap();
+        assert!(shared.iter().any(|r| r.id == "core-resources:khan-academy"));
+        // B cannot use A's template or link A's resource.
+        assert!(matches!(templates::get(&pool, &b.household_id, &ta[0]).await, Err(CoreError::NotFound(_))));
+        let course_b = crate::courses::create(
+            &pool,
+            &b,
+            crate::courses::CourseInput {
+                title: "B course".into(),
+                grading_scheme: "complete".into(),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        let e = library::add_to_course(&pool, &b, &ra[0], &course_b.row.id).await;
+        assert!(matches!(e, Err(CoreError::NotFound(_))), "{e:?}");
+        library::add_to_course(&pool, &b, &rb[0], &course_b.row.id).await.unwrap();
+        // A uses its own copy.
+        let course_a: String =
+            sqlx::query_scalar("SELECT id FROM course WHERE household_id=? AND title='Nature Study'")
+                .bind(&a.household_id)
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        library::add_to_course(&pool, &a, &ra[0], &course_a).await.unwrap();
+        // A's switch is A's: disabling hides A's copy only.
+        set_enabled(&pool, &blobs_a, &a, &v.id, false, None, true).await.unwrap();
+        assert_eq!(seen(&pool, &a.household_id).await, (vec![], vec![]));
+        assert_eq!(seen(&pool, &b.household_id).await, (tb.clone(), rb.clone()));
+        set_enabled(&pool, &blobs_a, &a, &v.id, true, None, true).await.unwrap();
+        // B's uninstall touches B's rows only: A's are unchanged and A's course link stays.
+        let before = rows_of(&pool, &a.household_id).await;
+        assert!(before.iter().any(|r| r == &format!("{course_a}>{}", ra[0])));
+        let summary = uninstall_preview(&pool, &b, &v.id).await.unwrap();
+        assert_eq!((summary.removes.get("templates"), summary.removes.get("calendarDates")), (Some(&1), Some(&1)));
+        uninstall(&pool, &b, &v.id, true).await.unwrap();
+        assert_eq!(rows_of(&pool, &a.household_id).await, before, "A's catalog is untouched");
+        assert!(rows_of(&pool, &b.household_id).await.is_empty());
+        assert_eq!(seen(&pool, &a.household_id).await, (ta.clone(), ra.clone()));
+        // B's export has the shared built-ins and B's own rows, never A's.
+        install(&pool, &blobs_b, &b, &pack, &hosted()).await.unwrap();
+        let snap = crate::export::snapshot_household(&pool, &b.household_id).await.unwrap();
+        let text = serde_json::to_string(&snap.tables).unwrap();
+        assert!(!text.contains(&a.household_id), "nothing of A's in B's export");
+        assert!(text.contains(&format!("nature-journal@{}", b.household_id)));
+        assert!(text.contains("core-resources:khan-academy"));
+        // Deleting B removes B's catalog rows only.
+        crate::privacy::delete_household(&pool, &blobs_b, &b, "Other Homeschool", true).await.unwrap();
+        assert!(rows_of(&pool, &b.household_id).await.is_empty());
+        assert_eq!(rows_of(&pool, &a.household_id).await, before);
+        assert!(templates::list(&pool, &a.household_id).await.unwrap().iter().any(|t| t.key == "aops-section"));
+    }
+
+    #[tokio::test]
+    async fn a_hosted_household_installs_content_packs_only() {
+        let pool = open_in_memory().await.unwrap();
+        let w = week(&pool).await;
+        let b = blobs();
+        let e = install(&pool, &b, &w.actor, &super::tests::fixture(), &hosted()).await.unwrap_err();
+        assert!(matches!(&e, CoreError::Forbidden(m) if m.contains("compliance pack")), "{e:?}");
+        let code = super::tests::v1("1.0.0", "code", &[], &[]);
+        let e = install(&pool, &b, &w.actor, &code, &hosted()).await.unwrap_err();
+        assert!(matches!(&e, CoreError::Forbidden(m) if m.contains("code plugin")), "{e:?}");
+        assert!(list(&pool, &w.actor).await.unwrap().is_empty(), "nothing was installed");
+        let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM jurisdiction WHERE source_pack_id IS NOT NULL")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(n, 0);
+        // A content pack installs, and a desktop still installs the others.
+        install(&pool, &b, &w.actor, &content_pack(), &hosted()).await.unwrap();
+        let unsigned = InstallOptions { allow_unsigned: true, ..Default::default() };
+        install(&pool, &b, &w.actor, &code, &unsigned).await.unwrap();
+    }
+
+    /// A jurisdiction is shared. Household A installed a compliance pack before the database was
+    /// served hosted (an import, say); B's content pack with the same id can't remove A's state,
+    /// not by installing, updating or uninstalling it, and B's summary doesn't count it.
+    #[tokio::test]
+    async fn a_content_pack_never_removes_another_households_jurisdiction() {
+        let pool = open_in_memory().await.unwrap();
+        let w = week(&pool).await;
+        let (a, b) = (w.actor.clone(), second_household(&pool).await);
+        let unsigned = InstallOptions { allow_unsigned: true, ..Default::default() };
+        install(&pool, &blobs(), &a, &super::tests::fixture(), &unsigned).await.unwrap();
+        let j = "org.example.test-pack/compliance/US-ZZ";
+        sqlx::query(
+            "INSERT INTO requirement (id, jurisdiction_id, key, level, kind, title, body, rule_json, sources_json)
+             VALUES ('r1', ?, 'notice', 'required', 'annual', 'Notice', 'Send a notice', '{}', '[]')",
+        )
+        .bind(j)
+        .execute(&pool)
+        .await
+        .unwrap();
+        let state = |pool: Pool| async move {
+            sqlx::query_scalar::<_, String>(
+                "SELECT json_object('j', (SELECT json_group_array(id) FROM jurisdiction WHERE id LIKE 'org.example%'),
+                 'r', (SELECT json_group_array(id) FROM requirement WHERE jurisdiction_id LIKE 'org.example%'))",
+            )
+            .fetch_one(&pool)
+            .await
+            .unwrap()
+        };
+        let before = state(pool.clone()).await;
+        assert!(before.contains(j) && before.contains("r1"), "{before}");
+        let bb = blobs();
+        install(&pool, &bb, &b, &content_pack(), &hosted()).await.unwrap();
+        install(&pool, &bb, &b, &content_pack(), &hosted()).await.unwrap(); // an update
+        let summary = uninstall_preview(&pool, &b, "org.example.test-pack").await.unwrap();
+        assert_eq!(summary.removes.get("compliance"), None, "{summary:?}");
+        uninstall(&pool, &b, "org.example.test-pack", true).await.unwrap();
+        assert_eq!(state(pool.clone()).await, before, "A's jurisdiction and requirements stay");
+        // While another household has chosen it, A's own uninstall keeps it too.
+        sqlx::query("UPDATE household SET jurisdiction_id=? WHERE id=?")
+            .bind(j)
+            .bind(&b.household_id)
+            .execute(&pool)
+            .await
+            .unwrap();
+        assert_eq!(
+            uninstall_preview(&pool, &a, "org.example.test-pack").await.unwrap().removes.get("compliance"),
+            None
+        );
+        uninstall(&pool, &a, "org.example.test-pack", true).await.unwrap();
+        assert_eq!(state(pool.clone()).await, before);
+    }
+
+    /// An install keeps the ids it was made with. A pack installed before the Hearth was hosted
+    /// keeps its plain ids when it is re-enabled or updated on the hosted Hearth: no second copy of
+    /// each row, and its course links stay. A fresh install there gets household ids.
+    #[tokio::test]
+    async fn an_install_keeps_its_ids_when_the_hearth_becomes_hosted() {
+        let pool = open_in_memory().await.unwrap();
+        let w = week(&pool).await;
+        let a = w.actor.clone();
+        let b = blobs();
+        let unsigned = InstallOptions { allow_unsigned: true, ..Default::default() };
+        let v = install(&pool, &b, &a, &content_pack(), &unsigned).await.unwrap();
+        let plain = (
+            vec!["org.example.test-pack/template/nature-journal".to_string()],
+            vec!["org.example.test-pack/resource/field-guide".to_string()],
+        );
+        assert_eq!(seen(&pool, &a.household_id).await, plain);
+        let course: String = sqlx::query_scalar("SELECT id FROM course WHERE household_id=? AND title='Nature Study'")
+            .bind(&a.household_id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        library::add_to_course(&pool, &a, &plain.1[0], &course).await.unwrap();
+        let link = format!("{course}>{}", plain.1[0]);
+        // Now served hosted: disable, enable and update.
+        set_enabled(&pool, &b, &a, &v.id, false, None, true).await.unwrap();
+        set_enabled(&pool, &b, &a, &v.id, true, None, true).await.unwrap();
+        install(&pool, &b, &a, &content_pack(), &hosted()).await.unwrap();
+        assert_eq!(seen(&pool, &a.household_id).await, plain, "one copy, with the ids it had");
+        assert!(rows_of(&pool, &a.household_id).await.contains(&link), "the course link stays");
+        let packs: i64 =
+            sqlx::query_scalar("SELECT COUNT(*) FROM pack WHERE id LIKE '%@%'").fetch_one(&pool).await.unwrap();
+        assert_eq!(packs, 0);
+        // A fresh install on the hosted Hearth has household ids.
+        uninstall(&pool, &a, &v.id, true).await.unwrap();
+        install(&pool, &b, &a, &content_pack(), &hosted()).await.unwrap();
+        let (t, r) = seen(&pool, &a.household_id).await;
+        assert_eq!(t, [format!("{}@{}", plain.0[0], a.household_id)]);
+        assert_eq!(r, [format!("{}@{}", plain.1[0], a.household_id)]);
     }
 }

@@ -376,9 +376,9 @@ mod tests {
         assert_eq!(last_changed(&pool).await, json!(["days", "init_input", "week_starts"]));
 
         // Enable and an update both start the plugin with the saved values, not the defaults.
-        crate::plugins::set_enabled(&pool, &b, &w.actor, PROBE, false, None).await.unwrap();
+        crate::plugins::set_enabled(&pool, &b, &w.actor, PROBE, false, None, false).await.unwrap();
         sqlx::query("DELETE FROM plugin_kv").execute(&pool).await.unwrap();
-        crate::plugins::set_enabled(&pool, &b, &w.actor, PROBE, true, None).await.unwrap();
+        crate::plugins::set_enabled(&pool, &b, &w.actor, PROBE, true, None, false).await.unwrap();
         assert_eq!(seen(&pool).await, "sunday", "enable");
         sqlx::query("DELETE FROM plugin_kv").execute(&pool).await.unwrap();
         install(&pool, &b, &w.actor, &package_with("1.1.0", schema()), &opts()).await.unwrap();

@@ -139,7 +139,7 @@ pub fn draft_for(t: &Template, book_title: &str, all: &[Node], node: &Node, req:
 /// Preview the assignments a template would generate for the chosen structure nodes.
 pub async fn preview(pool: &Pool, actor: &Actor, req: &PreviewRequest) -> CoreResult<Vec<Draft>> {
     let tb = textbooks::get(pool, actor, &req.textbook_id).await?;
-    let t = get_template(pool, &req.template_key).await?;
+    let t = get_template(pool, &actor.household_id, &req.template_key).await?;
     if req.node_ids.is_empty() {
         return Err(CoreError::invalid("nodeIds", "Pick at least one part of the book"));
     }

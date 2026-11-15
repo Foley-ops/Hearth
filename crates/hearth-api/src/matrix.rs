@@ -220,10 +220,10 @@ pub const ROWS: &[Row] = &[
     ("calendar.remoteCalendars", r#"{"provider":"caldav"}"#, [A, D, D, D]),
     ("calendar.links", "{}", [A, D, D, D]),
     ("calendar.addLink", r#"{"provider":"caldav","calendarId":"https://x/cal/","studentId":"$ELI"}"#, [A, D, D, D]),
-    ("calendar.removeLink", r#"{"id":"missing"}"#, [A, D, D, D]),
+    ("calendar.removeLink", r#"{"id":"$A_CAL_LINK"}"#, [A, D, D, D]),
     ("calendar.disconnect", r#"{"provider":"caldav"}"#, [A, D, D, D]),
     ("calendar.sync", "{}", [A, D, D, D]),
-    ("calendar.adoptEvent", r#"{"externalEventId":"missing","categoryId":"x"}"#, [A, D, D, D]),
+    ("calendar.adoptEvent", r#"{"externalEventId":"$A_CAL_EVENT","categoryId":"x"}"#, [A, D, D, D]),
     // community (guardian only; students never reach it)
     ("community.status", "{}", [A, D, D, D]),
     ("community.signIn", r#"{"username":"ana","password":"pw"}"#, [A, D, D, D]),
@@ -345,11 +345,11 @@ pub const ROWS: &[Row] = &[
     ("draft.pdf", r#"{"id":"missing"}"#, [A, D, D, D]),
     ("pack.list", "{}", [A, D, D, D]),
     ("pack.install", r#"{"dataBase64":"bm90IGEgemlw"}"#, [A, D, D, D]),
-    ("pack.setEnabled", r#"{"id":"missing","enabled":false}"#, [A, D, D, D]),
-    ("pack.uninstallPreview", r#"{"id":"missing"}"#, [A, D, D, D]),
-    ("pack.uninstall", r#"{"id":"missing","confirm":true}"#, [A, D, D, D]),
-    ("pack.approveUpdate", r#"{"id":"missing","approved":[]}"#, [A, D, D, D]),
-    ("pack.resume", r#"{"id":"missing"}"#, [A, D, D, D]),
+    ("pack.setEnabled", r#"{"id":"$A_PACK","enabled":false}"#, [A, D, D, D]),
+    ("pack.uninstallPreview", r#"{"id":"$A_PACK"}"#, [A, D, D, D]),
+    ("pack.uninstall", r#"{"id":"$A_PACK","confirm":true}"#, [A, D, D, D]),
+    ("pack.approveUpdate", r#"{"id":"$A_PACK","approved":[]}"#, [A, D, D, D]),
+    ("pack.resume", r#"{"id":"$A_PACK"}"#, [A, D, D, D]),
     ("pack.preview", r#"{"dataBase64":"bm90IGEgemlw"}"#, [A, D, D, D]),
     // plugin views: adults only, never students
     ("plugin.slots", r#"{"slot":"today_card"}"#, [A, A, D, D]),
@@ -358,10 +358,10 @@ pub const ROWS: &[Row] = &[
     ("plugin.settings", "{}", [A, D, D, D]),
     ("plugin.setKillSwitch", r#"{"on":false}"#, [A, D, D, D]),
     ("plugin.callLog", "{}", [A, D, D, D]),
-    ("plugin.config", r#"{"id":"missing"}"#, [A, D, D, D]),
-    ("plugin.setConfig", r#"{"id":"missing","values":{}}"#, [A, D, D, D]),
-    ("plugin.setAiApps", r#"{"id":"missing","on":false}"#, [A, D, D, D]),
-    ("pack.pause", r#"{"id":"missing"}"#, [A, D, D, D]),
+    ("plugin.config", r#"{"id":"$A_PACK"}"#, [A, D, D, D]),
+    ("plugin.setConfig", r#"{"id":"$A_PACK","values":{}}"#, [A, D, D, D]),
+    ("plugin.setAiApps", r#"{"id":"$A_PACK","on":false}"#, [A, D, D, D]),
+    ("pack.pause", r#"{"id":"$A_PACK"}"#, [A, D, D, D]),
     // library
     ("library.resources", "{}", [A, A, D, D]),
     ("library.studies", "{}", [A, A, D, D]),
@@ -412,6 +412,11 @@ pub const ROWS: &[Row] = &[
 ];
 
 pub fn fill(k: &Kit, s: &str) -> Value {
+    // Household A's own content pack and calendar rows (seeded by the isolation suite, ADR-177).
+    let s = s
+        .replace("$A_PACK", crate::isolation::A_PACK)
+        .replace("$A_CAL_LINK", crate::isolation::A_CAL_LINK)
+        .replace("$A_CAL_EVENT", crate::isolation::A_CAL_EVENT);
     let s = s.replace("$ELI_BLOCK", &k.eli_block).replace("$JUNE_BLOCK", &k.june_block);
     let s =
         s.replace("$ELI_TUTOR", &k.eli_tutor).replace("$JUNE_TUTOR", &k.june_tutor).replace("$ELI_ITEM1", &k.eli_item1);

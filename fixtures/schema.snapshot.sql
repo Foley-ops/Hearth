@@ -6,6 +6,7 @@ CREATE INDEX ai_provider_by_household ON ai_provider(household_id);
 CREATE INDEX assessment_attempt_student ON assessment_attempt(student_id, started_at);
 CREATE INDEX assignment_event_by_assignment ON assignment_event(assignment_id, kind, at);
 CREATE INDEX assignment_event_by_student ON assignment_event(student_id, at);
+CREATE INDEX assignment_template_household ON assignment_template(household_id, source_pack_id);
 CREATE INDEX audit_log_household ON audit_log(household_id);
 CREATE UNIQUE INDEX block_lane_uq ON block_lane(block_id, IFNULL(student_id, ''));
 CREATE INDEX block_status_event_by_block ON block_status_event(block_id, at);
@@ -17,15 +18,19 @@ CREATE INDEX item_attempt_by_student ON item_attempt(student_id, at);
 CREATE INDEX mcp_connection_by_household ON mcp_connection(household_id, created_at);
 CREATE UNIQUE INDEX mcp_connection_token ON mcp_connection(token_hash);
 CREATE INDEX note_student ON note(student_id, on_date);
+CREATE INDEX pack_household ON pack(household_id);
 CREATE INDEX plugin_call_log_plugin ON plugin_call_log(household_id, plugin_id, at);
+CREATE INDEX plugin_definition_household ON plugin_definition(household_id, plugin_id);
 CREATE INDEX plugin_definition_plugin ON plugin_definition(plugin_id, kind);
 CREATE INDEX plugin_delivery_pending ON plugin_delivery(status, household_id, plugin_id);
 CREATE INDEX plugin_event_seq ON plugin_event(household_id, seq);
 CREATE INDEX progress_flag_by_student ON progress_flag(household_id, student_id, status);
+CREATE INDEX resource_household ON resource(household_id, source_pack_id);
 CREATE INDEX resource_source_pack ON resource(source_pack_id);
 CREATE INDEX rubric_by_household ON rubric(household_id, title);
 CREATE INDEX schedule_block_source_pack ON schedule_block(source_pack_id);
 CREATE INDEX structure_event_by_student ON structure_event(student_id, at);
+CREATE INDEX study_household ON study(household_id, source_pack_id);
 CREATE INDEX study_source_pack ON study(source_pack_id);
 CREATE INDEX transcript_entry_student ON transcript_entry(student_id, school_year);
 CREATE INDEX tutor_hint_by_problem ON tutor_hint(student_id, assignment_id, problem_label, at);
@@ -92,7 +97,7 @@ CREATE TABLE assignment_event (id TEXT PRIMARY KEY, assignment_id TEXT NOT NULL 
 CREATE TABLE assignment_item (id TEXT PRIMARY KEY, assignment_id TEXT NOT NULL REFERENCES assignment(id) ON DELETE CASCADE,
   position INTEGER NOT NULL, label TEXT NOT NULL, answer_mode TEXT NOT NULL, points REAL);
 CREATE TABLE assignment_template (id TEXT PRIMARY KEY, key TEXT NOT NULL UNIQUE, name TEXT NOT NULL,
-  definition_json TEXT NOT NULL, source_pack_id TEXT);
+  definition_json TEXT NOT NULL, source_pack_id TEXT, household_id TEXT REFERENCES household(id));
 CREATE TABLE attachment (id TEXT PRIMARY KEY, household_id TEXT NOT NULL REFERENCES household(id),
   owner_type TEXT NOT NULL, owner_id TEXT NOT NULL, blob_hash TEXT NOT NULL, mime TEXT NOT NULL,
   bytes INTEGER NOT NULL, original_name TEXT, created_at TEXT NOT NULL);
@@ -114,6 +119,9 @@ CREATE TABLE book (id TEXT PRIMARY KEY, household_id TEXT NOT NULL REFERENCES ho
   isbn TEXT, title TEXT NOT NULL, authors TEXT, publisher TEXT, pages INTEGER,
   kind TEXT NOT NULL CHECK (kind IN ('reading','textbook')), cover_attachment_id TEXT, openlibrary_id TEXT,
   created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
+CREATE TABLE calendar_account (household_id TEXT NOT NULL REFERENCES household(id),
+  provider TEXT NOT NULL CHECK (provider IN ('google','microsoft','caldav')), caldav_url TEXT, caldav_user TEXT,
+  expires_at INTEGER, connected_at TEXT NOT NULL, PRIMARY KEY (household_id, provider));
 CREATE TABLE calendar_link (id TEXT PRIMARY KEY, household_id TEXT NOT NULL REFERENCES household(id),
   provider TEXT NOT NULL CHECK (provider IN ('ics_out','google','microsoft','caldav')),
   config_json TEXT NOT NULL, secret_token TEXT, sync_token TEXT, last_synced_at TEXT);
@@ -188,12 +196,12 @@ CREATE TABLE note (id TEXT PRIMARY KEY, household_id TEXT NOT NULL REFERENCES ho
   student_id TEXT NOT NULL REFERENCES student(id), subject_id TEXT REFERENCES subject(id),
   body TEXT NOT NULL DEFAULT '', on_date TEXT NOT NULL, created_by TEXT, created_at TEXT NOT NULL);
 CREATE TABLE pack (id TEXT PRIMARY KEY, kind TEXT NOT NULL, version TEXT NOT NULL, title TEXT NOT NULL,
-  manifest_json TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 1, installed_at TEXT NOT NULL);
+  manifest_json TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 1, installed_at TEXT NOT NULL, household_id TEXT REFERENCES household(id));
 CREATE TABLE plugin_call_log (id TEXT PRIMARY KEY, household_id TEXT NOT NULL REFERENCES household(id),
   plugin_id TEXT NOT NULL, function TEXT NOT NULL, capability TEXT, allowed INTEGER NOT NULL,
   bytes_in INTEGER NOT NULL, bytes_out INTEGER NOT NULL, at TEXT NOT NULL);
 CREATE TABLE plugin_definition (id TEXT PRIMARY KEY, plugin_id TEXT NOT NULL, kind TEXT NOT NULL,
-  key TEXT NOT NULL, body_json TEXT NOT NULL);
+  key TEXT NOT NULL, body_json TEXT NOT NULL, household_id TEXT REFERENCES household(id));
 CREATE TABLE plugin_delivery (household_id TEXT NOT NULL REFERENCES household(id), plugin_id TEXT NOT NULL,
   event_id TEXT NOT NULL REFERENCES plugin_event(id) ON DELETE CASCADE,
   status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','delivered')),
@@ -205,7 +213,7 @@ CREATE TABLE plugin_install (household_id TEXT NOT NULL REFERENCES household(id)
   api TEXT NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('content','code')), version TEXT NOT NULL, name TEXT NOT NULL,
   manifest_json TEXT NOT NULL, package_blob TEXT NOT NULL, granted_json TEXT NOT NULL DEFAULT '[]', pending_json TEXT,
   enabled INTEGER NOT NULL DEFAULT 1, paused INTEGER NOT NULL DEFAULT 0, signature_json TEXT NOT NULL DEFAULT '{}',
-  installed_at TEXT NOT NULL, updated_at TEXT NOT NULL, event_failures INTEGER NOT NULL DEFAULT 0, config_json TEXT NOT NULL DEFAULT '{}', mcp_allowed INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (household_id, plugin_id));
+  installed_at TEXT NOT NULL, updated_at TEXT NOT NULL, event_failures INTEGER NOT NULL DEFAULT 0, config_json TEXT NOT NULL DEFAULT '{}', mcp_allowed INTEGER NOT NULL DEFAULT 0, qualified_ids INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (household_id, plugin_id));
 CREATE TABLE plugin_kv (household_id TEXT NOT NULL REFERENCES household(id), plugin_id TEXT NOT NULL,
   key TEXT NOT NULL, value_json TEXT NOT NULL, size INTEGER NOT NULL, updated_at TEXT NOT NULL,
   PRIMARY KEY (household_id, plugin_id, key));
@@ -242,7 +250,7 @@ CREATE TABLE requirement (id TEXT PRIMARY KEY, jurisdiction_id TEXT NOT NULL REF
 CREATE TABLE resource (id TEXT PRIMARY KEY, pack_id TEXT NOT NULL, name TEXT NOT NULL, url TEXT NOT NULL,
   description TEXT NOT NULL, cost TEXT NOT NULL, grades TEXT, subjects_json TEXT NOT NULL, formats_json TEXT NOT NULL,
   approaches_json TEXT NOT NULL DEFAULT '[]', license TEXT, link_status TEXT NOT NULL DEFAULT 'unchecked',
-  link_checked_at TEXT, source_pack_id TEXT);
+  link_checked_at TEXT, source_pack_id TEXT, household_id TEXT REFERENCES household(id));
 CREATE TABLE rhythm (id TEXT PRIMARY KEY, household_id TEXT NOT NULL REFERENCES household(id), name TEXT NOT NULL);
 CREATE TABLE rhythm_block (id TEXT PRIMARY KEY, rhythm_id TEXT NOT NULL REFERENCES rhythm(id) ON DELETE CASCADE,
   title TEXT NOT NULL, category_id TEXT NOT NULL REFERENCES block_category(id),
@@ -278,7 +286,7 @@ CREATE TABLE student (
   created_at TEXT NOT NULL, updated_at TEXT NOT NULL, previously_enrolled INTEGER NOT NULL DEFAULT 0, homeschool_start TEXT);
 CREATE TABLE study (id TEXT PRIMARY KEY, pack_id TEXT NOT NULL, title TEXT NOT NULL, authors TEXT NOT NULL,
   venue TEXT, year INTEGER, evidence_label TEXT NOT NULL, design TEXT, categories_json TEXT NOT NULL,
-  summary TEXT NOT NULL, url TEXT, doi TEXT, source_pack_id TEXT);
+  summary TEXT NOT NULL, url TEXT, doi TEXT, source_pack_id TEXT, household_id TEXT REFERENCES household(id));
 CREATE TABLE subject (id TEXT PRIMARY KEY, household_id TEXT NOT NULL REFERENCES household(id),
   name TEXT NOT NULL, compliance_subjects_json TEXT NOT NULL DEFAULT '[]');
 CREATE TABLE submission (id TEXT PRIMARY KEY, assignment_id TEXT NOT NULL REFERENCES assignment(id),
@@ -320,4 +328,4 @@ CREATE TABLE work_time (assignment_id TEXT NOT NULL REFERENCES assignment(id) ON
   student_id TEXT NOT NULL REFERENCES student(id), on_date TEXT NOT NULL,
   active_seconds INTEGER NOT NULL DEFAULT 0, last_beat_at TEXT,
   PRIMARY KEY (assignment_id, student_id, on_date));
-CREATE VIEW active_plugin AS SELECT DISTINCT plugin_id FROM plugin_install WHERE enabled = 1 AND paused = 0;
+CREATE VIEW active_install AS SELECT household_id, plugin_id FROM plugin_install WHERE enabled = 1 AND paused = 0;

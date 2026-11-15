@@ -32,8 +32,8 @@ async fn add_to_course(ctx: Ctx, v: Value) -> CoreResult<Value> {
 }
 
 async fn studies(ctx: Ctx, _: Value) -> CoreResult<Value> {
-    ctx.actor()?;
-    let (categories, studies) = library::research::studies(ctx.pool()).await?;
+    let household = ctx.actor()?.household_id.clone();
+    let (categories, studies) = library::research::studies(ctx.pool(), &household).await?;
     let studies: Vec<Value> = studies
         .into_iter()
         .map(|s| {

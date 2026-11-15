@@ -224,8 +224,12 @@ impl Registry {
             }
             _ => {}
         }
-        if ctx.app.config.server.hosted && HOSTED_OPERATOR_ONLY.iter().any(|p| name.starts_with(p)) {
-            return Err(CoreError::forbidden("On a hosted Hearth this is managed by the server operator"));
+        if ctx.app.config.server.hosted
+            && let Some((_, why)) = HOSTED_OPERATOR_ONLY.iter().find(|(p, _)| name.starts_with(p))
+        {
+            return Err(CoreError::forbidden(format!(
+                "On a hosted Hearth only the server operator can do this: {why}"
+            )));
         }
         if !ctx.app.config.server.hosted && name == "auth.signup" {
             return Err(CoreError::forbidden("Sign-up is only for hosted Hearth"));
@@ -238,29 +242,13 @@ impl Registry {
     }
 }
 
-/// Whole-database or shared-catalog features a household may not run on a hosted Hearth
-/// (prefixes). Backups and imports cover every household; content packs and calendar accounts
-/// are not yet per household (see DEFERRED.md).
-pub const HOSTED_OPERATOR_ONLY: [&str; 19] = [
-    "backup.",
-    "import.",
-    "pack.install",
-    "pack.setEnabled",
-    "pack.uninstall",
-    "pack.uninstallPreview",
-    "pack.approveUpdate",
-    "pack.resume",
-    "pack.preview",
-    "pack.pause",
-    "plugin.setKillSwitch",
-    "plugin.setConfig",
-    "calendar.connect",
-    "calendar.disconnect",
-    "calendar.remoteCalendars",
-    "calendar.addLink",
-    "calendar.removeLink",
-    "calendar.sync",
-    "calendar.adoptEvent",
+/// Features a household may not use on a hosted Hearth (command prefix, and why), because they
+/// act on every household on the server. Content packs, plugin settings and calendar accounts
+/// are per household (ADR-177); code plugins and compliance packs are refused by the installer.
+pub const HOSTED_OPERATOR_ONLY: [(&str, &str); 3] = [
+    ("backup.", "a backup holds every household on this server"),
+    ("import.", "an import replaces the whole database, which holds every household on this server"),
+    ("plugin.setKillSwitch", "the kill switch turns code plugins off for every household on this server"),
 ];
 
 /// Commands that belong to the parent community.

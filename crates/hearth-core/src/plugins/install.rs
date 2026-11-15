@@ -2,7 +2,14 @@
 //!
 //! - **Install** records the package per household (`plugin_install`) and applies its definitions,
 //!   every one namespaced `<plugin id>/<kind>/<key>` and tagged `source_pack_id`.
-//! - **Disable** hides the pack's definitions; nothing is deleted (`active_plugin` view).
+//! - **Disable** hides the pack's definitions; nothing is deleted (`active_install` view).
+//!
+//! Every definition goes into the installing household's own catalog (ADR-177): its rows carry
+//! the household, every read shows a household its own rows and the shared built-ins only, and an
+//! uninstall or update touches that household's rows only. On a hosted Hearth (`hosted`, from the
+//! server's configuration) an install made there has ids that also carry the household (kept by the
+//! install, `qualified_ids`), and a household may install content packs only
+//! ([`super::hosted_refusal`]).
 //! - **Uninstall** first returns a summary; on confirm it removes the pack's definitions and keeps
 //!   the household's data made from them (courses, categories in use, taken assessments), detached.
 //! - **Update** replaces the pack's definitions in place. A version that asks for capabilities the
@@ -85,6 +92,9 @@ struct Row {
     signature_json: String,
     installed_at: String,
     updated_at: String,
+    /// The install's rows have household-qualified ids ([`super::Owner`]); set once, when the
+    /// install is made, so a later change to `[server] hosted` never changes them.
+    qualified_ids: bool,
 }
 
 impl Row {
@@ -137,7 +147,7 @@ impl Row {
     }
 }
 
-const COLS: &str = "plugin_id, api, kind, version, name, manifest_json, package_blob, granted_json, pending_json, enabled, paused, mcp_allowed, signature_json, installed_at, updated_at";
+const COLS: &str = "plugin_id, api, kind, version, name, manifest_json, package_blob, granted_json, pending_json, enabled, paused, mcp_allowed, signature_json, installed_at, updated_at, qualified_ids";
 
 async fn row(pool: &Pool, household: &str, id: &str) -> CoreResult<Option<Row>> {
     Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
@@ -217,6 +227,13 @@ impl Loaded {
             Loaded::Legacy(_) => vec![],
         }
     }
+    /// Does the package carry a compliance pack (a jurisdiction's requirements)?
+    pub fn provides_compliance(&self) -> bool {
+        match self {
+            Loaded::V1(p) => p.manifest.provides.contains_key("compliance"),
+            Loaded::Legacy(p) => p.manifest.provides.iter().any(|x| x == "compliance"),
+        }
+    }
     pub fn manifest_json(&self) -> CoreResult<String> {
         match self {
             Loaded::V1(p) => serde_json::to_string(&p.manifest),
@@ -256,6 +273,10 @@ pub struct InstallOptions {
     /// public internet addresses only, as every other run does (ADR-160).
     #[serde(skip)]
     pub public_only: Option<Guard>,
+    /// A hosted Hearth, from configuration (never from the request): a fresh install's ids carry the
+    /// household, and code plugins and compliance packs are refused (ADR-177).
+    #[serde(skip)]
+    pub hosted: bool,
 }
 
 /// The resolver that keeps a plugin's `hearth_http` on public addresses ([`crate::egress`]).
@@ -344,6 +365,9 @@ pub async fn install(
 ) -> CoreResult<PluginView> {
     actor.require_guardian()?;
     let loaded = load(bytes)?;
+    if opts.hosted {
+        super::hosted_refusal(&loaded)?;
+    }
     let requested = loaded.requested();
     if let Some(c) = opts.approved.iter().find(|c| !requested.contains(c)) {
         return Err(bad(format!("{c} was not requested by this plugin")));
@@ -393,11 +417,13 @@ pub async fn install(
             .await?;
             return view(pool, actor, &id).await;
         }
-        activate(pool, actor, &loaded, &blob, &granted, &signature, Some(cur), opts.public_only.as_ref()).await?;
+        let run = (opts.public_only.as_ref(), opts.hosted);
+        activate(pool, actor, &loaded, &blob, &granted, &signature, Some(cur), run).await?;
         audit::record(pool, Some(actor), "plugin.update", &id, json!({ "from": cur.version, "to": loaded.version() }))
             .await?;
     } else {
-        activate(pool, actor, &loaded, &blob, &opts.approved, &signature, None, opts.public_only.as_ref()).await?;
+        let run = (opts.public_only.as_ref(), opts.hosted);
+        activate(pool, actor, &loaded, &blob, &opts.approved, &signature, None, run).await?;
         audit::record(
             pool,
             Some(actor),
@@ -411,7 +437,9 @@ pub async fn install(
 }
 
 /// The guardian approves (or narrows) the capabilities a pending update asked for; it activates.
-/// `public_only` is the hosted server's guard for `hearth_init` ([`InstallOptions::public_only`]).
+/// `public_only` is the hosted server's guard for `hearth_init` ([`InstallOptions::public_only`]);
+/// `hosted` as [`InstallOptions::hosted`].
+#[allow(clippy::too_many_arguments)]
 pub async fn approve_update(
     pool: &Pool,
     blobs: &BlobStore,
@@ -420,6 +448,7 @@ pub async fn approve_update(
     approved: &[String],
     trusted: &[super::signing::TrustedKey],
     public_only: Option<&Guard>,
+    hosted: bool,
 ) -> CoreResult<PluginView> {
     actor.require_guardian()?;
     let cur = row(pool, &actor.household_id, id).await?.ok_or_else(|| CoreError::not_found("plugin"))?;
@@ -433,9 +462,12 @@ pub async fn approve_update(
     }
     let bytes = blobs.get(&pending.blob)?;
     let loaded = load(&bytes)?;
+    if hosted {
+        super::hosted_refusal(&loaded)?;
+    }
     // The guardian already accepted this package's signature status when it arrived.
     let signature = super::signing::check(&loaded, &bytes, true, trusted)?;
-    activate(pool, actor, &loaded, &pending.blob, approved, &signature, Some(&cur), public_only).await?;
+    activate(pool, actor, &loaded, &pending.blob, approved, &signature, Some(&cur), (public_only, hosted)).await?;
     audit::record(
         pool,
         Some(actor),
@@ -527,9 +559,9 @@ async fn activate(
     granted: &[String],
     signature: &Value,
     previous: Option<&Row>,
-    public_only: Option<&Guard>,
+    run: (Option<&Guard>, bool),
 ) -> CoreResult<()> {
-    let r = activate_steps(pool, actor, loaded, blob, granted, signature, previous, public_only).await;
+    let r = activate_steps(pool, actor, loaded, blob, granted, signature, previous, run).await;
     if r.is_err() && previous.is_none() {
         // A fresh install that failed (hearth_init or applying its content) leaves nothing behind
         // for a later install of the same id to inherit.
@@ -548,14 +580,16 @@ async fn activate_steps(
     granted: &[String],
     signature: &Value,
     previous: Option<&Row>,
-    public_only: Option<&Guard>,
+    (public_only, hosted): (Option<&Guard>, bool),
 ) -> CoreResult<()> {
     // A paused plugin runs nothing, not even hearth_init: it starts again on resume.
     if previous.is_none_or(|r| r.enabled && !r.paused) {
         init(pool, actor, loaded, granted, public_only).await?;
     }
     let id = loaded.id();
-    let keep = apply(pool, actor, loaded, super::signing::by_maintainers(signature)).await?;
+    // A fresh install takes this Hearth's id scheme; an update keeps the one its rows already have.
+    let qualified = previous.map_or(hosted, |p| p.qualified_ids);
+    let keep = apply(pool, actor, loaded, super::signing::by_maintainers(signature), hosted, qualified).await?;
     if previous.is_some() {
         remove_definitions(pool, &actor.household_id, id, Some(&keep)).await?;
     }
@@ -565,8 +599,8 @@ async fn activate_steps(
     let added = previous.map(|p| super::mcp::added_tools(&p.manifest_json, &manifest_json)).unwrap_or_default();
     sqlx::query(
         "INSERT INTO plugin_install (household_id, plugin_id, api, kind, version, name, manifest_json, package_blob, granted_json,
-           pending_json, enabled, paused, signature_json, installed_at, updated_at)
-         VALUES (?,?,?,?,?,?,?,?,?,NULL,1,0,?,?,?)
+           pending_json, enabled, paused, signature_json, installed_at, updated_at, qualified_ids)
+         VALUES (?,?,?,?,?,?,?,?,?,NULL,1,0,?,?,?,?)
          ON CONFLICT(household_id, plugin_id) DO UPDATE SET api=excluded.api, kind=excluded.kind, version=excluded.version,
            name=excluded.name, manifest_json=excluded.manifest_json, package_blob=excluded.package_blob,
            granted_json=excluded.granted_json, pending_json=NULL, signature_json=excluded.signature_json,
@@ -585,6 +619,7 @@ async fn activate_steps(
     .bind(signature.to_string())
     .bind(previous.map(|p| p.installed_at.clone()).unwrap_or_else(|| now.clone()))
     .bind(&now)
+    .bind(qualified)
     .bind(i64::from(!added.is_empty()))
     .execute(pool)
     .await?;
@@ -605,11 +640,19 @@ pub struct Keep {
 }
 
 /// `maintainers`: signed with the Hearth maintainers' key, the only signer whose compliance
-/// packs are trusted (§5).
-async fn apply(pool: &Pool, actor: &Actor, loaded: &Loaded, maintainers: bool) -> CoreResult<Keep> {
+/// packs are trusted (§5). `hosted`: a hosted Hearth, which refuses compliance packs.
+/// `qualified`: the install's id scheme ([`Row::qualified_ids`], [`super::Owner`]).
+async fn apply(
+    pool: &Pool,
+    actor: &Actor,
+    loaded: &Loaded,
+    maintainers: bool,
+    hosted: bool,
+    qualified: bool,
+) -> CoreResult<Keep> {
     match loaded {
-        Loaded::Legacy(p) => super::apply(pool, actor, p, maintainers).await,
-        Loaded::V1(p) => apply_v1(pool, actor, p, maintainers).await,
+        Loaded::Legacy(p) => super::apply(pool, actor, p, maintainers, hosted, qualified).await,
+        Loaded::V1(p) => apply_v1(pool, actor, p, maintainers, hosted, qualified).await,
     }
 }
 
@@ -634,8 +677,16 @@ const EVIDENCE: [(&str, &str); 5] = [
     ("advocacy_organization", "Advocacy organization"),
 ];
 
-async fn apply_v1(pool: &Pool, actor: &Actor, p: &package::Package, maintainers: bool) -> CoreResult<Keep> {
+async fn apply_v1(
+    pool: &Pool,
+    actor: &Actor,
+    p: &package::Package,
+    maintainers: bool,
+    hosted: bool,
+    qualified: bool,
+) -> CoreResult<Keep> {
     let id = p.manifest.id.as_str();
+    let owner = super::Owner { plugin: id, household: &actor.household_id, qualified };
     let mut keep = Keep::default();
     for (_, text) in texts(p, "courses")? {
         let v: Value = serde_json::from_str(text).map_err(|e| bad(format!("courses: {e}")))?;
@@ -646,8 +697,8 @@ async fn apply_v1(pool: &Pool, actor: &Actor, p: &package::Package, maintainers:
     }
     for (_, text) in texts(p, "templates")? {
         let mut t = templates::parse(text)?;
-        t.key = namespaced(id, "template", &t.key);
-        templates::upsert(pool, &t, Some(id)).await?;
+        t.key = owner.id("template", &t.key);
+        templates::upsert(pool, &t, Some(&owner)).await?;
         keep.templates.insert(t.key);
     }
     for (_, text) in texts(p, "resources")? {
@@ -674,13 +725,13 @@ async fn apply_v1(pool: &Pool, actor: &Actor, p: &package::Package, maintainers:
             .collect();
         let pack = library::ResourcePack {
             format: "hearth-resources/1".into(),
-            id: format!("{id}#resources"),
+            id: owner.sub_pack("resources"),
             version: p.manifest.version.clone(),
             title: p.manifest.name.clone(),
             resources: list,
         };
-        library::load_resources(pool, &pack).await?;
-        keep.resources.extend(pack.resources.iter().map(|r| namespaced(id, "resource", &r.id)));
+        library::load_resources(pool, &pack, Some(&owner)).await?;
+        keep.resources.extend(pack.resources.iter().map(|r| owner.id("resource", &r.id)));
     }
     for (_, text) in texts(p, "studies")? {
         let v: Value = serde_json::from_str(text).map_err(|e| bad(format!("studies: {e}")))?;
@@ -710,18 +761,21 @@ async fn apply_v1(pool: &Pool, actor: &Actor, p: &package::Package, maintainers:
         }
         let pack = library::research::ResearchPack {
             format: library::research::FORMAT.into(),
-            id: format!("{id}#research"),
+            id: owner.sub_pack("research"),
             version: p.manifest.version.clone(),
             title: p.manifest.name.clone(),
             categories: cats.into_iter().collect(),
             studies,
         };
-        library::research::load(pool, &pack).await?;
+        library::research::load(pool, &pack, Some(&owner)).await?;
     }
     for (_, text) in texts(p, "calendar_overlay")? {
         super::apply_overlay(pool, actor, id, &p.manifest.name, text).await?;
     }
     for (_, text) in texts(p, "compliance")? {
+        if hosted {
+            return Err(CoreError::forbidden("Compliance packs are added by the server operator"));
+        }
         keep.jurisdictions.insert(super::apply_compliance(pool, id, text, maintainers).await?);
     }
     for (_, text) in texts(p, "block_categories")? {
@@ -742,24 +796,12 @@ async fn apply_v1(pool: &Pool, actor: &Actor, p: &package::Package, maintainers:
             } else {
                 stem(name)
             };
-            let did = namespaced(id, def, &key);
             let body = if def == "ai_prompt" {
                 json!({ "markdown": text })
             } else {
                 serde_json::from_str(text).map_err(|e| bad(format!("{name}: {e}")))?
             };
-            sqlx::query(
-                "INSERT INTO plugin_definition (id, plugin_id, kind, key, body_json) VALUES (?,?,?,?,?)
-                 ON CONFLICT(id) DO UPDATE SET body_json=excluded.body_json",
-            )
-            .bind(&did)
-            .bind(id)
-            .bind(def)
-            .bind(&key)
-            .bind(body.to_string())
-            .execute(pool)
-            .await?;
-            keep.definitions.insert(did);
+            keep.definitions.insert(super::put_definition(pool, &owner, def, &key, &body).await?);
         }
     }
     Ok(keep)
@@ -838,36 +880,64 @@ async fn upsert_category(pool: &Pool, actor: &Actor, plugin: &str, key: &str, c:
     Ok(())
 }
 
-/// Remove a pack's definitions (all of them, or those not in `keep`). Household data made from
-/// them stays: courses are kept on update and detached on uninstall; categories in use stay.
+/// A compliance pack's jurisdiction (`j`) is one row every household shares, so a household's
+/// uninstall, update or failed install removes it only when no other household has that plugin
+/// installed or has chosen that jurisdiction (`?1` the household, `?2` the plugin id). Otherwise a
+/// content pack whose id matched another household's compliance pack would delete that state for
+/// every household (ADR-177).
+const JURISDICTION_MINE: &str =
+    "NOT EXISTS (SELECT 1 FROM plugin_install i WHERE i.plugin_id = ?2 AND i.household_id != ?1)
+     AND NOT EXISTS (SELECT 1 FROM household h WHERE h.jurisdiction_id = j.id AND h.id != ?1)";
+
+/// Remove a pack's definitions (all of them, or those not in `keep`) from this household's
+/// catalog; another household's copy of the same pack is never touched (ADR-177). Household data
+/// made from them stays: courses are kept on update and detached on uninstall; categories in use stay.
 async fn remove_definitions(pool: &Pool, household: &str, id: &str, keep: Option<&Keep>) -> CoreResult<()> {
     let not_in = |set: Option<&BTreeSet<String>>, v: &str| set.is_none_or(|s| !s.contains(v));
-    let templates: Vec<String> = sqlx::query_scalar("SELECT key FROM assignment_template WHERE source_pack_id=?")
-        .bind(id)
-        .fetch_all(pool)
-        .await?;
+    let templates: Vec<String> =
+        sqlx::query_scalar("SELECT key FROM assignment_template WHERE household_id=? AND source_pack_id=?")
+            .bind(household)
+            .bind(id)
+            .fetch_all(pool)
+            .await?;
     for k in templates.iter().filter(|k| not_in(keep.map(|k| &k.templates), k)) {
-        sqlx::query("DELETE FROM assignment_template WHERE key=?").bind(k).execute(pool).await?;
+        sqlx::query("DELETE FROM assignment_template WHERE household_id=? AND key=?")
+            .bind(household)
+            .bind(k)
+            .execute(pool)
+            .await?;
     }
     let resources: Vec<String> =
-        sqlx::query_scalar("SELECT id FROM resource WHERE source_pack_id=?").bind(id).fetch_all(pool).await?;
+        sqlx::query_scalar("SELECT id FROM resource WHERE household_id=? AND source_pack_id=?")
+            .bind(household)
+            .bind(id)
+            .fetch_all(pool)
+            .await?;
     for r in resources.iter().filter(|r| not_in(keep.map(|k| &k.resources), r)) {
-        sqlx::query("DELETE FROM resource WHERE id=?").bind(r).execute(pool).await?;
+        sqlx::query("DELETE FROM resource WHERE household_id=? AND id=?").bind(household).bind(r).execute(pool).await?;
     }
     if keep.is_none() {
-        for sub in ["resources", "research"] {
-            let pid = format!("{id}#{sub}");
-            sqlx::query("DELETE FROM study WHERE pack_id=?").bind(&pid).execute(pool).await?;
-            sqlx::query("DELETE FROM resource WHERE pack_id=?").bind(&pid).execute(pool).await?;
-            sqlx::query("DELETE FROM pack WHERE id=?").bind(&pid).execute(pool).await?;
+        for sql in [
+            "DELETE FROM study WHERE household_id=?1 AND source_pack_id=?2",
+            "DELETE FROM resource WHERE household_id=?1 AND source_pack_id=?2",
+            // The plugin's sub-packs: '<plugin id>#resources' and '<plugin id>#research' (with
+            // '@<household id>' after them on a hosted Hearth).
+            "DELETE FROM pack WHERE household_id=?1 AND substr(id, 1, length(?2) + 1) = ?2 || '#'",
+        ] {
+            sqlx::query(sql).bind(household).bind(id).execute(pool).await?;
         }
     }
     // Overlay dates are re-read from the package on every apply; on removal they all go.
     if keep.is_none() {
         super::remove_overlay(pool, household, id).await?;
     }
-    let juris: Vec<String> =
-        sqlx::query_scalar("SELECT id FROM jurisdiction WHERE source_pack_id=?").bind(id).fetch_all(pool).await?;
+    let juris: Vec<String> = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT j.id FROM jurisdiction j WHERE j.source_pack_id=?2 AND {JURISDICTION_MINE}"
+    )))
+    .bind(household)
+    .bind(id)
+    .fetch_all(pool)
+    .await?;
     for j in juris.iter().filter(|j| not_in(keep.map(|k| &k.jurisdictions), j)) {
         sqlx::query("DELETE FROM requirement WHERE jurisdiction_id=?").bind(j).execute(pool).await?;
         sqlx::query("DELETE FROM jurisdiction WHERE id=?").bind(j).execute(pool).await?;
@@ -890,17 +960,25 @@ async fn remove_definitions(pool: &Pool, household: &str, id: &str, keep: Option
         }
         let _ = key;
     }
-    let defs: Vec<String> =
-        sqlx::query_scalar("SELECT id FROM plugin_definition WHERE plugin_id=?").bind(id).fetch_all(pool).await?;
+    let defs: Vec<String> = sqlx::query_scalar("SELECT id FROM plugin_definition WHERE household_id=? AND plugin_id=?")
+        .bind(household)
+        .bind(id)
+        .fetch_all(pool)
+        .await?;
     for d in defs.iter().filter(|d| not_in(keep.map(|k| &k.definitions), d)) {
-        sqlx::query("DELETE FROM plugin_definition WHERE id=?").bind(d).execute(pool).await?;
+        sqlx::query("DELETE FROM plugin_definition WHERE household_id=? AND id=?")
+            .bind(household)
+            .bind(d)
+            .execute(pool)
+            .await?;
     }
     Ok(())
 }
 
 /// Disable hides the pack's definitions and deletes nothing (§4). Enabling shows them again; it
 /// also re-applies the package, so packs disabled under v0.5 (which deleted definitions) come back.
-/// `public_only` is the hosted server's guard for `hearth_init` ([`InstallOptions::public_only`]).
+/// `public_only` is the hosted server's guard for `hearth_init` ([`InstallOptions::public_only`]);
+/// `hosted` as [`InstallOptions::hosted`].
 pub async fn set_enabled(
     pool: &Pool,
     blobs: &BlobStore,
@@ -908,17 +986,21 @@ pub async fn set_enabled(
     id: &str,
     enabled: bool,
     public_only: Option<&Guard>,
+    hosted: bool,
 ) -> CoreResult<PluginView> {
     actor.require_guardian()?;
     let r = row(pool, &actor.household_id, id).await?.ok_or_else(|| CoreError::not_found("plugin"))?;
     if enabled && !r.enabled && !r.package_blob.is_empty() {
         let sig: Value = serde_json::from_str(&r.signature_json).unwrap_or(json!({}));
         let loaded = load(&blobs.get(&r.package_blob)?)?;
+        if hosted {
+            super::hosted_refusal(&loaded)?;
+        }
         let granted: Vec<String> = serde_json::from_str(&r.granted_json).unwrap_or_default();
         if !r.paused {
             init(pool, actor, &loaded, &granted, public_only).await?;
         }
-        apply(pool, actor, &loaded, super::signing::by_maintainers(&sig)).await?;
+        apply(pool, actor, &loaded, super::signing::by_maintainers(&sig), hosted, r.qualified_ids).await?;
     }
     sqlx::query("UPDATE plugin_install SET enabled=?, updated_at=? WHERE household_id=? AND plugin_id=?")
         .bind(enabled)
@@ -947,16 +1029,40 @@ pub async fn uninstall_preview(pool: &Pool, actor: &Actor, id: &str) -> CoreResu
     actor.require_guardian()?;
     let v = view(pool, actor, id).await?;
     let h = &actor.household_id;
+    // This household's rows only (`?1`); a compliance pack's shared jurisdiction only when
+    // uninstalling would remove it ([`JURISDICTION_MINE`]).
     let count = |sql: &'static str| async move {
-        sqlx::query_scalar::<_, i64>(sql).bind(id).fetch_one(pool).await.map_err(CoreError::from)
+        sqlx::query_scalar::<_, i64>(sql).bind(h).bind(id).fetch_one(pool).await.map_err(CoreError::from)
     };
     let mut removes = BTreeMap::new();
-    removes.insert("templates".into(), count("SELECT COUNT(*) FROM assignment_template WHERE source_pack_id=?").await?);
-    removes.insert("resources".into(), count("SELECT COUNT(*) FROM resource WHERE source_pack_id=?").await?);
-    removes.insert("studies".into(), count("SELECT COUNT(*) FROM study WHERE source_pack_id=?").await?);
-    removes.insert("calendarDates".into(), count("SELECT COUNT(*) FROM schedule_block WHERE source_pack_id=?").await?);
-    removes.insert("compliance".into(), count("SELECT COUNT(*) FROM jurisdiction WHERE source_pack_id=?").await?);
-    removes.insert("definitions".into(), count("SELECT COUNT(*) FROM plugin_definition WHERE plugin_id=?").await?);
+    removes.insert(
+        "templates".into(),
+        count("SELECT COUNT(*) FROM assignment_template WHERE household_id=?1 AND source_pack_id=?2").await?,
+    );
+    removes.insert(
+        "resources".into(),
+        count("SELECT COUNT(*) FROM resource WHERE household_id=?1 AND source_pack_id=?2").await?,
+    );
+    removes.insert(
+        "studies".into(),
+        count("SELECT COUNT(*) FROM study WHERE household_id=?1 AND source_pack_id=?2").await?,
+    );
+    removes.insert(
+        "calendarDates".into(),
+        count("SELECT COUNT(*) FROM schedule_block WHERE household_id=?1 AND source_pack_id=?2").await?,
+    );
+    let compliance: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!(
+        "SELECT COUNT(*) FROM jurisdiction j WHERE j.source_pack_id=?2 AND {JURISDICTION_MINE}"
+    )))
+    .bind(h)
+    .bind(id)
+    .fetch_one(pool)
+    .await?;
+    removes.insert("compliance".into(), compliance);
+    removes.insert(
+        "definitions".into(),
+        count("SELECT COUNT(*) FROM plugin_definition WHERE household_id=?1 AND plugin_id=?2").await?,
+    );
     let stored: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM plugin_kv WHERE household_id=? AND plugin_id=?")
         .bind(h)
         .bind(id)

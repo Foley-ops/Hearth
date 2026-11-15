@@ -168,10 +168,10 @@ impl ResourceFinder {
         if req.grade.as_deref().is_some_and(|g| g.trim().chars().count() > 20) {
             return Err(CoreError::invalid("grade", "A grade is at most 20 characters"));
         }
-        // The library is shared reference data, not household data.
-        // With the link check off, stored results are stale and read as unchecked, as on the
-        // Library page.
-        let mut all = library::resources(ctx.pool()).await?;
+        // The library's shared catalog and the household's own content packs (ADR-177), never
+        // another household's. With the link check off, stored results are stale and read as
+        // unchecked, as on the Library page.
+        let mut all = library::resources(ctx.pool(), &ctx.actor()?.household_id).await?;
         if !ctx.app.config.library.link_check {
             all.iter_mut().for_each(Resource::forget_link_check);
         }
@@ -356,7 +356,7 @@ mod tests {
         );
 
         // The ids are the first two candidates, real library rows.
-        let all = library::resources(&a.k.app.pool).await.unwrap();
+        let all = library::resources(&a.k.app.pool, &a.k.guardian.household_id).await.unwrap();
         let req: Req = serde_json::from_value(input()).unwrap();
         let found = candidates(&all, &req);
         assert_eq!(
@@ -518,7 +518,11 @@ mod tests {
         assert_eq!(a.count("ai_draft").await, 0);
         // "adaptive" under any budget does reach the model.
         assert_eq!(
-            candidates(&library::resources(&a.k.app.pool).await.unwrap(), &req("adaptive", None, Budget::Any)).len(),
+            candidates(
+                &library::resources(&a.k.app.pool, &a.k.guardian.household_id).await.unwrap(),
+                &req("adaptive", None, Budget::Any)
+            )
+            .len(),
             1
         );
     }

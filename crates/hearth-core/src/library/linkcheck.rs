@@ -92,7 +92,8 @@ pub async fn check_one(http: &Http, url: &str) -> &'static str {
 macro_rules! shown {
     () => {
         " FROM resource r JOIN pack p ON p.id = r.pack_id WHERE p.enabled = 1
-         AND (r.source_pack_id IS NULL OR r.source_pack_id IN (SELECT plugin_id FROM active_plugin))"
+         AND (r.source_pack_id IS NULL OR EXISTS (SELECT 1 FROM active_install i WHERE i.plugin_id = r.source_pack_id
+              AND (r.household_id IS NULL OR i.household_id = r.household_id)))"
     };
 }
 

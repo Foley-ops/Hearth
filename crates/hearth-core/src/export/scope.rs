@@ -2,27 +2,33 @@
 //! these rules; a test fails if a table exists without one, so a new table can never leak.
 
 /// Catalog tables shared by every household on this Hearth (no household data in them).
-pub const SHARED: [&str; 10] = [
-    "assignment_template",
-    "jurisdiction",
-    "pack",
-    "plugin_definition",
-    "program_window",
-    "program_window_history",
-    "program_window_source",
-    "requirement",
-    "resource",
-    "study",
-];
+pub const SHARED: [&str; 5] =
+    ["jurisdiction", "program_window", "program_window_history", "program_window_source", "requirement"];
+
+/// Catalog tables with shared built-in rows (`household_id` NULL) and rows a household's content
+/// packs added (ADR-177). A household's export has both; deleting a household removes its own only.
+pub const CATALOG: [&str; 5] = ["assignment_template", "pack", "plugin_definition", "resource", "study"];
+
+/// [`rule`] for deleting a household: its own rows of a catalog table, never the shared ones.
+pub fn delete_rule(table: &str, has_household_id: bool) -> Result<Option<String>, String> {
+    if CATALOG.contains(&table) {
+        return Ok(Some("household_id=?1".into()));
+    }
+    rule(table, has_household_id)
+}
 
 const STUDENTS: &str = "(SELECT id FROM student WHERE household_id=?1)";
 const COURSES: &str = "(SELECT id FROM course WHERE household_id=?1)";
 
-/// The `WHERE` clause (with `?1` = household id) selecting a household's rows of `table`, or
-/// `None` for a shared catalog table. `has_household_id` says whether the table has the column.
+/// The `WHERE` clause (with `?1` = household id) selecting the rows of `table` a household's
+/// export holds, or `None` for a shared catalog table. `has_household_id` says whether the table
+/// has the column.
 pub fn rule(table: &str, has_household_id: bool) -> Result<Option<String>, String> {
     if SHARED.contains(&table) {
         return Ok(None);
+    }
+    if CATALOG.contains(&table) {
+        return Ok(Some("(household_id IS NULL OR household_id=?1)".into()));
     }
     if table == "audit_log" {
         // Rows from before audit_log had household_id are matched by their user.

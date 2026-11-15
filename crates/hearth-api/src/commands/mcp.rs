@@ -679,10 +679,11 @@ async fn search_library(ctx: Ctx, v: Value) -> CoreResult<Value> {
     let max = r.max_results.unwrap_or(20).clamp(1, 50);
     let lower = |s: &Option<String>| s.as_deref().map(str::trim).filter(|s| !s.is_empty()).map(str::to_lowercase);
     let (query, subject, grade) = (lower(&r.query), lower(&r.subject), lower(&r.grade));
-    // Shared catalogs only: nothing here is household data.
+    // The shared catalogs and the household's own content packs (ADR-177), never another's.
+    let household = ctx.actor()?.household_id.clone();
     let mut resources = Vec::new();
     if kind != "studies" {
-        for x in hearth_core::library::resources(ctx.pool()).await? {
+        for x in hearth_core::library::resources(ctx.pool(), &household).await? {
             let (subjects, approaches, formats) =
                 (json_list(&x.subjects_json), json_list(&x.approaches_json), json_list(&x.formats_json));
             let text = [x.name.as_str(), x.description.as_str()]
@@ -715,7 +716,7 @@ async fn search_library(ctx: Ctx, v: Value) -> CoreResult<Value> {
     let mut studies = Vec::new();
     // Research entries have no grade level, so a grade filter leaves them out.
     if kind != "resources" && grade.is_none() {
-        let (_, list) = hearth_core::library::research::studies(ctx.pool()).await?;
+        let (_, list) = hearth_core::library::research::studies(ctx.pool(), &household).await?;
         for s in list {
             let categories = json_list(&s.categories_json);
             let text = [s.title.as_str(), s.summary.as_str()].into_iter().chain(categories.iter().map(String::as_str));

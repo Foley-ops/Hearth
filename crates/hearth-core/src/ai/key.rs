@@ -1,5 +1,6 @@
 //! An API key in memory. It never prints, serializes or clones itself, its memory is cleared when
-//! it is dropped, and only code in `crate::ai` (the adapters and the secret stores) reads it.
+//! it is dropped, and only code in `crate::ai` (the adapters and the secret stores) and the calendar
+//! accounts (`crate::calendar`, ADR-177) read it.
 
 use zeroize::Zeroizing;
 
@@ -19,7 +20,9 @@ impl ApiKey {
         Ok(ApiKey(Zeroizing::new(s.to_string())))
     }
 
-    pub(in crate::ai) fn expose(&self) -> &str {
+    /// Only the AI adapters and secret stores (`crate::ai`) and the calendar accounts, which keep
+    /// their tokens in the same store (`crate::calendar`, ADR-177), read it.
+    pub(crate) fn expose(&self) -> &str {
         &self.0
     }
 }

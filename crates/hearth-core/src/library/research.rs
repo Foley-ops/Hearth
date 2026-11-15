@@ -79,32 +79,42 @@ pub fn parse(json: &str) -> CoreResult<ResearchPack> {
     Ok(p)
 }
 
-pub async fn load(pool: &Pool, p: &ResearchPack) -> CoreResult<()> {
+/// Load a research pack: a built-in one (`owner` None, shared by every household) or a plugin's,
+/// into the installing household's catalog (ADR-177). Another household's rows are never replaced.
+pub async fn load(pool: &Pool, p: &ResearchPack, owner: Option<&crate::plugins::Owner<'_>>) -> CoreResult<()> {
+    // A plugin's studies come as '<plugin id>#research' and get namespaced ids (Plugin API v1 §4).
+    let pack_id = owner.map(|o| o.sub_pack("research")).unwrap_or_else(|| p.id.clone());
+    let household = owner.map(|o| o.household);
     let mut tx = pool.begin().await?;
-    sqlx::query(
-        "INSERT INTO pack (id, kind, version, title, manifest_json, enabled, installed_at) VALUES (?1,'research',?2,?3,?4,1,?5)
-         ON CONFLICT(id) DO UPDATE SET version=?2, title=?3, manifest_json=?4",
+    let n = sqlx::query(
+        "INSERT INTO pack (id, kind, version, title, manifest_json, enabled, installed_at, household_id)
+         VALUES (?1,'research',?2,?3,?4,1,?5,?6)
+         ON CONFLICT(id) DO UPDATE SET version=?2, title=?3, manifest_json=?4, household_id=?6
+         WHERE pack.household_id IS ?6 OR (pack.household_id IS NULL AND instr(pack.id, '#') > 0)",
     )
-    .bind(&p.id)
+    .bind(&pack_id)
     .bind(&p.version)
     .bind(&p.title)
     .bind(serde_json::json!({ "format": p.format, "categories": p.categories }).to_string())
     .bind(crate::time::now_iso())
+    .bind(household)
     .execute(&mut *tx)
-    .await?;
-    sqlx::query("DELETE FROM study WHERE pack_id=?").bind(&p.id).execute(&mut *tx).await?;
-    // A plugin's studies come as '<plugin id>#research' and get namespaced ids (Plugin API v1 §4).
-    let source = p.id.split_once('#').map(|(plugin, _)| plugin.to_string());
+    .await?
+    .rows_affected();
+    if n == 0 {
+        return Err(CoreError::Conflict(format!("{pack_id} is already in use")));
+    }
+    sqlx::query("DELETE FROM study WHERE pack_id=?").bind(&pack_id).execute(&mut *tx).await?;
     for s in &p.studies {
         sqlx::query(
-            "INSERT INTO study (id, pack_id, title, authors, venue, year, evidence_label, design, categories_json, summary, url, doi, source_pack_id)
-             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            "INSERT INTO study (id, pack_id, title, authors, venue, year, evidence_label, design, categories_json, summary, url, doi, source_pack_id, household_id)
+             VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         )
-        .bind(match &source {
-            Some(plugin) => crate::plugins::namespaced(plugin, "study", &s.id),
+        .bind(match owner {
+            Some(o) => o.id("study", &s.id),
             None => format!("{}:{}", p.id, s.id),
         })
-        .bind(&p.id)
+        .bind(&pack_id)
         .bind(&s.title)
         .bind(&s.authors)
         .bind(&s.venue)
@@ -115,7 +125,8 @@ pub async fn load(pool: &Pool, p: &ResearchPack) -> CoreResult<()> {
         .bind(&s.summary)
         .bind(&s.url)
         .bind(&s.doi)
-        .bind(&source)
+        .bind(owner.map(|o| o.plugin))
+        .bind(household)
         .execute(&mut *tx)
         .await?;
     }
@@ -124,14 +135,20 @@ pub async fn load(pool: &Pool, p: &ResearchPack) -> CoreResult<()> {
 }
 
 pub async fn ensure_builtin(pool: &Pool) -> CoreResult<()> {
-    load(pool, &parse(BUILTIN)?).await
+    load(pool, &parse(BUILTIN)?, None).await
 }
 
-/// The category list from enabled research packs (in pack order) and their studies.
-pub async fn studies(pool: &Pool) -> CoreResult<(Vec<String>, Vec<Study>)> {
+/// The category list from the research packs a household sees (in pack order) and their studies
+/// (ADR-177): the shared built-in pack and its own plugins' packs while it has them enabled.
+pub async fn studies(pool: &Pool, household_id: &str) -> CoreResult<(Vec<String>, Vec<Study>)> {
     let manifests: Vec<String> = sqlx::query_scalar(
-        "SELECT manifest_json FROM pack WHERE kind='research' AND enabled=1 ORDER BY installed_at, id",
+        "SELECT manifest_json FROM pack WHERE kind='research' AND enabled=1
+         AND (household_id IS NULL OR household_id = ?1)
+         AND (instr(id, '#') = 0 OR substr(id, 1, instr(id, '#') - 1) IN
+              (SELECT plugin_id FROM active_install WHERE household_id = ?1))
+         ORDER BY installed_at, id",
     )
+    .bind(household_id)
     .fetch_all(pool)
     .await?;
     let mut cats: Vec<String> = Vec::new();
@@ -146,8 +163,11 @@ pub async fn studies(pool: &Pool) -> CoreResult<(Vec<String>, Vec<Study>)> {
     let list =
         sqlx::query_as(
             "SELECT s.* FROM study s JOIN pack p ON p.id = s.pack_id WHERE p.enabled = 1
-             AND (s.source_pack_id IS NULL OR s.source_pack_id IN (SELECT plugin_id FROM active_plugin)) ORDER BY s.rowid",
+             AND (s.household_id IS NULL OR s.household_id = ?1)
+             AND (s.source_pack_id IS NULL OR s.source_pack_id IN (SELECT plugin_id FROM active_install WHERE household_id = ?1))
+             ORDER BY s.rowid",
         )
+            .bind(household_id)
             .fetch_all(pool)
             .await?;
     Ok((cats, list))
@@ -200,7 +220,7 @@ mod tests {
     #[tokio::test]
     async fn exactly_the_four_verified_studies() {
         let pool = open_in_memory().await.unwrap();
-        let (cats, list) = studies(&pool).await.unwrap();
+        let (cats, list) = studies(&pool, "h").await.unwrap();
         assert_eq!(cats.len(), 9);
         assert_eq!(cats[0], "Overviews & reviews");
         let titles: Vec<_> = list.iter().map(|s| s.title.as_str()).collect();

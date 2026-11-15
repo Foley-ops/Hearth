@@ -221,7 +221,7 @@ pub async fn list(pool: &Pool, household_id: &str) -> CoreResult<Vec<Block>> {
     let ids: Vec<String> =
         // Pack overlay dates show only while their pack is enabled (Plugin API v1 §4).
         // Deleted blocks kept for their history are left out (ADR-170).
-        sqlx::query_scalar("SELECT id FROM schedule_block WHERE household_id=? AND deleted_at IS NULL AND (source_pack_id IS NULL OR source_pack_id IN (SELECT plugin_id FROM active_plugin)) ORDER BY start_at, id")
+        sqlx::query_scalar("SELECT id FROM schedule_block WHERE household_id=? AND deleted_at IS NULL AND (source_pack_id IS NULL OR source_pack_id IN (SELECT plugin_id FROM active_install i WHERE i.household_id = schedule_block.household_id)) ORDER BY start_at, id")
             .bind(household_id)
             .fetch_all(pool)
             .await?;

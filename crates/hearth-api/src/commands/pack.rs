@@ -27,6 +27,7 @@ async fn install(ctx: Ctx, v: Value) -> CoreResult<Value> {
     let mut r: InstallReq = parse(v)?;
     r.options.trusted = ctx.app.config.plugins.trusted_keys.clone();
     r.options.public_only = ctx.app.plugin_run_options().public_only;
+    r.options.hosted = ctx.app.config.server.hosted;
     let bytes = base64::engine::general_purpose::STANDARD
         .decode(r.data_base64.trim())
         .map_err(|_| CoreError::invalid("file", "The file could not be read"))?;
@@ -39,14 +40,19 @@ struct PreviewReq {
     data_base64: String,
 }
 
-/// The install screen: what a package is and asks for, before anything is installed.
+/// The install screen: what a package is and asks for, before anything is installed. On a
+/// hosted Hearth a package a household may not install says so here (ADR-177).
 async fn preview(ctx: Ctx, v: Value) -> CoreResult<Value> {
     let actor = ctx.actor()?.clone();
     let r: PreviewReq = parse(v)?;
     let bytes = base64::engine::general_purpose::STANDARD
         .decode(r.data_base64.trim())
         .map_err(|_| CoreError::invalid("file", "The file could not be read"))?;
-    ok(plugins::preview(ctx.pool(), &actor, &bytes, &ctx.app.config.plugins.trusted_keys).await?)
+    let p = plugins::preview(ctx.pool(), &actor, &bytes, &ctx.app.config.plugins.trusted_keys).await?;
+    if ctx.app.config.server.hosted {
+        plugins::hosted_refusal(&plugins::install::load(&bytes)?)?;
+    }
+    ok(p)
 }
 
 #[derive(Deserialize)]
@@ -59,7 +65,8 @@ async fn set_enabled(ctx: Ctx, v: Value) -> CoreResult<Value> {
     let actor = ctx.actor()?.clone();
     let r: EnabledReq = parse(v)?;
     let guard = ctx.app.plugin_run_options().public_only;
-    ok(plugins::set_enabled(ctx.pool(), &ctx.blobs()?, &actor, &r.id, r.enabled, guard.as_ref()).await?)
+    let hosted = ctx.app.config.server.hosted;
+    ok(plugins::set_enabled(ctx.pool(), &ctx.blobs()?, &actor, &r.id, r.enabled, guard.as_ref(), hosted).await?)
 }
 
 #[derive(Deserialize)]
@@ -116,7 +123,9 @@ async fn approve_update(ctx: Ctx, v: Value) -> CoreResult<Value> {
     let r: ApproveReq = parse(v)?;
     let trusted = &ctx.app.config.plugins.trusted_keys;
     let guard = ctx.app.plugin_run_options().public_only;
-    ok(plugins::approve_update(ctx.pool(), &ctx.blobs()?, &actor, &r.id, &r.approved, trusted, guard.as_ref()).await?)
+    let hosted = ctx.app.config.server.hosted;
+    ok(plugins::approve_update(ctx.pool(), &ctx.blobs()?, &actor, &r.id, &r.approved, trusted, guard.as_ref(), hosted)
+        .await?)
 }
 
 pub fn register(r: &mut Registry) {

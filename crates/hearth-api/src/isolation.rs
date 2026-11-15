@@ -2,10 +2,15 @@
 //! command is run by household B's guardian and by B's student, with payloads naming household
 //! A's records (the authorization matrix payloads, filled with A's ids). Each call must either
 //! fail or return nothing of A's, and must not change or delete any of A's rows.
+//!
+//! Household A also has its own content pack and a connected CalDAV calendar with a link and a
+//! synced event ([`seed_a`], ADR-177), so the pack and calendar commands are tried against real
+//! rows of A's, not just refused.
 
 use std::collections::BTreeSet;
 
-use serde_json::Value;
+use base64::Engine;
+use serde_json::{Value, json};
 
 use crate::matrix::{ROWS, fill};
 use crate::testkit::Kit;
@@ -49,6 +54,127 @@ pub async fn other_household(k: &Kit) -> Other {
         ..guardian.clone()
     };
     Other { guardian, student, household_id: h.id }
+}
+
+/// Household A's content pack, calendar link and synced event.
+pub const A_PACK: &str = "org.example.a-only";
+pub const A_CAL_LINK: &str = "a-only-calendar-link";
+pub const A_CAL_EVENT: &str = "a-only-calendar-event";
+/// A's CalDAV app password, kept in the secret store.
+pub const A_CAL_PASSWORD: &str = "a-only-app-password";
+/// Every name in A's pack and calendar starts with this.
+pub const A_NAME: &str = "A-only";
+
+/// A content pack with one of everything a hosted household may install: a course, a template,
+/// a resource, a study, a block category, calendar overlay dates and a report layout.
+pub fn a_pack() -> Vec<u8> {
+    pack_named(A_NAME)
+}
+
+/// [`a_pack`] (the same plugin id and keys) with names that start `name` instead: another
+/// household's copy of the same plugin.
+pub fn pack_named(name: &str) -> Vec<u8> {
+    let manifest = json!({ "api": "1", "id": A_PACK, "name": "A-only pack", "version": "1.0.0", "kind": "content",
+        "authors": [{ "name": "Example" }], "license": "CC0-1.0", "description": "A-only test pack.",
+        "provides": { "courses": "content/courses.json", "templates": "content/templates/",
+            "resources": "content/resources.json", "studies": "content/studies.json",
+            "calendar_overlay": "content/overlay.ics", "block_categories": "content/categories.json",
+            "report_layouts": "content/reports/" } });
+    let files = [
+        ("manifest.json", manifest.to_string()),
+        (
+            "content/courses.json",
+            json!({ "courses": [{ "key": "a-only-course", "title": "A-only nature course", "grading_scheme": "complete",
+                "units": [{ "title": "A-only unit", "lessons": [{ "title": "A-only leaf walk" }] }] }] })
+            .to_string(),
+        ),
+        (
+            "content/templates/a-only.json",
+            json!({ "key": "a-only-journal", "name": "A-only journal", "applies_to": ["section"],
+                "steps": [{ "id": "go", "label": "A-only step" }], "answer_modes": ["typed"] })
+            .to_string(),
+        ),
+        (
+            "content/resources.json",
+            json!({ "resources": [{ "key": "a-only-guide", "name": "A-only field guide",
+                "url": "https://example.org/a-only", "description": "A-only description.", "cost": "Free" }] })
+            .to_string(),
+        ),
+        (
+            "content/studies.json",
+            json!({ "studies": [{ "key": "a-only-study", "title": "A-only study", "authors": "Smith", "year": 2020,
+                "evidence_label": "peer_reviewed_journal", "categories": ["A-only research"], "summary": "A-only summary." }] })
+            .to_string(),
+        ),
+        (
+            "content/overlay.ics",
+            "BEGIN:VCALENDAR\r\nBEGIN:VEVENT\r\nUID:a-only-day\r\nSUMMARY:A-only field day\r\nDTSTART:20261111T150000Z\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n".into(),
+        ),
+        (
+            "content/categories.json",
+            json!({ "categories": [{ "key": "a-only-category", "label": "A-only category", "kind": "academic",
+                "color_bg": "#eef2ff", "color_fg": "#3730a3", "compliance_subjects": [] }] })
+            .to_string(),
+        ),
+        (
+            "content/reports/a-only.json",
+            json!({ "ui": "1", "title": "A-only report", "blocks": [{ "type": "stat", "label": "A-only", "value": "1" }] })
+                .to_string(),
+        ),
+    ];
+    let texts: Vec<(&str, String)> = files.iter().map(|(n, t)| (*n, t.replace(A_NAME, name))).collect();
+    let refs: Vec<(&str, &[u8])> = texts.iter().map(|(n, t)| (*n, t.as_bytes())).collect();
+    hearth_core::plugins::package::build(&refs)
+}
+
+/// Install [`a_pack`] for `actor`'s household through the command, as a guardian would.
+pub async fn install_a_pack(k: &Kit, actor: &hearth_core::auth::Actor) {
+    install_pack(k, actor, &a_pack()).await;
+}
+
+/// Install a package for `actor`'s household through the command.
+pub async fn install_pack(k: &Kit, actor: &hearth_core::auth::Actor, bytes: &[u8]) {
+    let data = base64::engine::general_purpose::STANDARD.encode(bytes);
+    k.as_actor(actor, "pack.install", json!({ "dataBase64": data, "allowUnsigned": true })).await.unwrap();
+}
+
+/// Household A's own pack, and a connected CalDAV account (its password in the secret store)
+/// with a link and one synced event.
+pub async fn seed_a(k: &Kit) {
+    install_a_pack(k, &k.guardian).await;
+    let h = &k.guardian.household_id;
+    hearth_core::calendar::accounts::save(
+        &k.app.pool,
+        k.app.secrets.as_ref(),
+        h,
+        "caldav",
+        &hearth_core::calendar::accounts::Account {
+            caldav_url: Some("https://dav.example/a-only/".into()),
+            caldav_user: Some("a-only-user".into()),
+            caldav_password: Some(A_CAL_PASSWORD.into()),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    let cfg =
+        json!({ "calendarId": "https://dav.example/a-only/family/", "calendarName": "A-only family", "push": false });
+    sqlx::query("INSERT INTO calendar_link (id, household_id, provider, config_json) VALUES (?,?,'caldav',?)")
+        .bind(A_CAL_LINK)
+        .bind(h)
+        .bind(cfg.to_string())
+        .execute(&k.app.pool)
+        .await
+        .unwrap();
+    sqlx::query(
+        "INSERT INTO external_event (id, calendar_link_id, external_id, etag, title, start_at, end_at)
+         VALUES (?,?,'/a-only/family/dentist.ics','e1','A-only dentist','2026-11-12T19:30:00Z','2026-11-12T20:30:00Z')",
+    )
+    .bind(A_CAL_EVENT)
+    .bind(A_CAL_LINK)
+    .execute(&k.app.pool)
+    .await
+    .unwrap();
 }
 
 /// Every row of every table, as JSON strings (volatile bookkeeping tables left out).
@@ -100,10 +226,15 @@ fn a_markers(k: &Kit) -> Vec<String> {
         k.eli_item1.clone(),
         k.eli_tutor.clone(),
         k.june_tutor.clone(),
+        A_CAL_LINK.into(),
+        A_CAL_EVENT.into(),
     ];
-    v.extend(["\"Eli\"", "\"June\"", "Demo Homeschool"].map(String::from));
+    v.extend(NAMES.map(String::from));
     v
 }
+
+/// The markers that are names (the rest are ids that mark A's rows).
+const NAMES: [&str; 5] = ["\"Eli\"", "\"June\"", "Demo Homeschool", A_NAME, A_CAL_PASSWORD];
 
 /// Runs the whole suite; returns readable violations.
 pub async fn run() -> Vec<String> {
@@ -115,11 +246,15 @@ pub async fn run() -> Vec<String> {
         }
         for who in ["B guardian", "B student"] {
             let k = Kit::with_config(|c| c.server.hosted = true).await;
+            seed_a(&k).await;
             let b = other_household(&k).await;
+            // B has its own copy of A's plugin, so the household (not only the switches) has to
+            // keep A's rows out of B's reads and writes.
+            install_pack(&k, &b.guardian, &pack_named("B-own")).await;
             let actor = if who == "B guardian" { b.guardian.clone() } else { b.student.clone() };
             let markers = a_markers(&k);
-            // The ids (every marker but the three names at the end) mark A's rows.
-            let ids = markers.len() - 3;
+            // The ids (every marker but the names at the end) mark A's rows.
+            let ids = markers.len() - NAMES.len();
             let before = dump(&k.app.pool).await;
             let out = k.as_actor(&actor, cmd, fill(&k, payload)).await;
             if let Ok(v) = &out {
@@ -145,6 +280,11 @@ pub async fn run() -> Vec<String> {
                     bad.push(format!("{cmd} as {who} changed or deleted A's row {}", &gone[..gone.len().min(120)]));
                     break;
                 }
+            }
+            // A's calendar password lives outside the database.
+            let secret = k.app.secrets.get(&k.guardian.household_id, "calendar:caldav:password#0").await;
+            if !matches!(secret, Ok(Some(_))) {
+                bad.push(format!("{cmd} as {who} removed A's calendar password"));
             }
         }
     }
@@ -202,10 +342,21 @@ mod tests {
         k.as_anon("auth.loginStudentPin", json!({ "studentId": k.eli, "pin": "1111", "household": code }))
             .await
             .unwrap();
-        // Whole-database and shared-catalog features belong to the operator.
-        for cmd in ["backup.now", "import.preview", "pack.install", "calendar.connect", "calendar.sync"] {
+        // Features that act on every household on the server belong to the operator, and say why.
+        for cmd in ["backup.now", "backup.list", "import.preview", "import.apply", "plugin.setKillSwitch"] {
             let r = k.as_actor(&k.guardian, cmd, json!({})).await;
-            assert!(matches!(r, Err(hearth_core::CoreError::Forbidden(_))), "{cmd}: {r:?}");
+            assert!(
+                matches!(&r, Err(hearth_core::CoreError::Forbidden(m)) if m.contains("server operator") && m.contains("every household")),
+                "{cmd}: {r:?}"
+            );
+        }
+        // Content packs, plugin settings and calendar accounts are the household's own (ADR-177):
+        // these reach their handlers (and fail there on an empty payload).
+        for cmd in
+            ["pack.install", "pack.preview", "pack.uninstall", "plugin.setConfig", "calendar.connect", "calendar.sync"]
+        {
+            let r = k.as_actor(&k.guardian, cmd, json!({})).await;
+            assert!(!matches!(&r, Err(hearth_core::CoreError::Forbidden(_))), "{cmd}: {r:?}");
         }
         // Blobs live in the household's own folder.
         assert!(k.app.blobs_for(&k.guardian.household_id).get("0".repeat(64).as_str()).is_err());

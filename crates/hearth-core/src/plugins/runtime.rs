@@ -288,7 +288,7 @@ pub(crate) mod tests {
         assert!(action(&pool, &b, &w.actor, json!({})).await.unwrap_err().to_string().contains("turned off"));
         crate::settings::set(&pool, crate::plugins::KILL_SWITCH, &false).await.unwrap();
         action(&pool, &b, &w.actor, json!({})).await.unwrap();
-        crate::plugins::set_enabled(&pool, &b, &w.actor, PROBE, false, None).await.unwrap();
+        crate::plugins::set_enabled(&pool, &b, &w.actor, PROBE, false, None, false).await.unwrap();
         assert!(action(&pool, &b, &w.actor, json!({})).await.is_err());
         let student = Actor { role: crate::auth::Role::Student, student_id: Some(w.eli.clone()), ..w.actor.clone() };
         assert!(action(&pool, &b, &student, json!({})).await.is_err(), "students never run plugins");
@@ -560,9 +560,9 @@ pub(crate) mod tests {
                 .unwrap()
         };
         assert_eq!(inits().await, 1, "hearth_init ran (it logs once)");
-        crate::plugins::set_enabled(&pool, &b, &w.actor, PROBE, false, None).await.unwrap();
+        crate::plugins::set_enabled(&pool, &b, &w.actor, PROBE, false, None, false).await.unwrap();
         assert_eq!(inits().await, 1, "disabling runs nothing");
-        crate::plugins::set_enabled(&pool, &b, &w.actor, PROBE, true, None).await.unwrap();
+        crate::plugins::set_enabled(&pool, &b, &w.actor, PROBE, true, None, false).await.unwrap();
         assert_eq!(inits().await, 2, "enabling runs hearth_init again");
 
         // A plugin whose hearth_init fails is refused, and nothing is installed.
@@ -680,8 +680,8 @@ pub(crate) mod tests {
         };
         assert_eq!(inits().await, 1);
         crate::plugins::control::pause(&pool, &w.actor, PROBE).await.unwrap();
-        crate::plugins::set_enabled(&pool, &b, &w.actor, PROBE, false, None).await.unwrap();
-        crate::plugins::set_enabled(&pool, &b, &w.actor, PROBE, true, None).await.unwrap();
+        crate::plugins::set_enabled(&pool, &b, &w.actor, PROBE, false, None, false).await.unwrap();
+        crate::plugins::set_enabled(&pool, &b, &w.actor, PROBE, true, None, false).await.unwrap();
         let opts = InstallOptions { approved: vec!["ui:report".into()], allow_unsigned: true, ..Default::default() };
         install(&pool, &b, &w.actor, &probe_package("1.0.1", &[], &[], json!({})), &opts).await.unwrap();
         assert_eq!(inits().await, 1, "no init while paused (enable or update)");

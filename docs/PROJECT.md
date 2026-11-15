@@ -226,6 +226,8 @@ Phase 1 publishes a read-only ICS feed per student and per household, which ever
 
 Sync policy: Hearth is the source of truth for blocks it created; external calendars are the source of truth for events they created. Imported external events appear as read-only ghost blocks unless the guardian "adopts" one, which turns it into a Hearth block. Each synced block stores the external id and an etag so updates are incremental and deletions propagate cleanly. RRULEs are passed through verbatim.
 
+Accounts are per household (ADR-177): `calendar_account` records which providers a household connected, and the tokens and CalDAV app password are kept in the secret store (OS keychain or encrypted secrets file), in pieces that fit any store, never in the database. An account saved before 0046 (a plain-text setting) moves there when Hearth starts. On a hosted Hearth, CalDAV requests reach https addresses on the public internet only, with a time limit, a size limit on each answer and at most 2,000 events fetched in one sync, and Google and Microsoft sign-in is not offered yet.
+
 ### 8.4 Lessons and curriculum
 
 Courses contain units, units contain lessons, lessons may produce assignments. Lessons move through `planned → in_progress → done`, with `skipped` as a terminal alternative. The Lessons view is a board per student (columns To do, In progress, Done) plus a course-progress view showing percent complete against the term.
@@ -377,6 +379,8 @@ Two tiers, so most extensions carry no code risk.
 **Content packs** are zip archives with a manifest. They can add subjects, courses and lesson plans, resource lists, research collections, assessment packs, compliance packs, block categories, calendar overlays (holidays, liturgical calendars) and report templates. They are data only and cannot execute anything.
 
 **Code plugins** are WASM modules run in a sandbox (Extism host) with declared capabilities: read specific entity types, write specific entity types, add a sidebar view, add a report, network access to listed domains. The guardian approves capabilities at install, like a phone app.
+
+A pack installs into the household's own catalog (ADR-177): its templates, resources, studies and definitions carry the household, and every household sees Hearth's built-ins plus its own packs. On a hosted Hearth a household installs content packs only; code plugins and compliance packs are left to the server operator.
 
 Example: a religious-education plugin could ship as a content pack containing a catechism course with lessons and memory work, a scripture reading plan, a feast-day calendar overlay and a resource list, all scheduled and tracked like any other course. A parent teaching a different tradition installs a different pack.
 
@@ -765,7 +769,7 @@ CREATE TABLE pack (id TEXT PRIMARY KEY, kind TEXT NOT NULL, version TEXT NOT NUL
   manifest_json TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 1, installed_at TEXT NOT NULL);
 ```
 
-Later migrations add assessment tables (v0.3: `assessment`, `assessment_item`, `assessment_attempt`, `assessment_response`, `external_result`) and community tables (v0.4, in the community service's own database).
+Later migrations add assessment tables (v0.3: `assessment`, `assessment_item`, `assessment_attempt`, `assessment_response`, `external_result`) and community tables (v0.4, in the community service's own database). Migration 0046 (ADR-177) adds `household_id` to `assignment_template`, `resource`, `study`, `pack` and `plugin_definition` (NULL for Hearth's shared built-ins), the `active_install` view, and `calendar_account (household_id, provider, caldav_url, caldav_user, expires_at, connected_at)`.
 
 ## B4. Command API
 

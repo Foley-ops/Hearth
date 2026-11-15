@@ -95,12 +95,15 @@ struct LinkRow {
     sync_token: Option<String>,
 }
 
-async fn load(pool: &Pool, link_id: &str) -> CoreResult<(LinkRow, LinkConfig)> {
-    let row: LinkRow = sqlx::query_as("SELECT household_id, config_json, sync_token FROM calendar_link WHERE id=?")
-        .bind(link_id)
-        .fetch_optional(pool)
-        .await?
-        .ok_or_else(|| CoreError::not_found("calendar link"))?;
+/// One of the household's links; another household's is "not found".
+async fn load(pool: &Pool, household_id: &str, link_id: &str) -> CoreResult<(LinkRow, LinkConfig)> {
+    let row: LinkRow =
+        sqlx::query_as("SELECT household_id, config_json, sync_token FROM calendar_link WHERE id=? AND household_id=?")
+            .bind(link_id)
+            .bind(household_id)
+            .fetch_optional(pool)
+            .await?
+            .ok_or_else(|| CoreError::not_found("calendar link"))?;
     let cfg: LinkConfig = serde_json::from_str(&row.config_json).map_err(CoreError::internal)?;
     Ok((row, cfg))
 }
@@ -134,9 +137,10 @@ fn fingerprint(e: &OutEvent) -> String {
     format!("{}|{}|{}|{}", e.title, e.start, e.end, e.rrule.clone().unwrap_or_default())
 }
 
-/// Pull the provider's changes into ghosts, then push Hearth's changed blocks.
-pub async fn sync_link(pool: &Pool, provider: &dyn Provider, link_id: &str) -> CoreResult<Report> {
-    let (row, mut cfg) = load(pool, link_id).await?;
+/// Pull the provider's changes into ghosts, then push Hearth's changed blocks. The link must be
+/// `household_id`'s, and `provider` that household's own account.
+pub async fn sync_link(pool: &Pool, provider: &dyn Provider, household_id: &str, link_id: &str) -> CoreResult<Report> {
+    let (row, mut cfg) = load(pool, household_id, link_id).await?;
     let mut report = Report::default();
 
     // Pull: providers own their events.
@@ -374,11 +378,29 @@ impl Provider for FakeProvider {
     }
 }
 
-/// Create a link for `provider` (`google`, `microsoft`, `caldav`).
-pub async fn create_link(pool: &Pool, actor: &Actor, provider: &str, cfg: &LinkConfig) -> CoreResult<String> {
+/// Create a link for `provider` (`google`, `microsoft`, `caldav`). On a hosted Hearth (`hosted`)
+/// a CalDAV calendar id is an address the server will request, so it must be https on the public
+/// internet (ADR-160); the guarded client checks every request again.
+pub async fn create_link(
+    pool: &Pool,
+    actor: &Actor,
+    provider: &str,
+    cfg: &LinkConfig,
+    hosted: bool,
+) -> CoreResult<String> {
     actor.require_guardian()?;
     if !["google", "microsoft", "caldav"].contains(&provider) {
         return Err(CoreError::invalid("provider", "Unknown calendar provider"));
+    }
+    if hosted && provider == "caldav" {
+        let public =
+            reqwest::Url::parse(&cfg.calendar_id).is_ok_and(|u| u.scheme() == "https" && crate::egress::public_url(&u));
+        if !public {
+            return Err(CoreError::invalid(
+                "calendarId",
+                format!("Pick one of the calendars CalDAV found: {}", crate::egress::NotPublic),
+            ));
+        }
     }
     if let Some(s) = &cfg.student_id {
         crate::students::get_in(pool, actor, s).await?;
@@ -413,7 +435,12 @@ mod tests {
             push: true,
             ..Default::default()
         };
-        let link = create_link(&pool, &w.actor, "google", &cfg).await.unwrap();
+        let link = create_link(&pool, &w.actor, "google", &cfg, false).await.unwrap();
+        let other = Actor { household_id: "another household".into(), ..w.actor.clone() };
+        assert!(matches!(
+            sync_link(&pool, &FakeProvider::default(), &other.household_id, &link).await,
+            Err(CoreError::NotFound(_))
+        ));
         let june_block = blocks::create(
             &pool,
             &w.actor,
@@ -429,7 +456,8 @@ mod tests {
         .await
         .unwrap();
 
-        let r = sync_link(&pool, &fake, &link).await.unwrap();
+        let h = w.actor.household_id.clone();
+        let r = sync_link(&pool, &fake, &h, &link).await.unwrap();
         assert_eq!((r.added, r.pushed), (2, 1));
         assert_eq!(fake.hearth_events().len(), 1);
         // Ghosts show in June's lane as read-only external occurrences.
@@ -440,7 +468,7 @@ mod tests {
         assert!(ext.iter().all(|o| o.source == "external" && o.student_ids == vec![w.june.clone()]));
 
         // Incremental: nothing changed → nothing done; our pushed copy is not pulled back as a ghost.
-        let r = sync_link(&pool, &fake, &link).await.unwrap();
+        let r = sync_link(&pool, &fake, &h, &link).await.unwrap();
         assert_eq!(r, Report::default());
 
         // The other app moves the dentist and deletes soccer; Hearth renames phonics.
@@ -454,7 +482,7 @@ mod tests {
         )
         .await
         .unwrap();
-        let r = sync_link(&pool, &fake, &link).await.unwrap();
+        let r = sync_link(&pool, &fake, &h, &link).await.unwrap();
         assert_eq!((r.updated, r.removed, r.pushed), (1, 1, 1));
         assert_eq!(fake.hearth_events()[0].title, "Phonics & sight words");
 
@@ -472,11 +500,19 @@ mod tests {
             .await
             .unwrap();
         blocks::delete(&pool, &w.actor, &june_block.row.id).await.unwrap();
-        let r = sync_link(&pool, &fake, &link).await.unwrap();
+        let r = sync_link(&pool, &fake, &h, &link).await.unwrap();
         assert_eq!(r.unpushed, 1);
         // The adopted dentist block is Hearth's now, so it is pushed.
         assert_eq!(r.pushed, 1);
         let eli = Actor { role: crate::auth::Role::Student, student_id: Some(w.eli.clone()), ..w.actor.clone() };
-        assert!(create_link(&pool, &eli, "google", &cfg).await.is_err());
+        assert!(create_link(&pool, &eli, "google", &cfg, false).await.is_err());
+        // A hosted CalDAV link must name an https calendar on the public internet.
+        let inward = LinkConfig { calendar_id: "https://10.0.0.5/cal/".into(), ..cfg.clone() };
+        assert!(create_link(&pool, &w.actor, "caldav", &inward, true).await.is_err());
+        let plain = LinkConfig { calendar_id: "http://dav.example/cal/".into(), ..cfg.clone() };
+        assert!(create_link(&pool, &w.actor, "caldav", &plain, true).await.is_err());
+        assert!(create_link(&pool, &w.actor, "caldav", &plain, false).await.is_ok(), "a desktop decides for itself");
+        let public = LinkConfig { calendar_id: "https://dav.example/cal/".into(), ..cfg.clone() };
+        assert!(create_link(&pool, &w.actor, "caldav", &public, true).await.is_ok());
     }
 }

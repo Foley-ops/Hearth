@@ -12,6 +12,9 @@ use hearth_core::db::Pool;
 pub mod a11y;
 pub mod ai_features;
 pub mod commands;
+/// ADR-177: per-household content packs and calendar accounts on a hosted Hearth.
+#[cfg(test)]
+mod hosted_households;
 #[cfg(test)]
 pub mod isolation;
 #[cfg(test)]
@@ -44,6 +47,9 @@ pub struct App {
     pub secrets: Arc<dyn hearth_core::ai::SecretStore>,
     /// The model gateway: every AI call goes through it.
     pub ai: Arc<hearth_core::ai::gateway::Gateway>,
+    /// How a hosted Hearth looks up names for a household's outbound requests; only public
+    /// answers are connected to (ADR-160). The system's resolver; tests point names inward.
+    pub resolver: Arc<dyn hearth_core::egress::Resolve>,
 }
 
 impl App {
@@ -77,18 +83,27 @@ impl App {
             openlibrary: Arc::new(hearth_core::books::openlibrary::HttpOpenLibrary::new()),
             ai,
             secrets,
+            resolver: Arc::new(hearth_core::egress::SystemResolver),
         })
+    }
+
+    /// On a hosted Hearth, the guard for a household's outbound requests: public internet
+    /// addresses only (ADR-160). None on a desktop or self-hosted Hearth.
+    pub fn egress_guard(&self) -> Option<Arc<dyn hearth_core::egress::Resolve>> {
+        self.config.server.hosted.then(|| self.resolver.clone())
     }
 
     /// How plugins run here: with the model gateway for `hearth_ai_complete`, and on a hosted
     /// Hearth reaching public internet addresses only (ADR-160).
     pub fn plugin_run_options(&self) -> hearth_core::plugins::runtime::RunOptions {
-        let public_only = self
-            .config
-            .server
-            .hosted
-            .then(|| Arc::new(hearth_core::egress::SystemResolver) as Arc<dyn hearth_core::egress::Resolve>);
+        let public_only = self.egress_guard();
         hearth_core::plugins::runtime::RunOptions { ai: Some(self.ai.clone()), public_only, ..Default::default() }
+    }
+
+    /// What calendar accounts need: the secret store for their tokens and, on a hosted Hearth,
+    /// the guard every CalDAV request goes through (ADR-160, ADR-177).
+    pub fn calendar_env(&self) -> hearth_core::calendar::accounts::Env {
+        hearth_core::calendar::accounts::Env { secrets: self.secrets.clone(), guard: self.egress_guard() }
     }
 
     /// An app over a fresh in-memory database and a temp data dir (tests).
@@ -130,7 +145,7 @@ impl App {
     /// The link checker's client: on a hosted Hearth it reaches public internet addresses only,
     /// because a household's content plugin can supply the links (ADR-160).
     pub fn link_check_client(&self) -> hearth_core::library::linkcheck::Http {
-        self.link_check_client_with(Arc::new(hearth_core::egress::SystemResolver))
+        self.link_check_client_with(self.resolver.clone())
     }
 
     /// [`Self::link_check_client`] looking names up through `resolver` when hosted (tests use fake DNS).
@@ -184,6 +199,13 @@ impl App {
         });
         let app = self.clone();
         tokio::spawn(async move {
+            // Calendar accounts saved before ADR-177 move into the secret store before the first
+            // backup, so their tokens are not copied into it.
+            if let Err(e) =
+                hearth_core::calendar::accounts::adopt_legacy_accounts(&app.pool, app.secrets.as_ref()).await
+            {
+                tracing::warn!("calendar accounts from before could not move to the secret store: {e}");
+            }
             loop {
                 let run = async {
                     let s = hearth_core::backup::settings(&app.pool, &app.config).await?;
@@ -252,7 +274,7 @@ mod link_check_tests {
     }
 
     /// DNS that answers 127.0.0.1 for every name, so a "public" name points at this computer.
-    struct Inward;
+    pub(crate) struct Inward;
 
     #[async_trait::async_trait]
     impl hearth_core::egress::Resolve for Inward {
@@ -262,7 +284,7 @@ mod link_check_tests {
     }
 
     /// A server on 127.0.0.1 answering 200 to each connection; returns its port and a connection count.
-    fn local_server() -> (u16, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
+    pub(crate) fn local_server() -> (u16, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
         use std::io::{Read, Write};
         let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
         let port = l.local_addr().unwrap().port();

@@ -77,8 +77,8 @@ fn link(url: Option<&str>, doi: Option<&str>) -> Option<String> {
 
 impl ResearchExplainer {
     async fn build(&self, ctx: &Ctx, req: Req) -> CoreResult<Context> {
-        // The research library is shared reference data, not household data.
-        let (_, list) = research::studies(ctx.pool()).await?;
+        // The shared research library and the household's own packs (ADR-177).
+        let (_, list) = research::studies(ctx.pool(), &ctx.actor()?.household_id).await?;
         let s = list.into_iter().find(|s| s.id == req.study_id.trim()).ok_or_else(|| CoreError::not_found("study"))?;
         let categories: Vec<String> = serde_json::from_str::<Vec<String>>(&s.categories_json)
             .unwrap_or_default()

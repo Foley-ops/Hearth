@@ -710,7 +710,7 @@ async fn placeholder(
             found.map(|t| t.term.id.clone()).ok_or_else(|| missing("term"))?
         }
         "$study" => {
-            let (_, list) = hearth_core::library::research::studies(pool).await?;
+            let (_, list) = hearth_core::library::research::studies(pool, &h).await?;
             let found = if name.eq_ignore_ascii_case("first") {
                 list.first()
             } else {
