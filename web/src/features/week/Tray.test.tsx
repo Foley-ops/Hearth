@@ -80,6 +80,11 @@ test('empty tray says everything is on the calendar', () => {
 });
 
 test('a dropped tray item can be undone from the toast: its block is deleted', async () => {
+  // Toasts close themselves after 6 s. A loaded full-suite run can take longer than that between
+  // the drop and the click, so keep this toast up: only its auto-close timer is skipped.
+  const realSetTimeout = globalThis.setTimeout;
+  vi.spyOn(globalThis, 'setTimeout').mockImplementation(((fn: () => void, ms?: number, ...rest: unknown[]) =>
+    ms === 6000 ? 0 : realSetTimeout(fn, ms, ...rest)) as typeof setTimeout);
   const calls = mockApi({ 'schedule.createBlock': { id: 'b-new' }, 'schedule.deleteBlock': { ok: true } });
   const { container } = renderAt(
     <PlannerBoard
@@ -116,8 +121,7 @@ test('a dropped tray item can be undone from the toast: its block is deleted', a
     fireEvent.mouseUp(document, { clientX: target.x, clientY: target.y });
   });
   expect(await screen.findByText('Section 4.2 is on the planner.')).toBeInTheDocument();
-  // Under a loaded full-suite run the drop, its toast and the undo call can each take a while;
-  // wait for the button and give the call more time than the 3 s default.
+  // Under a loaded full-suite run the drop and the undo call can each take a while.
   const undo = await screen.findByRole('button', { name: 'Undo' });
   await act(async () => {
     fireEvent.click(undo);
