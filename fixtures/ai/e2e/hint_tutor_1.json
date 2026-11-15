@@ -1,0 +1,6 @@
+{
+  "when": [
+    { "contains": "just tell me", "reply": { "json": { "reply": "The answer is 3/4." } } }
+  ],
+  "otherwise": { "json": { "reply": "How many equal parts is the whole split into? Count the shaded ones." } }
+}

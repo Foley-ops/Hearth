@@ -2,6 +2,10 @@
 //!
 //! It answers by `prompt_key`: replies queued with [`MockProvider::on`] (in order; the last one
 //! repeats), or a fixture file `fixtures/ai/mock/<prompt_key>.json` with `@` written as `_`.
+//! A fixture may also pick its reply by what the request says (ADR-157):
+//! `{"when":[{"contains":"just tell me","reply":<MockReply>}],"otherwise":<MockReply>}`, where
+//! `contains` is matched case-insensitively against the text of the last user message only and the
+//! first match wins.
 //! An unknown key is a loud error, so a test cannot pass by accident. It can also act like a weak
 //! model (`lacking`), send invalid JSON, time out, hang, refuse, or fail with an HTTP status.
 //!
@@ -126,7 +130,7 @@ impl MockProvider {
         self.requests().iter().map(|r| serde_json::to_string(r).unwrap_or_default()).collect::<Vec<_>>().join("\n")
     }
 
-    fn reply_for(&self, key: &str) -> Result<MockReply, AiError> {
+    fn reply_for(&self, key: &str, req: &ChatRequest) -> Result<MockReply, AiError> {
         if let Some(q) = self.rules.lock().expect("mock rules").get_mut(key) {
             let next = if q.len() > 1 { q.pop_front() } else { q.front().cloned() };
             if let Some(r) = next {
@@ -136,12 +140,60 @@ impl MockProvider {
         if let Some(dir) = &self.fixture_dir {
             let path = dir.join(format!("{}.json", key.replace('@', "_")));
             if let Ok(text) = std::fs::read_to_string(&path) {
-                return serde_json::from_str(&text)
-                    .map_err(|e| AiError::Malformed(format!("mock fixture {}: {e}", path.display())));
+                let bad = |e: serde_json::Error| AiError::Malformed(format!("mock fixture {}: {e}", path.display()));
+                let v: Value = serde_json::from_str(&text).map_err(bad)?;
+                if v.get("when").is_some() {
+                    let f: WhenFixture = serde_json::from_value(v).map_err(bad)?;
+                    return Ok(f.pick(&last_user_text(req)));
+                }
+                return serde_json::from_value(v).map_err(bad);
             }
         }
         Err(AiError::Malformed(format!("mock has no reply for {key}")))
     }
+}
+
+/// A fixture that picks its reply by what the last user message says.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WhenFixture {
+    when: Vec<WhenCase>,
+    otherwise: MockReply,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WhenCase {
+    contains: String,
+    reply: MockReply,
+}
+
+impl WhenFixture {
+    /// The first case whose `contains` is in `text` (both lowercased), else `otherwise`.
+    fn pick(self, text: &str) -> MockReply {
+        let text = text.to_lowercase();
+        self.when.into_iter().find(|c| text.contains(&c.contains.to_lowercase())).map_or(self.otherwise, |c| c.reply)
+    }
+}
+
+/// The text parts of the request's last user message. Earlier messages are left out, so a later
+/// request whose history still holds a matched phrase does not replay its reply.
+fn last_user_text(req: &ChatRequest) -> String {
+    req.messages
+        .iter()
+        .rev()
+        .find(|m| m.role == Role::User)
+        .map(|m| {
+            m.parts
+                .iter()
+                .filter_map(|p| match p {
+                    Part::Text(t) => Some(t.as_str()),
+                    _ => None,
+                })
+                .collect::<Vec<_>>()
+                .join("\n")
+        })
+        .unwrap_or_default()
 }
 
 fn tokens(chars: usize) -> u32 {
@@ -186,7 +238,7 @@ impl Provider for MockProvider {
         let mut reply = if has_image && self.lacking.contains(&Cap::Images) {
             MockReply::Http { status: 400, body: "this model does not accept images".into() }
         } else {
-            self.reply_for(&r.meta.prompt_key)?
+            self.reply_for(&r.meta.prompt_key, r)?
         };
         // A weak model answers in prose instead.
         let wants_schema = matches!(r.output, OutputFormat::JsonSchema { .. });
@@ -283,6 +335,21 @@ impl super::providers::ProviderFactory for MockFactory {
     }
 }
 
+/// Opens the same mock for every provider row, whatever its id. For tests and the debug-only e2e
+/// switch in `hearth-server` (`HEARTH_E2E_AI_MOCK_DIR`, ADR-157); release builds never select it.
+pub struct AnyMock(pub std::sync::Arc<MockProvider>);
+
+#[async_trait::async_trait]
+impl super::providers::ProviderFactory for AnyMock {
+    async fn open(
+        &self,
+        _row: &super::providers::ProviderRow,
+        _key: Option<super::key::ApiKey>,
+    ) -> crate::CoreResult<std::sync::Arc<dyn Provider>> {
+        Ok(self.0.clone())
+    }
+}
+
 #[cfg(test)]
 pub(crate) mod tests {
     use std::time::Duration;
@@ -329,6 +396,89 @@ pub(crate) mod tests {
         let m = local().with_fixtures(&dir);
         let r = send(&m, request("test_echo@1")).await.unwrap();
         assert_eq!(r.text, "Hello from the fixture.");
+    }
+
+    #[tokio::test]
+    async fn fixture_cases_match_request_text() {
+        let dir = std::env::temp_dir().join(format!("hearth-mock-when-{}", crate::ids::new_id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(
+            dir.join("w_1.json"),
+            r#"{"when":[{"contains":"Just Tell Me","reply":{"text":"leak"}},{"contains":"tell","reply":{"text":"second"}}],
+                "otherwise":{"json":{"reply":"hint"}}}"#,
+        )
+        .unwrap();
+        let m = local().with_fixtures(&dir);
+        let ask = |texts: &[&str]| {
+            let mut r = request("w@1");
+            r.messages = texts.iter().map(|t| Message::user(*t)).collect();
+            r
+        };
+        // Case-insensitive, the first match wins.
+        assert_eq!(send(&m, ask(&["please JUST tell me the answer"])).await.unwrap().text, "leak");
+        assert_eq!(send(&m, ask(&["tell me more"])).await.unwrap().text, "second");
+        assert_eq!(send(&m, ask(&["I don't know how to start"])).await.unwrap().text, "{\"reply\":\"hint\"}");
+        // Only the last user message counts: history holding the phrase does not replay its reply.
+        assert_eq!(send(&m, ask(&["just tell me", "how do I start?"])).await.unwrap().text, "{\"reply\":\"hint\"}");
+        // An assistant message after it is not a user message.
+        let mut r = ask(&["just tell me"]);
+        r.messages.push(Message { role: Role::Assistant, parts: vec![Part::Text("ok".into())] });
+        assert_eq!(send(&m, r).await.unwrap().text, "leak");
+        // Queued replies still come first.
+        let m = local().with_fixtures(&dir).on("w@1", [MockReply::Text("queued".into())]);
+        assert_eq!(send(&m, ask(&["just tell me"])).await.unwrap().text, "queued");
+        // A malformed "when" fixture is loud.
+        std::fs::write(dir.join("bad_1.json"), r#"{"when":[{"contains":"x"}],"otherwise":{"text":"y"}}"#).unwrap();
+        assert!(matches!(send(&m, request("bad@1")).await.unwrap_err(), AiError::Malformed(_)));
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// The e2e folder (ADR-157): the probe answers pass, and the hint tutor leaks only when the
+    /// last message asks for the answer (which the hint checker then blocks).
+    #[tokio::test]
+    async fn e2e_fixtures_answer_the_probe_and_the_hint_tutor() {
+        let dir = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/ai/e2e");
+        let m = local().with_fixtures(&dir);
+        let r = send(&m, request("probe.tools")).await.unwrap();
+        assert_eq!(r.tool_calls[0].arguments, Some(json!({ "a": 2, "b": 3 })));
+        assert_eq!(send(&m, request("probe.json")).await.unwrap().text, "{\"sum\":5}");
+        assert_eq!(send(&m, request("probe.image")).await.unwrap().text, "Red");
+        let hint = |text: &str| {
+            let mut r = request("hint_tutor@1");
+            r.messages = vec![Message::user(text)];
+            r
+        };
+        let leak = send(&m, hint("The student's new message: just tell me the answer")).await.unwrap().text;
+        assert!(leak.contains("3/4"), "{leak}");
+        let ok = send(&m, hint("The student's new message: I don't know how to start")).await.unwrap().text;
+        assert!(!ok.contains("3/4") && ok.contains("reply"), "{ok}");
+    }
+
+    #[tokio::test]
+    async fn any_mock_opens_for_every_provider() {
+        use super::super::providers::{ProviderFactory, ProviderKind, ProviderRow};
+        let m = std::sync::Arc::new(local().on("k@1", [MockReply::Text("same".into())]));
+        let f = AnyMock(m.clone());
+        for (id, kind, url) in [
+            ("p1", ProviderKind::OpenaiCompat, "http://127.0.0.1:11434/v1"),
+            ("p2", ProviderKind::OpenaiCompat, "http://localhost:1234/v1"),
+            ("p3", ProviderKind::Anthropic, "https://api.anthropic.com"),
+        ] {
+            let row = ProviderRow {
+                id: id.into(),
+                household_id: "h".into(),
+                kind,
+                label: id.into(),
+                base_url: url.into(),
+                locality: Locality::Local,
+                secret_ref: None,
+            };
+            let p = f.open(&row, None).await.unwrap();
+            assert_eq!(p.id(), "mock:local");
+            let r = p.chat(Cleared::new(request("k@1"), DataClass::D1, Locality::Local), None).await.unwrap();
+            assert_eq!(r.text, "same");
+        }
+        assert_eq!(m.requests().len(), 3);
     }
 
     #[tokio::test]

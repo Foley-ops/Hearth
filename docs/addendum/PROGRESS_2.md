@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, answer IDEA.md questions 1–10 and IDEA_ADDENDUM.md questions 11–15.
 
-**Current step:** S356
+**Current step:** S357
 
 ## Starting point (S233)
 
@@ -331,7 +331,7 @@ New deferrals this plan will need (logged when their steps run): the maintainers
 - [x] S353 · Guardian transcript viewer — 691bc52
 - [x] S354 · Assisted flag in analytics — 75e38e5
 - [x] S355 · Accessibility features — 57f6572
-- [ ] S356 · Student AI authorization sweep
+- [x] S356 · Student AI authorization sweep — 0d00045
 - [ ] S357 · Student AI end-to-end
 - [ ] S358 · Phase gate 25
 
@@ -706,3 +706,4 @@ A review workflow checked Phase 24 (guardian AI features, S316–S344, plus the 
 - S355: The student portal's phone layout (`phone-head`) has no "Aa" reading-options button (the design puts it only in the desktop/tablet bar and the younger header), so a student on a phone can't change her own display or Hear it button; her guardian can, in Settings → Students.
 - S356: With a cloud model and no allowance, a student helper is refused by the gate as `denied_not_available` (not servable for her), so the AI log row doesn't say the cloud was the reason; only a call that passes the gate and then carries a higher class (word help's page sentence, D1) logs the gateway's `denied_cloud_not_allowed`. A gate outcome naming the cloud when the only route is a cloud model without an allowance would tell the guardian why.
 - S356: Word help on a cloud model the guardian chose for it (D0) passes the gate, but a page sentence makes the call D1; without a D1 allowance the gateway refuses that call, so the same word is explained without the sentence and gets "The helper can't answer right now" with it. Dropping the sentence (and sending the D0 call) when the policy refuses D1 would keep word help working there.
+- S357: The student's My work page lists only overdue work, work due today and work due by Sunday (`MyWork.tsx` `groupWork`). Work whose first due day is next week (for example a section generated on a Saturday for Monday to Friday) is not listed there at all until the week turns, so a child can't start it early from My work. A later step could add a "Coming up" section for open work due after this week.
