@@ -128,7 +128,8 @@ pub(crate) struct AiKit {
     pub k: Kit,
     pub mock: Arc<MockProvider>,
     key: String,
-    providers: Vec<String>,
+    /// The providers installed, first the one `new` made.
+    pub(crate) providers: Vec<String>,
     locality: Locality,
     /// The fake speech-to-text engine, once `with_speech` or `with_stt` set one.
     stt: Option<Arc<FakeStt>>,

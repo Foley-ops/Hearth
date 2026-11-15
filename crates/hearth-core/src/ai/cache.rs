@@ -1,8 +1,9 @@
 //! Answers by input hash (AI_INTEGRATION §4.4 "Caching"): asking the same thing again costs
-//! nothing. The hash covers everything sent, masked, with the feature, prompt version, provider and
-//! model, so a changed prompt or model never reuses an old answer. Answers are kept masked and per
-//! household (ADR-084); only cacheable features (never D2 or student features) use it, and only
-//! after the policy allowed the call, so a feature turned off is never answered from the cache.
+//! nothing. The hash covers everything sent, masked, with the feature, prompt version, provider (and
+//! its address, ADR-164) and model, so a changed prompt, model or provider address never reuses an
+//! old answer. Answers are kept masked and per household (ADR-084); only cacheable features (never
+//! D2 or student features) use it, and only after the policy allowed the call, so a feature turned
+//! off is never answered from the cache.
 
 use serde::{Deserialize, Serialize};
 use serde_json::Value;

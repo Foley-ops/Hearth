@@ -146,11 +146,18 @@ pub fn label(f: &FeatureRef) -> String {
 }
 
 /// The hash a result is cached and traced by: everything the model is sent, masked.
-pub fn input_hash(feature_key: &str, prompt_version: Option<&str>, provider_id: &str, req: &ChatRequest) -> String {
+pub fn input_hash(
+    feature_key: &str,
+    prompt_version: Option<&str>,
+    provider: (&str, &str),
+    req: &ChatRequest,
+) -> String {
     let canonical = json!({
         "feature": feature_key,
         "version": prompt_version,
-        "provider": provider_id,
+        // The provider and its address: one moved by its Edit may serve other models under the
+        // same names (ADR-164).
+        "provider": [provider.0, provider.1],
         "model": req.model,
         "system": req.system,
         "messages": image_free(&req.messages),
@@ -775,7 +782,8 @@ impl Gateway {
                 "Hearth stopped this AI request because it still contained private details.".into(),
             ));
         }
-        let hash = input_hash(c.setting_key, c.prompt_version.as_deref(), &route.provider.id, &req);
+        let provider = (route.provider.id.as_str(), route.provider.base_url.as_str());
+        let hash = input_hash(c.setting_key, c.prompt_version.as_deref(), provider, &req);
         if c.cacheable
             && let Some(hit) = cache::get(&self.pool, c.h, &hash).await?
         {
@@ -1485,11 +1493,12 @@ pub(crate) mod tests {
             max_tokens: 10,
             timeout: Duration::from_secs(1),
         };
-        let a = input_hash("f", Some("f@1"), "p", &req);
-        assert_ne!(a, input_hash("f", Some("f@2"), "p", &req));
-        assert_ne!(a, input_hash("f", Some("f@1"), "p2", &req));
-        assert_ne!(a, input_hash("f", Some("f@1"), "p", &ChatRequest { model: "m2".into(), ..req.clone() }));
-        assert_eq!(a, input_hash("f", Some("f@1"), "p", &req));
+        let a = input_hash("f", Some("f@1"), ("p", "u"), &req);
+        assert_ne!(a, input_hash("f", Some("f@2"), ("p", "u"), &req));
+        assert_ne!(a, input_hash("f", Some("f@1"), ("p2", "u"), &req));
+        assert_ne!(a, input_hash("f", Some("f@1"), ("p", "u2"), &req), "the same provider at another address");
+        assert_ne!(a, input_hash("f", Some("f@1"), ("p", "u"), &ChatRequest { model: "m2".into(), ..req.clone() }));
+        assert_eq!(a, input_hash("f", Some("f@1"), ("p", "u"), &req));
     }
 
     #[tokio::test]
@@ -1669,13 +1678,23 @@ pub(crate) mod tests {
         assert_eq!(outcomes(&g.pool).await, ["ok", "cache_hit"]);
         let kept: String = sqlx::query_scalar("SELECT output_json FROM ai_cache").fetch_one(&g.pool).await.unwrap();
         assert!(!kept.contains("Eli"), "the cache keeps the masked answer: {kept}");
+        // The same provider moved to another address (its Edit, ADR-164) is asked again: the server
+        // there may have other models under the same names.
+        sqlx::query("UPDATE ai_provider SET base_url='http://192.168.1.20:11434/v1' WHERE id=?")
+            .bind(&p)
+            .execute(&g.pool)
+            .await
+            .unwrap();
+        let moved = g.gw.call(call(&g, "test_echo", "Greet Eli"), None).await.unwrap();
+        assert!(!moved.cached);
+        assert_eq!(m.requests().len(), 2);
         // Student work (D2) is never cached.
         let m2 = Arc::new(MockProvider::new("a", Locality::Local).on("test_guardian@0", [MockReply::Text("x".into())]));
         g.gw.set_factory(Arc::new(MockFactory::one(&p, m2)));
         turn_on(&g, "test_guardian", None, None).await;
         g.gw.call(call(&g, "test_guardian", "y"), None).await.unwrap();
         let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM ai_cache").fetch_one(&g.pool).await.unwrap();
-        assert_eq!(n, 1);
+        assert_eq!(n, 2, "the answers from both addresses, none for the student work");
     }
 
     #[tokio::test]
@@ -1802,9 +1821,9 @@ pub(crate) mod tests {
             max_tokens: 10,
             timeout: Duration::from_secs(1),
         };
-        let a = input_hash("f", Some("f@1"), "p", &req(&big));
-        assert_eq!(a, input_hash("f", Some("f@1"), "p", &req(&big)), "the same photo, the same hash");
-        assert_ne!(a, input_hash("f", Some("f@1"), "p", &req(&other)), "one byte changed, another hash");
+        let a = input_hash("f", Some("f@1"), ("p", "u"), &req(&big));
+        assert_eq!(a, input_hash("f", Some("f@1"), ("p", "u"), &req(&big)), "the same photo, the same hash");
+        assert_ne!(a, input_hash("f", Some("f@1"), ("p", "u"), &req(&other)), "one byte changed, another hash");
         let scanned = serde_json::to_string(&image_free(&req(&big).messages)).unwrap();
         assert!(scanned.len() < 10_000, "the scan reads text, not a megabyte of numbers: {}", scanned.len());
         assert!(scanned.contains("Read it"));

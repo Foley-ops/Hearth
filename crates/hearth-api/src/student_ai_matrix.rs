@@ -96,6 +96,12 @@ pub const ROWS: &[Row] = &[
     ("ai.run", r#"{"feature":"hint_tutor","input":{}}"#, [E, E, No, No]),
     ("ai.settings", "{}", [Y, No, No, No]),
     ("ai.log", "{}", [Y, No, No, No]),
+    // A provider's name and address (ADR-164): the guardian only.
+    (
+        "ai.provider.update",
+        r#"{"id":"$PROVIDER","label":"Renamed","baseUrl":"http://localhost:11434/v1"}"#,
+        [Y, No, No, No],
+    ),
     ("ai.student.set", r#"{"studentId":"$ELI","key":"hint_tutor","enabled":true}"#, [Y, No, No, No]),
     // Translation and voice typing are for adults, on guardian pages.
     ("a11y.translate", r#"{"language":"es","segments":["Today"]}"#, [Y, Y, No, No]),
@@ -303,7 +309,8 @@ impl StudentAi {
         let s = s
             .replace("$ELI_QUIZ", &self.eli_quiz)
             .replace("$ELI_WRITING", &self.eli_writing)
-            .replace("$WAV", &self.wav);
+            .replace("$WAV", &self.wav)
+            .replace("$PROVIDER", &self.a.providers[0]);
         crate::matrix::fill(&self.a.k, &s)
     }
 

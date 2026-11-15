@@ -339,6 +339,133 @@ pub async fn remove(pool: &Pool, secrets: &dyn SecretStore, actor: &Actor, id: &
     .await
 }
 
+/// A local provider's new name and address (`ai.provider.update`).
+pub struct ProviderChange {
+    pub label: String,
+    pub base_url: String,
+}
+
+/// What [`update`] did. `reachable` and `models` are set only when the address changed and the
+/// models were listed again, as `ai.provider.add` reports them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct UpdateOutcome {
+    pub id: String,
+    pub url_changed: bool,
+    pub reachable: Option<bool>,
+    pub models: Option<usize>,
+    /// Models checked again at the new address (those that had been checked at the old one).
+    pub probed: usize,
+}
+
+/// Change a local provider's name and address (guardians only; ADR-164). A cloud provider is
+/// changed through its key and budget instead, and a local one cannot become a cloud one here.
+/// The new address passes the same checks as [`add`] and must still be on this computer or the
+/// home network; on a hosted Hearth that means it is always refused, as `add` refuses it.
+///
+/// When the address changes, nothing learned at the old one is trusted: every model's probe
+/// results are cleared, the models are listed again ([`super::probe::refresh_models`]: new ones are
+/// added unchecked, models no longer listed are kept, so feature choices survive), and the models
+/// that had been checked before and are still listed are checked again. Like `add`, the change is
+/// saved even when the new address cannot be reached yet (`reachable: false`); Re-check lists the
+/// models once it is running, and the gateway checks a model on first use.
+pub async fn update(
+    pool: &Pool,
+    secrets: &dyn SecretStore,
+    factory: &dyn ProviderFactory,
+    actor: &Actor,
+    id: &str,
+    change: ProviderChange,
+    hosted: bool,
+) -> CoreResult<UpdateOutcome> {
+    update_with(pool, secrets, factory, actor, id, change, hosted, &SystemResolver).await
+}
+
+/// [`update`] with a given resolver (tests).
+#[allow(clippy::too_many_arguments)]
+pub async fn update_with(
+    pool: &Pool,
+    secrets: &dyn SecretStore,
+    factory: &dyn ProviderFactory,
+    actor: &Actor,
+    id: &str,
+    change: ProviderChange,
+    hosted: bool,
+    resolver: &dyn Resolve,
+) -> CoreResult<UpdateOutcome> {
+    actor.require_guardian()?;
+    let old = get(pool, &actor.household_id, id).await?;
+    if old.locality != Locality::Local {
+        return Err(CoreError::invalid(
+            "id",
+            "Only a provider on this computer or your network can be changed here; a cloud provider's Edit changes its key and budget",
+        ));
+    }
+    let label = check_label(&change.label)?;
+    let base_url = change.base_url.trim().trim_end_matches('/').to_string();
+    let url_changed = base_url != old.base_url;
+    if url_changed && classify(&base_url, hosted, resolver).await? != Locality::Local {
+        return Err(CoreError::invalid(
+            "baseUrl",
+            "Use an address on this computer or your own network; add a cloud service with Add cloud instead",
+        ));
+    }
+    let mut outcome = UpdateOutcome { id: old.id.clone(), url_changed, reachable: None, models: None, probed: 0 };
+    if !url_changed && label == old.label {
+        return Ok(outcome);
+    }
+    // The models checked at the old address, to check again at the new one.
+    let checked: Vec<(String, String)> = if url_changed {
+        sqlx::query_as("SELECT id, name FROM ai_model WHERE provider_id=? AND probed_at IS NOT NULL ORDER BY name, id")
+            .bind(&old.id)
+            .fetch_all(pool)
+            .await?
+    } else {
+        vec![]
+    };
+    let mut tx = pool.begin().await?;
+    sqlx::query("UPDATE ai_provider SET label=?, base_url=? WHERE id=?")
+        .bind(&label)
+        .bind(&base_url)
+        .bind(&old.id)
+        .execute(&mut *tx)
+        .await?;
+    if url_changed {
+        sqlx::query("UPDATE ai_model SET caps_json='{}', probed_at=NULL WHERE provider_id=?")
+            .bind(&old.id)
+            .execute(&mut *tx)
+            .await?;
+    }
+    tx.commit().await?;
+    audit::record(
+        pool,
+        Some(actor),
+        "ai.provider.update",
+        &old.id,
+        json!({
+            "provider_id": old.id,
+            "from": { "label": old.label, "base_url": old.base_url },
+            "to": { "label": label, "base_url": base_url },
+        }),
+    )
+    .await?;
+    if !url_changed {
+        return Ok(outcome);
+    }
+    let listed = super::probe::refresh_models(pool, secrets, factory, actor, &old.id).await;
+    outcome.reachable = Some(listed.is_ok());
+    outcome.models = Some(listed.as_ref().map(|m| m.len()).unwrap_or(0));
+    if let Ok(names) = listed {
+        for (model_id, name) in checked.iter().filter(|(_, n)| names.contains(n)) {
+            match super::probe::probe_model(pool, secrets, factory, actor, model_id).await {
+                Ok(_) => outcome.probed += 1,
+                Err(e) => tracing::info!(model = %name, error = %e, "model not checked again after its provider moved"),
+            }
+        }
+    }
+    Ok(outcome)
+}
+
 /// The key references of a household's providers (read before the household is deleted).
 pub async fn secret_refs(pool: &Pool, household_id: &str) -> CoreResult<Vec<String>> {
     Ok(sqlx::query_scalar("SELECT secret_ref FROM ai_provider WHERE household_id=? AND secret_ref IS NOT NULL")
@@ -713,6 +840,315 @@ pub(crate) mod tests {
         }
         let ep = Endpoint { id: "p".into(), base_url: "https://93.184.216.34/v1".into(), locality: Locality::Cloud };
         assert!(OpenAiCompat::public_only(ep, None, dns).is_ok(), "a public literal address is fine");
+    }
+
+    // ---- ai.provider.update (ADR-164)
+
+    fn change(label: &str, url: &str) -> ProviderChange {
+        ProviderChange { label: label.into(), base_url: url.into() }
+    }
+
+    /// A model of `provider` named `name`, checked (probed) when `probed`. Returns its id.
+    async fn model(pool: &Pool, provider: &str, name: &str, probed: bool) -> String {
+        let id = ids::new_id();
+        let (caps, at) =
+            if probed { (r#"{"probeVersion":1,"tools":true}"#, Some(time::now_iso())) } else { ("{}", None) };
+        sqlx::query("INSERT INTO ai_model (id, provider_id, name, caps_json, probed_at) VALUES (?,?,?,?,?)")
+            .bind(&id)
+            .bind(provider)
+            .bind(name)
+            .bind(caps)
+            .bind(at)
+            .execute(pool)
+            .await
+            .unwrap();
+        id
+    }
+
+    /// (name, probed) of a provider's models, by name.
+    async fn models_of(pool: &Pool, provider: &str) -> Vec<(String, bool)> {
+        let rs: Vec<(String, Option<String>)> =
+            sqlx::query_as("SELECT name, probed_at FROM ai_model WHERE provider_id=? ORDER BY name")
+                .bind(provider)
+                .fetch_all(pool)
+                .await
+                .unwrap();
+        rs.into_iter().map(|(n, at)| (n, at.is_some())).collect()
+    }
+
+    async fn update_audits(pool: &Pool) -> Vec<serde_json::Value> {
+        let rs: Vec<String> =
+            sqlx::query_scalar("SELECT detail_json FROM audit_log WHERE action='ai.provider.update' ORDER BY rowid")
+                .fetch_all(pool)
+                .await
+                .unwrap();
+        rs.iter().map(|s| serde_json::from_str(s).unwrap()).collect()
+    }
+
+    /// A port on 127.0.0.1 that nothing listens on.
+    async fn closed_port() -> u16 {
+        let l = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        l.local_addr().unwrap().port()
+    }
+
+    /// Renaming keeps the address, the models and what was learned about them; nothing is listed
+    /// or checked again, and the audit entry says from what to what.
+    #[tokio::test]
+    async fn update_renames_without_relisting() {
+        let pool = open_in_memory().await.unwrap();
+        let w = week(&pool).await;
+        let s = MemorySecrets::default();
+        let p = add(&pool, &s, &w.actor, new(ProviderKind::OpenaiCompat, "http://localhost:11434/v1", None), false)
+            .await
+            .unwrap();
+        model(&pool, &p.id, "llama3.1:8b", true).await;
+        // No provider can be opened: a rename never reaches one.
+        let none = crate::ai::mock::MockFactory::default();
+        let out = update_with(
+            &pool,
+            &s,
+            &none,
+            &w.actor,
+            &p.id,
+            change("  Box upstairs ", "http://localhost:11434/v1/"),
+            false,
+            &dns(),
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            out,
+            UpdateOutcome { id: p.id.clone(), url_changed: false, reachable: None, models: None, probed: 0 }
+        );
+        let row = get(&pool, &w.actor.household_id, &p.id).await.unwrap();
+        assert_eq!((row.label.as_str(), row.base_url.as_str()), ("Box upstairs", "http://localhost:11434/v1"));
+        assert_eq!(models_of(&pool, &p.id).await, [("llama3.1:8b".to_string(), true)], "still checked");
+        assert_eq!(
+            update_audits(&pool).await,
+            [json!({
+                "provider_id": p.id,
+                "from": { "label": "Ollama", "base_url": "http://localhost:11434/v1" },
+                "to": { "label": "Box upstairs", "base_url": "http://localhost:11434/v1" },
+            })]
+        );
+        // Saving the same name and address again changes nothing and writes no entry.
+        update_with(
+            &pool,
+            &s,
+            &none,
+            &w.actor,
+            &p.id,
+            change("Box upstairs", "http://localhost:11434/v1"),
+            false,
+            &dns(),
+        )
+        .await
+        .unwrap();
+        assert_eq!(update_audits(&pool).await.len(), 1);
+    }
+
+    /// A new address (a fake server on 127.0.0.1): the models are listed there, a model it still has
+    /// keeps its id (so a feature's choice survives) and is checked again, a model it no longer has
+    /// is kept unchecked, and its new models are added unchecked. The old server hears nothing.
+    #[tokio::test]
+    async fn update_to_a_new_address_lists_and_checks_the_models_there() {
+        let old = FakeServer::start(vec![]).await;
+        let moved = FakeServer::start(vec![
+            ("GET /v1/models", Reply::json(200, "openai/models.json")),
+            ("POST /v1/chat/completions", Reply::sse("openai/chat_stream.sse")),
+        ])
+        .await;
+        let pool = open_in_memory().await.unwrap();
+        let w = week(&pool).await;
+        let s = MemorySecrets::default();
+        let p = add(&pool, &s, &w.actor, new(ProviderKind::OpenaiCompat, &format!("{}/v1", old.base), None), false)
+            .await
+            .unwrap();
+        let llama = model(&pool, &p.id, "llama3.1:8b", true).await;
+        let gone = model(&pool, &p.id, "old-model", true).await;
+        model(&pool, &p.id, "mistral", false).await;
+        for (feature, m) in [("syllabus", &llama), ("rubric", &gone)] {
+            sqlx::query(
+                "INSERT INTO ai_feature_setting (feature_key, household_id, enabled, model_id) VALUES (?,?,1,?)",
+            )
+            .bind(feature)
+            .bind(&w.actor.household_id)
+            .bind(m)
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+        let out = update_with(
+            &pool,
+            &s,
+            &HttpProviderFactory { hosted: false },
+            &w.actor,
+            &p.id,
+            change("Ollama", &format!("{}/v1", moved.base)),
+            false,
+            &dns(),
+        )
+        .await
+        .unwrap();
+        assert_eq!(
+            out,
+            UpdateOutcome { id: p.id.clone(), url_changed: true, reachable: Some(true), models: Some(3), probed: 1 }
+        );
+        assert_eq!(
+            models_of(&pool, &p.id).await,
+            [
+                ("llama3.1:8b".to_string(), true),
+                ("mistral".to_string(), false),
+                ("old-model".to_string(), false),
+                ("qwen2.5-vl:7b".to_string(), false),
+            ],
+            "only the model checked before and still listed is checked again"
+        );
+        let caps: String =
+            sqlx::query_scalar("SELECT caps_json FROM ai_model WHERE id=?").bind(&gone).fetch_one(&pool).await.unwrap();
+        assert_eq!(caps, "{}", "what was learned at the old address is gone");
+        let chosen: Vec<String> =
+            sqlx::query_scalar("SELECT model_id FROM ai_feature_setting WHERE household_id=? ORDER BY feature_key")
+                .bind(&w.actor.household_id)
+                .fetch_all(&pool)
+                .await
+                .unwrap();
+        assert_eq!(chosen, [gone.clone(), llama.clone()], "feature choices are kept");
+        let asked: Vec<String> = moved.requests().iter().map(|r| format!("{} {}", r.method, r.path)).collect();
+        assert_eq!(
+            asked.iter().filter(|r| *r == "GET /v1/models").count(),
+            2,
+            "the listing, then the context: {asked:?}"
+        );
+        assert_eq!(asked.iter().filter(|r| *r == "POST /v1/chat/completions").count(), 3, "one model, three probes");
+        assert!(old.requests().is_empty(), "the old address was never asked");
+        assert_eq!(
+            update_audits(&pool).await[0]["to"],
+            json!({ "label": "Ollama", "base_url": format!("{}/v1", moved.base) })
+        );
+    }
+
+    /// Like `add`, a new address that cannot be reached yet is saved, says so, and leaves every
+    /// model unchecked until Re-check (or the gateway's first use) finds it running.
+    #[tokio::test]
+    async fn an_unreachable_new_address_is_saved_like_add() {
+        let pool = open_in_memory().await.unwrap();
+        let w = week(&pool).await;
+        let s = MemorySecrets::default();
+        let p = add(&pool, &s, &w.actor, new(ProviderKind::OpenaiCompat, "http://localhost:11434/v1", None), false)
+            .await
+            .unwrap();
+        model(&pool, &p.id, "llama3.1:8b", true).await;
+        let url = format!("http://127.0.0.1:{}/v1", closed_port().await);
+        let out = update_with(
+            &pool,
+            &s,
+            &HttpProviderFactory { hosted: false },
+            &w.actor,
+            &p.id,
+            change("Ollama", &url),
+            false,
+            &dns(),
+        )
+        .await
+        .unwrap();
+        assert_eq!((out.url_changed, out.reachable, out.models, out.probed), (true, Some(false), Some(0), 0));
+        assert_eq!(get(&pool, &w.actor.household_id, &p.id).await.unwrap().base_url, url);
+        assert_eq!(models_of(&pool, &p.id).await, [("llama3.1:8b".to_string(), false)]);
+        assert_eq!(update_audits(&pool).await.len(), 1);
+    }
+
+    /// A cloud provider, a bad name or address, an address that is not local, someone who is not a
+    /// guardian and another household's provider are all refused, and nothing changes.
+    #[tokio::test]
+    async fn update_refuses_cloud_providers_bad_input_and_non_guardians() {
+        let pool = open_in_memory().await.unwrap();
+        let d = dns();
+        let w = week(&pool).await;
+        let s = MemorySecrets::default();
+        let f = crate::ai::mock::MockFactory::default();
+        let p = add(&pool, &s, &w.actor, new(ProviderKind::OpenaiCompat, "http://localhost:11434/v1", None), false)
+            .await
+            .unwrap();
+        let c = add(
+            &pool,
+            &s,
+            &w.actor,
+            new(ProviderKind::Anthropic, "https://api.anthropic.com", Some("sk-ant-test-1234567")),
+            false,
+        )
+        .await
+        .unwrap();
+        let invalid = |r: CoreResult<UpdateOutcome>| match r {
+            Err(CoreError::Invalid { field, .. }) => field,
+            other => panic!("expected Invalid, got {other:?}"),
+        };
+        let cloud = update_with(&pool, &s, &f, &w.actor, &c.id, change("Mine", "https://api.anthropic.com"), false, &d);
+        assert_eq!(invalid(cloud.await), "id", "a cloud provider is not edited here");
+        for label in ["", "   ", "x".repeat(81).as_str()] {
+            let r = update_with(&pool, &s, &f, &w.actor, &p.id, change(label, "http://localhost:11434/v1"), false, &d);
+            assert_eq!(invalid(r.await), "label", "{label:?}");
+        }
+        for url in [
+            "not a url",
+            "ftp://localhost/v1",
+            "http://user:pw@localhost:11434/v1",
+            "http://localhost:11434/v1?key=1",
+            "http://evil.local/v1",
+            "http://unknown.local/v1",
+            "http://api.openai.com/v1",
+            // Valid for a cloud provider, but a local one stays local.
+            "https://api.openai.com/v1",
+            "https://evil.local/v1",
+        ] {
+            let r = update_with(&pool, &s, &f, &w.actor, &p.id, change("Ollama", url), false, &d);
+            assert_eq!(invalid(r.await), "baseUrl", "{url}");
+        }
+        let co = Actor { role: crate::auth::Role::Coteacher, ..w.actor.clone() };
+        let r = update_with(&pool, &s, &f, &co, &p.id, change("Mine", "http://10.0.0.5/v1"), false, &d).await;
+        assert!(matches!(r, Err(CoreError::Forbidden(_))), "{r:?}");
+        let other = Actor { household_id: "another-household".into(), ..w.actor.clone() };
+        let r = update_with(&pool, &s, &f, &other, &p.id, change("Mine", "http://10.0.0.5/v1"), false, &d).await;
+        assert!(matches!(r, Err(CoreError::NotFound(_))), "{r:?}");
+        let row = get(&pool, &w.actor.household_id, &p.id).await.unwrap();
+        assert_eq!((row.label.as_str(), row.base_url.as_str()), ("Ollama", "http://localhost:11434/v1"));
+        assert!(update_audits(&pool).await.is_empty());
+    }
+
+    /// On a hosted Hearth a provider's new address passes the same public-only check as `add`: names
+    /// and literal addresses that point inward are refused, and since every hosted provider is a
+    /// cloud one, a public address cannot make a local row usable either.
+    #[tokio::test]
+    async fn hosted_refuses_private_addresses_on_update() {
+        let pool = open_in_memory().await.unwrap();
+        let w = week(&pool).await;
+        let s = MemorySecrets::default();
+        let f = crate::ai::mock::MockFactory::default();
+        // A row from before the server was hosted.
+        let p = add(&pool, &s, &w.actor, new(ProviderKind::OpenaiCompat, "http://localhost:11434/v1", None), false)
+            .await
+            .unwrap();
+        for url in [
+            "http://192.168.1.20:11434/v1",
+            "https://127.0.0.1:11434/v1",
+            "https://127.0.0.1.nip.io/v1",
+            "https://metadata.example.com/v1",
+            "https://ollama.local/v1",
+            "https://[fd00::1]/v1",
+        ] {
+            let e = update_with(&pool, &s, &f, &w.actor, &p.id, change("Ollama", url), true, &dns()).await.unwrap_err();
+            assert!(
+                matches!(e, CoreError::Invalid { ref field, ref message } if field == "baseUrl" && message.contains("hosted")),
+                "{url}: {e:?}"
+            );
+        }
+        let e =
+            update_with(&pool, &s, &f, &w.actor, &p.id, change("Ollama", "https://api.openai.com/v1"), true, &dns())
+                .await
+                .unwrap_err();
+        assert!(matches!(e, CoreError::Invalid { ref field, .. } if field == "baseUrl"), "{e:?}");
+        assert_eq!(get(&pool, &w.actor.household_id, &p.id).await.unwrap().base_url, "http://localhost:11434/v1");
+        assert!(update_audits(&pool).await.is_empty());
     }
 
     #[tokio::test]

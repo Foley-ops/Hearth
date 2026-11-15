@@ -194,13 +194,28 @@ pub(in crate::ai) async fn probe_inner(
         }
         None => caps.context_source = "assumed".into(),
     }
-    sqlx::query("UPDATE ai_model SET caps_json=?, probed_at=? WHERE id=?")
-        .bind(serde_json::to_string(&caps).map_err(CoreError::internal)?)
-        .bind(time::now_iso())
-        .bind(model_id)
-        .execute(pool)
-        .await?;
+    // Kept only while the provider is still at the address that answered (ADR-164): if its Edit
+    // moved it during the probe, what the old server can do says nothing about the new one.
+    let written = sqlx::query(
+        "UPDATE ai_model SET caps_json=?, probed_at=? WHERE id=?
+           AND provider_id IN (SELECT id FROM ai_provider WHERE id=? AND base_url=?)",
+    )
+    .bind(serde_json::to_string(&caps).map_err(CoreError::internal)?)
+    .bind(time::now_iso())
+    .bind(model_id)
+    .bind(&row.id)
+    .bind(&row.base_url)
+    .execute(pool)
+    .await?;
+    if written.rows_affected() == 0 {
+        return Err(moved(&row.label));
+    }
     Ok(caps)
+}
+
+/// A probe or listing that finished after the provider's address changed (ADR-164).
+fn moved(label: &str) -> CoreError {
+    CoreError::Unavailable(format!("{label} moved to a new address while Hearth was checking it; check it again"))
 }
 
 async fn context_of(p: &dyn Provider, name: &str) -> Option<u32> {
@@ -225,20 +240,30 @@ pub async fn refresh_models(
     let models = provider.list_models().await.map_err(CoreError::from)?;
     let mut names = vec![];
     for m in models {
+        // As in the probe: a list from an address the provider has since left adds nothing.
         sqlx::query(
             "INSERT INTO ai_model (id, provider_id, name, caps_json)
-             SELECT ?, ?, ?, '{}' WHERE NOT EXISTS (SELECT 1 FROM ai_model WHERE provider_id=? AND name=?)",
+             SELECT ?, ?, ?, '{}' WHERE NOT EXISTS (SELECT 1 FROM ai_model WHERE provider_id=? AND name=?)
+               AND EXISTS (SELECT 1 FROM ai_provider WHERE id=? AND base_url=?)",
         )
         .bind(crate::ids::new_id())
         .bind(&row.id)
         .bind(&m.name)
         .bind(&row.id)
         .bind(&m.name)
+        .bind(&row.id)
+        .bind(&row.base_url)
         .execute(pool)
         .await?;
         names.push(m.name);
     }
-    Ok(names)
+    let now: Option<String> =
+        sqlx::query_scalar("SELECT base_url FROM ai_provider WHERE id=?").bind(&row.id).fetch_optional(pool).await?;
+    match now {
+        None => Err(CoreError::not_found("AI provider")),
+        Some(u) if u != row.base_url => Err(moved(&row.label)),
+        Some(_) => Ok(names),
+    }
 }
 
 #[cfg(test)]
@@ -424,6 +449,93 @@ pub(crate) mod tests {
         refresh_models(&s.pool, &s.secrets, &f, &s.actor, &s.provider_id).await.unwrap();
         let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM ai_model").fetch_one(&s.pool).await.unwrap();
         assert_eq!(n, 2, "mock-small was already there; llava added once");
+    }
+
+    /// A provider whose Edit moves it to another address while it is answering (ADR-164).
+    struct MovedMidway {
+        inner: Arc<MockProvider>,
+        pool: Pool,
+        provider_id: String,
+    }
+
+    impl MovedMidway {
+        async fn move_it(&self) {
+            sqlx::query("UPDATE ai_provider SET base_url='http://192.168.1.20:11434/v1' WHERE id=?")
+                .bind(&self.provider_id)
+                .execute(&self.pool)
+                .await
+                .unwrap();
+        }
+    }
+
+    #[async_trait::async_trait]
+    impl Provider for MovedMidway {
+        fn id(&self) -> &str {
+            self.inner.id()
+        }
+
+        fn locality(&self) -> Locality {
+            self.inner.locality()
+        }
+
+        async fn chat(&self, req: Cleared<ChatRequest>, sink: Option<&DeltaSink>) -> Result<ChatResponse, AiError> {
+            self.move_it().await;
+            self.inner.chat(req, sink).await
+        }
+
+        async fn list_models(&self) -> Result<Vec<ModelInfo>, AiError> {
+            self.move_it().await;
+            self.inner.list_models().await
+        }
+    }
+
+    struct MovedFactory(Arc<MovedMidway>);
+
+    #[async_trait::async_trait]
+    impl ProviderFactory for MovedFactory {
+        async fn open(
+            &self,
+            _row: &providers::ProviderRow,
+            _key: Option<crate::ai::key::ApiKey>,
+        ) -> CoreResult<Arc<dyn Provider>> {
+            Ok(self.0.clone())
+        }
+    }
+
+    fn moved_midway(s: &Setup, m: MockProvider) -> MovedFactory {
+        MovedFactory(Arc::new(MovedMidway {
+            inner: Arc::new(m),
+            pool: s.pool.clone(),
+            provider_id: s.provider_id.clone(),
+        }))
+    }
+
+    /// A probe that was still running at the old address when the provider moved keeps nothing:
+    /// the old server's answers say nothing about the new one, so the model stays unchecked.
+    #[tokio::test]
+    async fn a_probe_finished_after_a_move_is_not_kept() {
+        let s = setup().await;
+        let f = moved_midway(&s, good_replies(local()));
+        let e = probe_model(&s.pool, &s.secrets, &f, &s.actor, &s.model_id).await.unwrap_err();
+        assert!(matches!(e, CoreError::Unavailable(ref m) if m.contains("moved to a new address")), "{e:?}");
+        let (caps, at): (String, Option<String>) =
+            sqlx::query_as("SELECT caps_json, probed_at FROM ai_model WHERE id=?")
+                .bind(&s.model_id)
+                .fetch_one(&s.pool)
+                .await
+                .unwrap();
+        assert_eq!((caps.as_str(), at), ("{}", None), "still unchecked");
+    }
+
+    /// Likewise a model list fetched from the old address adds none of its names.
+    #[tokio::test]
+    async fn a_listing_finished_after_a_move_adds_nothing() {
+        let s = setup().await;
+        let f = moved_midway(&s, local().models(&["mock-small", "llava:7b"]));
+        let e = refresh_models(&s.pool, &s.secrets, &f, &s.actor, &s.provider_id).await.unwrap_err();
+        assert!(matches!(e, CoreError::Unavailable(ref m) if m.contains("moved to a new address")), "{e:?}");
+        let names: Vec<String> = sqlx::query_scalar("SELECT name FROM ai_model").fetch_all(&s.pool).await.unwrap();
+        assert_eq!(names, ["mock-small"], "llava, from the old address, was not added");
     }
 
     #[test]

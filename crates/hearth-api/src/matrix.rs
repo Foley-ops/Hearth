@@ -279,6 +279,7 @@ pub const ROWS: &[Row] = &[
     ("ai.settings", "{}", [A, D, D, D]),
     ("ai.log", "{}", [A, D, D, D]),
     ("ai.provider.add", r#"{"kind":"openai_compat","label":"x","baseUrl":"not a url"}"#, [A, D, D, D]),
+    ("ai.provider.update", r#"{"id":"missing","label":"x","baseUrl":"http://localhost:11434/v1"}"#, [A, D, D, D]),
     ("ai.provider.setKey", r#"{"id":"missing"}"#, [A, D, D, D]),
     ("ai.provider.remove", r#"{"id":"missing"}"#, [A, D, D, D]),
     ("ai.provider.setBudget", r#"{"id":"missing"}"#, [A, D, D, D]),

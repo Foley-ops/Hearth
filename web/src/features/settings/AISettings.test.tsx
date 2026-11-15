@@ -2,6 +2,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, expect, test } from 'vitest';
+import { ApiError } from '../../api/call';
 import { ToastProvider } from '../../components';
 import { axeViolations } from '../../test/axe';
 import { renderAt, signedInGuardian } from '../../test/render';
@@ -245,6 +246,164 @@ test('a budget that is not a number is refused before anything is sent', async (
   expect(budget).toHaveAttribute('aria-invalid', 'true');
   expect(screen.getByRole('dialog', { name: 'Edit Anthropic API' })).toBeInTheDocument();
   expect(calls.some((c) => c.command === 'ai.provider.setKey' || c.command === 'ai.provider.setBudget')).toBe(false);
+});
+
+test("a local card's Edit opens the add form filled in, and saves the new name and address", async () => {
+  const calls = signedInGuardian({
+    'ai.settings': overview(),
+    'ai.provider.update': { id: 'p1', urlChanged: true, reachable: true, models: 4, probed: 1 },
+  });
+  renderAt(<AISettings />);
+  const local = await screen.findByRole('region', { name: 'On this computer' });
+  // The mockup: "Re-check models" and "Edit" side by side.
+  const buttons = within(local)
+    .getAllByRole('button')
+    .map((b) => b.textContent);
+  const recheck = buttons.indexOf('Re-check models: Ollama');
+  expect(buttons[recheck + 1]).toBe('Edit: Ollama');
+  fireEvent.click(within(local).getByRole('button', { name: 'Edit: Ollama' }));
+  const dialog = screen.getByRole('dialog', { name: 'Edit Ollama' });
+  const name = within(dialog).getByLabelText('Name');
+  const url = within(dialog).getByLabelText('Address');
+  expect(name).toHaveValue('Ollama');
+  expect(url).toHaveValue('http://localhost:11434/v1');
+  // Local only: no key or budget fields.
+  expect(within(dialog).queryByLabelText('New API key')).toBeNull();
+  expect(within(dialog).queryByLabelText('Budget per month ($)')).toBeNull();
+  // The dialog is portalled into document.body, so axe scans it, not the page behind it.
+  expect(await axeViolations(dialog)).toEqual([]);
+  fireEvent.change(name, { target: { value: 'Box upstairs' } });
+  fireEvent.change(url, { target: { value: 'http://192.168.1.20:11434/v1' } });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+  await waitFor(() =>
+    expect(calls.find((c) => c.command === 'ai.provider.update')?.payload).toEqual({
+      id: 'p1',
+      label: 'Box upstairs',
+      baseUrl: 'http://192.168.1.20:11434/v1',
+    }),
+  );
+  expect(await screen.findByText('Saved. Found 4 models at the new address.')).toBeInTheDocument();
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  // Edit on a local card never sends a key or a budget.
+  expect(calls.some((c) => c.command === 'ai.provider.setKey' || c.command === 'ai.provider.setBudget')).toBe(false);
+});
+
+test('a rename keeps the address, and a new address that cannot be reached yet says so', async () => {
+  signedInGuardian({
+    'ai.settings': overview(),
+    'ai.provider.update': (p: { baseUrl: string }) =>
+      p.baseUrl === 'http://localhost:11434/v1'
+        ? { id: 'p1', urlChanged: false, reachable: null, models: null, probed: 0 }
+        : { id: 'p1', urlChanged: true, reachable: false, models: 0, probed: 0 },
+  });
+  renderAt(<AISettings />);
+  const local = await screen.findByRole('region', { name: 'On this computer' });
+  fireEvent.click(within(local).getByRole('button', { name: 'Edit: Ollama' }));
+  let dialog = screen.getByRole('dialog', { name: 'Edit Ollama' });
+  fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: 'Box' } });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+  expect(await screen.findByText('Saved.')).toBeInTheDocument();
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  fireEvent.click(within(local).getByRole('button', { name: 'Edit: Ollama' }));
+  dialog = screen.getByRole('dialog', { name: 'Edit Ollama' });
+  fireEvent.change(within(dialog).getByLabelText('Address'), { target: { value: 'http://10.0.0.5:11434/v1' } });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+  expect(await screen.findByText(/couldn't reach the new address yet/)).toBeInTheDocument();
+});
+
+test("a refused address is shown on its field, and the local card's Edit stays open", async () => {
+  signedInGuardian({
+    'ai.settings': overview(),
+    'ai.provider.update': (p: { label: string }) =>
+      p.label.trim() === ''
+        ? new ApiError('invalid', 'Give the provider a name (up to 80 characters)', 422, { field: 'label' })
+        : p.label === 'Busy'
+          ? new ApiError('unavailable', 'Hearth is busy', 503)
+          : new ApiError(
+              'invalid',
+              'Use an address on this computer or your own network; add a cloud service with Add cloud instead',
+              422,
+              { field: 'baseUrl' },
+            ),
+  });
+  renderAt(<AISettings />);
+  const local = await screen.findByRole('region', { name: 'On this computer' });
+  fireEvent.click(within(local).getByRole('button', { name: 'Edit: Ollama' }));
+  const dialog = screen.getByRole('dialog', { name: 'Edit Ollama' });
+  const url = within(dialog).getByLabelText('Address');
+  fireEvent.change(url, { target: { value: 'https://api.openai.com/v1' } });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+  expect(await within(dialog).findByText(/Use an address on this computer/)).toBeInTheDocument();
+  expect(url).toHaveAttribute('aria-invalid', 'true');
+  expect(within(dialog).getByLabelText('Name')).not.toHaveAttribute('aria-invalid');
+  expect(await axeViolations(dialog)).toEqual([]);
+  // A blank name (the browser's own check aside) is refused on the name field.
+  const name = within(dialog).getByLabelText('Name');
+  fireEvent.change(name, { target: { value: ' ' } });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(name).toHaveAttribute('aria-invalid', 'true'));
+  expect(url).not.toHaveAttribute('aria-invalid');
+  // Any other error is shown under the form.
+  fireEvent.change(name, { target: { value: 'Busy' } });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+  expect(await within(dialog).findByText('Hearth is busy')).toHaveAttribute('role', 'alert');
+  expect(screen.getByRole('dialog', { name: 'Edit Ollama' })).toBeInTheDocument();
+});
+
+test("on a hosted Hearth the local card's Edit renames only: the address cannot change", async () => {
+  const calls = signedInGuardian({
+    'ai.settings': { ...overview(), hosted: true },
+    'ai.provider.update': { id: 'p1', urlChanged: false, reachable: null, models: null, probed: 0 },
+  });
+  renderAt(<AISettings />);
+  const local = await screen.findByRole('region', { name: 'On this computer' });
+  fireEvent.click(within(local).getByRole('button', { name: 'Edit: Ollama' }));
+  const dialog = screen.getByRole('dialog', { name: 'Edit Ollama' });
+  // Not the add form's "providers must be public services": the server refuses every new address.
+  expect(within(dialog).queryByText(/must be public services/)).toBeNull();
+  expect(within(dialog).queryByText(/For Ollama/)).toBeNull();
+  const url = within(dialog).getByLabelText('Address');
+  expect(url).toHaveAttribute('readonly');
+  expect(url).toHaveAccessibleDescription(
+    'On a hosted Hearth this provider can be renamed, but its address cannot change.',
+  );
+  expect(await axeViolations(dialog)).toEqual([]);
+  fireEvent.change(within(dialog).getByLabelText('Name'), { target: { value: 'Box' } });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+  await waitFor(() =>
+    expect(calls.find((c) => c.command === 'ai.provider.update')?.payload).toEqual({
+      id: 'p1',
+      label: 'Box',
+      baseUrl: 'http://localhost:11434/v1',
+    }),
+  );
+  expect(await screen.findByText('Saved.')).toBeInTheDocument();
+});
+
+test("while a local card's Edit is saving it says so, and Cancel and Escape wait for the answer", async () => {
+  let answer: (v: unknown) => void = () => {};
+  signedInGuardian({
+    'ai.settings': overview(),
+    'ai.provider.update': () => new Promise((resolve) => (answer = resolve)),
+  });
+  renderAt(<AISettings />);
+  const local = await screen.findByRole('region', { name: 'On this computer' });
+  fireEvent.click(within(local).getByRole('button', { name: 'Edit: Ollama' }));
+  const dialog = screen.getByRole('dialog', { name: 'Edit Ollama' });
+  const status = within(dialog).getByRole('status');
+  expect(status).toHaveTextContent('');
+  fireEvent.change(within(dialog).getByLabelText('Address'), { target: { value: 'http://10.0.0.5:11434/v1' } });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+  expect(await within(dialog).findByRole('button', { name: 'Saving…' })).toBeDisabled();
+  expect(status).toHaveTextContent(/checks them again, which can take a minute/);
+  const cancel = within(dialog).getByRole('button', { name: 'Cancel' });
+  expect(cancel).toBeDisabled();
+  fireEvent.click(cancel);
+  fireEvent.keyDown(document, { key: 'Escape' });
+  expect(screen.getByRole('dialog', { name: 'Edit Ollama' })).toBeInTheDocument();
+  answer({ id: 'p1', urlChanged: true, reachable: true, models: 2, probed: 1 });
+  expect(await screen.findByText('Saved. Found 2 models at the new address.')).toBeInTheDocument();
+  await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 });
 
 test('a local provider with no models says none were found', async () => {

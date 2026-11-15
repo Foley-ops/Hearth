@@ -3,7 +3,7 @@ import { AskHearth } from './AskHearth';
 import { AiLog } from './AiLog';
 import { DraftsInbox } from './DraftsInbox';
 import { SpeechCard } from './SpeechCard';
-import { useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { useQueryClient } from '@tanstack/react-query';
 import { call, isTauri, type ApiError } from '../../api/call';
@@ -305,18 +305,20 @@ function ProviderCard({ p, o }: { p: Provider; o: AiOverview }) {
           {t('aiSettings.recheck')}
           <span className="visually-hidden">{`: ${p.label}`}</span>
         </Button>
-        {p.locality === 'cloud' && (
-          <Button size="small" onClick={() => setEditing(true)}>
-            {t('aiSettings.editProvider')}
-            <span className="visually-hidden">{`: ${p.label}`}</span>
-          </Button>
-        )}
+        {/* The mockup: "Re-check models" and "Edit" side by side on both cards. */}
+        <Button size="small" onClick={() => setEditing(true)}>
+          {t('aiSettings.editProvider')}
+          <span className="visually-hidden">{`: ${p.label}`}</span>
+        </Button>
         <Button size="small" onClick={() => remove.mutate({ id: p.id }, { onError: fail })}>
           {t('aiSettings.remove')}
           <span className="visually-hidden">{`: ${p.label}`}</span>
         </Button>
       </div>
-      {editing && <EditCloudDialog p={p} onClose={() => setEditing(false)} />}
+      {editing && p.locality === 'cloud' && <EditCloudDialog p={p} onClose={() => setEditing(false)} />}
+      {editing && p.locality === 'local' && (
+        <EditLocalDialog p={p} hosted={o.hosted} onClose={() => setEditing(false)} />
+      )}
     </Card>
   );
 }
@@ -446,6 +448,89 @@ function EditCloudDialog({ p, onClose }: { p: Provider; onClose: () => void }) {
           </Button>
           <Button type="submit" variant="primary" disabled={set.isPending || setKey.isPending}>
             {t('common.save')}
+          </Button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+interface UpdateResult {
+  id: string;
+  urlChanged: boolean;
+  reachable: boolean | null;
+  models: number | null;
+  probed: number;
+}
+
+/** The local card's Edit (AISettings.dc.html, ADR-164): the add-local form, filled in with the
+ * provider's name and address. A new address lists its models again (`ai.provider.update`), which
+ * can take a while, so the dialog stays open (Cancel and Escape wait) and says so until it is done.
+ * On a hosted Hearth only the name can change, as the server refuses every new address there. */
+function EditLocalDialog({ p, hosted, onClose }: { p: Provider; hosted: boolean; onClose: () => void }) {
+  const update = useMutationCommand<UpdateResult>('ai.provider.update', INVALIDATE);
+  const toast = useToast();
+  const [label, setLabel] = useState(p.label);
+  const [url, setUrl] = useState(p.baseUrl);
+  // Read through a ref so `close` stays the same function and the dialog keeps its focus.
+  const pending = useRef(false);
+  useEffect(() => {
+    pending.current = update.isPending;
+  }, [update.isPending]);
+  const close = useCallback(() => {
+    if (!pending.current) onClose();
+  }, [onClose]);
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    update.mutate(
+      { id: p.id, label, baseUrl: hosted ? p.baseUrl : url },
+      {
+        onSuccess: (r) => {
+          toast.show(
+            !r.urlChanged
+              ? t('aiSettings.providerSaved')
+              : r.reachable
+                ? t('aiSettings.movedFound', { n: r.models ?? 0 })
+                : t('aiSettings.movedUnreachable'),
+          );
+          onClose();
+        },
+      },
+    );
+  };
+  // A refused name or address is shown on its field; anything else under the form.
+  const error = update.error as ApiError | null;
+  const field = error?.details?.field;
+  const on = (f: string) => (error && field === f ? error.message : null);
+  return (
+    <Dialog open title={t('aiSettings.editTitle', { name: p.label })} onClose={close}>
+      <form onSubmit={submit} className="stack">
+        <Field
+          label={t('aiSettings.name')}
+          value={label}
+          onChange={(e) => setLabel(e.target.value)}
+          error={on('label')}
+          required
+        />
+        <Field
+          label={t('aiSettings.url')}
+          hint={hosted ? t('aiSettings.hostedEdit') : t('aiSettings.urlLocalHint')}
+          value={hosted ? p.baseUrl : url}
+          onChange={(e) => setUrl(e.target.value)}
+          readOnly={hosted}
+          error={on('baseUrl')}
+          required
+        />
+        {error && field !== 'label' && field !== 'baseUrl' && <p role="alert">{error.message}</p>}
+        <p role="status" className={update.isPending ? 'muted' : 'visually-hidden'}>
+          {update.isPending ? t('aiSettings.savingProvider') : null}
+        </p>
+        <div className="dialog-actions">
+          <Button type="button" onClick={close} disabled={update.isPending}>
+            {t('common.cancel')}
+          </Button>
+          <Button type="submit" variant="primary" disabled={update.isPending}>
+            {update.isPending ? t('aiSettings.saving') : t('common.save')}
           </Button>
         </div>
       </form>
