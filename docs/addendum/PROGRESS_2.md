@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, answer IDEA.md questions 1–10 and IDEA_ADDENDUM.md questions 11–15.
 
-**Current step:** S355
+**Current step:** S356
 
 ## Starting point (S233)
 
@@ -330,7 +330,7 @@ New deferrals this plan will need (logged when their steps run): the maintainers
 - [x] S352 · Read-aloud, word help, practice quiz, dictation — fed226a
 - [x] S353 · Guardian transcript viewer — 691bc52
 - [x] S354 · Assisted flag in analytics — 75e38e5
-- [ ] S355 · Accessibility features
+- [x] S355 · Accessibility features — 57f6572
 - [ ] S356 · Student AI authorization sweep
 - [ ] S357 · Student AI end-to-end
 - [ ] S358 · Phase gate 25
@@ -704,3 +704,5 @@ A review workflow checked Phase 24 (guardian AI features, S316–S344, plus the 
 - S355: Read-aloud on a translated guardian page still picks an English on-device voice (`useReadAloud` asks for `en`), so a Spanish page is read with an English voice. A later step could pass the page's `lang` to `pickLocal` when `main` has one.
 - S355: Like S333's note, any template that contains a label word before a capital letter ("Student A") moves every label in its request to the next set; `translate.md` avoids naming a label for that reason.
 - S355: The student portal's phone layout (`phone-head`) has no "Aa" reading-options button (the design puts it only in the desktop/tablet bar and the younger header), so a student on a phone can't change her own display or Hear it button; her guardian can, in Settings → Students.
+- S356: With a cloud model and no allowance, a student helper is refused by the gate as `denied_not_available` (not servable for her), so the AI log row doesn't say the cloud was the reason; only a call that passes the gate and then carries a higher class (word help's page sentence, D1) logs the gateway's `denied_cloud_not_allowed`. A gate outcome naming the cloud when the only route is a cloud model without an allowance would tell the guardian why.
+- S356: Word help on a cloud model the guardian chose for it (D0) passes the gate, but a page sentence makes the call D1; without a D1 allowance the gateway refuses that call, so the same word is explained without the sentence and gets "The helper can't answer right now" with it. Dropping the sentence (and sending the D0 call) when the policy refuses D1 would keep word help working there.

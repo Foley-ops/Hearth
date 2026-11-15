@@ -384,3 +384,58 @@ async fn voice_typing_takes_a_minute_of_audio() {
     let (s, _) = post(&c, &base, "a11y.voiceType", body(SPEECH_LIMIT + 1), Some(&csrf)).await;
     assert_eq!(s, 413);
 }
+
+/// S356: a student never connects to MCP. Her signed-in session is not a credential, a revoked or
+/// never-issued token is refused, and she can't make a connection; the guardian's live token is
+/// served, so the refusals are about who asks. (The stdio server takes only guardian-issued tokens:
+/// `hearth-mcp` `tests/stdio.rs`.)
+#[tokio::test]
+async fn students_never_connect_to_mcp() {
+    let (base, g) = spawn().await;
+    let csrf = signed_in(&base, &g).await;
+    let (_, eli) =
+        post(&g, &base, "student.create", json!({ "displayName": "Eli", "birthdate": "2015-09-01" }), Some(&csrf))
+            .await;
+    let eli = eli["id"].as_str().unwrap().to_string();
+    let (s, v) = post(&g, &base, "student.setPin", json!({ "id": eli, "pin": "1111" }), Some(&csrf)).await;
+    assert_eq!(s, 200, "{v}");
+    let conn = json!({ "appName": "Desk app", "scope": "read", "transport": "http" });
+    let (s, live) = post(&g, &base, "mcp.connection.create", conn.clone(), Some(&csrf)).await;
+    assert_eq!(s, 200, "{live}");
+    let live = live["token"].as_str().unwrap().to_string();
+    let (_, gone) = post(&g, &base, "mcp.connection.create", conn.clone(), Some(&csrf)).await;
+    let (s, _) = post(&g, &base, "mcp.connection.revoke", json!({ "id": gone["connection"]["id"] }), Some(&csrf)).await;
+    assert_eq!(s, 200);
+    let revoked = gone["token"].as_str().unwrap().to_string();
+
+    let mcp = |c: &reqwest::Client, bearer: Option<&str>| {
+        let mut req = c
+            .post(format!("{base}/mcp"))
+            .header("Accept", "application/json, text/event-stream")
+            .header("Content-Type", "application/json")
+            .header("MCP-Protocol-Version", "2025-11-25")
+            .body(r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#);
+        if let Some(t) = bearer {
+            req = req.header("Authorization", format!("Bearer {t}"));
+        }
+        req
+    };
+    let app = reqwest::Client::new();
+    assert_eq!(mcp(&app, Some(&live)).send().await.unwrap().status(), 200, "the guardian's live token is served");
+
+    let student = reqwest::Client::builder().cookie_store(true).build().unwrap();
+    let (s, v) = post(&student, &base, "auth.loginStudentPin", json!({ "studentId": eli, "pin": "1111" }), None).await;
+    assert_eq!(s, 200, "{v}");
+    let never = format!("{}{}", hearth_core::mcp::connections::TOKEN_PREFIX, "0".repeat(64));
+    for bearer in [None, Some(revoked.as_str()), Some(never.as_str())] {
+        let status = mcp(&student, bearer).send().await.unwrap().status().as_u16();
+        assert!(matches!(status, 401 | 403), "{bearer:?}: {status}");
+    }
+    let st: Value =
+        student.post(format!("{base}/api/auth.status")).json(&json!({})).send().await.unwrap().json().await.unwrap();
+    let student_csrf = st["me"]["csrfToken"].as_str().unwrap().to_string();
+    for (cmd, body) in [("mcp.connection.create", conn), ("mcp.connection.list", json!({}))] {
+        let (s, v) = post(&student, &base, cmd, body, Some(&student_csrf)).await;
+        assert_eq!(s, 403, "{cmd}: {v}");
+    }
+}
