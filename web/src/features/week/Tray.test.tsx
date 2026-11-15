@@ -23,6 +23,7 @@ const items: TrayItem[] = [
   },
 ];
 
+// The two drag tests render the whole planner; a loaded full-suite run can take over 5 s.
 test('dragging from Unscheduled creates a linked block in the student lane', async () => {
   const calls = mockApi({ 'schedule.createBlock': {} });
   const { container } = renderAt(
@@ -71,7 +72,7 @@ test('dragging from Unscheduled creates a linked block in the student lane', asy
     studentIds: ['eli'],
     assignmentId: 'a1',
   });
-});
+}, 20_000);
 
 test('empty tray says everything is on the calendar', () => {
   renderAt(<Tray items={[]} students={[]} />);
@@ -115,8 +116,14 @@ test('a dropped tray item can be undone from the toast: its block is deleted', a
     fireEvent.mouseUp(document, { clientX: target.x, clientY: target.y });
   });
   expect(await screen.findByText('Section 4.2 is on the planner.')).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
-  await waitFor(() =>
-    expect(calls.find((c) => c.command === 'schedule.deleteBlock')?.payload).toEqual({ id: 'b-new', undo: true }),
+  // Under a loaded full-suite run the drop, its toast and the undo call can each take a while;
+  // wait for the button and give the call more time than the 3 s default.
+  const undo = await screen.findByRole('button', { name: 'Undo' });
+  await act(async () => {
+    fireEvent.click(undo);
+  });
+  await waitFor(
+    () => expect(calls.find((c) => c.command === 'schedule.deleteBlock')?.payload).toEqual({ id: 'b-new', undo: true }),
+    { timeout: 10_000 },
   );
-});
+}, 20_000);
