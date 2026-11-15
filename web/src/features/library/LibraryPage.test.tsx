@@ -76,6 +76,40 @@ test('materials: subject chips and search filter the cards; dead links are not s
   );
 });
 
+test('link check off (the default): the header says so; an unchecked link can still be opened', async () => {
+  signedInGuardian({
+    'library.resources': [
+      res('ol', 'Open Library', 'Free', ['Books'], ['Online'], 'unchecked'),
+      res('map', 'MAP Growth via Homeschool Boss', '$60 / season', ['Placement'], [], 'unreachable'),
+    ],
+    'library.linkCheck': { on: false },
+  });
+  renderRoutes(routes, '/library');
+  expect(await screen.findByText('Curated packs · link checking is off')).toBeInTheDocument();
+  const [ol, map] = screen.getAllByRole('article');
+  expect(within(ol).getByText('Link not checked yet')).toBeInTheDocument();
+  expect(within(ol).getByRole('link', { name: 'Open: Open Library' })).toHaveAttribute(
+    'href',
+    'https://example.org/ol',
+  );
+  expect(within(map).getByText(/Link not working/)).toBeInTheDocument();
+  expect(within(map).queryByRole('link', { name: /Open/ })).not.toBeInTheDocument();
+});
+
+test('link check not known yet (loading or failed): the header claims neither', async () => {
+  signedInGuardian({ 'library.resources': resources });
+  renderRoutes(routes, '/library');
+  expect(await screen.findByRole('heading', { name: 'Khan Academy' })).toBeInTheDocument();
+  expect(screen.queryByText(/every link checked weekly/)).toBeNull();
+  expect(screen.queryByText(/link checking is off/)).toBeNull();
+});
+
+test('link check on: the header says every link is checked weekly', async () => {
+  signedInGuardian({ 'library.resources': resources, 'library.linkCheck': { on: true } });
+  renderRoutes(routes, '/library');
+  expect(await screen.findByText('Curated packs · every link checked weekly')).toBeInTheDocument();
+});
+
 test('find materials (AI): hidden when off; needs a topic; a click sends topic, grade and budget', async () => {
   const off = signedInGuardian({
     'library.resources': resources,

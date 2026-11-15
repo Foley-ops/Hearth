@@ -232,3 +232,38 @@ test('co-op agenda (AI): the dialog lists only co-op sessions and asks for the p
   expect(go).toBeDisabled();
   expect(await axeViolations(dialog)).toEqual([]);
 });
+
+test('a tray item placed from the keyboard can be undone from the toast', async () => {
+  const calls = weekApi({
+    'category.list': categories,
+    'schedule.unscheduled': [
+      {
+        kind: 'lesson',
+        id: 'l1',
+        title: 'Fractions review',
+        studentId: 'eli',
+        courseId: 'm5',
+        courseTitle: 'Math 5',
+        minutes: 45,
+        carriedFrom: null,
+      },
+    ],
+    'schedule.createBlock': { id: 'b-new' },
+    'schedule.deleteBlock': { ok: true },
+  });
+  renderAt(<WeekPage />, '/week?week=2026-11-09');
+  fireEvent.click(await screen.findByRole('button', { name: 'Schedule… Fractions review' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Schedule Fractions review' });
+  fireEvent.change(within(dialog).getByLabelText('Day'), { target: { value: '2026-11-10' } });
+  fireEvent.change(within(dialog).getByLabelText('Start time'), { target: { value: '10:30' } });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Place it' }));
+  expect(await screen.findByText('Fractions review is on the planner.')).toBeInTheDocument();
+  expect(calls.find((c) => c.command === 'schedule.createBlock')?.payload).toMatchObject({
+    startAt: '2026-11-10T16:30:00Z',
+    lessonId: 'l1',
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+  await waitFor(() =>
+    expect(calls.find((c) => c.command === 'schedule.deleteBlock')?.payload).toEqual({ id: 'b-new' }),
+  );
+});

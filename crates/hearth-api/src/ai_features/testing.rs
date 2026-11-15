@@ -146,6 +146,11 @@ impl AiKit {
         Self::on_kit(Kit::new().await, key, url, allow).await
     }
 
+    /// `new` with a changed `hearth.toml`.
+    pub async fn with_config(key: &str, edit: impl FnOnce(&mut hearth_core::config::Config)) -> Self {
+        Self::on_kit(Kit::with_config(edit).await, key, super::evals::MOCK_URL, None).await
+    }
+
     /// The same on a hosted Hearth (`server.hosted`), where student work needs the parental
     /// consent hosted mode lacks (S350).
     pub async fn hosted(key: &str, url: &str, allow: Option<DataClass>) -> Self {

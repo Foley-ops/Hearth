@@ -351,11 +351,11 @@ export function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
     </Card>
   );
   // Desktop: the helper beside the work, as in the StudentWeb mockup's right column. Tablet and
-  // phone: under it (the panel scrolls itself into view). The card stays the wrapper's first child
+  // phone: under it, a card gap below (the panel scrolls itself into view). The card stays the wrapper's first child
   // either way, so opening a helper never remounts the work (the typed editor keeps its text).
   const side = !!panel && layout === 'desktop';
   return (
-    <div className={side ? 'portal-grid helper-grid' : undefined}>
+    <div className={side ? 'portal-grid helper-grid' : panel ? 'helper-stack' : undefined}>
       {card}
       {side ? <aside className="helper-aside">{panel}</aside> : panel}
     </div>

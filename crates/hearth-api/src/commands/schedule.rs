@@ -210,8 +210,9 @@ struct ApplyReq {
 async fn rhythm_apply(ctx: Ctx, v: Value) -> CoreResult<Value> {
     let actor = ctx.actor()?.clone();
     let r: ApplyReq = parse(v)?;
-    let created = rhythms::apply(ctx.pool(), &actor, &r.rhythm_id, &r.dates, r.student_ids.as_deref()).await?;
-    ok(json!({ "created": created }))
+    let ids = rhythms::apply(ctx.pool(), &actor, &r.rhythm_id, &r.dates, r.student_ids.as_deref()).await?;
+    // The new blocks' ids let the planner undo the apply (`schedule.deleteBlock` each).
+    ok(json!({ "created": ids.len(), "blockIds": ids }))
 }
 
 pub fn register(r: &mut Registry) {
@@ -247,5 +248,44 @@ mod tests {
         let titles: Vec<_> = june.as_array().unwrap().iter().map(|o| o["title"].as_str().unwrap()).collect();
         assert_eq!(titles, vec!["Read-aloud", "Phonics"]);
         assert!(june.as_array().unwrap().iter().all(|o| !o["studentIds"].to_string().contains(&k.eli)));
+    }
+
+    /// `rhythm.apply` returns the new blocks' ids so the planner can undo it: deleting them takes
+    /// the week back, and a student can neither apply a rhythm nor delete a block.
+    #[tokio::test]
+    async fn rhythm_apply_returns_block_ids_the_guardian_can_undo() {
+        let k = Kit::new().await;
+        let hid = k.guardian.household_id.clone();
+        let cat = hearth_core::categories::by_key(&k.app.pool, &hid, "together").await.unwrap().id;
+        let r = k
+            .guardian(
+                "rhythm.create",
+                json!({ "name": "Quiet day", "blocks": [
+                    { "title": "Read-aloud", "categoryId": cat, "startTime": "09:00", "durationMin": 30, "lanes": ["together"] },
+                    { "title": "Walk", "categoryId": cat, "startTime": "10:00", "durationMin": 30, "lanes": ["together"] },
+                ] }),
+            )
+            .await
+            .unwrap();
+        let count = || async {
+            sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM schedule_block WHERE household_id=?")
+                .bind(&hid)
+                .fetch_one(&k.app.pool)
+                .await
+                .unwrap()
+        };
+        let before = count().await;
+        let apply = json!({ "rhythmId": r["id"], "dates": ["2026-11-10", "2026-11-11"] });
+        assert!(k.as_student(&k.eli, "rhythm.apply", apply.clone()).await.is_err());
+        let res = k.guardian("rhythm.apply", apply).await.unwrap();
+        assert_eq!(res["created"], 4);
+        let ids = res["blockIds"].as_array().unwrap();
+        assert_eq!(ids.len(), 4);
+        assert_eq!(count().await, before + 4);
+        assert!(k.as_student(&k.eli, "schedule.deleteBlock", json!({ "id": ids[0] })).await.is_err());
+        for id in ids {
+            k.guardian("schedule.deleteBlock", json!({ "id": id })).await.unwrap();
+        }
+        assert_eq!(count().await, before);
     }
 }

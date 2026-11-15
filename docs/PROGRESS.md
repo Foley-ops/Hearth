@@ -585,6 +585,8 @@ Gate: S209  Date: 2026-11-12
 Notes: v0.2 gate. CHECK_E2E=1 scripts/check.sh passes (Rust tests incl. calendar adapters against mocked HTTP and a CalDAV fixture responder, plugins, library, link checker; 134 component tests; 11 Playwright specs incl. a11y on desktop/tablet/phone over /library, /plugins and /settings/calendars). Q1/Q2: calendar sync and link checks only run when a guardian connects an account or opens the library's packs; OAuth providers are 'Not configured' without an app registration, so nothing is attempted; tokens and app passwords stay local and are excluded from exports. Q3: calendar, pack and library commands are guardian/adult only (matrix). Q6: overlay dates from packs are labeled with the pack; program windows still come only from the signed feed. Q7: structure files in packs are validated (text keys refused). Q8: Library follows Library.dc.html (header line, tabs, search, subject chips, cards with cost pill/tags/link status/Add to a course/Open; research categories with counts, Peer-reviewed only, evidence and design chips, empty-category message). Q9: R3 two-way calendars, library and plugins are in PROJECT's v0.2 row. Q10: new tables (course_resource) export via the generic exporter; compliance drafts and packs are files. Versions bumped to 0.2.0.
 ```
 
+> Correction (final drift pass before v0.8.0): the Q1/Q2 note above was wrong about link checks. They ran on their own from first start, with no switch. They are now off unless `[library] link_check` is on, skip a run when no site answers (offline), and check only links the Library shows (ADR-159).
+
 ```
 Gate: S219  Date: 2026-11-12
 1 offline ok: yes

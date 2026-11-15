@@ -127,7 +127,9 @@ function Materials({ query, subject }: { query: string; subject: string }) {
     <div className="material-grid">
       {shown.length === 0 && list.data && <p className="muted">{t('library.noMatch')}</p>}
       {shown.map((r) => {
-        const live = r.linkStatus === 'ok';
+        // A link the checker found dead is never shown as live; one not checked yet (the check is
+        // opt-in) can still be opened, and its line says it was not checked.
+        const live = r.linkStatus === 'ok' || r.linkStatus === 'unchecked';
         return (
           <article key={r.id} className="card material" aria-labelledby={`m-${r.id}`}>
             <div className="material-head">
@@ -180,11 +182,15 @@ export function LibraryPage() {
   const tab = params.get('tab') === 'research' ? 'research' : 'materials';
   const [query, setQuery] = useState('');
   const [subject, setSubject] = useState('All');
+  const linkCheck = useCommand<{ on: boolean }>('library.linkCheck', {});
   return (
     <main className="page library-page">
       <header className="page-header">
         <div className="titles">
-          <span className="eyebrow">{t('library.eyebrow')}</span>
+          {/* Says nothing about link checking until the answer is in (a blank keeps the height). */}
+          <span className="eyebrow">
+            {linkCheck.data ? t(linkCheck.data.on ? 'library.eyebrow' : 'library.eyebrowNoCheck') : ' '}
+          </span>
           <h1>{t('library.title')}</h1>
         </div>
         <div role="tablist" aria-label={t('library.sections')} className="tabs">

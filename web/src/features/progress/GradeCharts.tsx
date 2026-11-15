@@ -43,22 +43,26 @@ export function GradeCharts({ s, student }: { s: Summary; student: Student }) {
   }));
   const mapped = items.some((it) => it.mapped);
   const c2 = course.c2;
-  // C2's headline numbers come from the summary (every item in the 8 weeks, counted once).
+  // C2's headline numbers come from the summary (every scored item in the 8 weeks, counted once;
+  // mastery levels are drawn on the lines but never stated as accuracy, so they are not in them).
   const p = course.c2Mean.practice == null ? null : Math.round(course.c2Mean.practice);
   const q = course.c2Mean.test == null ? null : Math.round(course.c2Mean.test);
+  // A null test mean can also mean every quiz was graded by mastery level while the line still draws
+  // them, so "no quizzes yet" is said only when the quiz line is empty too.
+  const noQuizzes = q == null && c2.every((w) => w.test == null);
   const c2Title = gapFlag
     ? gapFlag.title
     : p != null && q != null
       ? t('progress.c2Vs', { p, q })
-      : q == null && p != null
+      : noQuizzes && p != null
         ? t('progress.c2PracticeOnly')
         : t('progress.c2Title', { course: course.title });
   // A shown gap flag owns the sentence too, so the title, the note and the flag card share one window.
   const c2Finding = gapFlag
     ? t('progress.c2Gap', { n: Math.round(Number(gapFlag.numbers.gap)) })
-    : q == null
+    : noQuizzes
       ? t('progress.c2NoQuizzes', { course: course.title })
-      : p == null
+      : p == null || q == null
         ? null
         : p > q
           ? t('progress.c2Gap', { n: p - q })

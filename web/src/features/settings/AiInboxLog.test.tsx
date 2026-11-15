@@ -1143,3 +1143,88 @@ test('inbox: a voice log says what each draft does, what was heard and what coun
   await waitFor(() => expect(calls.some((c) => c.command === 'draft.accept')).toBe(true));
   expect(await axeViolations(container)).toEqual([]);
 });
+
+test('inbox: accepting a logged voice draft offers Undo, which deletes the done block it added', async () => {
+  const log = draft({
+    id: 'v3',
+    featureKey: 'voice_logging',
+    targetType: 'schedule',
+    promptVersion: 'voice_logging@1',
+    payload: {
+      op: 'log',
+      data: {
+        title: 'Nature walk',
+        categoryId: 'c1',
+        startAt: '2026-11-14T18:00:00Z',
+        durationMin: 60,
+        together: true,
+      },
+      meta: { title: 'Nature walk', minutes: 60 },
+    },
+  });
+  const calls = signedInGuardian({
+    'draft.list': (p: { status: string }) => (p.status === 'pending' ? [log] : []),
+    'draft.accept': { draft: { ...log, status: 'accepted' }, result: { id: 'blk9', title: 'Nature walk' } },
+    'schedule.deleteBlock': { ok: true },
+  });
+  renderAt(<DraftsInbox names={{ ...names, features: { voice_logging: 'Voice logging' } }} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Accept: Voice logging' }));
+  expect(await screen.findByText('Accepted.')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+  await waitFor(() => expect(calls.find((c) => c.command === 'schedule.deleteBlock')?.payload).toEqual({ id: 'blk9' }));
+});
+
+test('inbox: accepting a draft that adds no block offers no Undo', async () => {
+  signedInGuardian({
+    'draft.list': (p: { status: string }) => (p.status === 'pending' ? [draft({})] : []),
+    'draft.accept': { draft: { ...draft({}), status: 'accepted' }, result: { id: 'l1' } },
+  });
+  renderAt(<DraftsInbox names={names} />);
+  fireEvent.click(await screen.findByRole('button', { name: /^Accept:/ }));
+  expect(await screen.findByText('Accepted.')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument();
+});
+
+test('inbox: accepting a schedule create draft offers Undo, which deletes the block it added', async () => {
+  const add = draft({
+    id: 'p4',
+    source: 'plugin',
+    pluginId: 'co-op',
+    targetType: 'schedule',
+    payload: { op: 'create', data: { title: 'Co-op art' } },
+  });
+  const calls = signedInGuardian({
+    'draft.list': (p: { status: string }) => (p.status === 'pending' ? [add] : []),
+    'draft.accept': { draft: { ...add, status: 'accepted' }, result: { id: 'blk4', title: 'Co-op art' } },
+    'schedule.deleteBlock': { ok: true },
+  });
+  renderAt(<DraftsInbox names={names} />);
+  fireEvent.click(await screen.findByRole('button', { name: /^Accept:/ }));
+  expect(await screen.findByText('Accepted.')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+  await waitFor(() => expect(calls.find((c) => c.command === 'schedule.deleteBlock')?.payload).toEqual({ id: 'blk4' }));
+});
+
+test('inbox: accepting a plan offers Undo, which runs its undo steps; unknown commands are ignored', async () => {
+  const plan = draft({ id: 'p5', targetType: 'schedule', payload: { op: 'batch', data: { changes: [] } } });
+  const calls = signedInGuardian({
+    'draft.list': (p: { status: string }) => (p.status === 'pending' ? [plan] : []),
+    'draft.accept': {
+      draft: { ...plan, status: 'accepted' },
+      result: {
+        results: [{}],
+        undo: [
+          { command: 'household.delete', data: {} },
+          { command: 'schedule.deleteBlock', data: { id: 'blk5' } },
+        ],
+      },
+    },
+    'schedule.deleteBlock': { ok: true },
+  });
+  renderAt(<DraftsInbox names={names} />);
+  fireEvent.click(await screen.findByRole('button', { name: /^Accept:/ }));
+  expect(await screen.findByText('Accepted.')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+  await waitFor(() => expect(calls.find((c) => c.command === 'schedule.deleteBlock')?.payload).toEqual({ id: 'blk5' }));
+  expect(calls.some((c) => c.command === 'household.delete')).toBe(false);
+});

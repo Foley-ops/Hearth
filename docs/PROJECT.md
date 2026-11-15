@@ -781,7 +781,7 @@ Request/response are JSON. Errors are `{"error": {"code": "not_found" | "forbidd
 | term | `term.list`, `term.create`, `term.update`, `term.addBreak`, `term.removeBreak` (guardian) |
 | category | `category.list`, `category.create`, `category.update` (guardian) |
 | schedule | `schedule.listRange {from,to,studentIds?}` → occurrences (student: own lanes + together lane); `schedule.createBlock`, `schedule.updateBlock`, `schedule.moveOccurrence {blockId, occurrenceStart, newStart, newDuration?, scope: this|following|all}`, `schedule.setStatus` (student allowed on own if `can_self_mark`), `schedule.deleteBlock`, `schedule.shiftForward {courseId?|studentId?, fromDate}`, `schedule.conflicts {from,to}`, `schedule.totals {from,to}` |
-| rhythm | `rhythm.list`, `rhythm.create`, `rhythm.update`, `rhythm.apply {rhythmId, dates[], studentIds?}` (guardian) |
+| rhythm | `rhythm.list`, `rhythm.create`, `rhythm.update`, `rhythm.apply {rhythmId, dates[], studentIds?}` → `{created, blockIds}` (guardian; Undo deletes `blockIds`) |
 | course | `course.list`, `course.create`, `course.update`, `course.enroll` |
 | lesson | `lesson.list`, `lesson.create`, `lesson.update`, `lesson.setStatus`, `lesson.board {studentId}` |
 | assignment | `assignment.list {studentId?, due?}`, `assignment.get`, `assignment.create`, `assignment.update`, `assignment.delete`, `assignment.generatePreview`, `assignment.generateCommit` |

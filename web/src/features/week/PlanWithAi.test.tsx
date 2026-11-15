@@ -467,3 +467,26 @@ test('a day ending before it starts, outside the school day, or a window outside
   expect(go).toBeEnabled();
   expect(calls.some((c) => c.command === 'ai.run')).toBe(false);
 });
+
+test('an accepted plan can be undone: its new blocks are deleted and moved ones go back', async () => {
+  const undo = [
+    { command: 'schedule.moveOccurrence', data: { blockId: 'b2', newStart: '2026-01-06T15:00:00Z', scope: 'this' } },
+    { command: 'schedule.deleteBlock', data: { id: 'b1' } },
+  ];
+  const calls = api(['week_plan'], true, {
+    'draft.accept': { draft: { ...draft, status: 'accepted' }, result: { results: [{}, {}], undo } },
+    'schedule.moveOccurrence': { id: 'b2' },
+    'schedule.deleteBlock': { ok: true },
+  });
+  renderAt(<PlanWithAi monday="2026-01-05" today={today} tz={TZ} students={fixtures.students as never} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Accept the plan' }));
+  await screen.findByText('Plan added to the week');
+  fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+  await waitFor(() => expect(calls.some((c) => c.command === 'schedule.deleteBlock')).toBe(true));
+  expect(
+    calls.filter((c) => c.command.startsWith('schedule.') && c.command !== 'schedule.listRange').slice(-2),
+  ).toEqual([
+    expect.objectContaining({ command: 'schedule.moveOccurrence', payload: undo[0].data }),
+    expect.objectContaining({ command: 'schedule.deleteBlock', payload: undo[1].data }),
+  ]);
+});

@@ -82,5 +82,21 @@ test('the younger layout has Aa beside Hear it', async () => {
   expect(aa.closest('header')).not.toBeNull();
   fireEvent.click(aa);
   expect(screen.getByRole('checkbox', { name: 'Easier-to-read text' })).toBeInTheDocument();
+  // The popover opens inside the young app, so its 56 px checkbox rule applies.
+  expect(screen.getByRole('group', { name: 'Reading options' }).closest('.student-app.young')).not.toBeNull();
   expect(await axeViolations(container)).toEqual([]);
+});
+
+/** `a11y.css`, read from disk (jsdom applies no stylesheet; the app's types don't include node). */
+async function a11yCss(): Promise<string> {
+  const fs = await import(/* @vite-ignore */ 'node:' + 'fs');
+  // Tests run from web/ (`npm --prefix web test`).
+  const cwd = (globalThis as unknown as { process: { cwd(): string } }).process.cwd();
+  return String(fs.readFileSync(`${cwd}/src/styles/a11y.css`));
+}
+
+test('the popover checkboxes are 44 px targets, 56 px in the younger layout', async () => {
+  const css = await a11yCss();
+  expect(css).toMatch(/\.reading-options-pop \.check \{\s*min-height: var\(--touch-min\);/);
+  expect(css).toMatch(/\.student-app\.young \.reading-options-pop \.check \{\s*min-height: var\(--touch-kid\);/);
 });

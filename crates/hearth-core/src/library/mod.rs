@@ -58,6 +58,16 @@ pub struct Resource {
     pub link_checked_at: Option<String>,
 }
 
+impl Resource {
+    /// With `[library] link_check` off, a stored result is stale (an install upgraded from a
+    /// version that checked on its own keeps whatever the last run found), so the link is reported
+    /// as not checked: it reads "Link not checked yet" and can be opened.
+    pub fn forget_link_check(&mut self) {
+        self.link_status = "unchecked".into();
+        self.link_checked_at = None;
+    }
+}
+
 pub fn parse_resources(json: &str) -> CoreResult<ResourcePack> {
     let p: ResourcePack =
         serde_json::from_str(json).map_err(|e| CoreError::invalid("pack", format!("Not a resource pack: {e}")))?;
@@ -164,7 +174,11 @@ mod tests {
         let map = list.iter().find(|r| r.name.starts_with("MAP")).unwrap();
         assert_eq!(map.cost, "$60 / season");
         assert_eq!(map.url, "https://homeschoolboss.com/map-growth/");
-        assert_eq!(map.link_status, "unchecked", "never shown as live until checked");
+        assert_eq!(map.link_status, "unchecked", "a new link starts unchecked");
+        let mut stale = map.clone();
+        (stale.link_status, stale.link_checked_at) = ("unreachable".into(), Some("2025-11-01T00:00:00Z".into()));
+        stale.forget_link_check();
+        assert_eq!((stale.link_status.as_str(), stale.link_checked_at), ("unchecked", None));
         assert!(
             parse_resources(&BUILTIN_RESOURCES.replace("https://www.readworks.org", "http://www.readworks.org"))
                 .is_err()

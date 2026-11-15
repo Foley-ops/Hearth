@@ -116,6 +116,11 @@ impl App {
 }
 
 impl App {
+    /// Is the weekly library link check on (`[library] link_check`, off by default) and due?
+    pub async fn link_check_due(&self, now: chrono::DateTime<chrono::Utc>) -> bool {
+        self.config.library.link_check && hearth_core::library::linkcheck::due(&self.pool, now).await.unwrap_or(false)
+    }
+
     /// Background jobs: program feed polling (on start, then every `feeds.poll_hours`) and the
     /// daily backup (checked hourly; one snapshot per day, pruned to `backup.keep_daily`).
     pub fn start_background(self: &Arc<Self>) {
@@ -153,12 +158,17 @@ impl App {
                 if let Err(e) = run.await {
                     tracing::warn!("daily backup failed: {e}");
                 }
-                // Library links: checked weekly so a dead link is never shown as live.
+                // Library links: checked weekly, when `[library] link_check` is on, so a dead link is
+                // never shown as live.
                 let now = chrono::Utc::now();
-                if hearth_core::library::linkcheck::due(&app.pool, now).await.unwrap_or(false) {
+                if app.link_check_due(now).await {
                     let http = hearth_core::library::linkcheck::client(hearth_core::library::linkcheck::TIMEOUT);
-                    if let Err(e) = hearth_core::library::linkcheck::check_all(&app.pool, &http, now).await {
-                        tracing::warn!("link check failed: {e}");
+                    match hearth_core::library::linkcheck::check_all(&app.pool, &http, now).await {
+                        Ok(None) => {
+                            tracing::info!("link check skipped: no site answered (offline?); next try in a day")
+                        }
+                        Ok(Some(_)) => {}
+                        Err(e) => tracing::warn!("link check failed: {e}"),
                     }
                 }
                 // Progress flags (PROGRESS_ANALYTICS §4): once a day per household, in its own time zone.
@@ -179,4 +189,20 @@ pub fn registry() -> Registry {
     let mut r = Registry::new();
     commands::register_all(&mut r);
     r
+}
+
+#[cfg(test)]
+mod link_check_tests {
+    use super::App;
+
+    #[tokio::test]
+    async fn link_check_is_opt_in() {
+        let now = chrono::Utc::now();
+        // A fresh install: every link is unchecked, but the check is off, so nothing is requested.
+        let off = App::in_memory().await;
+        assert!(hearth_core::library::linkcheck::due(&off.pool, now).await.unwrap());
+        assert!(!off.link_check_due(now).await, "off by default");
+        let on = App::in_memory_with(|c| c.library.link_check = true).await;
+        assert!(on.link_check_due(now).await);
+    }
 }

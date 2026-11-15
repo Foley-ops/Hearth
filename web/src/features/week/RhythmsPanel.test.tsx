@@ -54,3 +54,29 @@ test('lists rhythms with block count and span; Apply stamps the visible week', a
   expect(await screen.findByText('Applied Co-op Wednesday: 10 blocks added.')).toBeInTheDocument();
   expect(await axeViolations(container)).toEqual([]);
 });
+
+test('Apply can be undone from the toast: every block it added is deleted', async () => {
+  const calls = mockApi({
+    'rhythm.list': [standard],
+    'term.list': terms,
+    'rhythm.apply': { created: 2, blockIds: ['n1', 'n2'] },
+    'schedule.deleteBlock': { ok: true },
+  });
+  renderAt(<RhythmsPanel monday="2026-11-09" />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Apply Standard weekday' }));
+  expect(await screen.findByText('Applied Standard weekday: 2 blocks added.')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+  await waitFor(() => expect(calls.filter((c) => c.command === 'schedule.deleteBlock')).toHaveLength(2));
+  expect(calls.filter((c) => c.command === 'schedule.deleteBlock').map((c) => c.payload)).toEqual([
+    { id: 'n1' },
+    { id: 'n2' },
+  ]);
+});
+
+test('Apply that added nothing offers no Undo', async () => {
+  mockApi({ 'rhythm.list': [standard], 'term.list': terms, 'rhythm.apply': { created: 0, blockIds: [] } });
+  renderAt(<RhythmsPanel monday="2026-11-09" />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Apply Standard weekday' }));
+  expect(await screen.findByText('Applied Standard weekday: 0 blocks added.')).toBeInTheDocument();
+  expect(screen.queryByRole('button', { name: 'Undo' })).not.toBeInTheDocument();
+});

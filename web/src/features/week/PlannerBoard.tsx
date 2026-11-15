@@ -18,6 +18,7 @@ import { t } from '../../i18n';
 import { clock, longDate, minutesOfDay, timeRange, zoned, zonedToUtc } from '../../lib/time';
 import type { Category } from '../settings/CategoriesSettings';
 import { BlocksLayer, type Placement } from './Blocks';
+import { usePlaceTrayItem } from './undoCreate';
 import { ROW_H, SLOT_MIN, TIME_COL, WeekGrid, type GridGeometry } from './WeekGrid';
 
 /** A block picked up with the keyboard: offsets in days, 30-minute rows, and its duration. */
@@ -286,24 +287,9 @@ export function PlannerBoard({
   };
 
   /** Dropping a tray item creates a block linked to it, in the item's student lane. */
-  const placeTrayItem = async (item: TrayItem, day: string, row: number) => {
-    const category = categories.find((c) => c.studentId === item.studentId && c.kind === 'academic');
-    if (!category) return;
-    try {
-      await call('schedule.createBlock', {
-        title: item.title,
-        categoryId: category.id,
-        startAt: zonedToUtc(day, geometry.dayStartMin + row * SLOT_MIN, tz),
-        durationMin: item.minutes,
-        studentIds: [item.studentId],
-        ...(item.kind === 'lesson' ? { lessonId: item.id } : { assignmentId: item.id }),
-      });
-    } catch (err) {
-      toast.show((err as ApiError).message, { tone: 'error' });
-    } finally {
-      await qc.invalidateQueries({ predicate: (q) => String(q.queryKey[0]).startsWith('schedule.') });
-    }
-  };
+  const place = usePlaceTrayItem(categories, tz);
+  const placeTrayItem = (item: TrayItem, day: string, row: number) =>
+    place(item, day, geometry.dayStartMin + row * SLOT_MIN);
 
   const onDragStart = (e: DragStartEvent) => setDragging(String(e.active.id));
   const onDragEnd = (e: DragEndEvent) => {

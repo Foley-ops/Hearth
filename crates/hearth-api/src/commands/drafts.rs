@@ -156,7 +156,8 @@ async fn undo_one(ctx: &Ctx, cmd: &'static str, data: Value) -> CoreResult<Value
 /// Apply a batch draft's changes in order, each through its normal command (same checks, same
 /// audit). If one fails, the ones already applied are undone, newest first, through normal
 /// commands too, so the guardian gets the whole plan or none of it. Nothing is written before
-/// every change's op is known to be allowed.
+/// every change's op is known to be allowed. The result holds each change's result (`results`)
+/// and the steps that undo them all, newest first (`undo`: `{command, data}`), for the web's Undo.
 async fn apply_batch(ctx: &Ctx, target_type: &str, data: Value) -> Result<Value, BatchFailure> {
     let b: Batch = serde_json::from_value(data)
         .map_err(|e| CoreError::invalid("changes", format!("Not a list of changes: {e}")))?;
@@ -210,7 +211,10 @@ async fn apply_batch(ctx: &Ctx, target_type: &str, data: Value) -> Result<Value,
             }
         }
     }
-    Ok(json!({ "results": results }))
+    // The undo steps, newest first, so the web's Undo can take the whole plan back (ADR-158).
+    let undo: Vec<Value> =
+        undo.into_iter().rev().map(|(command, data)| json!({ "command": command, "data": data })).collect();
+    Ok(json!({ "results": results, "undo": undo }))
 }
 
 #[derive(Deserialize)]
@@ -608,6 +612,16 @@ mod tests {
         );
         assert_eq!(results[0]["rrule"], "FREQ=WEEKLY;BYDAY=MO,WE;COUNT=4");
         assert_eq!(blocks(&k).await, before + 2);
+        // The result says how to take the plan back, newest first (ADR-158); doing so leaves the
+        // calendar as it was.
+        let undo = out["result"]["undo"].as_array().unwrap();
+        assert_eq!(undo.len(), 2);
+        assert_eq!(undo[0], json!({ "command": "schedule.deleteBlock", "data": { "id": results[1]["id"] } }));
+        assert_eq!(undo[1]["data"]["id"], results[0]["id"]);
+        for u in undo {
+            k.guardian(u["command"].as_str().unwrap(), u["data"].clone()).await.unwrap();
+        }
+        assert_eq!(blocks(&k).await, before);
     }
 
     /// S321: one failing change undoes the ones already applied; the draft stays pending and names
@@ -705,6 +719,8 @@ mod tests {
         let out = k.guardian("draft.accept", json!({ "id": ok })).await.unwrap();
         assert_eq!(out["result"]["results"][0]["startAt"], "2026-11-18T16:00:00Z");
         assert_eq!(block_time(&k, &k.eli_block).await, ("2026-11-18T16:00:00Z".to_string(), 30));
+        assert_eq!(out["result"]["undo"][0]["command"], "schedule.moveOccurrence");
+        assert_eq!(out["result"]["undo"][0]["data"]["newStart"], was.0.as_str());
         // Put it back, then a move followed by a failing create: the move is undone.
         k.guardian(
             "schedule.moveOccurrence",

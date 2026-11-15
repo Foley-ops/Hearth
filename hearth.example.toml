@@ -46,3 +46,6 @@ tts_bin = ""              # sherpa-onnx-offline-tts (Kokoro); empty = next to He
 models_dir = ""           # empty = <data_dir>/speech/models
 threads = 0               # CPU threads per job; 0 = min(4, available cores)
 allow_download = true     # guardians may download catalog models (always off on a hosted server)
+
+[library]
+link_check = false        # weekly HEAD/GET to each Library link so dead links are never shown as live; off = no requests ("Link not checked yet")

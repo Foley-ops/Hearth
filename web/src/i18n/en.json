@@ -1062,6 +1062,7 @@
   },
   "library": {
     "eyebrow": "Curated packs · every link checked weekly",
+    "eyebrowNoCheck": "Curated packs · link checking is off",
     "title": "Library",
     "sections": "Library sections",
     "tab_materials": "Materials",

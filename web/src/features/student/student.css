@@ -811,6 +811,16 @@ fieldset.choices label {
   position: sticky;
   top: 16px;
 }
+/* Tablet: the panel under the work keeps the mockups' 16 px gap between stacked cards. */
+.helper-stack {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+/* Phone: match the 12 px gap .phone-body puts between every other stacked card. */
+.student-app.phone .helper-stack {
+  gap: var(--space-3);
+}
 .helper-panel {
   display: flex;
   flex-direction: column;

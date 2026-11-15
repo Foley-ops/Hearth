@@ -114,7 +114,8 @@ pub const GAP_WEEKS: i64 = 8;
 
 /// C2: mean practice and test percent per week for the 8 weeks ending this week. Items after
 /// `today` (the range end, or a future-dated item) are left out, as in `category_mean`, so the
-/// headline and the lines cover the same items.
+/// headline and the lines cover the same dates. Mastery-mapped items are drawn here but left out
+/// of the headline.
 pub fn category_gap(items: &[GradedItem], course_id: &str, today: NaiveDate) -> Vec<GapWeek> {
     let last = week_start(today);
     (0..GAP_WEEKS)
@@ -135,8 +136,10 @@ pub fn category_gap(items: &[GradedItem], course_id: &str, today: NaiveDate) -> 
         .collect()
 }
 
-/// C2's headline: mean practice and test percent over every item in the same 8 weeks (each item
-/// counts once, so a busy week weighs more than a light one), with how many items each mean has.
+/// C2's headline: mean practice and test percent over every scored item in the same 8 weeks (each
+/// item counts once, so a busy week weighs more than a light one), with how many items each mean
+/// has. Mastery levels mapped to percent are left out, as in `flags::practice_test_gap`: they are
+/// drawn on the weekly lines but never stated as accuracy (ADR-073).
 #[derive(Debug, Clone, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct GapMean {
@@ -151,7 +154,7 @@ pub fn category_mean(items: &[GradedItem], course_id: &str, today: NaiveDate) ->
     let of = |k: Kind| {
         items
             .iter()
-            .filter(|g| g.course_id == course_id && g.kind == k && g.on >= from && g.on <= today)
+            .filter(|g| g.course_id == course_id && g.kind == k && !g.mapped && g.on >= from && g.on <= today)
             .map(|g| g.percent)
             .collect::<Vec<_>>()
     };
@@ -310,6 +313,7 @@ mod tests {
     #[test]
     fn c2_headline_and_lines_cover_the_same_items() {
         // A range that ends on a Wednesday, with a later item that week and one dated in the future.
+        // No item is mastery-mapped: those are on the lines but not in the headline (next test).
         let items = [
             item(1, "2026-11-10", Kind::Practice, 90.0),
             item(2, "2026-11-11", Kind::Test, 70.0),
@@ -322,6 +326,30 @@ mod tests {
         assert_eq!((last.practice, last.test), (Some(90.0), Some(70.0)));
         assert_eq!((m.practice, m.test), (last.practice, last.test));
         assert_eq!((m.practice_n, m.test_n), (1, 1));
+    }
+
+    #[test]
+    fn c2_mean_leaves_out_mastery_levels() {
+        // Four practice worksheets graded at mastery level 4 (drawn as 100%) and two quizzes at 70%.
+        let mapped = |n: usize, on: &str| GradedItem { mapped: true, ..item(n, on, Kind::Practice, 100.0) };
+        let items = [
+            mapped(1, "2026-10-20"),
+            mapped(2, "2026-10-27"),
+            mapped(3, "2026-11-03"),
+            mapped(4, "2026-11-10"),
+            item(5, "2026-10-28", Kind::Test, 70.0),
+            item(6, "2026-11-11", Kind::Test, 70.0),
+        ];
+        let today = d("2026-11-12");
+        let m = category_mean(&items, "math", today);
+        assert_eq!(m, GapMean { practice: None, practice_n: 0, test: Some(70.0), test_n: 2 });
+        // The weekly lines still draw them.
+        assert_eq!(category_gap(&items, "math", today)[7].practice, Some(100.0));
+        // A scored practice item next to them is the only one the headline counts.
+        let mut more = items.to_vec();
+        more.push(item(7, "2026-11-12", Kind::Practice, 80.0));
+        let m = category_mean(&more, "math", today);
+        assert_eq!((m.practice, m.practice_n), (Some(80.0), 1));
     }
 
     #[test]

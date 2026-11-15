@@ -89,5 +89,9 @@
   right: 0;
 }
 .reading-options-pop .check {
-  min-height: 44px;
+  min-height: var(--touch-min);
+}
+/* The younger-student layout's 56 px targets (UI_SPEC accessibility), like its other controls. */
+.student-app.young .reading-options-pop .check {
+  min-height: var(--touch-kid);
 }

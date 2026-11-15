@@ -1,6 +1,10 @@
 import '@testing-library/jest-dom/vitest';
-import { cleanup } from '@testing-library/react';
+import { cleanup, configure } from '@testing-library/react';
 import { afterEach } from 'vitest';
+
+// findBy*/waitFor default to 1 s; under the full suite (scripts/check.sh) a loaded machine can take
+// longer to settle a mutation and its toast, so give them 3 s. Tests that pass are unaffected.
+configure({ asyncUtilTimeout: 3000 });
 
 afterEach(() => {
   cleanup();

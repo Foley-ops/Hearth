@@ -1,10 +1,12 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { useMutationCommand } from '../../api/hooks';
 import type { Student } from '../../api/types';
-import { Button, Checkbox, Dialog, Field, SelectField } from '../../components';
+import { Button, Checkbox, Dialog, Field, SelectField, useToast } from '../../components';
 import { t } from '../../i18n';
 import { clock, parseHm, zonedToUtc } from '../../lib/time';
 import type { Category } from '../settings/CategoriesSettings';
+import { undoCreated } from './undoCreate';
 
 export type RepeatKind = 'none' | 'weekdays' | 'weekly' | 'custom';
 const DAYS: [string, string][] = [
@@ -49,7 +51,9 @@ export function AddBlockDialog({
   dayStart: string;
   tz: string;
 }) {
-  const create = useMutationCommand('schedule.createBlock', ['schedule.', 'today.']);
+  const create = useMutationCommand<{ id?: string }>('schedule.createBlock', ['schedule.', 'today.']);
+  const qc = useQueryClient();
+  const toast = useToast();
   const [title, setTitle] = useState('');
   const [categoryId, setCategoryId] = useState('');
   const [lanes, setLanes] = useState<string[]>([]);
@@ -82,7 +86,15 @@ export function AddBlockDialog({
         studentIds: together ? [] : lanes,
         together,
       },
-      { onSuccess: onClose },
+      {
+        // Like every other way the planner adds blocks, the toast offers Undo (ADR-158).
+        onSuccess: (b) => {
+          toast.show(t('week.placed', { title }), {
+            ...(b?.id ? { action: undoCreated([b.id], qc, toast) } : {}),
+          });
+          onClose();
+        },
+      },
     );
   };
 

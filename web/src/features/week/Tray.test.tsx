@@ -77,3 +77,46 @@ test('empty tray says everything is on the calendar', () => {
   renderAt(<Tray items={[]} students={[]} />);
   expect(screen.getByText('Everything is on the calendar.')).toBeInTheDocument();
 });
+
+test('a dropped tray item can be undone from the toast: its block is deleted', async () => {
+  const calls = mockApi({ 'schedule.createBlock': { id: 'b-new' }, 'schedule.deleteBlock': { ok: true } });
+  const { container } = renderAt(
+    <PlannerBoard
+      geometry={g}
+      tz={TZ}
+      today="2026-11-12"
+      occurrences={[]}
+      categories={categories}
+      conflicts={[]}
+      rangeKey={['schedule.listRange', {}]}
+      aside={<Tray items={items} students={fixtures.students} />}
+    />,
+  );
+  const item = container.querySelector('[data-tray="a1"]') as HTMLElement;
+  item.getBoundingClientRect = () =>
+    ({
+      left: 2000,
+      top: 0,
+      width: 200,
+      height: 50,
+      right: 2200,
+      bottom: 50,
+      x: 2000,
+      y: 0,
+      toJSON: () => ({}),
+    }) as DOMRect;
+  const target = { x: TIME_COL + 2 * 2 * COL_W + 5, y: 2 * 34 + 5 };
+  await act(async () => {
+    fireEvent.mouseDown(item, { button: 0, clientX: 2010, clientY: 10 });
+    fireEvent.mouseMove(document, { clientX: 2030, clientY: 20 });
+    fireEvent.mouseMove(document, { clientX: target.x, clientY: target.y });
+  });
+  await act(async () => {
+    fireEvent.mouseUp(document, { clientX: target.x, clientY: target.y });
+  });
+  expect(await screen.findByText('Section 4.2 is on the planner.')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
+  await waitFor(() =>
+    expect(calls.find((c) => c.command === 'schedule.deleteBlock')?.payload).toEqual({ id: 'b-new' }),
+  );
+});

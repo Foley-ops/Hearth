@@ -169,7 +169,12 @@ impl ResourceFinder {
             return Err(CoreError::invalid("grade", "A grade is at most 20 characters"));
         }
         // The library is shared reference data, not household data.
-        let all = library::resources(ctx.pool()).await?;
+        // With the link check off, stored results are stale and read as unchecked, as on the
+        // Library page.
+        let mut all = library::resources(ctx.pool()).await?;
+        if !ctx.app.config.library.link_check {
+            all.iter_mut().for_each(Resource::forget_link_check);
+        }
         let found = candidates(&all, &req);
         if found.is_empty() {
             return Err(CoreError::invalid("topic", "No materials in the library match that topic, grade and budget."));
@@ -329,7 +334,7 @@ mod tests {
     /// before or after accept.
     #[tokio::test]
     async fn resource_finder_lands_in_the_drafts_inbox() {
-        let a = AiKit::new("resource_finder").await;
+        let a = AiKit::with_config("resource_finder", |c| c.library.link_check = true).await;
         sqlx::query("UPDATE resource SET link_status='ok'").execute(&a.k.app.pool).await.unwrap();
         let before = a.live_counts().await;
         let library = library_counts(&a).await;
@@ -400,7 +405,7 @@ mod tests {
     /// the Library page says.
     #[tokio::test]
     async fn resource_finder_names_unchecked_links() {
-        let a = AiKit::new("resource_finder").await;
+        let a = AiKit::with_config("resource_finder", |c| c.library.link_check = true).await;
         sqlx::query("UPDATE resource SET link_status='unreachable' WHERE id='core-resources:khan-academy'")
             .execute(&a.k.app.pool)
             .await
@@ -410,6 +415,27 @@ mod tests {
         assert!(body.contains("Easy Peasy All-in-One Homeschool — Free — link not checked yet\n"), "{body}");
         assert!(body.contains("Khan Academy — Free — link may be down\n"), "{body}");
         assert!(!body.contains("https://"), "{body}");
+    }
+
+    /// With the link check off (the default), stored results from an older version are stale:
+    /// neither a year-old "ok" nor an old "unreachable" is trusted, so every link is "not checked
+    /// yet" (the finder gives no URL for it; the Library page has Open).
+    #[tokio::test]
+    async fn resource_finder_ignores_stale_results_while_the_check_is_off() {
+        let a = AiKit::new("resource_finder").await;
+        sqlx::query("UPDATE resource SET link_status='ok', link_checked_at='2025-11-01T00:00:00Z'")
+            .execute(&a.k.app.pool)
+            .await
+            .unwrap();
+        sqlx::query("UPDATE resource SET link_status='unreachable' WHERE id='core-resources:khan-academy'")
+            .execute(&a.k.app.pool)
+            .await
+            .unwrap();
+        a.run(&a.k.guardian, "resource_finder", input()).await.unwrap();
+        let body = a.pending("resource_finder").await[0]["payload"]["data"]["body"].as_str().unwrap().to_string();
+        assert!(body.contains("Easy Peasy All-in-One Homeschool — Free — link not checked yet\n"), "{body}");
+        assert!(body.contains("Khan Academy — Free — link not checked yet\n"), "{body}");
+        assert!(!body.contains("https://") && !body.contains("may be down"), "{body}");
     }
 
     #[test]

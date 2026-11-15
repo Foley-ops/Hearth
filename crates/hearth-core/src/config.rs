@@ -21,6 +21,16 @@ pub struct Config {
     pub plugins: Plugins,
     pub mcp: Mcp,
     pub speech: Speech,
+    pub library: Library,
+}
+
+/// `[library]`: the Library's networked part. Off by default (IDEA "Networked features are opt-in").
+#[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct Library {
+    /// The weekly link check (`HEARTH_LIBRARY_LINK_CHECK=true`): a HEAD (or GET) request to each
+    /// link the Library shows, so a dead link is never shown as live.
+    pub link_check: bool,
 }
 
 /// `[speech]`: speech engines on this machine (AI_INTEGRATION §4.3, ADR-146). Optional: without
@@ -272,6 +282,7 @@ mod tests {
             "HEARTH_COMMUNITY_HOMESERVER" => Some("https://matrix.example.org".to_string()),
             "HEARTH_MCP_ALLOWED_ORIGINS" => Some("https://a.example, http://localhost:*".to_string()),
             "HEARTH_MCP_OAUTH_CLIENT_SECRET" => Some("from-env".to_string()),
+            "HEARTH_LIBRARY_LINK_CHECK" => Some("true".to_string()),
             _ => None,
         };
         let c = Config::from_toml_with_env(text, &env).unwrap();
@@ -284,6 +295,8 @@ mod tests {
         assert_eq!(Mcp::list(&c.mcp.allowed_origins), ["https://a.example", "http://localhost:*"]);
         assert!(Mcp::list(&c.mcp.allowed_hosts).is_empty());
         assert_eq!(c.mcp.oauth.client_secret, "from-env");
+        assert!(c.library.link_check);
+        assert!(!Config::default().library.link_check, "the link check is opt-in");
         assert!(!format!("{c:?}").contains("from-env"), "the secret is never printed");
         let bad = Config::from_toml_with_env("", &|k| (k == "HEARTH_SERVER_PORT").then(|| "lots".to_string()));
         assert!(bad.is_err());

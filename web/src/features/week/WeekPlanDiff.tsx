@@ -7,6 +7,7 @@ import { Button, useToast } from '../../components';
 import { t } from '../../i18n';
 import { clock, dayName, minutesOfDay, zoned } from '../../lib/time';
 import type { DraftView } from '../settings/DraftsInbox';
+import { batchUndo, undoBatch } from './undoCreate';
 
 /** One change of a week plan as the proposer described it (`meta.changes`). */
 interface Line {
@@ -68,8 +69,11 @@ export function WeekPlanDiff({
   const act = async (d: DraftView, command: 'draft.accept' | 'draft.discard', done: string) => {
     setBusy(d.id);
     try {
-      await call(command, { id: d.id });
-      toast.show(done);
+      const res = await call<{ result?: unknown }>(command, { id: d.id });
+      // An accepted plan can be taken back in one step: the blocks it added are deleted and the
+      // ones it moved go back (ADR-158).
+      const steps = command === 'draft.accept' ? batchUndo(res?.result) : [];
+      toast.show(done, steps.length > 0 ? { action: undoBatch(steps, qc, toast) } : undefined);
     } catch (err) {
       toast.show((err as ApiError).message, { tone: 'error' });
     } finally {

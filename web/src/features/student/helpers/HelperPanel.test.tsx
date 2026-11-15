@@ -160,6 +160,8 @@ describe.each([
       // Under the work: no side column, the panel follows the card.
       expect(aside).toBeNull();
       expect(container.querySelector('.assignment-card + .helper-panel')).toBe(panel);
+      // ...with the mockups' card gap between them, not flush against the card.
+      expect(container.querySelector('.helper-stack > .assignment-card + .helper-panel')).toBe(panel);
     }
     expect(await axeViolations(container)).toEqual([]);
     // "I'm done" ends the session and closes the panel.
@@ -188,6 +190,13 @@ test('touch layouts give the row button and the coach button a 44 px target', as
   expect(await studentCss()).toMatch(
     /\.student-app:not\(\.desktop\) \.hint-btn,\s*\.student-app:not\(\.desktop\) \.helper-entry \.btn \{\s*min-height: 44px;\s*min-width: 44px;/,
   );
+});
+
+test('the panel under the work sits a card gap below it: 16 px on tablet, 12 px on phone', async () => {
+  const css = await studentCss();
+  expect(css).toMatch(/\.helper-stack \{\s*display: flex;\s*flex-direction: column;\s*gap: var\(--space-4\);/);
+  // Phone matches the 12 px gap .phone-body puts between its other stacked cards.
+  expect(css).toMatch(/\.student-app\.phone \.helper-stack \{\s*gap: var\(--space-3\);\s*\}/);
 });
 
 test('no hints left', async () => {

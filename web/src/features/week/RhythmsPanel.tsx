@@ -6,6 +6,7 @@ import { t } from '../../i18n';
 import { addDays, clock, parseHm } from '../../lib/time';
 import type { Term } from '../settings/TermsSettings';
 import type { Rhythm } from './types';
+import { undoCreated } from './undoCreate';
 
 const DAY_NAMES = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
 const CODES = ['MO', 'TU', 'WE', 'TH', 'FR', 'SA', 'SU'];
@@ -39,8 +40,11 @@ export function RhythmsPanel({ monday }: { monday: string }) {
   const apply = async (r: Rhythm) => {
     try {
       const dates = applyDates(r, monday, terms.data ?? []);
-      const res = await call<{ created: number }>('rhythm.apply', { rhythmId: r.id, dates });
-      toast.show(t('week.rhythmApplied', { name: r.name, n: res.created }));
+      const res = await call<{ created: number; blockIds?: string[] }>('rhythm.apply', { rhythmId: r.id, dates });
+      const ids = res.blockIds ?? [];
+      toast.show(t('week.rhythmApplied', { name: r.name, n: res.created }), {
+        ...(ids.length > 0 ? { action: undoCreated(ids, qc, toast) } : {}),
+      });
       await qc.invalidateQueries({ predicate: (q) => String(q.queryKey[0]).startsWith('schedule.') });
     } catch (err) {
       toast.show((err as ApiError).message, { tone: 'error' });

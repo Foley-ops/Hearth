@@ -14,8 +14,8 @@ Every AI request is tagged with a data class. The class decides where the reques
 
 | Class | What it means | Examples | Where it may go |
 |---|---|---|---|
-| **D0** | No household data | "Explain the distributive property"; a word and its sentence for word help; a study's citation; the model check Hearth sends when you add a model | Any model. A cloud model only if you picked that model for the feature, or allowed the cloud for it |
-| **D1** | Household planning data, no student work | The schedule, course and textbook structure, book titles, day rhythms, a compliance pack's text | A model on this computer, or a cloud model only if you allowed "Cloud, planning data only" (or higher) for that feature |
+| **D0** | No household data | "Explain the distributive property"; a word for word help (with no sentence); a study's citation; the model check Hearth sends when you add a model | Any model. A cloud model only if you picked that model for the feature, or allowed the cloud for it |
+| **D1** | Household planning data, no student work | The schedule, course and textbook structure, book titles, day rhythms, a compliance pack's text; a sentence the guardian wrote for an assignment, sent with a word-help lookup | A model on this computer, or a cloud model only if you allowed "Cloud, planning data only" (or higher) for that feature |
 | **D2** | Student work and performance | Typed work, answers, grades, reading logs, progress numbers and flags, photos of worksheets, helper conversations | A model on this computer, or a cloud model only if you allowed "Cloud, student work too" for that one feature. **Never to a cloud model on a hosted Hearth** |
 | **D3** | Sensitive notes | Learning differences, health or behavior notes, IEP-style plans; words dictated into a note | **Never to a cloud model.** `policy::save_setting` refuses a D3 allowance, and a stored "D3" reads as "no cloud" |
 
@@ -162,7 +162,7 @@ The Features tab offers cloud options only up to the feature's own class. If a c
 |---|---|---|---|---|
 | Hint tutor (`hint_tutor`) | D2 | The student, own work | See section 3.1 | See 3.1 |
 | Writing coach (`writing_coach`) | D2 | The student, own work | Grade label, assignment title, the student's last saved draft as plain text, this session's last turns, the new message. **Never an answer key** | See 3.1 |
-| Word help (`word_help`, "Read-aloud" in the Students tab) | D0 | The student | The word, its sentence, a level | See 3.1 |
+| Word help (`word_help`, "Read-aloud" in the Students tab) | D0; D1 when a sentence is sent | The student | The word, a reading level, and a sentence only when Hearth finds it in what the guardian wrote for that assignment (title, steps, course, book part). The student's own writing is never sent | See 3.1 |
 | Dictation (`dictation`) | D2 | The student | Nothing to a model. whisper.cpp on this Hearth, once it is installed (section 3.2) | No |
 | Practice quiz (`practice_quiz`) | D1 | The student | Level, count, book, chapter, part | See 3.1 |
 
@@ -196,7 +196,7 @@ The guardian's answer key is private. A student can never read it. It is not par
 - On a hosted Hearth this cannot happen. The hint tutor is D2, every hosted provider is Cloud, and D2 never goes to a cloud model there.
 - Students never start a model check (`allow_probe: false`), so a helper uses only models a guardian already checked.
 
-The writing coach, word help and the practice quiz never put a key in a prompt. The same "no screen offers the cloud" rule applies to them. Word help is D0, so through `ai.feature.set` a guardian could also send it to a chosen cloud model.
+The writing coach, word help and the practice quiz never put a key in a prompt. The same "no screen offers the cloud" rule applies to them. Word help without a sentence is D0, so through `ai.feature.set` a guardian could send it to a cloud model picked for the feature. A lookup that carries a guardian-written sentence is D1 and goes to a cloud model only with "Cloud, planning data only" (or higher) for word help; otherwise it is refused.
 
 ### 3.2 Speech
 
@@ -225,7 +225,7 @@ The writing coach, word help and the practice quiz never put a key in a prompt. 
 | Cloud AI providers | Section 3 | **Off** | A guardian adds a provider (Settings → AI → Providers), turns a feature on and allows the cloud for it |
 | Speech model download | An HTTPS download of a whisper.cpp model from a fixed catalog on `huggingface.co`. No household data. Downloads are checked only by file type and size, because the catalog's SHA-256 fingerprints are not pinned yet (DEFERRED). Kokoro has no download; a guardian points Hearth at a folder | Allowed on a desktop (`[speech] allow_download`), but nothing downloads until a guardian asks. Always off on a hosted Hearth | A guardian, "Download a speech model" |
 | ISBN lookup | The ISBN, to `openlibrary.org`. Only the book's details come back | Only when asked | An adult, in "Add a book · scan ISBN" |
-| Library link check | A `HEAD` (or `GET`) request to every link in the library, weekly, so a dead link is never shown as live. No household data, but each site sees the computer's address | **On**, automatic, with no switch | — (see section 9) |
+| Library link check | A `HEAD` (or `GET`) request to each link the Library shows (enabled packs and active content plugins; a disabled or paused plugin's links are not requested), weekly, so a dead link is never shown as live. Redirects are followed (up to 10), so the site a link redirects to sees the request too. No household data, but each site sees the computer's address. If no site on two or more hosts answers, Hearth takes the computer to be offline, keeps the last results and tries again a day later (after three such days in a row it records the links as unreachable) | **Off.** `[library] link_check = false`; links show "Link not checked yet" and can still be opened, and results stored by an earlier version are ignored | The install's operator (`[library] link_check` in `hearth.toml`, or `HEARTH_LIBRARY_LINK_CHECK`). When on, the first check runs at the next start, then weekly. The Library header says whether it is on |
 | Backups | A full copy (database and files) once a day to `<data_dir>/backups` | On, to this computer | A guardian can point it at an external drive or a synced folder (Settings → Backup). A synced folder sends copies to that sync service |
 | Update checks | None. The desktop app has no updater | — | — |
 | Telemetry | None. Logs go to the console only (`telemetry.rs`) | — | — |
@@ -326,7 +326,7 @@ These are facts of the code today, listed so the review can decide whether they 
 4. Connected AI apps receive real names. Pseudonymization applies only to Hearth's own model requests.
 5. Community rooms are not end-to-end encrypted.
 6. The household server serves over plain `http`, and it listens on every network the computer is on, so on public or shared Wi-Fi others on that network can reach its sign-in pages.
-7. The weekly library link check runs automatically with no switch. It sends no household data.
+7. The weekly library link check is off by default and has no switch in Settings: only `[library] link_check` in `hearth.toml` turns it on. When on, it follows redirects. It sends no household data.
 8. Photos sent to a vision model are not masked.
 9. Encryption at rest is not available yet (DEFERRED). Data relies on the operating system account and full-disk encryption.
 10. "Delete everything" does not delete backups Hearth already made (in `<data_dir>/backups` or the folder the guardian chose). They still hold full copies of the database and files (section 6).

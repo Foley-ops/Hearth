@@ -159,18 +159,18 @@ pub async fn update(pool: &Pool, actor: &Actor, id: &str, r: RhythmInput) -> Cor
 }
 
 /// Stamp the rhythm's blocks onto each date. `student_ids` limits student lanes (together
-/// blocks always apply). Returns how many blocks were created.
+/// blocks always apply). Returns the ids of the blocks it created, so the guardian can undo it.
 pub async fn apply(
     pool: &Pool,
     actor: &Actor,
     rhythm_id: &str,
     dates: &[String],
     student_ids: Option<&[String]>,
-) -> CoreResult<usize> {
+) -> CoreResult<Vec<String>> {
     let hid = actor.household_id.clone();
     let r = get(pool, &hid, rhythm_id).await?;
     let tz = household::get(pool, &hid).await?.tz();
-    let mut created = 0;
+    let mut created = Vec::new();
     for d in dates {
         let date: NaiveDate = parse_date(d)?;
         for b in &r.blocks {
@@ -195,7 +195,7 @@ pub async fn apply(
                 continue;
             }
             let start = local_to_utc(date.and_time(parse_hm(&b.start_time)?), tz);
-            blocks::insert(
+            let block = blocks::insert(
                 pool,
                 &hid,
                 &NewBlock {
@@ -210,10 +210,11 @@ pub async fn apply(
                 },
             )
             .await?;
-            created += 1;
+            created.push(block.row.id);
         }
     }
-    audit::record(pool, Some(actor), "rhythm.apply", rhythm_id, json!({ "dates": dates, "created": created })).await?;
+    audit::record(pool, Some(actor), "rhythm.apply", rhythm_id, json!({ "dates": dates, "created": created.len() }))
+        .await?;
     Ok(created)
 }
 
@@ -270,8 +271,8 @@ mod tests {
         .unwrap();
         assert_eq!(r.span, Some(("08:00".into(), "12:45".into())));
         let dates = vec!["2026-11-09".to_string(), "2026-11-10".to_string()];
-        assert_eq!(apply(&pool, &w.actor, &r.id, &dates, None).await.unwrap(), 8);
-        assert_eq!(apply(&pool, &w.actor, &r.id, &dates, None).await.unwrap(), 0);
+        assert_eq!(apply(&pool, &w.actor, &r.id, &dates, None).await.unwrap().len(), 8);
+        assert!(apply(&pool, &w.actor, &r.id, &dates, None).await.unwrap().is_empty());
         let occ = occurrences(
             &pool,
             &w.actor.household_id,
@@ -286,7 +287,7 @@ mod tests {
         let only = apply(&pool, &w.actor, &r.id, &["2026-11-11".to_string()], Some(std::slice::from_ref(&w.eli)))
             .await
             .unwrap();
-        assert_eq!(only, 3);
+        assert_eq!(only.len(), 3);
         assert!(create(&pool, &w.actor, RhythmInput { name: " ".into(), blocks: vec![] }).await.is_err());
     }
 

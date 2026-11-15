@@ -1,3 +1,4 @@
+import { useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { call, type ApiError } from '../../api/call';
@@ -7,6 +8,7 @@ import { Citations } from '../../components/ai/AiAnswer';
 import { has, t } from '../../i18n';
 import { saveFile, type FilePayload } from '../../lib/download';
 import { clock, parseHm, shortDate } from '../../lib/time';
+import { batchUndo, undoBatch, undoCreated } from '../week/undoCreate';
 
 export interface DraftView {
   id: string;
@@ -30,6 +32,29 @@ interface Names {
   features: Record<string, string>;
   plugins: Record<string, string>;
   providers: Record<string, { label: string; local: boolean }>;
+}
+
+/** "Accepted.", with Undo when accepting changed the schedule (ADR-158): a block it added (a
+ * `create`, or a voice log's `schedule.logDone`, ADR-148) is deleted; a plan of several changes
+ * (`batch`) is taken back by the steps the server returned. `res` is `draft.accept`'s result; a
+ * `Block` serializes its row flattened, so the new block's id is at the top level. */
+function useAcceptedToast() {
+  const qc = useQueryClient();
+  const toast = useToast();
+  return (d: DraftView, res: unknown) => {
+    const result = (res as { result?: { id?: unknown } } | undefined)?.result;
+    const op = d.payload?.op;
+    const schedule = d.targetType === 'schedule';
+    const id = result?.id;
+    const steps = schedule && op === 'batch' ? batchUndo(result) : [];
+    const action =
+      schedule && (op === 'log' || op === 'create') && typeof id === 'string'
+        ? undoCreated([id], qc, toast)
+        : steps.length > 0
+          ? undoBatch(steps, qc, toast)
+          : undefined;
+    toast.show(t('drafts.accepted'), action ? { action } : undefined);
+  };
 }
 
 const INVALIDATE = [
@@ -556,6 +581,7 @@ export function DraftsInbox({ names }: { names?: Names }) {
   const accept = useMutationCommand('draft.accept', INVALIDATE);
   const discard = useMutationCommand('draft.discard', INVALIDATE);
   const toast = useToast();
+  const accepted = useAcceptedToast();
   const [editing, setEditing] = useState<DraftView | null>(null);
   const [kept, setKept] = useState(false);
   const fail = (e: unknown) => toast.show((e as ApiError).message, { tone: 'error' });
@@ -677,10 +703,7 @@ export function DraftsInbox({ names }: { names?: Names }) {
                       size="small"
                       variant="primary"
                       onClick={() =>
-                        accept.mutate(
-                          { id: d.id },
-                          { onSuccess: () => toast.show(t('drafts.accepted')), onError: fail },
-                        )
+                        accept.mutate({ id: d.id }, { onSuccess: (res) => accepted(d, res), onError: fail })
                       }
                     >
                       {t('drafts.accept')}
@@ -723,7 +746,7 @@ export function DraftsInbox({ names }: { names?: Names }) {
 /** Edit a draft's fields (as JSON) before accepting it. */
 function EditDraft({ d, onClose }: { d: DraftView; onClose: () => void }) {
   const accept = useMutationCommand('draft.accept', INVALIDATE);
-  const toast = useToast();
+  const accepted = useAcceptedToast();
   const [text, setText] = useState(JSON.stringify(d.payload?.data ?? {}, null, 2));
   const [error, setError] = useState<string | null>(null);
   const submit = (e: FormEvent) => {
@@ -738,8 +761,8 @@ function EditDraft({ d, onClose }: { d: DraftView; onClose: () => void }) {
     accept.mutate(
       { id: d.id, data },
       {
-        onSuccess: () => {
-          toast.show(t('drafts.accepted'));
+        onSuccess: (res) => {
+          accepted(d, res);
           onClose();
         },
         onError: (er) => setError((er as ApiError).message),

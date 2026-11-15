@@ -1,5 +1,19 @@
 # Release notes
 
+## v0.8.0
+
+**AI helpers for students, if you want them.** In Settings → AI → Students you can turn helpers on for each child, one at a time. The hint tutor gives hints on an assignment problem. It never gives the answer: Hearth checks every reply against your answer key before the child sees it and puts a safe hint in place of any reply that would give it away. The writing coach asks questions about the child's draft and never rewrites it. Word help explains a word in the child's own reading. The practice quiz makes a few original questions and is scored by Hearth, not by a model. Dictation lets a child speak instead of type, and younger children get it too. Settings offers helpers on a model on this computer only. They are off during tests, have daily limits and a hint limit per problem, and never change a grade, a submission or a schedule. Work done with hints is marked **assisted** on the Progress page, and you can read every conversation, including any reply Hearth held back.
+
+**Speech on this computer.** Speech-to-text (whisper.cpp) turns a child's spoken narration into a draft transcript for you to review, and a spoken note about the day ("we did an hour of piano") into suggested **done** blocks. Read-aloud uses a Kokoro voice when one is set up, and otherwise the device's own on-device voice. Speech never goes to a cloud service. Hearth does not ship the speech programs yet; see DEFERRED.md.
+
+**Accessibility.** Read any page aloud, use an easier-to-read display, translate the guardian pages for reading (a view only; nothing is saved), and type by voice into notes and comments. Children get their own reading options (**Aa**).
+
+**Privacy and docs.** `docs/PRIVACY_NOTES.md` lists the data classes and, for every feature, what can leave the computer and what switch allows it. It is engineering notes, pending legal review. The user guide now covers Progress, AI, plugins and connecting an AI app.
+
+**Changes.** The library's weekly link check is now off until you turn it on (`[library] link_check` in `hearth.toml`), and it no longer marks every link broken when the computer is offline. Adding blocks from the Unscheduled tray, a day rhythm, the Add block dialog or an accepted draft now offers **Undo**. The Progress, My progress and AI settings screens were brought in line with their designs. Changes include project marks drawn as diamonds, the practice and quiz averages stated in C2's title, a chapter strip and streak squares on the child's page, feature descriptions, a budget bar, a way to change a cloud key, and switches.
+
+**Still to come.** Bundled speech programs and models, how well the helpers work with real models, educator review of their wording, testing on real tablets, a content-safety list for word help, and the legal review of the privacy notes are listed in DEFERRED.md.
+
 ## v0.7.0
 
 **AI, only if you want it.** Every AI feature is off until a guardian turns it on (Settings → AI), and Hearth works fully without it. Choose a local model (for example through Ollama or any OpenAI-compatible server) or a cloud provider with your own key; a local model is used first when one is set up. Each feature has its own switch and its own choice of whether children's work may go to a cloud model. Children's names are replaced with labels before anything reaches a model, private details are masked, and a book's text and your answer key are never sent. Every call, and every refusal, is listed in the AI log.

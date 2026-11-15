@@ -2,7 +2,44 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, answer IDEA.md questions 1–10 and IDEA_ADDENDUM.md questions 11–15.
 
-**Current step:** S361
+**Current step:** S362
+
+## Final summary (S362)
+
+BUILD_PLAN_2 is complete: S233–S362, every step ticked with its commit. `CHECK_E2E=1 scripts/check.sh` passes at the release commit.
+
+**What was built in the addendum (v0.5.0 → v0.8.0)**
+- **v0.6.0 (Phases 20–21):**
+  - **Progress analytics.** The Progress page has charts A1–D1, each computed in code with "What am I looking at?", the numbers as a table and CSV. Ten early-warning flags show their evidence and rule, with dismiss and snooze. Each child can have their own progress page, and charts can go in the portfolio.
+  - **Plugin API v1.** One signed `.hpack` format, an install screen listing every permission, sandboxed code plugins that only propose drafts, a kill switch and call log, and a developer kit.
+- **v0.7.0 (Phases 22–24):**
+  - **AI gateway.** Local or cloud providers with per-feature switches and per-feature cloud permission by data class (D0–D3). Names are pseudonymized, budgets apply, and every call is logged.
+  - **Drafts inbox.** Nothing an AI feature writes changes anything until a guardian accepts it.
+  - **The guardian AI features of AI_INTEGRATION §5** across progress, planning, materials, grading help and documents, plus Ask Hearth and `hearth-cli ai eval`.
+  - **MCP server.** Connected AI apps get read, draft or admin scopes, 90-day tokens and revocation. They act as the guardian and can only read summaries and create drafts.
+  - **Rubric editor.**
+- **v0.8.0 (Phases 25–26):**
+  - **Speech.** Speech-to-text and text-to-speech run locally (whisper.cpp and Kokoro adapters, a fake engine in tests). Narration transcription and voice activity logging produce drafts.
+  - **Student AI helpers, per child and local only.** A hint tutor with an answer-leak checker, a writing coach that never rewrites, word help, a practice quiz scored in code, and dictation (younger layout too). Daily limits, a hint cap and no help during assessments.
+  - **Transparency.** A guardian transcript viewer and the "assisted" flag in Progress.
+  - **Accessibility.** Read-aloud anywhere, an easier display, translate view and voice typing.
+  - **Safety and fit.** A student authorization sweep and an E2E at tablet size.
+  - **Docs.** User guide, plugin developer guide, feed operations and PRIVACY_NOTES.md.
+  - **Mockup fixes** for Progress, My progress and AI settings.
+  - **Final drift fixes.** The library link check is now opt-in, adding blocks offers Undo everywhere, C2 means leave out mastery levels, plus the student UI fixes.
+
+**What is in DEFERRED.md** (about 90 rows, each built behind configuration with a mock or fixture). Grouped:
+- **Owner and accounts:** project license, trademark search, code signing and notarization, app-store accounts, Google/Microsoft OAuth registrations, static hosting and a domain for feeds.
+- **Keys and custody:** the feed signing key ceremony and key custody, the maintainers' plugin signing key, a KMS for hosted AI keys, a real OS keychain check.
+- **Hosting and infrastructure:** Docker image build, the PostgreSQL repository layer, a Matrix homeserver, the discovery service, hosted per-household packs and calendars, an OAuth 2.1 server for hosted MCP, DNS rebinding for hosted providers, encryption at rest.
+- **Legal and privacy:** hosted mode legal review, hosted parental consent for AI, and the review of PRIVACY_NOTES.md and the consent flows.
+- **Content needing educators:** assessment packs, calibrated item banks, verifying compliance packs beyond Texas.
+- **Real-model quality** for every AI feature and student helper (prompts, wording, accuracy), AI evals against real models, and re-recording adapter fixtures.
+- **Speech binaries and models:** whisper-cli and Kokoro/sherpa-onnx bundling, model fingerprints, transcription quality for children's voices.
+- **Device testing:** Safari/iPad recording decode, word mode and dictation on real tablets, mobile builds.
+- **Smaller product gaps:** a plugin settings screen, plugin actions as MCP tools, history of deleted blocks, local AI provider Edit, C2 mastery labeling, a bundled dyslexia font, human-translated interface languages, a content-safety list for word help, D3 detection in free text, masking names inside photos, HEIC conversion, overnight term comments, stale catch-up drafts, an AI price list, the MCP conformance suite.
+
+**Release tags:** v0.1.0 (`e7e876e`), v0.2.0 (`ef509eb`), v0.3.0 (`1adea22`), v0.4.0 (`06dd56a`), v0.5.0 (`2a06d69`), v0.6.0 (`cf0acfb`), v0.7.0 (`a58e8bd`), v0.8.0 (the S362 release commit; tag `v0.8.0`).
 
 ## Starting point (S233)
 
@@ -339,7 +376,7 @@ New deferrals this plan will need (logged when their steps run): the maintainers
 
 - [x] S359 · Docs — 8d34a76
 - [x] S360 · Privacy review notes — 9516ee9
-- [ ] S361 · Full check
+- [x] S361 · Full check — 163f48f
 - [ ] S362 · Release v0.8.0
 
 ## Phase gate log
@@ -575,6 +612,40 @@ A review workflow checked Phase 25 (student AI, speech, accessibility, S346–S3
 - 15: Plug-ins and MCP apps have no path into tutor, student helpers, speech or student audio. New commands are not exposed to MCP or plug-ins.
 - 3: S356's sweep holds. A sibling's session gives denied_not_own_work, another household's record is NotFound, and the transcript viewer and speech settings are guardian-only.
 - 1–10: One defect was confirmed and fixed (questions 4 and 8). A guardian could turn on Dictation for a younger-mode student (YOUNG_HELPERS and the AISettings mockup), but the younger layout never showed it. YoungToday now has "Speak instead of type" for typed work she can still change. "Add it" saves to her draft through submission.saveDraft, and a failed save keeps the words. AssignmentDetail shows dictation in the young layout too (ADR-152). Otherwise: offline with local speech or AI off; nothing needs a phone, and the E2E runs at tablet size; no textbook text (the quiz is original); the screens match AISettings.dc.html and the student mockups; tutor sessions, turns and settings are exported.
+```
+
+```
+Gate: S362  Date: 2026-11-14
+1 offline ok: yes
+2 data local unless guardian enabled sync: yes
+3 students blocked from siblings/guardian data: yes
+4 every student feature works in browser + tablet, no phone: yes
+5 schedule changes by drag and drop, undoable: yes
+6 program dates from feed/pack with source + last checked: yes
+7 no textbook text or problems stored or shipped: yes
+8 screens match mockups: yes
+9 every feature traces to R1–R27 / non-negotiables: yes
+10 everything exportable: yes
+11 works with all AI off: yes
+12 every AI/plugin output goes through guardian approval: yes
+13 student data to cloud only where enabled, visible in AI log: yes
+14 charts/trends/flags computed in code, reproducible, with evidence: yes
+15 plug-ins only through the documented API and approved capabilities: yes
+Notes:
+Final drift checklist before v0.8.0, over the whole product with focus on changes since v0.7.0 (a58e8bd..HEAD). Nine checkers ran (1–2, 3, 4–5, 6–7, 8, 9–10, 11–12, 13, 14–15), and an adversarial verifier ran for each claimed defect. 8 defects were confirmed and 2 refuted. All 8 are fixed in this commit, reviewed, and their review findings repaired.
+- 1–2 (no):
+  - The weekly library link check ran on its own from first start, with no switch. It is now opt-in: `[library] link_check`, off by default (ADR-159). While it is off, stored results are ignored and the Library header says link checking is off.
+  - An offline computer no longer marks every link unreachable. A run where links on two or more hosts all fail is skipped and retried after a day.
+  - The checker only requests links the Library shows.
+  - PRIVACY_NOTES §4/§9 corrected.
+- 3: yes. The S361 student_view additions (term, show_grades, chapters) are the student's own.
+- 4–5 (no): Adding blocks from the tray (drag or keyboard), day rhythms, Add block and accepted drafts had no Undo. All now offer Undo through schedule.deleteBlock, and accepted week plans undo through the steps the server returns. On tablet and phone the student helper panel now has the card gap, and the younger layout's Aa options are 56 px.
+- 6–7: yes. No hard-coded program dates. Chapter tiles carry titles from the structure only. There is no book text.
+- 8 (no → fixed): the two student UI defects above. S361 brought Progress, My progress and AI settings in line with their mockups.
+- 9–10: yes. Every Phase 25/26 feature traces to AI_INTEGRATION / IDEA_ADDENDUM. Speech and tutor tables are exported.
+- 11–12: yes.
+- 13 (no → fixed): PRIVACY_NOTES said word help sends "the word and its sentence" as D0. A lookup with a sentence is D1, and the notes now say so.
+- 14–15 (no → fixed): the C2 headline means counted mastery levels mapped to 25–100% as accuracy. They now leave mastery levels out, as the practice_test_gap flag does, and the card never claims there are no quizzes while drawing quiz points.
 ```
 
 ## Noticed (not in the current step)

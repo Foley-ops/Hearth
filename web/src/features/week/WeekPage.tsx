@@ -21,6 +21,7 @@ import { useScopeDialog } from './ScopeDialog';
 import { RhythmsPanel } from './RhythmsPanel';
 import { TotalsPanel } from './TotalsPanel';
 import { Tray, type TrayItem } from './Tray';
+import { usePlaceTrayItem } from './undoCreate';
 import type { Conflict, Household, Occurrence, ShiftMove } from './types';
 import type { GridGeometry } from './WeekGrid';
 import './week.css';
@@ -113,25 +114,7 @@ export function WeekPage() {
   const toast = useToast();
   const rangeKey = ['schedule.listRange', { from, to }];
   /** Keyboard path for dragging a tray item onto the grid: same block as a drop. */
-  const placeFromTray = async (item: TrayItem, d: string, startMin: number) => {
-    const category = (categories.data ?? []).find((c) => c.studentId === item.studentId && c.kind === 'academic');
-    if (!category) return;
-    try {
-      await call('schedule.createBlock', {
-        title: item.title,
-        categoryId: category.id,
-        startAt: zonedToUtc(d, startMin, tz),
-        durationMin: item.minutes,
-        studentIds: [item.studentId],
-        ...(item.kind === 'lesson' ? { lessonId: item.id } : { assignmentId: item.id }),
-      });
-      toast.show(t('week.placed', { title: item.title }));
-    } catch (err) {
-      toast.show((err as ApiError).message, { tone: 'error' });
-    } finally {
-      await qc.invalidateQueries({ predicate: (q) => String(q.queryKey[0]).startsWith('schedule.') });
-    }
-  };
+  const placeFromTray = usePlaceTrayItem(categories.data ?? [], tz);
   /** Plan → Now → Done → Plan, saved per occurrence with an optimistic update. */
   const cycle = async (o: Occurrence) => {
     const status = NEXT_STATUS[o.status];
