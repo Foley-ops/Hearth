@@ -1,9 +1,53 @@
 /*
  * Easier-to-read display (S355, ADR-155): bigger letters, more space between letters, words and
  * lines, a soft cream page and no italics, after the British Dyslexia Association style guide and
- * WCAG 1.4.12 (text spacing). System fonts only: nothing is downloaded, so it works offline.
+ * WCAG 1.4.12 (text spacing). Its font is Atkinson Hyperlegible (Braille Institute, SIL OFL 1.1,
+ * ADR-169), bundled in `web/public/fonts/atkinson-hyperlegible/` beside its `OFL.txt`: an installed
+ * copy is used first, then the file this Hearth serves, never a font service, so it works offline.
+ * The browser fetches it only while the easier display is on. If a file is missing, the stack falls
+ * back to Lexend or the system fonts.
  * Cards stay white and text keeps the ink token, so contrast is unchanged (well above 7:1).
  */
+@font-face {
+  font-family: 'Atkinson Hyperlegible';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src:
+    local('Atkinson Hyperlegible Regular'),
+    local('AtkinsonHyperlegible-Regular'),
+    url('/fonts/atkinson-hyperlegible/AtkinsonHyperlegible-Regular.ttf') format('truetype');
+}
+@font-face {
+  font-family: 'Atkinson Hyperlegible';
+  font-style: italic;
+  font-weight: 400;
+  font-display: swap;
+  src:
+    local('Atkinson Hyperlegible Italic'),
+    local('AtkinsonHyperlegible-Italic'),
+    url('/fonts/atkinson-hyperlegible/AtkinsonHyperlegible-Italic.ttf') format('truetype');
+}
+@font-face {
+  font-family: 'Atkinson Hyperlegible';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src:
+    local('Atkinson Hyperlegible Bold'),
+    local('AtkinsonHyperlegible-Bold'),
+    url('/fonts/atkinson-hyperlegible/AtkinsonHyperlegible-Bold.ttf') format('truetype');
+}
+@font-face {
+  font-family: 'Atkinson Hyperlegible';
+  font-style: italic;
+  font-weight: 700;
+  font-display: swap;
+  src:
+    local('Atkinson Hyperlegible Bold Italic'),
+    local('AtkinsonHyperlegible-BoldItalic'),
+    url('/fonts/atkinson-hyperlegible/AtkinsonHyperlegible-BoldItalic.ttf') format('truetype');
+}
 :root[data-display='easier'] {
   --font-body: 'Atkinson Hyperlegible', 'Lexend', Verdana, Tahoma, 'DejaVu Sans', sans-serif;
   --font-heading: var(--font-body);

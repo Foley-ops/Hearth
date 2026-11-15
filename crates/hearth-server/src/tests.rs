@@ -77,6 +77,34 @@ async fn spa_fallback_serves_index() {
     let _ = std::fs::remove_dir_all(dir);
 }
 
+/// The bundled Atkinson Hyperlegible (ADR-169): Vite copies `web/public` into `web/dist`, and the
+/// server serves those files as fonts, with their license, from this Hearth (never a CDN).
+#[tokio::test]
+async fn bundled_font_and_license_are_served() {
+    let src = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../web/public/fonts/atkinson-hyperlegible");
+    let dir = std::env::temp_dir().join(format!("hearth-web-{}", hearth_core::ids::new_id()));
+    let fonts = dir.join("fonts/atkinson-hyperlegible");
+    std::fs::create_dir_all(&fonts).unwrap();
+    std::fs::write(dir.join("index.html"), "<!doctype html><title>Hearth</title><div id=root></div>").unwrap();
+    let files = ["Regular", "Italic", "Bold", "BoldItalic"].map(|f| format!("AtkinsonHyperlegible-{f}.ttf"));
+    for f in files.iter().map(String::as_str).chain(["OFL.txt"]) {
+        std::fs::copy(src.join(f), fonts.join(f)).unwrap_or_else(|e| panic!("web/public font file {f}: {e}"));
+    }
+    let (base, c) = spawn_with(Some(dir.clone())).await;
+    for f in &files {
+        let r = c.get(format!("{base}/fonts/atkinson-hyperlegible/{f}")).send().await.unwrap();
+        assert_eq!(r.status(), 200, "{f}");
+        assert_eq!(r.headers()["content-type"], "font/ttf", "{f}");
+        let bytes = r.bytes().await.unwrap();
+        assert_eq!(&bytes[..4], &[0, 1, 0, 0], "{f} is a TrueType file");
+        assert_eq!(bytes.len() as u64, std::fs::metadata(src.join(f)).unwrap().len(), "{f}");
+    }
+    let r = c.get(format!("{base}/fonts/atkinson-hyperlegible/OFL.txt")).send().await.unwrap();
+    assert_eq!(r.status(), 200);
+    assert!(r.text().await.unwrap().contains("SIL OPEN FONT LICENSE Version 1.1"));
+    let _ = std::fs::remove_dir_all(dir);
+}
+
 /// `POST /mcp` is mounted next to the API: the SPA fallback never answers it, and it is behind
 /// the bearer guard even for a signed-in browser (its session cookie is not an MCP credential).
 #[tokio::test]

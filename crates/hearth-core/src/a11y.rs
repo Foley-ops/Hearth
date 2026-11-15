@@ -1,7 +1,7 @@
 //! Accessibility preferences (AI_INTEGRATION §5.8, ADR-155): how Hearth shows itself to one person.
 //!
 //! - **Display**: standard, or easier to read (bigger letters, more space, a soft background; CSS
-//!   only, system fonts only).
+//!   only, with the bundled Atkinson Hyperlegible font, ADR-169).
 //! - **Read aloud**: show a "Read aloud" / "Hear it" button. Reading uses Kokoro on this Hearth or
 //!   the device's own voice; it is not an AI feature and works with AI off.
 //! - **Voice typing** (adults): a microphone on text boxes, once the guardian turned the

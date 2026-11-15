@@ -8,3 +8,6 @@ fixtures/feeds/* -text
 *.wav binary
 fixtures/speech/*.bin binary
 *.webm binary
+# Bundled fonts stay byte-exact (their SHA-256 is in ADR-169).
+web/public/fonts/** -text
+*.ttf binary

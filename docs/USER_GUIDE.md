@@ -273,7 +273,7 @@ Word help and the practice quiz say "The helper can make mistakes." and have **T
 
 **Settings → Accessibility** sets things for you:
 
-- **Display**: **Standard** or **Easier to read** (bigger letters, more space, a soft background). It uses your computer's fonts. A dyslexia-friendly font isn't bundled yet; if Atkinson Hyperlegible or Lexend is installed, Hearth uses it.
+- **Display**: **Standard** or **Easier to read** (bigger letters, more space, a soft background). It uses Atkinson Hyperlegible, a font made to be easy to tell letters apart, which comes with Hearth and works offline.
 - **Show a Read aloud button** adds **Read aloud: this page**. It uses the Kokoro voice when that is set up and the Read aloud feature is on, and otherwise your device's own voice. It works with AI off.
 - **Voice typing** puts a microphone on text boxes. Your voice is turned into text on this computer and isn't kept. It needs the Voice typing feature on in **Settings → AI → Features** and speech set up.
 - **Translate pages into** a language. It needs the Translate feature on. Then **Translate** turns the page you are on into that language. A banner says "It may have mistakes," and **Show original** brings the English back. Your notes and your children's own writing and answers stay in English and are never sent. Other text on the page, such as grades and progress, is sent to the model you chose for Translate, with names replaced. It goes to the cloud only if you chose **Cloud, student work too** for Translate. Community pages aren't translated, and children's pages have no translation. Hearth itself ships in English only.

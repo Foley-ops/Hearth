@@ -580,7 +580,7 @@ Use the latest stable release of each item at the start of the build, pin it in 
 | Frontend | React, TypeScript (strict), Vite, React Router, TanStack Query |
 | Drag and drop | dnd-kit |
 | Validation (web) | zod |
-| Fonts | Inter and Space Grotesk bundled locally via @fontsource packages (no runtime CDN) |
+| Fonts | Inter and Space Grotesk bundled locally via @fontsource packages; Atkinson Hyperlegible (easier display, SIL OFL 1.1) bundled as the official Google Fonts TTFs plus `OFL.txt` in `web/public/fonts/atkinson-hyperlegible/` (ADR-169). No runtime CDN |
 | Tests | cargo test; Vitest + Testing Library + axe-core; Playwright for e2e |
 | Lint | rustfmt, clippy (`-D warnings`), ESLint, Prettier, `tsc --noEmit` |
 

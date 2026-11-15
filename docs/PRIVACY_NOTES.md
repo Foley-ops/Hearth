@@ -229,7 +229,7 @@ The writing coach, word help and the practice quiz never put a key in a prompt. 
 | Backups | A full copy (database and files) once a day to `<data_dir>/backups` | On, to this computer | A guardian can point it at an external drive or a synced folder (Settings → Backup). A synced folder sends copies to that sync service |
 | Update checks | None. The desktop app has no updater | — | — |
 | Telemetry | None. Logs go to the console only (`telemetry.rs`) | — | — |
-| Fonts and web assets | None downloaded. The easier display uses system fonts | — | — |
+| Fonts and web assets | None downloaded. The fonts ship with Hearth: Inter and Space Grotesk, and Atkinson Hyperlegible for the easier display (an installed copy first, else the file this Hearth serves; ADR-169) | — | — |
 
 ---
 
