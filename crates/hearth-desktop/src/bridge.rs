@@ -205,6 +205,11 @@ async fn desktop_command(
         return Err(CoreError::forbidden("Only from the main window"));
     }
     if command == "kiosk.open" {
+        if !crate::KIOSK_WINDOWS {
+            return Err(CoreError::Unavailable(
+                "Student windows open on a computer. On a tablet, the student signs in to the student portal.".into(),
+            ));
+        }
         let student_id = payload.get("studentId").and_then(Value::as_str).unwrap_or_default();
         let student = hearth_core::students::get(&state.app.pool, student_id).await?;
         if student.household_id != actor.household_id {
@@ -246,7 +251,10 @@ pub async fn invoke_api(
 ) -> Result<Value, Value> {
     let label = window.label().to_string();
     let out = bridge(&state, &label, &command, payload).await?;
+    #[cfg(mobile)]
+    let _ = &app; // used only to open kiosk windows, which mobile builds don't have
     match command.as_str() {
+        #[cfg(desktop)]
         "kiosk.open" => {
             let kiosk_label = out["label"].as_str().unwrap_or_default().to_string();
             let title = out["title"].as_str().unwrap_or("Student").to_string();

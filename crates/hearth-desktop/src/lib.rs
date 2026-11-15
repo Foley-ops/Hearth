@@ -7,13 +7,22 @@ pub mod kiosk;
 pub mod mdns;
 pub mod startup;
 
+#[cfg(desktop)]
 use tauri::menu::{Menu, MenuItem, Submenu};
-use tauri::{Emitter, Manager, WebviewUrl, WebviewWindowBuilder, WindowEvent};
+use tauri::{Emitter, Manager, WindowEvent};
+#[cfg(desktop)]
+use tauri::{WebviewUrl, WebviewWindowBuilder};
 
+#[cfg(desktop)]
 const MENU_OPEN_STUDENT: &str = "open-student-window";
 
+/// Whether this build can open separate student (kiosk) windows. Phones and tablets have one
+/// window; there a child uses the student portal instead, and `kiosk.open` is refused.
+pub const KIOSK_WINDOWS: bool = cfg!(desktop);
+
 /// Open a window locked to one student's portal (kiosk mode). Navigation outside the
-/// student portal is refused while the lock holds.
+/// student portal is refused while the lock holds. Desktop only.
+#[cfg(desktop)]
 pub fn open_kiosk_window(app: &tauri::AppHandle, label: &str, title: &str) -> tauri::Result<()> {
     let handle = app.clone();
     let me = label.to_string();
@@ -33,7 +42,8 @@ pub fn open_kiosk_window(app: &tauri::AppHandle, label: &str, title: &str) -> ta
     Ok(())
 }
 
-/// Build and run the Tauri application.
+/// Build and run the Tauri application. On Android and iOS this is the app's entry point.
+#[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     hearth_core::telemetry::init("info");
     if let Err(e) = hearth_core::ai::keychain::install() {
@@ -66,14 +76,18 @@ pub fn run() {
                 }
             });
             app.manage(state);
-            let open = MenuItem::with_id(app, MENU_OPEN_STUDENT, "Open student window…", true, None::<&str>)?;
-            let menu = Menu::with_items(app, &[&Submenu::with_items(app, "Hearth", true, &[&open])?])?;
-            app.set_menu(menu)?;
-            app.on_menu_event(|app, e| {
-                if e.id() == MENU_OPEN_STUDENT {
-                    let _ = app.emit_to(bridge::MAIN, "menu-open-student-window", ());
-                }
-            });
+            // The app menu exists on desktop only (Tauri has no menu bar on Android or iOS).
+            #[cfg(desktop)]
+            {
+                let open = MenuItem::with_id(app, MENU_OPEN_STUDENT, "Open student window…", true, None::<&str>)?;
+                let menu = Menu::with_items(app, &[&Submenu::with_items(app, "Hearth", true, &[&open])?])?;
+                app.set_menu(menu)?;
+                app.on_menu_event(|app, e| {
+                    if e.id() == MENU_OPEN_STUDENT {
+                        let _ = app.emit_to(bridge::MAIN, "menu-open-student-window", ());
+                    }
+                });
+            }
             Ok(())
         })
         .on_window_event(|window, event| {

@@ -1837,3 +1837,17 @@ Rejected:
 - Hashing a codeload tarball of the commit instead of `git archive` (GitHub doesn't promise its compressed bytes stay the same).
 - Downloading the large static sherpa-onnx builds (370–940 MB).
 Reason: CLAUDE.md (tests never touch the live network; CI downloads pin versions and SHA-256; anything needing a person goes behind config); ADR-146, ADR-147, ADR-174; DEFERRED S346, S347.
+
+## ADR-176: The desktop crate builds for Android with desktop-only parts behind `#[cfg(desktop)]`
+
+Status: accepted (DEFERRED: Mobile builds, S231)
+Context: The S231 row said the desktop crate's menu and kiosk windows would stop a mobile build from compiling, and that `mobile.yml` had never run. Tauri 2 builds one crate for both: its build script sets `cfg(desktop)` or `cfg(mobile)` by target, and on Android and iOS the app is loaded as a library through a `#[tauri::mobile_entry_point]` function.
+Decision:
+- `hearth_desktop::run` carries `#[cfg_attr(mobile, tauri::mobile_entry_point)]`, and the lib's `crate-type` is `["staticlib", "cdylib", "rlib"]` (what Tauri mobile loads; `cargo test` and the desktop binary still use the rlib).
+- The app menu (`tauri::menu`, desktop only in Tauri) and `open_kiosk_window` (separate windows with a title and size) are `#[cfg(desktop)]`. There is no tray in Hearth today, so nothing else needed a gate.
+- `KIOSK_WINDOWS = cfg!(desktop)`. On a phone or tablet `kiosk.open` is refused before a kiosk lock is made: "Student windows open on a computer. On a tablet, the student signs in to the student portal." (503 `unavailable`). The student portal is how children use Hearth on a tablet already (IDEA: no feature requires a child to have a phone).
+- The keychain needs no change: Android is `target_os = "android"`, not `"linux"`, so it falls to the existing "no system keychain" branch and API keys stay in the encrypted file.
+- `mobile.yml` builds an unsigned debug APK (`cargo tauri android build --debug --apk`; Gradle signs debug builds with a throwaway key it makes on the runner, never a release key), uploads it as `hearth-android-debug-unsigned`, fails if no APK is made, runs on pushes touching the desktop crate as well as by hand, and has `contents: read` with no persisted checkout credentials. `crates/hearth-desktop/gen/` (made by `cargo tauri android init`) is ignored.
+Consequences: The desktop build, clippy and tests are unchanged on Windows. A mobile compile could not be tried here (no Android SDK/NDK on this machine, and the C dependencies need the NDK's compilers even for `cargo check`), and `mobile.yml` has not run because the repository has no Actions remote yet; the first run may show more Android-only gaps (for example in wasmtime or the household server), which is what the DEFERRED row now says. iOS is unchanged (needs macOS, Xcode and an Apple developer account).
+Rejected: A separate mobile crate (Tauri 2 expects one crate with cfg gates); hiding a kiosk control by platform in the web app (the web opens the kiosk dialog only from the desktop app menu's "Open student window…", which mobile builds don't have; the refusal covers any other caller).
+Reason: CLAUDE.md (no feature may require a child to have a phone; anything needing a person goes behind config); DEFERRED S231.

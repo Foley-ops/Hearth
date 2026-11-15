@@ -11,6 +11,8 @@ workspace = true
 [lib]
 name = "hearth_desktop"
 path = "src/lib.rs"
+# Android and iOS load the app as a shared or static library (Tauri mobile, S231).
+crate-type = ["staticlib", "cdylib", "rlib"]
 
 [[bin]]
 name = "hearth-desktop"

@@ -1,15 +1,27 @@
-# Android build of the Hearth app (S231). Run by hand: it needs the Android SDK/NDK, which the
-# main CI does not install. iOS builds need macOS, Xcode and an Apple developer account
-# (see docs/DEFERRED.md). Not yet verified end to end.
+# Android build of the Hearth app (S231): an unsigned debug APK. It needs the Android SDK/NDK,
+# which the main CI does not install, so it runs here on its own. The debug build is signed only
+# with the throwaway debug key Gradle makes on the runner; no release key is used or needed.
+# iOS builds need macOS, Xcode and an Apple developer account (see docs/DEFERRED.md).
+# The desktop crate keeps its menu and kiosk windows behind #[cfg(desktop)] and has a
+# #[cfg_attr(mobile, tauri::mobile_entry_point)] entry point, so the same crate builds for Android.
 name: mobile
 on:
+  push:
+    paths:
+      - "crates/hearth-desktop/**"
+      - ".github/workflows/mobile.yml"
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
   android:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -20,6 +32,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android
+      - uses: Swatinem/rust-cache@v2
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -27,12 +40,13 @@ jobs:
         run: cd web && npm ci && npm run build
       - name: Tauri CLI
         run: cargo install tauri-cli --version "^2" --locked
-      - name: Android project and APK
+      - name: Android project and debug APK
         working-directory: crates/hearth-desktop
         run: |
           cargo tauri android init
-          cargo tauri android build --apk
+          cargo tauri android build --debug --apk
       - uses: actions/upload-artifact@v4
         with:
-          name: hearth-android
+          name: hearth-android-debug-unsigned
           path: crates/hearth-desktop/gen/android/app/build/outputs/apk/**/*.apk
+          if-no-files-found: error

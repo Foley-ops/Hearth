@@ -19,3 +19,6 @@ desktop.ini
 /hearth-project-kit.zip
 feeds/snapshots/
 feeds/pending/*.json
+
+# Tauri mobile projects made by `cargo tauri android init` (mobile.yml)
+crates/hearth-desktop/gen/
