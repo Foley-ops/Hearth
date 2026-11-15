@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, answer IDEA.md questions 1–10 and IDEA_ADDENDUM.md questions 11–15.
 
-**Current step:** S358
+**Current step:** S359
 
 ## Starting point (S233)
 
@@ -333,7 +333,7 @@ New deferrals this plan will need (logged when their steps run): the maintainers
 - [x] S355 · Accessibility features — 57f6572
 - [x] S356 · Student AI authorization sweep — 0d00045
 - [x] S357 · Student AI end-to-end — 1a355de
-- [ ] S358 · Phase gate 25
+- [x] S358 · Phase gate 25 — 0cfadaf
 
 ### Phase 26 — Release
 

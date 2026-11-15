@@ -57,9 +57,17 @@ Other Extism PDK languages work too: everything crossing the boundary is UTF-8 J
 
 Worked examples in the repository:
 
-- `fixtures/packs/example-faith/`: a content pack (course and calendar overlay).
-- `plugins/reading-report/`: a code plugin with a Progress report, a chart and a CSV export.
-- `plugins/spaced-review/`: a code plugin that listens for an event and proposes drafts.
+- `fixtures/packs/example-faith/` (`org.hearth.example.faith`): a content pack (course and
+  calendar overlay).
+- `plugins/reading-report/` (`org.hearth.example.reading-report`): a code plugin with a Progress
+  report, a chart and a CSV export. Built and signed as `packs/plugins/reading-report.hpack`.
+- `plugins/spaced-review/` (`org.hearth.example.spaced-review`): a code plugin that listens for
+  `textbook.section_done` and drafts two short review assignments, 3 and 10 days later. Built and
+  signed as `packs/plugins/spaced-review.hpack`.
+- `plugins/probe-v1/`: Hearth's own test plugin, which calls every export and host function and
+  misbehaves on purpose (endless loop, oversized output). Read it for edge cases, not as a model.
+
+`plugins/README.md` explains how the examples are built.
 
 ## 3. Package layout
 
@@ -106,8 +114,14 @@ Limits: 50 MB packed, 200 MB unpacked. Paths may not escape the package.
 Rules:
 
 - `id` is reverse-DNS in lower case and globally unique. `version` is SemVer. `api` is the Plugin
-  API major version; Hearth supports the current and the previous major. Unknown keys fail
+  API major version. This Hearth reads API `"1"` (and the older pre-v1 content-pack and
+  code-plugin manifests from Hearth 0.2–0.5); any other `api` is refused. Unknown keys fail
   validation.
+- `config_schema` is validated, but there is no screen yet where a guardian changes a plugin's
+  settings. `hearth_init` gets each property's `default` as `config`, so give every property a
+  default.
+- `mcp.expose_actions` is validated (it needs at least one action) and otherwise has no effect in
+  this Hearth (§11).
 - Every `ui` view needs its slot's capability (`sidebar` needs `ui:sidebar`, and so on), and is a
   file under `ui/`. Views need `render_view`, except `progress.report`, which needs `run_report`.
   Actions need `run_action`, and events need `on_event`.
@@ -141,7 +155,7 @@ Every file is checked against a JSON Schema in `crates/hearth-core/schemas/plugi
 | `structure` | `content/structure/*.structure.json` | a textbook's structure only: chapters, sections, page ranges, problem numbers |
 | `block_categories` | `content/categories.json` | `{ "categories": [{ "key", "label", "kind", "color_bg", "color_fg", "compliance_subjects" }] }` |
 | `report_layouts` | `content/reports/*.json` | static UI documents (§9) |
-| `ai_prompts` | `content/ai/*.md` | AI prompt templates; they run only if the guardian turned AI and that feature on |
+| `ai_prompts` | `content/ai/*.md` | AI prompt templates (front matter checked against the schema); stored under the plugin's namespace and removed on uninstall. This Hearth's model gateway runs only its own built-in templates, so a pack's templates are not used yet |
 
 Never put a book's text or problems in a package. Hearth stores structure and the guardian's
 private answer key, not content.
@@ -185,7 +199,7 @@ Each takes and returns a JSON string.
 | `hearth_query` | `read:<entity>` | `{ "entity", "filter"?, "fields"?, "limit"? }` → `{ "rows": [...] }` |
 | `hearth_draft` | `draft:<entity>` | `{ "entity", "op": "create" \| "update", "data" }` → `{ "draft_id" }` |
 | `hearth_kv_get` / `hearth_kv_set` / `hearth_kv_delete` | `storage` | `{ "key" }` / `{ "key", "value" }` → `{ "value" }` / `{ "ok" }` / `{ "ok", "deleted" }`; 10 MB per plugin, keys ≤ 256 characters |
-| `hearth_http` | `net:<host>` | `{ "method", "url", "headers"?, "body"? }` → `{ "status", "headers", "body" }`; https only, the exact host, no redirects, 5 MB each way, 10 s |
+| `hearth_http` | `net:<host>` | `{ "method", "url", "headers"?, "body"? }` → `{ "status", "headers", "body" }`; https only, the exact host (a full domain name: `net:localhost` fails validation), no redirects, 5 MB each way, 10 s |
 | `hearth_ai_complete` | `ai:complete` | `{ "prompt_template" \| "messages", "schema"?, "data_class" }` → `{ "output" }`, routed by Hearth's model gateway under the guardian's AI settings |
 | `hearth_log` | none | `{ "level": "debug" \| "info" \| "warn" \| "error", "message" }` → `{ "ok" }` |
 | `hearth_now` | none | `{}` → `{ "utc", "household_tz", "local_date" }` (`local_date` is the household's own date) |
@@ -195,29 +209,42 @@ logged.
 
 **Asking a model.** `hearth_ai_complete` takes either `{ "prompt_template": "<feature>", "input": {…} }`
 (a Hearth prompt template marked `plugins: true`) or `{ "messages": [{ "role": "user" | "assistant",
-"content": "…" }] }` (text only, at most 64 KB). It also takes an optional JSON `schema` (the answer
-is checked and repaired once) and a required `data_class`:
+"content": "…" }] }` (text only, at most 64 KB, no system message). None of the templates that ship
+with this Hearth is marked `plugins: true`, and a pack's own `ai_prompts` are not loaded (§6), so in
+practice use `messages`. It also takes an optional JSON `schema` (the answer is checked and
+repaired once; if it still doesn't match, the call fails) and a required `data_class`:
 
 - `D0`: no household data;
 - `D1`: planning data;
 - `D2`: student work.
 
-`D3` is refused. The class is raised to what your grants let you read: any `read:` of student work
-(or its events) makes every request D2, and any other `read:` makes it D1. The answer comes back as
-`{ "output" }`.
+`D3` (sensitive notes) is refused, and the refusal is in the guardian's AI log ("Refused: a plugin
+asked to send sensitive notes"). The class is raised to what your grants let you see:
+`read:submissions`, `read:grades`, `read:progress`, `read:portfolio`, `read:reading` or
+`read:assignments`, or any `events:assignment.*`, `events:reading.*` or `events:progress.*`, makes
+every request D2; any other `read:` or `events:` grant makes it D1. The answer comes back as
+`{ "output" }`, at most 2,048 tokens.
 
-The guardian controls each plugin's AI separately in Settings → AI, and it is off until they turn it
-on. The request then goes through Hearth's model gateway like any of Hearth's own features:
+The guardian controls each plugin's AI separately: a plugin granted `ai:complete` gets its own row
+under Settings → AI → Features → "Plugins that can use AI", off until they turn it on, with its own
+model and cloud choice. The request then goes through Hearth's model gateway like any of Hearth's
+own features:
 
 - the data-class policy decides which models may be used (local first; a cloud model only where
-  allowed);
-- names are replaced before anything is sent;
-- every call is in the AI log.
+  the guardian allowed it for this plugin);
+- names, and the words the guardian listed as private, are replaced before anything is sent;
+- every call is in the AI log;
+- a plugin's request never runs as a student, and plugins never trigger a model probe.
 
 Real names come back in the answer only if you hold `read:students`; otherwise they stay as
 "Student A". A model call counts against your time limit (2 s by default, at most 10 s), so keep
 prompts short, and do not expect a slow local model to answer within it. A draft you propose after
-an answer records where the answer came from.
+an answer records where the answer came from (provider, model, time) and shows it in the inbox.
+
+Plugins have no way to reach Hearth's own AI features: they cannot run a built-in feature (feedback,
+report comments, the weekly digest and so on), create an "AI draft", or reach the student helpers
+(hint tutor, writing coach, word help, practice quiz, dictation) or their conversations. No `read:`
+entity covers helper conversations.
 
 **Reading data.** Each `read:` entity is a fixed, household-scoped view with camelCase fields.
 `fields` picks some of them (default: all). `filter` maps a field to a value (equal), to `null` (is
@@ -243,7 +270,9 @@ or another plugin's storage.
 `messages`. `data` is the payload of Hearth's normal command for that change (for example
 `assignment.create`'s `{ courseId, studentId, title, dueDate, ... }`); an update names `data.id`.
 When the guardian accepts, Hearth runs that normal command with the same checks as a hand edit.
-A message draft is never sent by Hearth; the guardian sends it.
+A message draft is never sent by Hearth; the guardian sends it. Drafts wait in Settings → AI →
+Drafts inbox with a "Plugin draft" chip. Grades, submissions, students and
+settings cannot be drafted.
 
 ### Permissions
 
@@ -311,8 +340,10 @@ or an `https` URL that opens only after the guardian confirms leaving Hearth) an
 is always plain text. A document with an unknown block type is refused whole, and so is an action
 name that is not lower-case `a-z0-9_`.
 
-Slots: `sidebar` (a page of its own), `today_card`, `progress.report`, `student_tab` (the
-guardian's page for one child) and `assignment_template` (content only). Only adults see plugin
+Slots: `sidebar` (a page of its own), `today_card` (a card on Today), `progress.report` (under
+"More reports" at the bottom of the Progress page, for the student on screen), `student_tab` (a
+section on one child's Portfolio page, which adults see; it gets `params.student_id`) and
+`assignment_template` (content only). Only adults see plugin
 views. There are no student-facing slots, and plugins cannot show anything to students.
 
 Buttons and forms run the plugin's declared actions. An action with `confirm` text asks first.
@@ -328,20 +359,33 @@ The result shows as a message, says how many drafts are waiting, or saves the re
   unsigned package installs only after the guardian accepts a warning. A package whose signature
   does not match never installs.
 - Compliance rules from a plugin stay unverified unless the maintainers signed the package.
+- The maintainers' key in this repository (`packs/keys/maintainers.pub`) is still a development key.
+  The bundled packages are signed with it until the maintainers' key ceremony replaces it.
 - Settings → Plugins has a kill switch for all code plugins, a pause for each one, and the
   host-call log.
 
 ## 11. MCP
 
-If the manifest sets `"mcp": { "expose_actions": true }` and the guardian allows it, each action is
-offered to connected AI apps as an MCP tool `plugin_<id>_<action>` with draft scope. It is off by
-default.
+Hearth runs an MCP server for AI apps the guardian connects (Settings → AI → Connected apps). Plugins
+have no part in it:
+
+- A plugin cannot reach the MCP server, a connected app or an app's token. Its only way into Hearth
+  is the host functions above.
+- Connected apps cannot run plugin code or plugin actions. `tools/list` has no plugin tools.
+- `"mcp": { "expose_actions": true }` is accepted (with at least one action) but does nothing in
+  this Hearth. Plugin API §9 describes offering each action as an MCP tool
+  `plugin_<id>_<action>` with draft scope once the guardian allows it. That needs a guardian switch
+  that hasn't been designed yet, so it is not available. Leave it `false`, or plan for it to have no
+  effect.
 
 ## 12. Checklist before you publish
 
 - `plugin validate` passes, and `plugin test` runs every view and action cleanly on the demo household.
 - You ask for the fewest permissions, and your description says plainly what you read and send.
 - Every change goes through `hearth_draft`; nothing assumes a draft was accepted.
-- Charts and numbers are computed in your code from the data you read, not made up.
+- Charts and numbers are computed in your code from the data you read, not made up. A model's
+  answer may word them; it never produces them.
+- If you use `ai:complete`, the plugin still works when the guardian leaves its AI switch off (the
+  default), and `data_class` is honest.
 - No book text, problems or answer keys in the package.
 - The package is signed, and `plugin verify` says so.

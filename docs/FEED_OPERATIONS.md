@@ -68,3 +68,13 @@ This creates a `projected` window from the previous cycle: the same months one y
 ## What installs do when something goes wrong
 
 An unreachable host, a missing or bad signature, a malformed file, or an older version: the install keeps its last verified windows, records the error, and the Compliance page says "Last check failed: …" under "Where this comes from", with the time it last checked.
+
+## Where households see the check date
+
+An install moves a window's "last checked" time forward only after it downloads and verifies a feed. That time shows in three places. The Compliance page has always shown it; the other two are new in v0.7:
+
+- the Compliance page, under "Where this comes from";
+- (since v0.7) the Compliance page's **Ask (AI)** answers (compliance Q&A, only when the guardian turned it on). Program dates reach the model only as the feed gave them, and when an answer cites a program window its citation line says "program dates from the signed program feed, last checked *date*";
+- (since v0.7) connected AI apps that call `hearth_get_compliance`, which returns each window with its sources, `feedVersion` and `lastCheckedAt`.
+
+So a feed that stops being published, or a host that is down, shows up as an old date in all three. The watcher, review, signing and publishing steps above have not changed since v0.6.
