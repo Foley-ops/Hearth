@@ -19,7 +19,7 @@ use serde::Deserialize;
 use serde_json::{Map, Value, json};
 
 use super::common::{self, cut, short_range};
-use super::{AiFeature, Context, Refs, Schedule};
+use super::{AiFeature, Context, Due, Refs, Schedule};
 use crate::Ctx;
 use crate::commands::proposals::{Proposal, at, required_text};
 use crate::registry::parse;
@@ -309,13 +309,13 @@ impl AiFeature for WeeklyDigest {
         Some(Schedule::Weekly { weekday: Weekday::Mon, from_hour: 5 })
     }
 
-    /// One digest for the household, about the week before `period`, when it has a student.
-    async fn scheduled_inputs(&self, ctx: &Ctx, period: NaiveDate) -> CoreResult<Vec<Value>> {
+    /// One digest for the household, about the week before the run is due, when it has a student.
+    async fn scheduled_inputs(&self, ctx: &Ctx, due: &Due) -> CoreResult<Vec<Value>> {
         let h = &ctx.actor()?.household_id;
         if students::list(ctx.pool(), h, false).await?.is_empty() {
             return Ok(vec![]);
         }
-        let week = week_start(period) - Duration::weeks(1);
+        let week = week_start(due.date) - Duration::weeks(1);
         Ok(vec![json!({ "weekOf": week.format("%Y-%m-%d").to_string() })])
     }
 }

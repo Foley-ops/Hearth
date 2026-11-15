@@ -14,7 +14,7 @@ use hearth_core::{CoreResult, courses, lessons, students};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
-use super::{AiFeature, Context, Refs, Schedule};
+use super::{AiFeature, Context, Due, Refs, Schedule};
 use crate::Ctx;
 use crate::commands::proposals::{Proposal, at, required_text};
 use crate::registry::parse;
@@ -138,9 +138,9 @@ impl AiFeature for Dummy {
     }
 
     /// One request per active student in the first course they share.
-    async fn scheduled_inputs(&self, ctx: &Ctx, period: NaiveDate) -> CoreResult<Vec<Value>> {
+    async fn scheduled_inputs(&self, ctx: &Ctx, due: &Due) -> CoreResult<Vec<Value>> {
         let h = &ctx.actor()?.household_id;
-        self.periods.lock().unwrap().push((h.clone(), period));
+        self.periods.lock().unwrap().push((h.clone(), due.date));
         let Some(course) = courses::list(ctx.pool(), h, None).await?.into_iter().next() else { return Ok(vec![]) };
         Ok(students::list(ctx.pool(), h, false)
             .await?

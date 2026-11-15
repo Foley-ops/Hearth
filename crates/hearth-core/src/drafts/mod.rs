@@ -134,6 +134,28 @@ pub async fn pending_by_hash(
     Ok(rows.into_iter().map(|(id, t, tid, p)| (id, t, tid, serde_json::from_str(&p).unwrap_or(Value::Null))).collect())
 }
 
+/// The payloads of every draft about one record (`target_type`, `target_id`), whatever its status
+/// and whoever proposed it (an AI feature or a connected AI app), oldest first. The overnight term
+/// comments use it so a student who already has comments for a term, asked for on demand or
+/// drafted before, never gets a second set (ADR-173). By household, not actor.
+pub async fn payloads_about(
+    pool: &Pool,
+    household_id: &str,
+    target_type: &str,
+    target_id: &str,
+) -> CoreResult<Vec<Value>> {
+    let rows: Vec<String> = sqlx::query_scalar(
+        "SELECT payload_json FROM ai_draft WHERE household_id=? AND target_type=? AND target_id=?
+         ORDER BY created_at, rowid",
+    )
+    .bind(household_id)
+    .bind(target_type)
+    .bind(target_id)
+    .fetch_all(pool)
+    .await?;
+    Ok(rows.into_iter().map(|p| serde_json::from_str(&p).unwrap_or(Value::Null)).collect())
+}
+
 /// One decided draft of an AI feature's earlier run: (input hash, status, `payload.meta`).
 pub type DecidedRun = (String, String, Value);
 

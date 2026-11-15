@@ -346,10 +346,10 @@ async fn scheduled_feature_runs_once_per_period() {
 #[test]
 fn due_period_is_the_latest_weekday_hour_passed() {
     let tz = Utc;
-    let s = Schedule::Weekly { weekday: chrono::Weekday::Sat, from_hour: 2 };
-    assert_eq!(overnight::due_period(utc("2026-11-14T02:00:00Z"), &tz, s), day("2026-11-14"));
-    assert_eq!(overnight::due_period(utc("2026-11-14T01:59:00Z"), &tz, s), day("2026-11-07"));
-    assert_eq!(overnight::due_period(utc("2026-11-20T23:00:00Z"), &tz, s), day("2026-11-14"));
+    let s = (chrono::Weekday::Sat, 2);
+    assert_eq!(overnight::due_period(utc("2026-11-14T02:00:00Z"), &tz, s.0, s.1), day("2026-11-14"));
+    assert_eq!(overnight::due_period(utc("2026-11-14T01:59:00Z"), &tz, s.0, s.1), day("2026-11-07"));
+    assert_eq!(overnight::due_period(utc("2026-11-20T23:00:00Z"), &tz, s.0, s.1), day("2026-11-14"));
 }
 
 /// Check 13: Warnings reach the inbox: a real name in the answer, a number nobody gave the model, a

@@ -139,7 +139,7 @@ The Features tab offers cloud options only up to the feature's own class. If a c
 | Feature | Class | Who | What is sent | Cloud |
 |---|---|---|---|---|
 | Message draft (`message_draft`) | D2 | Guardians | Who it is to, what it is about, the student, progress facts | D2 |
-| Report comments (`report_comments`) | D2 | Guardians | Student (label, grade, age), term, courses with averages, work samples (including their text), attendance | D2 |
+| Report comments (`report_comments`) | D2 | Guardians | Student (label, grade, age), term, courses with averages, work samples (including their text), attendance. It also runs overnight once turned on, the Saturday before each term's last week | D2 |
 | Portfolio narrative (`portfolio_narrative`) | D2 | Guardians | The same kinds of facts as report comments, plus books read | D2 |
 | Course descriptions (`course_descriptions`) | D1 | Guardians | Student (label, grade, age), school year, course titles, credits, outlines | D1 |
 | Compliance letter (`compliance_letter`) | D1 | Guardians | The verified pack's letter template, the requirement, the state, the tone | D1 |

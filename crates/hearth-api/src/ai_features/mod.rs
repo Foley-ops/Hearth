@@ -193,12 +193,13 @@ pub trait AiFeature: Send + Sync + 'static {
         true
     }
 
-    /// Runs on its own (the S317 digest), and the requests for one run. `period` is the
-    /// household-local date the run is due, so a run never depends on the wall clock.
+    /// Runs on its own (the S317 digest, the term comments), and the requests for one run. `due`
+    /// is the household-local date the run is due (and, for a term schedule, the term), so a run
+    /// never depends on the wall clock.
     fn schedule(&self) -> Option<Schedule> {
         None
     }
-    async fn scheduled_inputs(&self, _ctx: &Ctx, _period: chrono::NaiveDate) -> CoreResult<Vec<Value>> {
+    async fn scheduled_inputs(&self, _ctx: &Ctx, _due: &Due) -> CoreResult<Vec<Value>> {
         Ok(vec![])
     }
 }
@@ -260,6 +261,20 @@ impl Context {
 pub enum Schedule {
     /// Once a week, at the first hourly tick at or after `weekday` `from_hour`:00, household time.
     Weekly { weekday: chrono::Weekday, from_hour: u32 },
+    /// Once per term (the household's own term dates), at the first hourly tick at or after
+    /// `from_hour`:00 household time on the last `weekday` before the term's last week (the
+    /// Monday-to-Sunday week holding its last school day), catching up at any tick until that last
+    /// week ends. It waits, without a log row, while no model may take the feature's data
+    /// (ADR-173). A term with no school day, or wholly inside its last week, has no run
+    /// (`overnight::term_window`).
+    BeforeTermsLastWeek { weekday: chrono::Weekday, from_hour: u32 },
+}
+
+/// One scheduled run: the household-local date it is due, and for a term schedule the term.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Due {
+    pub date: chrono::NaiveDate,
+    pub term_id: Option<String>,
 }
 
 /// The model never sees or produces ids: each record it is given gets a short ref ("u1"), and a
