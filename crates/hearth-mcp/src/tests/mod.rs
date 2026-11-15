@@ -4,6 +4,7 @@
 mod connections;
 mod draft_tools;
 mod log;
+mod plugin_tools;
 mod read_tools;
 mod resources_prompts;
 

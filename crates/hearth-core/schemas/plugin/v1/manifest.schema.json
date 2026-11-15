@@ -229,6 +229,18 @@
               "null"
             ],
             "maxLength": 200
+          },
+          "input_schema": {
+            "description": "JSON Schema (an object schema) for the action's params; Hearth checks params against it before run_action, and it is the MCP tool's input schema (§9)",
+            "type": "object",
+            "required": [
+              "type"
+            ],
+            "properties": {
+              "type": {
+                "const": "object"
+              }
+            }
           }
         }
       }

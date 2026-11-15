@@ -33,7 +33,7 @@ pub struct Download {
 pub struct ActionResult {
     pub ok: bool,
     pub message: Option<String>,
-    /// Drafts now waiting in the inbox.
+    /// Drafts now waiting in the inbox (stored through `hearth_draft` or returned).
     pub drafts: Vec<String>,
     /// Drafts the plugin proposed without the capability (dropped).
     pub refused: usize,
@@ -110,15 +110,44 @@ pub async fn run(
     actor.require_adult()?;
     let loaded = runtime::load(pool, blobs, actor, plugin_id).await?;
     let m: &Manifest = &loaded.manifest;
-    if !m.actions.iter().any(|a| a.id == action) {
+    let Some(declared) = m.actions.iter().find(|a| a.id == action) else {
         return Err(CoreError::not_found(format!("action {action}")));
-    }
+    };
     let params = if params.is_null() { json!({}) } else { params };
     if !params.is_object() {
         return Err(CoreError::invalid("params", "params is an object"));
     }
+    // A declared input schema is checked here, for every caller (ADR-172).
+    if let Some(schema) = &declared.input_schema {
+        let v = crate::ai::validate::compile(schema)?;
+        if let Err(errors) = crate::ai::validate::check(&v, &params) {
+            return Err(CoreError::invalid("params", errors.join("; ")));
+        }
+    }
     let input = json!({ "action": action, "params": params });
     let outcome = runtime::run(pool, blobs, actor, plugin_id, "run_action", input, opts).await?;
+    let mut drafts = outcome.drafted.clone();
+    let result = finish(pool, actor, plugin_id, action, &loaded, outcome, &mut drafts, opts).await;
+    // A run an AI app started stores all of its drafts or none (ADR-172): the run worked, but its
+    // result did not, so the drafts it stored go too.
+    if result.is_err() && opts.ai_app.is_some() {
+        crate::drafts::withdraw_pending(pool, &actor.household_id, &drafts).await?;
+    }
+    result
+}
+
+/// Check what `run_action` returned and store the drafts in it.
+#[allow(clippy::too_many_arguments)]
+async fn finish(
+    pool: &Pool,
+    actor: &Actor,
+    plugin_id: &str,
+    action: &str,
+    loaded: &runtime::Loaded,
+    outcome: runtime::Outcome,
+    drafts: &mut Vec<String>,
+    opts: &RunOptions,
+) -> CoreResult<ActionResult> {
     let ai = outcome.ai.clone();
     let out = outcome.output;
     let ok = out["ok"].as_bool().ok_or_else(|| bad("run_action did not say whether it worked (ok)"))?;
@@ -131,26 +160,27 @@ pub async fn run(
         Value::Null => None,
         v => Some(download(v)?),
     };
-    let mut drafts = Vec::new();
+    // Drafts the run stored through hearth_draft (already in `drafts`), then the ones its output
+    // returns.
     let mut refused = 0usize;
     // At most MAX_DRAFTS_PER_RUN from the output too; the rest are dropped and counted.
     let proposed = out["drafts"].as_array().cloned().unwrap_or_default();
     refused += proposed.len().saturating_sub(super::host::MAX_DRAFTS_PER_RUN);
     for d in proposed.into_iter().take(super::host::MAX_DRAFTS_PER_RUN) {
-        match super::host_fns::propose(pool, &actor.household_id, plugin_id, &loaded.granted, &d, ai.as_ref()).await {
+        let app = opts.ai_app.as_deref();
+        match super::host_fns::propose(pool, &actor.household_id, plugin_id, &loaded.granted, &d, ai.as_ref(), app)
+            .await
+        {
             Ok(id) => drafts.push(id),
             Err(_) => refused += 1,
         }
     }
-    audit::record(
-        pool,
-        Some(actor),
-        "plugin.action",
-        plugin_id,
-        json!({ "action": action, "ok": ok, "drafts": drafts.len(), "refused": refused, "download": download.is_some() }),
-    )
-    .await?;
-    Ok(ActionResult { ok, message, drafts, refused, download })
+    let mut detail = json!({ "action": action, "ok": ok, "drafts": drafts.len(), "refused": refused, "download": download.is_some() });
+    if let Some(app) = &opts.ai_app {
+        detail["app"] = json!(app);
+    }
+    audit::record(pool, Some(actor), "plugin.action", plugin_id, detail).await?;
+    Ok(ActionResult { ok, message, drafts: drafts.clone(), refused, download })
 }
 
 #[cfg(test)]

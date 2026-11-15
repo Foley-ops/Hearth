@@ -89,6 +89,27 @@ pub async fn create_all(pool: &Pool, household_id: &str, list: Vec<NewDraft>) ->
     Ok(out)
 }
 
+/// Remove drafts that are still pending, of this household, in one transaction; returns how many
+/// went. A plugin run an AI app started that fails takes back the drafts it stored, so the call
+/// stores all of its drafts or none (ADR-106, ADR-172). Drafts already decided are kept.
+pub async fn withdraw_pending(pool: &Pool, household_id: &str, ids: &[String]) -> CoreResult<u64> {
+    if ids.is_empty() {
+        return Ok(0);
+    }
+    let mut tx = pool.begin().await?;
+    let mut n = 0;
+    for id in ids {
+        n += sqlx::query("DELETE FROM ai_draft WHERE id=? AND household_id=? AND status='pending'")
+            .bind(id)
+            .bind(household_id)
+            .execute(&mut *tx)
+            .await?
+            .rows_affected();
+    }
+    tx.commit().await?;
+    Ok(n)
+}
+
 /// A pending draft stored from one AI answer: (id, target type, target id, payload).
 pub type StoredDraft = (String, Option<String>, Option<String>, Value);
 

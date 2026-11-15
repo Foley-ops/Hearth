@@ -465,3 +465,17 @@ async fn m0044_plugin_config() {
         .unwrap();
     assert_eq!(config, "{}");
 }
+
+/// ADR-172: a plugin's "Allow in AI apps" switch starts off.
+#[tokio::test]
+async fn m0045_plugin_mcp() {
+    let pool = assert_tables(&["plugin_install"]).await;
+    household(&pool).await;
+    sqlx::query("INSERT INTO plugin_install (household_id,plugin_id,api,kind,version,name,manifest_json,package_blob,installed_at,updated_at) VALUES ('h','org.example.p','1','code','1.0.0','P','{}','b',?,?)")
+        .bind(NOW).bind(NOW).execute(&pool).await.unwrap();
+    let allowed: bool = sqlx::query_scalar("SELECT mcp_allowed FROM plugin_install WHERE plugin_id='org.example.p'")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert!(!allowed);
+}

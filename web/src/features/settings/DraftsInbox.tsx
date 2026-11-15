@@ -596,12 +596,15 @@ export function DraftsInbox({ names }: { names?: Names }) {
   const [kept, setKept] = useState(false);
   const fail = (e: unknown) => toast.show((e as ApiError).message, { tone: 'error' });
   const drafts = grouped(list.data ?? []);
-  const what = (d: DraftView) =>
-    d.mcpAppId
-      ? t('drafts.fromApp', { app: d.mcpAppName ?? t('drafts.removedApp') })
-      : d.source === 'plugin'
-        ? (names?.plugins[d.pluginId ?? ''] ?? d.pluginId ?? d.featureKey)
-        : (names?.features[d.featureKey] ?? d.featureKey);
+  const pluginName = (d: DraftView) => names?.plugins[d.pluginId ?? ''] ?? d.pluginId ?? d.featureKey;
+  // A plugin tool an AI app called (ADR-172): the plugin wrote it, so both are named.
+  const what = (d: DraftView) => {
+    if (!d.mcpAppId) return d.source === 'plugin' ? pluginName(d) : (names?.features[d.featureKey] ?? d.featureKey);
+    const app = d.mcpAppName ?? t('drafts.removedApp');
+    return d.source === 'plugin'
+      ? t('drafts.fromAppViaPlugin', { app, plugin: pluginName(d) })
+      : t('drafts.fromApp', { app });
+  };
   const meta = (d: DraftView) => {
     const p = d.providerId ? names?.providers[d.providerId] : undefined;
     return [

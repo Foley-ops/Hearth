@@ -707,3 +707,57 @@ async fn revocation_blocks_earlier_jwts() {
     assert_eq!(h.oauth_rows().await.len(), 2);
     assert_eq!(h.post(Some(&old)).await.status().as_u16(), 401, "the old token stays refused");
 }
+
+/// ADR-172: a plugin action the guardian allowed in AI apps is a draft tool like Hearth's own: a
+/// signed-in read app sees it, and calling it gets the step-up challenge (logged without the name
+/// the client sent, since the household is not read yet); with `hearth:draft` it leaves a draft.
+#[tokio::test(flavor = "multi_thread")]
+async fn a_plugin_tool_steps_up_like_a_draft_tool() {
+    const PLUGIN: &str = "org.hearth.test.probe";
+    const TOOL: &str = "plugin_org.hearth.test.probe_probe";
+    let h = Hosted::start().await;
+    let kit = &h.l.kit;
+    let wasm = std::fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../fixtures/plugins/probe-v1.wasm")).unwrap();
+    let m = json!({ "api": "1", "id": PLUGIN, "name": "Probe", "version": "1.0.0", "kind": "code",
+        "authors": [{ "name": "Hearth test suite" }], "license": "CC0-1.0", "description": "Test probe.",
+        "code": { "module": "plugin.wasm", "exports": ["hearth_init", "run_action"] },
+        "capabilities": ["draft:schedule"],
+        "actions": [{ "id": "probe", "label": "Probe", "input_schema": { "type": "object",
+            "properties": { "call": { "type": "string" }, "input": { "type": "object" } } } }],
+        "mcp": { "expose_actions": true } });
+    let bytes =
+        hearth_core::plugins::package::build(&[("manifest.json", m.to_string().as_bytes()), ("plugin.wasm", &wasm)]);
+    let opts = hearth_core::plugins::InstallOptions {
+        approved: vec!["draft:schedule".into()],
+        allow_unsigned: true,
+        ..Default::default()
+    };
+    let blobs = kit.app.blobs_for(&kit.guardian.household_id);
+    hearth_core::plugins::install(&kit.app.pool, &blobs, &kit.guardian, &bytes, &opts).await.unwrap();
+    hearth_core::plugins::mcp::set_allowed(&kit.app.pool, &kit.guardian, PLUGIN, true).await.unwrap();
+
+    h.guardian_token("tok", "hearth:read");
+    let listed = result(h.rpc("tok", &serde_json::from_str(TOOLS_LIST).unwrap()).await).await;
+    assert!(listed["tools"].as_array().unwrap().iter().any(|t| t["name"] == TOOL), "{listed}");
+
+    let args =
+        json!({ "call": "draft", "input": { "entity": "schedule", "op": "create", "data": { "title": "Review" } } });
+    let r = h.rpc("tok", &call(TOOL, args.clone())).await;
+    assert_eq!(r.status().as_u16(), 403);
+    assert!(challenge(&r).starts_with(r#"Bearer error="insufficient_scope", scope="hearth:read hearth:draft""#));
+    let body: Value = r.json().await.unwrap();
+    assert_eq!(
+        body["error"]["message"],
+        "This app's access doesn't include plugin actions. Sign in again and allow hearth:draft.",
+        "{body}"
+    );
+    let id = h.oauth_rows().await[0].0.clone();
+    assert_eq!(h.l.log(&id).await.last(), Some(&("mcp:plugin_tool".into(), "denied_scope".into())));
+    assert_eq!(drafts(&h).await, 0);
+
+    h.guardian_token("tok2", "hearth:read hearth:draft");
+    let r = result(h.rpc("tok2", &call(TOOL, args)).await).await;
+    assert_eq!(r["isError"], false, "{r}");
+    assert_eq!(r["structuredContent"]["status"], "pending");
+    assert_eq!(drafts(&h).await, 1);
+}

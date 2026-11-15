@@ -206,12 +206,13 @@ async fn step_up(g: &Guard, oauth: &OAuth, caller: &Caller, req: Request) -> Res
     let needed = serde_json::from_slice::<serde_json::Value>(&bytes)
         .ok()
         .and_then(|v| g.surface.scope_needed(caller, &v))
-        .filter(|(_, _, scope)| *scope <= OAUTH_MAX_SCOPE);
-    let Some((what, class, scope)) = needed else {
+        .filter(|n| n.scope <= OAUTH_MAX_SCOPE);
+    let Some(needed) = needed else {
         return Ok(Request::from_parts(parts, axum::body::Body::from(bytes)));
     };
+    let (what, scope) = (&needed.shown, needed.scope);
     // The request is refused either way; a log row that can't be written goes to the server log.
-    if let Err(e) = g.surface.log_denied_scope(caller, &what, class).await {
+    if let Err(e) = g.surface.log_denied_scope(caller, &needed.log_key, needed.class).await {
         tracing::warn!("MCP: could not log a refused call: {e:?}");
     }
     let wanted = SCOPES.iter().find(|(_, s)| *s == scope).map_or("", |(name, _)| *name);

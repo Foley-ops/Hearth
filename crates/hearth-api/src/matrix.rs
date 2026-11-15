@@ -360,6 +360,7 @@ pub const ROWS: &[Row] = &[
     ("plugin.callLog", "{}", [A, D, D, D]),
     ("plugin.config", r#"{"id":"missing"}"#, [A, D, D, D]),
     ("plugin.setConfig", r#"{"id":"missing","values":{}}"#, [A, D, D, D]),
+    ("plugin.setAiApps", r#"{"id":"missing","on":false}"#, [A, D, D, D]),
     ("pack.pause", r#"{"id":"missing"}"#, [A, D, D, D]),
     // library
     ("library.resources", "{}", [A, A, D, D]),

@@ -232,7 +232,7 @@ async fn drafts_from(
     let mut refused = proposed.len().saturating_sub(super::host::MAX_DRAFTS_PER_RUN);
     let mut first_error = None;
     for d in proposed.into_iter().take(super::host::MAX_DRAFTS_PER_RUN) {
-        if let Err(e) = super::host_fns::propose(pool, household, plugin, granted, &d, ai).await {
+        if let Err(e) = super::host_fns::propose(pool, household, plugin, granted, &d, ai, None).await {
             refused += 1;
             first_error.get_or_insert(match e {
                 super::host::HostError::Denied(m) | super::host::HostError::Failed(m) => m,

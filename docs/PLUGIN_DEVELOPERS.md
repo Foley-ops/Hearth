@@ -133,8 +133,12 @@ Rules:
   as `config` (at install, update, approval, enable, resume and each save). If it does not start
   with the new values, they are not saved. Give every property a default, so the plugin starts
   before a guardian changes anything.
-- `mcp.expose_actions` is validated (it needs at least one action) and otherwise has no effect in
-  this Hearth (§11).
+- An action may declare `input_schema`, a JSON Schema whose `type` is `"object"` (at most 32 KB,
+  no remote `$ref`), for its `params`. Hearth checks `params` against it before `run_action`, from a
+  button, a form or an AI app alike, and refuses the run when they don't match. Without one, a
+  button or form may pass any object and an AI app passes none (§11).
+- `mcp.expose_actions` (it needs at least one action) offers the actions to connected AI apps once
+  the guardian allows it (§11).
 - Every `ui` view needs its slot's capability (`sidebar` needs `ui:sidebar`, and so on), and is a
   file under `ui/`. Views need `render_view`, except `progress.report`, which needs `run_report`.
   Actions need `run_action`, and events need `on_event`.
@@ -361,6 +365,8 @@ views. There are no student-facing slots, and plugins cannot show anything to st
 
 Buttons and forms run the plugin's declared actions. An action with `confirm` text asks first.
 The result shows as a message, says how many drafts are waiting, or saves the returned file.
+If the action declares an `input_schema`, the params a button or form sends must match it (an
+empty text field is `""`, an empty number or choice `null`).
 
 What a `form` draws and submits: `boolean`, `string`, `number` and `integer` properties, and
 `enum` choices whose entries are all strings or numbers, with a text `title` and `description`.
@@ -384,21 +390,33 @@ as a string, and drew other properties as text fields.)
 - The maintainers' key in this repository (`packs/keys/maintainers.pub`) is still a development key.
   The bundled packages are signed with it until the maintainers' key ceremony replaces it.
 - Settings → Plugins has a kill switch for all code plugins, a pause for each one, each plugin's
-  settings form (from `config_schema`), and the host-call log.
+  settings form (from `config_schema`), an **Allow in AI apps** switch for plugins that expose
+  their actions (§11), and the host-call log.
 
 ## 11. MCP
 
-Hearth runs an MCP server for AI apps the guardian connects (Settings → AI → Connected apps). Plugins
-have no part in it:
+Hearth runs an MCP server for AI apps the guardian connects (Settings → AI → Connected apps).
 
 - A plugin cannot reach the MCP server, a connected app or an app's token. Its only way into Hearth
   is the host functions above.
-- Connected apps cannot run plugin code or plugin actions. `tools/list` has no plugin tools.
-- `"mcp": { "expose_actions": true }` is accepted (with at least one action) but does nothing in
-  this Hearth. Plugin API §9 describes offering each action as an MCP tool
-  `plugin_<id>_<action>` with draft scope once the guardian allows it. That needs a guardian switch
-  that hasn't been designed yet, so it is not available. Leave it `false`, or plan for it to have no
-  effect.
+- With `"mcp": { "expose_actions": true }`, each action can become the MCP tool
+  `plugin_<id>_<action>` (for example `plugin_org.example.reading-report_export_csv`). It is off
+  until the guardian turns on **Allow in AI apps** on the plugin in Settings → Plugins, and only
+  while the plugin is enabled, not paused and the kill switch is off. An update that adds actions
+  turns the switch off again. Tool names are at most 128 characters, so a very long id can't be
+  allowed.
+- The tool needs draft access (`hearth:draft`); read-only apps can't run it, and admin is never
+  needed. Its input schema is the action's `input_schema`; an action without one takes no
+  arguments. Arguments that don't match are refused before `run_action`.
+- A run an AI app started only reads and proposes: `hearth_draft` and returned `drafts` work and
+  wait in the guardian's Drafts inbox marked as from that app via your plugin ("From *app* via
+  *plugin*"), while `hearth_kv_set`, `hearth_kv_delete` and `hearth_http` are denied
+  (`capability denied: storage from an AI app`, `… network requests from an AI app`), which
+  fails the run. The app gets back only the drafts' ids; your `message` and `download` stay in
+  Hearth. A run that fails keeps none of its drafts, and the app is told only "*plugin* could not do
+  that. Nothing was drafted." (or the denial above): your error text stays in Hearth's audit. So an
+  exposed action that drafts and then writes storage always fails from an AI app. Write actions you
+  expose so that they only read and make drafts.
 
 ## 12. Checklist before you publish
 

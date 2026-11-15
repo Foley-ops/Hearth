@@ -205,7 +205,7 @@ CREATE TABLE plugin_install (household_id TEXT NOT NULL REFERENCES household(id)
   api TEXT NOT NULL, kind TEXT NOT NULL CHECK (kind IN ('content','code')), version TEXT NOT NULL, name TEXT NOT NULL,
   manifest_json TEXT NOT NULL, package_blob TEXT NOT NULL, granted_json TEXT NOT NULL DEFAULT '[]', pending_json TEXT,
   enabled INTEGER NOT NULL DEFAULT 1, paused INTEGER NOT NULL DEFAULT 0, signature_json TEXT NOT NULL DEFAULT '{}',
-  installed_at TEXT NOT NULL, updated_at TEXT NOT NULL, event_failures INTEGER NOT NULL DEFAULT 0, config_json TEXT NOT NULL DEFAULT '{}', PRIMARY KEY (household_id, plugin_id));
+  installed_at TEXT NOT NULL, updated_at TEXT NOT NULL, event_failures INTEGER NOT NULL DEFAULT 0, config_json TEXT NOT NULL DEFAULT '{}', mcp_allowed INTEGER NOT NULL DEFAULT 0, PRIMARY KEY (household_id, plugin_id));
 CREATE TABLE plugin_kv (household_id TEXT NOT NULL REFERENCES household(id), plugin_id TEXT NOT NULL,
   key TEXT NOT NULL, value_json TEXT NOT NULL, size INTEGER NOT NULL, updated_at TEXT NOT NULL,
   PRIMARY KEY (household_id, plugin_id, key));

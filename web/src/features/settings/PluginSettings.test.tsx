@@ -95,6 +95,106 @@ test('with the kill switch on, every plugin shows as stopped', async () => {
   expect(screen.getByText('No host calls yet.')).toBeInTheDocument();
 });
 
+test('a plugin that offers its actions to AI apps has an “Allow in AI apps” switch, off by default', async () => {
+  let allowed = false;
+  const exposed: PackView = {
+    ...plugin,
+    actions: [{ id: 'plan_review', label: 'Plan a review', confirm: null }],
+    exposesActions: true,
+  };
+  const calls = signedInGuardian({
+    'plugin.settings': { killSwitch: false },
+    'pack.list': () => [
+      { ...exposed, aiAppsAllowed: allowed },
+      { ...plugin, id: 'org.example.plain', name: 'Plain' },
+    ],
+    'plugin.setAiApps': (p: { id: string; on: boolean }) => {
+      allowed = p.on;
+      return { ...exposed, aiAppsAllowed: allowed };
+    },
+    'plugin.callLog': [],
+  });
+  const { container } = renderAt(<PluginSettings />);
+  const toggle = await screen.findByRole('switch', { name: 'Allow in AI apps: Reading minutes' });
+  expect(screen.queryByRole('switch', { name: 'Allow in AI apps: Plain' })).not.toBeInTheDocument();
+  expect(toggle).not.toBeChecked();
+  expect(toggle).toHaveAccessibleDescription(/can run its actions \(Plan a review\)/);
+  expect(toggle).toHaveAccessibleDescription(/waits in the Drafts inbox/);
+  expect(await axeViolations(container)).toEqual([]);
+
+  fireEvent.click(toggle);
+  await waitFor(() =>
+    expect(calls.find((c) => c.command === 'plugin.setAiApps')?.payload).toEqual({ id: plugin.id, on: true }),
+  );
+  await waitFor(() => expect(screen.getByRole('switch', { name: 'Allow in AI apps: Reading minutes' })).toBeChecked());
+  expect(screen.getByText(/Connected AI apps can run Reading minutes’s actions/)).toBeInTheDocument();
+
+  fireEvent.click(screen.getByRole('switch', { name: 'Allow in AI apps: Reading minutes' }));
+  await waitFor(() =>
+    expect(calls.filter((c) => c.command === 'plugin.setAiApps').at(-1)?.payload).toEqual({ id: plugin.id, on: false }),
+  );
+  await waitFor(() =>
+    expect(screen.getByRole('switch', { name: 'Allow in AI apps: Reading minutes' })).not.toBeChecked(),
+  );
+  expect(screen.queryByText(/Connected AI apps can run/)).not.toBeInTheDocument();
+});
+
+test('“Allow in AI apps” on a plugin that is not running says the apps cannot run it yet', async () => {
+  const exposed: PackView = {
+    ...plugin,
+    actions: [{ id: 'plan_review', label: 'Plan a review', confirm: null }],
+    exposesActions: true,
+    aiAppsAllowed: true,
+  };
+  signedInGuardian({
+    'plugin.settings': { killSwitch: false },
+    'pack.list': [
+      { ...exposed, paused: true },
+      { ...exposed, id: 'org.example.off', name: 'Spelling', enabled: false },
+    ],
+    'plugin.callLog': [],
+  });
+  renderAt(<PluginSettings />);
+  expect(await screen.findByRole('switch', { name: 'Allow in AI apps: Reading minutes' })).toBeChecked();
+  expect(
+    screen.getByText('It’s on, but Reading minutes is paused, so AI apps can’t run its actions until you resume it.'),
+  ).toBeInTheDocument();
+  expect(screen.getByText(/It’s on, but Spelling is turned off/)).toBeInTheDocument();
+  expect(screen.queryByText(/Connected AI apps can run/)).not.toBeInTheDocument();
+});
+
+test('with the kill switch on, “Allow in AI apps” says the apps cannot run the plugin', async () => {
+  signedInGuardian({
+    'plugin.settings': { killSwitch: true },
+    'pack.list': [
+      {
+        ...plugin,
+        actions: [{ id: 'plan_review', label: 'Plan a review', confirm: null }],
+        exposesActions: true,
+        aiAppsAllowed: true,
+      },
+    ],
+    'plugin.callLog': [],
+  });
+  renderAt(<PluginSettings />);
+  expect(
+    await screen.findByText(/It’s on, but the kill switch is on, so AI apps can’t run Reading minutes’s actions/),
+  ).toBeInTheDocument();
+  expect(screen.queryByText(/Connected AI apps can run/)).not.toBeInTheDocument();
+});
+
+test('a refused “Allow in AI apps” shows why', async () => {
+  signedInGuardian({
+    'plugin.settings': { killSwitch: false },
+    'pack.list': [{ ...plugin, exposesActions: true, aiAppsAllowed: false }],
+    'plugin.setAiApps': () => new ApiError('invalid', 'This plugin does not offer its actions to AI apps', 422, {}),
+    'plugin.callLog': [],
+  });
+  renderAt(<PluginSettings />);
+  fireEvent.click(await screen.findByRole('switch', { name: 'Allow in AI apps: Reading minutes' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('This plugin does not offer its actions to AI apps');
+});
+
 const schema = {
   type: 'object',
   required: ['week_starts'],

@@ -304,9 +304,10 @@ Plugins add courses, assignment templates, library resources, research, calendar
 - a **Kill switch** (**Turn off all code plugins**) that stops every code plugin at once;
 - **Pause** for one plugin. A plugin that fails five times in a row is paused for you, with a notice on Today and a **Resume** button;
 - **Settings** for a plugin that has its own settings. Change them and choose **Save settings**. Hearth checks them first and tells you under a setting what is wrong; the plugin then starts again with them. If it does not start, your old settings stay. While the kill switch is on, settings can be read but not changed. Only guardians see this;
+- **Allow in AI apps**, for a plugin that offers its actions to AI apps. It starts off. Turned on, AI apps you connected with **Draft** access (§13) can run that plugin's actions. They can only propose changes, which wait in your drafts inbox; the plugin's files and messages stay in Hearth, and while an app runs it the plugin can't save its own data or reach the internet. Turning it off takes the actions away at once. While the plugin is paused or off, or the kill switch is on, the switch can stay on but apps can't run its actions, and the page says so. An update that adds actions turns it off until you turn it on again;
 - **Host calls**: every time a plugin asked Hearth for something, whether it was allowed, and how much data moved.
 
-**What plugins can't do.** Plugins never show anything to students: the student portal has no plugin pages. They can't read answer keys, settings, passwords, the community or another plugin's data. They can't change anything themselves. They reach the internet only for the sites you approved. A plugin that reads progress or compliance runs only for guardians, not co-teachers. **Not yet available:** offering a plugin's actions to connected AI apps.
+**What plugins can't do.** Plugins never show anything to students: the student portal has no plugin pages. They can't read answer keys, settings, passwords, the community or another plugin's data. They can't change anything themselves. They reach the internet only for the sites you approved. A plugin that reads progress or compliance runs only for guardians, not co-teachers.
 
 ## 13. Connecting an AI app
 
@@ -323,7 +324,7 @@ Open **Settings → AI → Connected apps**. The **Connect an app** card shows h
 - **Connects from**;
 - **Access**:
   - **Read** can look at your data: students, schedule, textbook structure (never answer keys), assignments, gradebook, reading log, progress, compliance, and the library.
-  - **Draft** can also suggest changes: assignments, schedule changes, messages, feedback, report comments and plans. They wait in your drafts inbox, marked "From *app*".
+  - **Draft** can also suggest changes: assignments, schedule changes, messages, feedback, report comments and plans. They wait in your drafts inbox, marked "From *app*". It can also run the actions of plugins you allowed in AI apps (§12), which only make drafts too, marked "From *app* via *plugin*". If a plugin's action fails, the app is only told that it couldn't, and none of that run's drafts are kept.
   - **Admin** appears only after you tick **I understand what admin access allows**. It also lets the app check on drafts you already accepted. It can never accept a draft for you.
 
 Hearth then shows the token and a setup snippet to paste into your AI app. **Copy this token now. Hearth won't show it again.** For a same-computer connection, anyone who uses this computer account can use it, so connect apps only on your own account.

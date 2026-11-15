@@ -133,11 +133,27 @@ async fn set_config(ctx: Ctx, v: Value) -> CoreResult<Value> {
     ok(view)
 }
 
+#[derive(Deserialize)]
+struct AiAppsReq {
+    id: String,
+    on: bool,
+}
+
+/// Settings → Plugins: a plugin's "Allow in AI apps" switch (Plugin API §9, ADR-172). On, its
+/// actions are draft-only MCP tools for the household's connected apps; off removes them at once.
+async fn set_ai_apps(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let r: AiAppsReq = parse(v)?;
+    let actor = ctx.actor()?.clone();
+    hearth_core::plugins::mcp::set_allowed(ctx.pool(), &actor, &r.id, r.on).await?;
+    ok(hearth_core::plugins::view(ctx.pool(), &actor, &r.id).await?)
+}
+
 pub fn register(r: &mut Registry) {
     r.add("plugin.config", MinRole::Guardian, config);
     r.add("plugin.setConfig", MinRole::Guardian, set_config);
     r.add("plugin.settings", MinRole::Guardian, plugin_settings);
     r.add("plugin.setKillSwitch", MinRole::Guardian, set_kill_switch);
+    r.add("plugin.setAiApps", MinRole::Guardian, set_ai_apps);
     r.add("plugin.callLog", MinRole::Guardian, call_log);
     r.add("plugin.slots", MinRole::Adult, list);
     r.add("plugin.runAction", MinRole::Adult, run_action);

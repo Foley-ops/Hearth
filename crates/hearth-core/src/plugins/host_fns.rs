@@ -30,7 +30,9 @@ pub fn draft(ctx: &HostCtx, input: Value) -> Result<Value, HostError> {
         &ctx.granted,
         &input,
         ai.as_ref(),
+        ctx.ai_app.as_deref(),
     ))?;
+    ctx.drafted.lock().unwrap().push(id.clone());
     Ok(json!({ "draft_id": id }))
 }
 
@@ -43,6 +45,7 @@ pub async fn propose(
     granted: &[String],
     input: &Value,
     provenance: Option<&crate::ai::gateway::Provenance>,
+    mcp_app_id: Option<&str>,
 ) -> Result<String, HostError> {
     let entity = input["entity"].as_str().unwrap_or("");
     let cap = format!("draft:{entity}");
@@ -72,7 +75,7 @@ pub async fn propose(
         target_id,
         payload: json!({ "op": op, "data": data }),
         provenance: provenance.cloned(),
-        mcp_app_id: None,
+        mcp_app_id: mcp_app_id.map(str::to_string),
     };
     Ok(crate::drafts::create(pool, household_id, d).await?)
 }

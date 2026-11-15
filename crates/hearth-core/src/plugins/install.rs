@@ -58,6 +58,10 @@ pub struct PluginView {
     pub actions: Vec<Value>,
     /// The manifest declares a `config_schema`: Settings → Plugins shows its settings form.
     pub has_config: bool,
+    /// The manifest offers its actions to AI apps (`mcp.expose_actions`, Plugin API §9).
+    pub exposes_actions: bool,
+    /// The guardian's "Allow in AI apps" switch (ADR-172); off by default.
+    pub ai_apps_allowed: bool,
     pub pending: Option<Pending>,
     pub signature: Value,
     pub installed_at: String,
@@ -77,6 +81,7 @@ struct Row {
     pending_json: Option<String>,
     enabled: bool,
     paused: bool,
+    mcp_allowed: bool,
     signature_json: String,
     installed_at: String,
     updated_at: String,
@@ -121,6 +126,9 @@ impl Row {
             events: strings(&m["events"]),
             actions: m["actions"].as_array().cloned().unwrap_or_default(),
             has_config: m["config_schema"].is_object(),
+            exposes_actions: serde_json::from_value::<super::manifest::Manifest>(m.clone())
+                .is_ok_and(|m| super::mcp::exposes(&m)),
+            ai_apps_allowed: self.mcp_allowed,
             pending: self.pending_json.as_deref().and_then(|p| serde_json::from_str(p).ok()),
             signature: serde_json::from_str(&self.signature_json).unwrap_or(json!({})),
             installed_at: self.installed_at.clone(),
@@ -129,7 +137,7 @@ impl Row {
     }
 }
 
-const COLS: &str = "plugin_id, api, kind, version, name, manifest_json, package_blob, granted_json, pending_json, enabled, paused, signature_json, installed_at, updated_at";
+const COLS: &str = "plugin_id, api, kind, version, name, manifest_json, package_blob, granted_json, pending_json, enabled, paused, mcp_allowed, signature_json, installed_at, updated_at";
 
 async fn row(pool: &Pool, household: &str, id: &str) -> CoreResult<Option<Row>> {
     Ok(sqlx::query_as(sqlx::AssertSqlSafe(format!(
@@ -552,6 +560,9 @@ async fn activate_steps(
         remove_definitions(pool, &actor.household_id, id, Some(&keep)).await?;
     }
     let now = now_iso();
+    let manifest_json = loaded.manifest_json()?;
+    // New tools turn "Allow in AI apps" off in the same statement that stores them (ADR-172).
+    let added = previous.map(|p| super::mcp::added_tools(&p.manifest_json, &manifest_json)).unwrap_or_default();
     sqlx::query(
         "INSERT INTO plugin_install (household_id, plugin_id, api, kind, version, name, manifest_json, package_blob, granted_json,
            pending_json, enabled, paused, signature_json, installed_at, updated_at)
@@ -559,7 +570,8 @@ async fn activate_steps(
          ON CONFLICT(household_id, plugin_id) DO UPDATE SET api=excluded.api, kind=excluded.kind, version=excluded.version,
            name=excluded.name, manifest_json=excluded.manifest_json, package_blob=excluded.package_blob,
            granted_json=excluded.granted_json, pending_json=NULL, signature_json=excluded.signature_json,
-           updated_at=excluded.updated_at",
+           updated_at=excluded.updated_at,
+           mcp_allowed=CASE WHEN ?=1 THEN 0 ELSE plugin_install.mcp_allowed END",
     )
     .bind(&actor.household_id)
     .bind(id)
@@ -567,14 +579,18 @@ async fn activate_steps(
     .bind(loaded.kind())
     .bind(loaded.version())
     .bind(loaded.name())
-    .bind(loaded.manifest_json()?)
+    .bind(&manifest_json)
     .bind(blob)
     .bind(serde_json::to_string(granted).map_err(CoreError::internal)?)
     .bind(signature.to_string())
     .bind(previous.map(|p| p.installed_at.clone()).unwrap_or_else(|| now.clone()))
     .bind(&now)
+    .bind(i64::from(!added.is_empty()))
     .execute(pool)
     .await?;
+    if previous.is_some_and(|p| p.mcp_allowed) && !added.is_empty() {
+        super::mcp::audit_turned_off(pool, actor, id, &added).await?;
+    }
     Ok(())
 }
 

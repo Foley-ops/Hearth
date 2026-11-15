@@ -65,7 +65,15 @@ pub struct Action {
     pub label: String,
     #[serde(default)]
     pub confirm: Option<String>,
+    /// A JSON Schema (`"type": "object"`) for the action's `params`. Hearth checks params against
+    /// it before `run_action`, and an AI app sees it as the MCP tool's input schema (§9). Without
+    /// one, the UI may pass any object and an AI app may pass none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub input_schema: Option<Value>,
 }
+
+/// The largest action input schema Hearth accepts (the same ceiling as an AI answer schema).
+pub const MAX_INPUT_SCHEMA: usize = crate::ai::validate::MAX_SCHEMA;
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize, PartialEq)]
 #[serde(deny_unknown_fields)]
@@ -187,9 +195,16 @@ pub fn validate(v: &Value, hearth: &str) -> Result<Manifest, Vec<String>> {
         }
     }
     let mut seen = std::collections::HashSet::new();
-    for a in &m.actions {
+    for (i, a) in m.actions.iter().enumerate() {
         if !seen.insert(a.id.as_str()) {
             errs.push(format!("/actions: duplicate action id {}", a.id));
+        }
+        if let Some(schema) = &a.input_schema {
+            if schema.to_string().len() > MAX_INPUT_SCHEMA {
+                errs.push(format!("/actions/{i}/input_schema: the schema is larger than {MAX_INPUT_SCHEMA} bytes"));
+            } else if let Err(e) = jsonschema::validator_for(schema) {
+                errs.push(format!("/actions/{i}/input_schema: not a JSON Schema Hearth can check: {e}"));
+            }
         }
     }
     if m.mcp.as_ref().is_some_and(|x| x.expose_actions) && m.actions.is_empty() {
@@ -287,6 +302,20 @@ mod tests {
         fails_at(with(|v| v["capabilities"] = json!(["read:reading"])), "/ui/0");
         fails_at(with(|v| v["code"]["exports"] = json!(["run_report"])), "/actions");
         fails_at(with(|v| v["kind"] = json!("content")), "/");
+        fails_at(with(|v| v["actions"][0]["input_schema"] = json!({ "type": "string" })), "/actions/0/input_schema");
+        fails_at(with(|v| v["actions"][0]["input_schema"] = json!({ "properties": {} })), "/actions/0");
+        fails_at(
+            with(|v| {
+                v["actions"][0]["input_schema"] = json!({ "type": "object", "properties": { "n": { "type": 5 } } })
+            }),
+            "/actions/0/input_schema",
+        );
+        let m = with(|v| {
+            v["actions"][0]["input_schema"] =
+                json!({ "type": "object", "properties": { "week": { "type": "string" } }, "additionalProperties": false })
+        })
+        .unwrap();
+        assert!(m.actions[0].input_schema.is_some());
         let content = json!({
             "api": "1", "id": "org.example.faith", "name": "Faith", "version": "1.0.0", "kind": "content",
             "authors": [{ "name": "Hearth" }], "license": "CC0-1.0", "description": "A course.",

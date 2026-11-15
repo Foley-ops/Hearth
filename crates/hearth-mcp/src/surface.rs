@@ -3,6 +3,7 @@
 //! No MCP SDK type appears here (ADR-103). `rmcp_adapter` maps this trait onto the SDK, so the SDK
 //! can be swapped without touching the Hearth side.
 
+use std::borrow::Cow;
 use std::future::Future;
 use std::sync::Arc;
 
@@ -12,10 +13,12 @@ use serde_json::Value;
 /// A tool as listed in `tools/list`.
 #[derive(Debug, Clone)]
 pub struct ToolInfo {
-    pub name: &'static str,
-    pub title: &'static str,
+    /// Owned for a plugin's tools (`plugin_<id>_<action>`), which come from the household's
+    /// installs; Hearth's own tools borrow their static names.
+    pub name: Cow<'static, str>,
+    pub title: Cow<'static, str>,
     /// Plain words, ending with what data the tool shares.
-    pub description: &'static str,
+    pub description: Cow<'static, str>,
     /// The input JSON Schema (an object).
     pub input_schema: Arc<serde_json::Map<String, Value>>,
     pub read_only: bool,
@@ -83,10 +86,20 @@ pub enum ProtocolError {
 /// Everything a connected app can reach. Every method that touches the household takes the
 /// authenticated [`Caller`]; the listing methods that take none return static data only.
 pub trait McpSurface: Clone + Send + Sync + 'static {
-    /// The tools a connection with `scope` may use, in a deterministic order.
+    /// Hearth's own tools a connection with `scope` may use, in a deterministic order. Static.
     fn tools(&self, scope: Scope) -> Vec<ToolInfo>;
 
-    /// One tool by name, for the SDK's per-request header checks. Static: no database.
+    /// What `tools/list` shows `caller`: Hearth's own tools up to `scope`, then, when `scope`
+    /// reaches draft, the plugin actions the guardian allowed in AI apps (ADR-172), read on every
+    /// request so turning a plugin's switch off removes its tools at once.
+    fn list_tools(
+        &self,
+        caller: &Caller,
+        scope: Scope,
+    ) -> impl Future<Output = Result<Vec<ToolInfo>, ProtocolError>> + Send;
+
+    /// One of Hearth's own tools by name, for the SDK's per-request header checks. Static: no
+    /// database, so plugin tools are not found here (they declare no MCP headers).
     fn tool(&self, name: &str) -> Option<ToolInfo>;
 
     fn call_tool(

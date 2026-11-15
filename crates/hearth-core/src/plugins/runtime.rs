@@ -23,6 +23,10 @@ pub struct RunOptions {
     /// On a hosted Hearth: `hearth_http` reaches public addresses only, looking names up through
     /// this on every connection (ADR-160).
     pub public_only: Option<std::sync::Arc<dyn crate::egress::Resolve>>,
+    /// A connected AI app started this run (its connection id; Plugin API §9, ADR-172). Drafts
+    /// carry it, and the run only reads and proposes: storage writes and network requests are
+    /// refused.
+    pub ai_app: Option<String>,
 }
 
 /// The result of a call and the host calls it made.
@@ -32,7 +36,13 @@ pub struct Outcome {
     pub calls: Vec<HostCall>,
     /// Where the run's last AI answer came from, for the drafts it returns.
     pub ai: Option<crate::ai::gateway::Provenance>,
+    /// The drafts `hearth_draft` stored during the run.
+    pub drafted: Vec<String>,
 }
+
+/// Why a plugin does not run now (Hearth's words, safe to show an AI app).
+pub const TURNED_OFF: &str = "This plugin is turned off";
+pub const KILL_SWITCH_ON: &str = "All code plugins are turned off in Settings → Plugins";
 
 /// What a run needs from the install record.
 pub struct Loaded {
@@ -56,10 +66,10 @@ pub async fn load(pool: &Pool, blobs: &BlobStore, actor: &Actor, plugin_id: &str
         return Err(CoreError::invalid("plugin", "Only Plugin API v1 code plugins run here"));
     }
     if !enabled || paused {
-        return Err(CoreError::invalid("plugin", "This plugin is turned off"));
+        return Err(CoreError::invalid("plugin", TURNED_OFF));
     }
     if super::kill_switch_on(pool).await? {
-        return Err(CoreError::invalid("plugin", "All code plugins are turned off in Settings → Plugins"));
+        return Err(CoreError::invalid("plugin", KILL_SWITCH_ON));
     }
     let manifest: Manifest = serde_json::from_str(&manifest).map_err(CoreError::internal)?;
     let code = manifest.code.clone().ok_or_else(|| CoreError::internal("code plugin without code"))?;
@@ -110,12 +120,14 @@ pub async fn run_module(
     ctx.now = opts.now;
     ctx.allow_local_http = opts.allow_local_http;
     ctx.ai = opts.ai.clone();
+    ctx.ai_app = opts.ai_app.clone();
     if let Some(r) = &opts.public_only {
         ctx.http = super::host_fns::public_http_client(r.clone());
         ctx.public_only = true;
     }
     let calls = ctx.calls.clone();
     let last_ai = ctx.last_ai.clone();
+    let drafted = ctx.drafted.clone();
     let wasm = wasm.to_vec();
     let export_name = export.to_string();
     let result = tokio::task::spawn_blocking(move || host::call(&wasm, ctx, &export_name, &input, limits))
@@ -124,17 +136,19 @@ pub async fn run_module(
     let calls = calls.lock().unwrap().clone();
     super::audit_log::record(pool, &actor.household_id, plugin_id, &calls).await?;
     match result {
-        Ok(output) => Ok(Outcome { output, calls, ai: last_ai.lock().unwrap().clone() }),
+        Ok(output) => {
+            Ok(Outcome { output, calls, ai: last_ai.lock().unwrap().clone(), drafted: drafted.lock().unwrap().clone() })
+        }
         Err(e) => {
             // Over a limit, denied, or failed: the call is aborted and logged (§6, §10).
-            audit::record(
-                pool,
-                Some(actor),
-                "plugin.callFailed",
-                plugin_id,
-                json!({ "export": export, "error": e.to_string() }),
-            )
-            .await?;
+            let mut detail = json!({ "export": export, "error": e.to_string() });
+            // A run an AI app started stores all of its drafts or none (ADR-172).
+            if opts.ai_app.is_some() {
+                let ids = drafted.lock().unwrap().clone();
+                let n = crate::drafts::withdraw_pending(pool, &actor.household_id, &ids).await?;
+                detail["withdrawn"] = json!(n);
+            }
+            audit::record(pool, Some(actor), "plugin.callFailed", plugin_id, detail).await?;
             Err(e)
         }
     }

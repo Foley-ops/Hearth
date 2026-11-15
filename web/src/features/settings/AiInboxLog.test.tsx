@@ -83,6 +83,32 @@ test('inbox: a connected app’s drafts say which app, and schedule changes show
   await waitFor(() => expect(calls.find((c) => c.command === 'draft.accept')?.payload).toEqual({ id: 'm1' }));
 });
 
+test('inbox: a plugin action an app ran names both the app and the plugin', async () => {
+  signedInGuardian({
+    'draft.list': [
+      draft({
+        id: 'p1',
+        source: 'plugin',
+        featureKey: 'org.example.reading',
+        pluginId: 'org.example.reading',
+        providerId: null,
+        model: null,
+        promptVersion: null,
+        mcpAppId: 'c1',
+        mcpAppName: 'Planner app',
+        payload: { op: 'create', data: { caption: 'Read 20 minutes' } },
+      }),
+    ],
+  });
+  renderAt(<DraftsInbox names={names} />);
+  const list = await screen.findByRole('list', { name: 'Drafts inbox' });
+  const card = await within(list).findByRole('article', { name: 'From Planner app via Reading minutes' });
+  expect(within(card).getByText('Plugin draft')).toBeInTheDocument();
+  expect(
+    within(card).getByRole('button', { name: 'Accept: From Planner app via Reading minutes' }),
+  ).toBeInTheDocument();
+});
+
 test('inbox: each draft shows what made it, and Accept, Edit and Discard act on it', async () => {
   const calls = signedInGuardian({
     'draft.list': [

@@ -105,7 +105,61 @@ function PluginConfig({ plugin, state }: { plugin: PackView; state: 'running' | 
   );
 }
 
-/** Settings → Plugins (Plugin API v1 §10): the kill switch, per-plugin pause, settings, and the host-call log. */
+/** Whether a code plugin runs now. */
+type RunState = 'running' | 'paused' | 'off' | 'stopped';
+
+/** What the "Allow in AI apps" status line says while the switch is on, by the plugin's state. */
+const AI_APPS_STATUS: Record<RunState, string> = {
+  running: 'pluginSettings.aiAppsOn',
+  paused: 'pluginSettings.aiAppsOn_paused',
+  off: 'pluginSettings.aiAppsOn_off',
+  stopped: 'pluginSettings.aiAppsOn_stopped',
+};
+
+/**
+ * A plugin's "Allow in AI apps" switch (Plugin API §9, ADR-172), shown only for plugins whose
+ * manifest offers their actions. On, connected AI apps with draft access can run its actions, and
+ * every change they cause waits in the Drafts inbox; off removes them from the apps at once. While
+ * the plugin is not running (off, paused, or the kill switch), AI apps see none of its tools, and
+ * the status line says so.
+ */
+function PluginAiApps({ plugin, state }: { plugin: PackView; state: RunState }) {
+  const set = useMutationCommand<PackView, { id: string; on: boolean }>('plugin.setAiApps', INVALIDATE);
+  const on = plugin.aiAppsAllowed ?? false;
+  const actions = plugin.actions.map((a) => a.label).join(', ');
+  const hint = `ai-apps-${plugin.id}`;
+  return (
+    <div className="stack">
+      <label className="row">
+        <input
+          type="checkbox"
+          role="switch"
+          checked={on}
+          disabled={set.isPending}
+          aria-describedby={hint}
+          onChange={(e) => set.mutate({ id: plugin.id, on: e.target.checked })}
+        />
+        {t('pluginSettings.aiAppsLabel')}
+        <span className="visually-hidden">{`: ${plugin.name}`}</span>
+      </label>
+      <p id={hint} className="small muted">
+        {t('pluginSettings.aiAppsBody', { actions })}
+      </p>
+      {on && (
+        <p className="small" role="status">
+          {t(AI_APPS_STATUS[state], { name: plugin.name })}
+        </p>
+      )}
+      {set.error && (
+        <p className="small" role="alert">
+          {set.error.message}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** Settings → Plugins (Plugin API v1 §10): the kill switch, per-plugin pause, settings, AI apps, and the host-call log. */
 export function PluginSettings() {
   const settings = useCommand<{ killSwitch: boolean }>('plugin.settings', {});
   const packs = useCommand<PackView[]>('pack.list', {});
@@ -142,7 +196,7 @@ export function PluginSettings() {
         {packs.data && code.length === 0 && <EmptyState>{t('pluginSettings.noCode')}</EmptyState>}
         <ul className="plain-list stack">
           {code.map((p) => {
-            const state = !p.enabled ? 'off' : p.paused ? 'paused' : off ? 'stopped' : 'running';
+            const state: RunState = !p.enabled ? 'off' : p.paused ? 'paused' : off ? 'stopped' : 'running';
             return (
               <li key={p.id} className="stack">
                 <div className="row wrap">
@@ -173,6 +227,7 @@ export function PluginSettings() {
                     </Button>
                   )}
                 </div>
+                {p.exposesActions && <PluginAiApps plugin={p} state={state} />}
                 {p.hasConfig && open === p.id && <PluginConfig plugin={p} state={state} />}
               </li>
             );

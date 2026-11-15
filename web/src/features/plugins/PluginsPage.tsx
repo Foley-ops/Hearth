@@ -26,6 +26,10 @@ export interface PackView {
   actions: PluginAction[];
   /** The manifest declares a `config_schema` (Settings → Plugins shows its settings form). */
   hasConfig?: boolean;
+  /** The manifest offers its actions to AI apps (`mcp.expose_actions`, Plugin API §9). */
+  exposesActions?: boolean;
+  /** The guardian's "Allow in AI apps" switch (ADR-172); off by default. */
+  aiAppsAllowed?: boolean;
   pending: { version: string; blob: string; requested: string[]; added: string[] } | null;
   signature: { status?: string };
   installedAt: string;

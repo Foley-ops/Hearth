@@ -145,9 +145,11 @@ fn to_error(e: ProtocolError) -> ErrorData {
 
 /// A Hearth tool as an MCP tool. Hearth tools never delete anything and never reach outside Hearth.
 pub fn to_tool(t: &ToolInfo) -> Tool {
-    Tool::new(t.name, t.description, t.input_schema.clone()).with_title(t.title).with_annotations(
-        ToolAnnotations::new().read_only(t.read_only).destructive(false).idempotent(t.read_only).open_world(false),
-    )
+    Tool::new(t.name.clone(), t.description.clone(), t.input_schema.clone())
+        .with_title(t.title.clone())
+        .with_annotations(
+            ToolAnnotations::new().read_only(t.read_only).destructive(false).idempotent(t.read_only).open_world(false),
+        )
 }
 
 fn to_prompt(p: &PromptInfo) -> Prompt {
@@ -189,7 +191,8 @@ impl<S: McpSurface> ServerHandler for RmcpServer<S> {
             Transport::Oauth => caller.scope.max(OAUTH_MAX_SCOPE),
             _ => caller.scope,
         };
-        Ok(ListToolsResult::with_all_items(self.surface.tools(shown).iter().map(to_tool).collect()))
+        let tools = self.surface.list_tools(&caller, shown).await.map_err(to_error)?;
+        Ok(ListToolsResult::with_all_items(tools.iter().map(to_tool).collect()))
     }
 
     async fn call_tool(
@@ -311,9 +314,9 @@ mod tests {
     fn tools_carry_safe_annotations() {
         let schema = Arc::new(serde_json::Map::from_iter([("type".to_string(), serde_json::json!("object"))]));
         let read = ToolInfo {
-            name: "hearth_x",
-            title: "X",
-            description: "Shares: nothing.",
+            name: "hearth_x".into(),
+            title: "X".into(),
+            description: "Shares: nothing.".into(),
             input_schema: schema,
             read_only: true,
             scope: Scope::Read,

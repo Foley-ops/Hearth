@@ -27,7 +27,7 @@ use serde_json::{Value, json};
 use crate::registry::Ctx;
 
 /// Where the guardian finds drafts.
-pub(crate) const INBOX: &str = "Settings → AI → Drafts inbox";
+pub const INBOX: &str = "Settings → AI → Drafts inbox";
 
 /// One draft: its target, the op and data `draft.accept` applies, and `meta`, which only the inbox
 /// reads (a preview, the state before a change, a group id, warnings).

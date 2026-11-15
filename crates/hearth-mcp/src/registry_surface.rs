@@ -3,8 +3,10 @@
 //! Tools are generated from the annotated commands (S305, ADR-104), and so are resources: a
 //! resource URI maps to its command and payload (S306, ADR-105). Prompts are static. Draft tools
 //! only write pending drafts (S307, ADR-106). Connection tokens are checked on every request
-//! (S308, ADR-107).
+//! (S308, ADR-107). A plugin's actions are draft-only tools too, once the guardian allows the
+//! plugin in AI apps; they are read from the household on every request (ADR-172).
 
+use std::borrow::Cow;
 use std::sync::Arc;
 
 use hearth_api::{App, Ctx, McpKind, Registry};
@@ -13,8 +15,9 @@ use hearth_core::ai::policy::Denial;
 use hearth_core::ai::validate::{self, Validator};
 use hearth_core::mcp::connections;
 use hearth_core::mcp::{log_call, log_denial};
+use hearth_core::plugins::mcp as plugin_tools;
 use hearth_core::{CoreError, CoreResult};
-use serde_json::Value;
+use serde_json::{Value, json};
 
 use crate::prompts;
 use crate::surface::{
@@ -29,6 +32,30 @@ const UNKNOWN_TOOL: &str = "unknown_tool";
 const INVALID_RESOURCE: &str = "resource:invalid";
 /// The feature key for a prompt name Hearth does not know (Critique A1).
 const UNKNOWN_PROMPT: &str = "prompt:unknown";
+/// The feature key for a plugin tool refused for want of scope before the household is read (the
+/// HTTP step-up, ADR-163): the name the client sent is not logged (Critique A1).
+const PLUGIN_TOOL: &str = "plugin_tool";
+/// What the step-up refusal calls a plugin tool, for the app and the person using it.
+const PLUGIN_TOOLS_SHOWN: &str = "plugin actions";
+/// The scope every plugin tool needs (Plugin API §9).
+const PLUGIN_SCOPE: Scope = Scope::Draft;
+
+/// A request that needs more scope than the caller has (the HTTP step-up, ADR-163).
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct ScopeNeeded {
+    /// What the AI log calls the request.
+    pub log_key: String,
+    /// What the refusal tells the app it lacks.
+    pub shown: String,
+    pub class: DataClass,
+    pub scope: Scope,
+}
+
+impl ScopeNeeded {
+    fn same(name: String, class: DataClass, scope: Scope) -> Self {
+        ScopeNeeded { shown: name.clone(), log_key: name, class, scope }
+    }
+}
 
 /// One generated tool: what `tools/list` shows, the command behind it, its data class (§3.4) and
 /// its compiled input schema.
@@ -87,9 +114,9 @@ impl RegistrySurface {
                 let (schema, validator) = schema_of(command, m.input_schema);
                 Tool {
                     info: ToolInfo {
-                        name: m.name,
-                        title: m.title,
-                        description: m.description,
+                        name: Cow::Borrowed(m.name),
+                        title: Cow::Borrowed(m.title),
+                        description: Cow::Borrowed(m.description),
                         input_schema: Arc::new(schema),
                         read_only: m.read_only,
                         scope: m.scope,
@@ -141,21 +168,35 @@ impl RegistrySurface {
     /// `caller` has: what the AI log calls the request, its data class, and the scope. `None` for
     /// any other request, a tool or URI Hearth does not know, or a scope the caller has. Static:
     /// the HTTP guard asks before the request reaches the SDK (step-up, ADR-163).
-    pub(crate) fn scope_needed(&self, caller: &Caller, request: &Value) -> Option<(String, DataClass, Scope)> {
+    pub(crate) fn scope_needed(&self, caller: &Caller, request: &Value) -> Option<ScopeNeeded> {
         let params = request.get("params")?;
-        let (what, class, scope) = match request.get("method")?.as_str()? {
+        let needed = match request.get("method")?.as_str()? {
             "tools/call" => {
-                let t = self.find(params.get("name")?.as_str()?)?;
-                (t.info.name.to_string(), t.class.unwrap_or(DataClass::D0), t.info.scope)
+                let name = params.get("name")?.as_str()?;
+                match self.find(name) {
+                    Some(t) => {
+                        ScopeNeeded::same(t.info.name.to_string(), t.class.unwrap_or(DataClass::D0), t.info.scope)
+                    }
+                    // Static: whether a plugin tool exists is for the handler to say, but every
+                    // plugin tool needs draft scope, so a read-only app is asked to step up. The
+                    // log has a fixed key; the app is told in words a person reads.
+                    None if name.starts_with(plugin_tools::PREFIX) => ScopeNeeded {
+                        log_key: PLUGIN_TOOL.to_string(),
+                        shown: PLUGIN_TOOLS_SHOWN.to_string(),
+                        class: DataClass::D0,
+                        scope: PLUGIN_SCOPE,
+                    },
+                    None => return None,
+                }
             }
             "resources/read" => {
                 let r = uri::parse(params.get("uri")?.as_str()?)?;
                 let t = self.template(r.template())?;
-                (format!("resource:{}", t.info.uri_template), t.class, t.scope)
+                ScopeNeeded::same(format!("resource:{}", t.info.uri_template), t.class, t.scope)
             }
             _ => return None,
         };
-        (scope > caller.scope).then_some((what, class, scope))
+        (needed.scope > caller.scope).then_some(needed)
     }
 
     /// Log a request refused for want of scope (`denied_scope`), as `call_tool` and
@@ -213,6 +254,77 @@ impl RegistrySurface {
     }
 }
 
+/// A plugin tool as `tools/list` shows it.
+fn plugin_info(t: &plugin_tools::Tool) -> ToolInfo {
+    let schema = match &t.input_schema {
+        Value::Object(m) => m.clone(),
+        _ => serde_json::Map::new(),
+    };
+    ToolInfo {
+        name: Cow::Owned(t.name.clone()),
+        title: Cow::Owned(format!("{}: {}", t.plugin_name, t.label)),
+        description: Cow::Owned(t.description()),
+        input_schema: Arc::new(schema),
+        read_only: false,
+        scope: PLUGIN_SCOPE,
+    }
+}
+
+/// The AI log outcome of a handler's result (the same for Hearth's own and plugin tools).
+fn outcome_of<T>(result: &CoreResult<T>) -> &'static str {
+    match result {
+        Ok(_) => "ok",
+        Err(CoreError::Invalid { .. } | CoreError::NotFound(_) | CoreError::Conflict(_)) => "tool_error",
+        Err(CoreError::Forbidden(_)) => "denied_forbidden",
+        Err(CoreError::Unavailable(_) | CoreError::Internal(_)) => "error",
+    }
+}
+
+impl RegistrySurface {
+    /// A plugin tool call (ADR-172), in the same order as Hearth's own tools (find, scope, schema,
+    /// run, log); the tool is read from the household, and the run can only propose drafts.
+    async fn call_plugin_tool(&self, caller: &Caller, name: &str, args: Value) -> Result<ToolOutcome, ProtocolError> {
+        let (pool, actor) = (&self.app.pool, &caller.actor);
+        let found = plugin_tools::find(pool, &actor.household_id, name)
+            .await
+            .map_err(|e| ProtocolError::Internal(e.to_string()))?;
+        let Some(tool) = found else {
+            self.log(caller, UNKNOWN_TOOL, DataClass::D0, "invalid_input").await?;
+            return Err(ProtocolError::UnknownTool(name.to_string()));
+        };
+        if PLUGIN_SCOPE > caller.scope {
+            self.log(caller, &tool.name, tool.class, "denied_scope").await?;
+            return Ok(ToolOutcome::Error(format!(
+                "This app's access doesn't include {}. A guardian can change it in Settings → AI → Connected apps.",
+                tool.name
+            )));
+        }
+        let validator = validate::compile(&tool.input_schema).map_err(|e| ProtocolError::Internal(e.to_string()))?;
+        if let Err(errors) = validate::check(&validator, &args) {
+            self.log(caller, &tool.name, tool.class, "invalid_input").await?;
+            return Ok(ToolOutcome::Error(format!("Input doesn't match the schema: {}", errors.join("; "))));
+        }
+        let blobs = self.app.blobs_for(&actor.household_id);
+        let opts = self.app.plugin_run_options();
+        let result = plugin_tools::call(pool, &blobs, actor, &caller.connection_id, &tool, args, &opts).await;
+        self.log(caller, &tool.name, tool.class, outcome_of(&result)).await?;
+        match result {
+            Ok(o) if !o.ok && o.draft_ids.is_empty() => {
+                Ok(ToolOutcome::Error(format!("{} could not do that. Nothing was drafted.", tool.plugin_name)))
+            }
+            // Only the drafts' ids: the action's message and file stay in Hearth (ADR-172).
+            Ok(o) => Ok(ToolOutcome::Ok(json!({
+                "draftIds": o.draft_ids,
+                "status": "pending",
+                "where": hearth_api::commands::proposals::INBOX,
+                "refused": o.refused,
+            }))),
+            Err(CoreError::Internal(detail)) => Err(ProtocolError::Internal(detail)),
+            Err(e) => Ok(ToolOutcome::Error(tool_message(&e))),
+        }
+    }
+}
+
 /// A handler's error in words the app's model can act on. Never internal detail.
 fn tool_message(e: &CoreError) -> String {
     match e {
@@ -232,17 +344,31 @@ impl McpSurface for RegistrySurface {
         self.find(name).map(|t| t.info.clone())
     }
 
+    async fn list_tools(&self, caller: &Caller, scope: Scope) -> Result<Vec<ToolInfo>, ProtocolError> {
+        let mut out = self.tools(scope);
+        if scope >= PLUGIN_SCOPE {
+            let plugins = plugin_tools::tools(&self.app.pool, &caller.actor.household_id)
+                .await
+                .map_err(|e| ProtocolError::Internal(e.to_string()))?;
+            out.extend(plugins.iter().map(plugin_info));
+        }
+        Ok(out)
+    }
+
     /// Look up, check scope, refuse student work on a hosted Hearth, validate the input, run the
     /// command as the connection's guardian, then log and map the outcome (ADR-104).
     async fn call_tool(&self, caller: &Caller, name: &str, args: Value) -> Result<ToolOutcome, ProtocolError> {
         let Some(tool) = self.find(name) else {
+            if name.starts_with(plugin_tools::PREFIX) {
+                return self.call_plugin_tool(caller, name, args).await;
+            }
             self.log(caller, UNKNOWN_TOOL, DataClass::D0, "invalid_input").await?;
             return Err(ProtocolError::UnknownTool(name.to_string()));
         };
         let (info, class) = (&tool.info, tool.class.unwrap_or(DataClass::D0));
 
         if info.scope > caller.scope {
-            self.log(caller, info.name, class, "denied_scope").await?;
+            self.log(caller, &info.name, class, "denied_scope").await?;
             return Ok(ToolOutcome::Error(format!(
                 "This app's access doesn't include {}. A guardian can change it in Settings → AI → Connected apps.",
                 info.name
@@ -253,26 +379,20 @@ impl McpSurface for RegistrySurface {
         // the parental-consent flow exists. Draft tools send nothing back but an id (Critique C13).
         if self.app.config.server.hosted && tool.class == Some(DataClass::D2) && info.read_only {
             let d = Denial::HostedConsentRequired;
-            self.log(caller, info.name, class, d.outcome()).await?;
-            return Ok(ToolOutcome::Error(d.message(info.title)));
+            self.log(caller, &info.name, class, d.outcome()).await?;
+            return Ok(ToolOutcome::Error(d.message(&info.title)));
         }
 
         // rmcp does not check arguments against the schema; Hearth does, before any handler runs.
         if let Err(errors) = validate::check(&tool.validator, &args) {
-            self.log(caller, info.name, class, "invalid_input").await?;
+            self.log(caller, &info.name, class, "invalid_input").await?;
             return Ok(ToolOutcome::Error(format!("Input doesn't match the schema: {}", errors.join("; "))));
         }
 
         let mut ctx = Ctx::new(self.app.clone(), Some(caller.actor.clone()), None);
         ctx.mcp = Some(caller.clone());
         let result = self.registry.call(ctx, tool.command, args).await;
-        let outcome = match &result {
-            Ok(_) => "ok",
-            Err(CoreError::Invalid { .. } | CoreError::NotFound(_) | CoreError::Conflict(_)) => "tool_error",
-            Err(CoreError::Forbidden(_)) => "denied_forbidden",
-            Err(CoreError::Unavailable(_) | CoreError::Internal(_)) => "error",
-        };
-        self.log(caller, info.name, class, outcome).await?;
+        self.log(caller, &info.name, class, outcome_of(&result)).await?;
         match result {
             // Every output is an object (`structuredContent` must be one); wrap anything else.
             Ok(v @ Value::Object(_)) => Ok(ToolOutcome::Ok(v)),

@@ -62,7 +62,7 @@ example.hpack (zip)
 }
 ```
 
-Rules: `id` is reverse-DNS and globally unique; `version` is SemVer; `api` is the Plugin API major version (Hearth supports the current and previous major); unknown manifest keys fail validation.
+Rules: `id` is reverse-DNS and globally unique; `version` is SemVer; `api` is the Plugin API major version (Hearth supports the current and previous major); unknown manifest keys fail validation. An action may also declare `input_schema`, a JSON Schema with `"type": "object"` for its `params` (checked before `run_action`, and the MCP tool's input schema, §9; ADR-172).
 
 ## 4. Namespacing, ownership and uninstall
 
@@ -189,6 +189,8 @@ Student-facing slots do not exist in v1. Plugins cannot show anything to student
 ## 9. MCP
 
 If the manifest sets `"mcp": { "expose_actions": true }` and the guardian allows it, each plugin action is listed as an MCP tool `plugin_<id>_<action>` with draft scope. Off by default.
+
+As built (ADR-172): the guardian's switch is **Allow in AI apps** on the plugin in Settings → Plugins (audited); turning it off, pausing or disabling the plugin, or the kill switch removes the tools at once, and an update that adds actions turns it off. The tool's input schema is the action's `input_schema` (none declared: no arguments). A call only proposes drafts: the run cannot write storage or use `hearth_http`, and the app gets back only the drafts' ids, never the action's message or file. A run that fails keeps none of its drafts, and the app gets Hearth's words for why, never the plugin's error text.
 
 ## 10. Signing, install and trust
 

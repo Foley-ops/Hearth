@@ -36,6 +36,15 @@ pub const INIT_FUEL: u64 = 200_000_000;
 /// needs a call fuel limit whenever start-up fuel is limited.
 pub const CALL_FUEL: u64 = 100_000_000_000;
 
+/// Host functions that change something other than a draft (plugin storage) or reach outside
+/// Hearth: refused in a run a connected AI app started (ADR-172).
+pub const WRITES: [&str; 3] = ["hearth_kv_set", "hearth_kv_delete", "hearth_http"];
+
+/// Why a run an AI app started was stopped, in fixed words: the denial reaches the app, so it
+/// never carries text the plugin chose (a URL's host, for one; the host-call log keeps it).
+pub const AI_APP_STORAGE_DENIED: &str = "capability denied: storage from an AI app";
+pub const AI_APP_NET_DENIED: &str = "capability denied: network requests from an AI app";
+
 /// The host functions a plugin may import (namespace `extism:host/user`).
 pub const FUNCTIONS: [&str; 9] = [
     "hearth_query",
@@ -123,11 +132,15 @@ pub struct HostCtx {
     pub deadline: Arc<std::sync::OnceLock<std::time::Instant>>,
     /// Drafts proposed in this run.
     pub drafts: Arc<std::sync::atomic::AtomicUsize>,
+    /// The ids of the drafts `hearth_draft` stored in this run.
+    pub drafted: Arc<Mutex<Vec<String>>>,
     /// The model gateway, for `hearth_ai_complete` (none during install hooks and in tests that
     /// do not need it).
     pub ai: Option<Arc<crate::ai::gateway::Gateway>>,
     /// Where this run's last AI answer came from; drafts proposed after it carry it.
     pub last_ai: Arc<Mutex<Option<crate::ai::gateway::Provenance>>>,
+    /// The connected AI app that started this run (ADR-172): it may only read and propose drafts.
+    pub ai_app: Option<String>,
 }
 
 impl HostCtx {
@@ -147,8 +160,10 @@ impl HostCtx {
             failed: Arc::default(),
             deadline: Arc::default(),
             drafts: Arc::default(),
+            drafted: Arc::default(),
             ai: None,
             last_ai: Arc::default(),
+            ai_app: None,
         }
     }
 
@@ -229,6 +244,10 @@ fn serve(
     let result = if name == "hearth_draft" && ctx.drafts.load(std::sync::atomic::Ordering::SeqCst) >= MAX_DRAFTS_PER_RUN
     {
         Err(HostError::Failed(format!("a run may propose at most {MAX_DRAFTS_PER_RUN} drafts")))
+    } else if ctx.ai_app.is_some() && WRITES.contains(&name) {
+        // A run an AI app started only reads and proposes drafts (ADR-172).
+        let why = if name == "hearth_http" { AI_APP_NET_DENIED } else { AI_APP_STORAGE_DENIED };
+        Err(HostError::Denied(why.to_string()))
     } else {
         dispatch(name)(ctx, input)
     };

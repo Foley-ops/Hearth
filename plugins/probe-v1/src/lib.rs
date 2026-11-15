@@ -84,7 +84,8 @@ pub fn hearth_init(input: String) -> FnResult<String> {
     Ok(json!({ "ok": true }).to_string())
 }
 
-/// `params.call`: a host function to call with `params.input`; `params.misbehave`: spin/big/memory.
+/// `params.call`: a host function to call with `params.input`; `params.misbehave`: spin/big/memory;
+/// `params.then_call`/`then_input`: a second host call; `params.fail`: fail with this text after them.
 #[plugin_fn]
 pub fn run_action(input: String) -> FnResult<String> {
     let i = parse(&input)?;
@@ -96,6 +97,12 @@ pub fn run_action(input: String) -> FnResult<String> {
         Some(name) => host(name, &p["input"])?,
         None => Value::Null,
     };
+    if let Some(name) = p["then_call"].as_str() {
+        host(name, &p["then_input"])?;
+    }
+    if let Some(m) = p["fail"].as_str() {
+        return Err(WithReturnCode::new(Error::msg(m.to_string()), 1));
+    }
     let mut out = json!({ "ok": true, "message": format!("did {}", i["action"].as_str().unwrap_or("")), "result": result });
     // `params.output`: fields copied into the result (drafts, download, message, ok).
     if let Some(extra) = p["output"].as_object() {
