@@ -27,6 +27,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates
 COPY --from=server /src/target/release/hearth-server /usr/local/bin/hearth-server
 COPY --from=server /src/target/release/hearth-cli /usr/local/bin/hearth-cli
 COPY --from=web /src/web/dist /app/web
+# AGPL-3.0-or-later: the license travels with the binaries (ADR-165).
+COPY LICENSE /usr/share/doc/hearth/LICENSE
 ENV HEARTH_SERVER_BIND=0.0.0.0 \
     HEARTH_SERVER_PORT=8737 \
     HEARTH_STORAGE_DATA_DIR=/data \

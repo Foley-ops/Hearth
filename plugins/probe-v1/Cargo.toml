@@ -3,6 +3,7 @@ name = "hearth-plugin-probe-v1"
 version = "0.1.0"
 edition = "2024"
 publish = false
+license = "MIT"
 
 # Test plugin for the Plugin API v1 host: every export and host function, driven by its input,
 # plus misbehaviour (endless loop, oversized output, memory hog) for the runtime limits.

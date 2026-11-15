@@ -47,3 +47,9 @@ Status: **v0.5.0**. See `docs/RELEASE_NOTES.md` for what each release added, `do
 | `docs/USER_GUIDE.md`, `docs/RELEASE_NOTES.md`, `docs/FEED_OPERATIONS.md` | For families, for releases, for feed maintainers |
 | `docs/design/` | UI spec, design tokens and the approved mockups |
 | `docs/research/COMPETITORS.md` | Competitive research and the verified facts the design relies on |
+
+## License
+
+Hearth is free software under the GNU Affero General Public License, version 3 or (at your option) any later version (`AGPL-3.0-or-later`; full text in `LICENSE`). That covers the Rust workspace in `crates/` (server, desktop app and the rest) and the web app in `web/` that ships inside them. If you modify Hearth and let people use it over a network (for example a hosted Hearth), you must offer them the source of your version (AGPL section 13).
+
+The plugin development kit is MIT (`plugins/LICENSE`): the example and test plugins in `plugins/`, the example content pack `fixtures/packs/example-faith/`, and the starters that `hearth-cli plugin new --kind content|code` writes. MIT lets you build your own plugins from them under any license, as long as the MIT notice stays with the parts you copy. See ADR-165 in `docs/DECISIONS.md`.

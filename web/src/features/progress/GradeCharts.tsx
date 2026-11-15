@@ -43,6 +43,9 @@ export function GradeCharts({ s, student }: { s: Summary; student: Student }) {
   }));
   const mapped = items.some((it) => it.mapped);
   const c2 = course.c2;
+  // The weekly lines count mastery levels as percent (the headline does not), so the note says so
+  // when a shown week holds one, as C1's note does.
+  const c2Mapped = c2.some((w) => w.mapped);
   // C2's headline numbers come from the summary (every scored item in the 8 weeks, counted once;
   // mastery levels are drawn on the lines but never stated as accuracy, so they are not in them).
   const p = course.c2Mean.practice == null ? null : Math.round(course.c2Mean.practice);
@@ -128,7 +131,7 @@ export function GradeCharts({ s, student }: { s: Summary; student: Student }) {
               unit="%"
               note={
                 <>
-                  {t('progress.c2Note')}
+                  {t(c2Mapped ? 'progress.c2NoteMapped' : 'progress.c2Note')}
                   {c2Finding && (
                     <>
                       <br />

@@ -470,7 +470,7 @@ Everything exports: full JSON (documented schema) plus the blob folder; per-stud
 
 **Community cold start.** A community with ten members is worse than none. Seeding through local co-ops and launching region by region (starting with one metro) is more realistic than a national launch.
 
-**Business model.** The desktop app and self-host can be free and open source; candidate revenue sources are the hosted tier, premium content packs from publishers (revenue share), and paid compliance/assessment packs. Decide the license (AGPL for the server to prevent closed hosted forks vs. MIT/Apache for adoption) before the first public release.
+**Business model.** The desktop app and self-host can be free and open source; candidate revenue sources are the hosted tier, premium content packs from publishers (revenue share), and paid compliance/assessment packs. License (decided, ADR-165): AGPL-3.0-or-later for the server, the desktop app and the rest of the workspace, so a hosted fork stays open; MIT for the plugin development kit (`plugins/`, the example content pack and the `hearth-cli plugin new` starters), for adoption.
 
 **Program feed upkeep.** The watcher is cheap to run, but every program needs a parser and a human reviewer. Start with Texas only, and add a program only when someone owns it.
 

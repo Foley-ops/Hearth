@@ -3,6 +3,7 @@ name = "hearth-plugin-spaced-review"
 version = "1.0.0"
 edition = "2024"
 publish = false
+license = "MIT"
 
 # org.hearth.example.spaced-review (Plugin API v1 §12): when a textbook section is done, propose a
 # short review assignment 3 and 10 days later. Built on its own for wasm32-unknown-unknown.

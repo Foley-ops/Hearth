@@ -314,7 +314,7 @@ All 232 build steps are done; `CHECK_E2E=1 scripts/check.sh` passes at the v0.5.
 
 ### What is in DEFERRED.md (needs a person)
 
-Project license; code signing and notarization; the feed signing key ceremony, feed hosting and key custody; encryption at rest (SQLCipher); Google and Microsoft OAuth registrations; building the Docker image (no Docker here); the PostgreSQL repository layer (schema only); a Matrix homeserver; hosting the discovery service; per-household content packs and calendar accounts in hosted mode; legal and privacy review for hosted mode; calibrated item banks; mobile builds (no Android/Apple tooling here); educator-authored assessment content; verifying compliance packs beyond Texas; a trademark search; app-store and developer accounts. Each has a mock, fixture or configuration switch so the product runs without it.
+Code signing and notarization; the feed signing key ceremony, feed hosting and key custody; encryption at rest (SQLCipher); Google and Microsoft OAuth registrations; building the Docker image (no Docker here); the PostgreSQL repository layer (schema only); a Matrix homeserver; hosting the discovery service; per-household content packs and calendar accounts in hosted mode; legal and privacy review for hosted mode; calibrated item banks; mobile builds (no Android/Apple tooling here); educator-authored assessment content; verifying compliance packs beyond Texas; a trademark search; app-store and developer accounts. Each has a mock, fixture or configuration switch so the product runs without it.
 
 ### Releases
 

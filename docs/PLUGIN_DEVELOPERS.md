@@ -67,7 +67,12 @@ Worked examples in the repository:
 - `plugins/probe-v1/`: Hearth's own test plugin, which calls every export and host function and
   misbehaves on purpose (endless loop, oversized output). Read it for edge cases, not as a model.
 
-`plugins/README.md` explains how the examples are built.
+`plugins/README.md` explains how the examples are built. The plugin development kit is MIT: the
+code examples and the test plugin in `plugins/` (`plugins/LICENSE`), the example content pack
+`fixtures/packs/example-faith/` (its own `LICENSE`, the same text), and the starters that
+`plugin new --kind content|code` writes (the Rust starter's `src/lib.rs` carries the MIT notice).
+You can copy them into a plugin under any license, keeping the MIT notice with what you copy;
+Hearth itself is AGPL-3.0-or-later.
 
 ## 3. Package layout
 

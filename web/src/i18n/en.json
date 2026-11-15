@@ -1545,6 +1545,7 @@
     "c2NoGap": "Quizzes are keeping up with practice.",
     "c2Label": "Average practice and test percent per week in {course}",
     "c2Note": "Average accuracy per week, last 8 weeks",
+    "c2NoteMapped": "Average accuracy per week, last 8 weeks · mastery levels counted as percent",
     "c2Explain": "One line is the average of practice work each week, the other of quizzes and tests. When practice stays high but tests drop, it can mean the skill isn't sticking yet.",
     "c2Empty": "No practice or test grades in the last 8 weeks.",
     "c3Title": "Right on the first try, with and without hints",

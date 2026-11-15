@@ -108,6 +108,9 @@ pub struct GapWeek {
     pub week_start: NaiveDate,
     pub practice: Option<f64>,
     pub test: Option<f64>,
+    /// The week's practice or test mean counts a mastery level mapped to percent, so the card's
+    /// note says so.
+    pub mapped: bool,
 }
 
 pub const GAP_WEEKS: i64 = 8;
@@ -115,23 +118,21 @@ pub const GAP_WEEKS: i64 = 8;
 /// C2: mean practice and test percent per week for the 8 weeks ending this week. Items after
 /// `today` (the range end, or a future-dated item) are left out, as in `category_mean`, so the
 /// headline and the lines cover the same dates. Mastery-mapped items are drawn here but left out
-/// of the headline.
+/// of the headline; a week whose practice or test mean counts one says so (`mapped`).
 pub fn category_gap(items: &[GradedItem], course_id: &str, today: NaiveDate) -> Vec<GapWeek> {
     let last = week_start(today);
     (0..GAP_WEEKS)
         .rev()
         .map(|i| {
             let w = last - Duration::weeks(i);
-            let mean = |k: Kind| {
-                stats::mean(
-                    &items
-                        .iter()
-                        .filter(|g| g.course_id == course_id && g.kind == k && week_start(g.on) == w && g.on <= today)
-                        .map(|g| g.percent)
-                        .collect::<Vec<_>>(),
-                )
+            let of = |k: Kind| {
+                items
+                    .iter()
+                    .filter(move |g| g.course_id == course_id && g.kind == k && week_start(g.on) == w && g.on <= today)
             };
-            GapWeek { week_start: w, practice: mean(Kind::Practice), test: mean(Kind::Test) }
+            let mean = |k: Kind| stats::mean(&of(k).map(|g| g.percent).collect::<Vec<_>>());
+            let mapped = of(Kind::Practice).chain(of(Kind::Test)).any(|g| g.mapped);
+            GapWeek { week_start: w, practice: mean(Kind::Practice), test: mean(Kind::Test), mapped }
         })
         .collect()
 }
@@ -305,9 +306,40 @@ mod tests {
         ];
         let g = category_gap(&items, "math", d("2026-11-12"));
         assert_eq!(g.len(), 8);
-        assert_eq!(g[7], GapWeek { week_start: d("2026-11-09"), practice: Some(85.0), test: Some(60.0) });
-        assert_eq!(g[6], GapWeek { week_start: d("2026-11-02"), practice: None, test: Some(70.0) });
+        assert_eq!(
+            g[7],
+            GapWeek { week_start: d("2026-11-09"), practice: Some(85.0), test: Some(60.0), mapped: false }
+        );
+        assert_eq!(g[6], GapWeek { week_start: d("2026-11-02"), practice: None, test: Some(70.0), mapped: false });
         assert_eq!(g[0].week_start, d("2026-09-21"));
+        assert!(g.iter().all(|w| !w.mapped), "no item is mastery-mapped");
+    }
+
+    #[test]
+    fn c2_weeks_say_which_hold_mastery_levels() {
+        let mapped = |n: usize, on: &str, kind: Kind| GradedItem { mapped: true, ..item(n, on, kind, 75.0) };
+        let items = [
+            item(1, "2026-11-10", Kind::Practice, 90.0),
+            mapped(2, "2026-11-03", Kind::Practice), // on the practice line
+            mapped(3, "2026-10-27", Kind::Test),     // on the quiz line
+            item(4, "2026-10-27", Kind::Test, 85.0),
+            mapped(5, "2026-10-20", Kind::Project), // projects are in neither line
+            mapped(6, "2026-11-13", Kind::Test),    // after `today`: not drawn, so not counted
+            mapped(7, "2026-09-20", Kind::Practice), // the Sunday before the first shown week
+            GradedItem { course_id: "reading".into(), ..mapped(8, "2026-10-13", Kind::Practice) },
+        ];
+        let g = category_gap(&items, "math", d("2026-11-12"));
+        let weeks: Vec<NaiveDate> = g.iter().filter(|w| w.mapped).map(|w| w.week_start).collect();
+        assert_eq!(weeks, [d("2026-10-26"), d("2026-11-02")]);
+        // A mapped week's mean still counts the level as its percent.
+        assert_eq!((g[5].test, g[5].mapped), (Some(80.0), true));
+        assert_eq!((g[7].practice, g[7].mapped), (Some(90.0), false));
+        // The summary and the C2 metric carry it to the card as `mapped`.
+        let wire = serde_json::to_value(&g[5]).unwrap();
+        assert_eq!(
+            wire,
+            serde_json::json!({ "weekStart": "2026-10-26", "practice": null, "test": 80.0, "mapped": true })
+        );
     }
 
     #[test]

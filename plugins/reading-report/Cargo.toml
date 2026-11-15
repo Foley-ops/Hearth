@@ -3,6 +3,7 @@ name = "hearth-plugin-reading-report"
 version = "1.0.0"
 edition = "2024"
 publish = false
+license = "MIT"
 
 # org.hearth.example.reading-report (Plugin API v1 §12): weekly reading minutes per student as a
 # Progress report. Built on its own for wasm32-unknown-unknown; see ../README.md.

@@ -36,8 +36,8 @@ function course(
       baseline: { mean: 88, sd: 5, low: 78, high: 98, items: 8 },
     },
     c2: [
-      { weekStart: '2026-10-26', practice: 90, test: 70 },
-      { weekStart: '2026-11-02', practice: 92, test: null },
+      { weekStart: '2026-10-26', practice: 90, test: 70, mapped: false },
+      { weekStart: '2026-11-02', practice: 92, test: null, mapped: false },
     ],
     c2Mean,
     c3: { courseId: id, assistedPct: 90, assistedN: 10, unassistedPct: 55, unassistedN: 12 },
@@ -57,7 +57,7 @@ function summary(tutorUsed = false): Summary {
     ]),
     course('sci', 'Science', [item(1, 'practice', 80)], { practice: 80, practiceN: 1, test: null, testN: 0 }),
   ];
-  s.courses[1].c2 = [{ weekStart: '2026-11-02', practice: 80, test: null }];
+  s.courses[1].c2 = [{ weekStart: '2026-11-02', practice: 80, test: null, mapped: false }];
   s.flags.shown = [
     flag({
       rule: 'consecutive_declines',
@@ -94,6 +94,9 @@ test('C2: the title and sentence state the finding; C3 hidden until the tutor ha
   const fig = screen.getByRole('figure', { name: 'Practice 89% vs quizzes 68%' });
   expect(within(fig).getByRole('columnheader', { name: 'Quiz / test (%)' })).toBeInTheDocument();
   expect(within(fig).getByText(/A gap of 21 points\. Short spaced review quizzes/)).toBeInTheDocument();
+  // No shown week holds a mastery level, so the note does not mention them (C1's note still does).
+  expect(within(fig).getByText(/Average accuracy per week, last 8 weeks/)).toBeInTheDocument();
+  expect(within(fig).queryByText(/mastery levels counted as percent/)).not.toBeInTheDocument();
   expect(screen.queryByRole('figure', { name: 'Right on the first try, with and without hints' })).toBeNull();
   unmount();
   render(<GradeCharts s={summary(true)} student={eli} />);
@@ -136,26 +139,42 @@ test('C2: a practice/test gap flag titles the chart; quizzes level with practice
   expect(within(fig).getByText(/Quizzes are keeping up with practice\./)).toBeInTheDocument();
 });
 
+test('C2: a shown week with mastery levels says the lines count them as percent', () => {
+  const s = summary();
+  s.courses[0].c2[1].mapped = true;
+  render(<GradeCharts s={s} student={eli} />);
+  const fig = screen.getByRole('figure', { name: 'Practice 89% vs quizzes 68%' });
+  expect(
+    within(fig).getByText(/Average accuracy per week, last 8 weeks · mastery levels counted as percent/),
+  ).toBeInTheDocument();
+  // The finding sentence still follows the note.
+  expect(within(fig).getByText(/A gap of 21 points\./)).toBeInTheDocument();
+});
+
 test('C2: practice graded only by mastery level states no percent and no gap', () => {
   // The lines still draw the mapped levels, but the summary's means leave them out (practice null).
   const s = summary();
   s.courses[0].c2Mean = { practice: null, practiceN: 0, test: 70, testN: 2 };
+  for (const w of s.courses[0].c2) w.mapped = true;
   render(<GradeCharts s={s} student={eli} />);
   const fig = screen.getByRole('figure', { name: 'Practice and tests in Math 5' });
   expect(within(fig).queryByText(/A gap of/)).not.toBeInTheDocument();
   expect(within(fig).queryByText(/Quizzes are keeping up with practice\./)).not.toBeInTheDocument();
   expect(screen.queryByRole('figure', { name: /^Practice \d+% vs quizzes/ })).not.toBeInTheDocument();
+  expect(within(fig).getByText(/mastery levels counted as percent/)).toBeInTheDocument();
 });
 
 test('C2: quizzes graded only by mastery level are drawn, so the card never says there are none', () => {
   // The quiz line still draws the mapped levels, but the summary's test mean leaves them out (test null).
   const s = summary();
   s.courses[0].c2Mean = { practice: 90, practiceN: 6, test: null, testN: 0 };
+  s.courses[0].c2[0].mapped = true; // the week with the quiz
   render(<GradeCharts s={s} student={eli} />);
   const fig = screen.getByRole('figure', { name: 'Practice and tests in Math 5' });
   expect(within(fig).queryByText(/No quizzes yet/)).not.toBeInTheDocument();
   expect(within(fig).queryByText(/A gap of/)).not.toBeInTheDocument();
   expect(screen.queryByRole('figure', { name: 'Practice only so far' })).not.toBeInTheDocument();
+  expect(within(fig).getByText(/mastery levels counted as percent/)).toBeInTheDocument();
 });
 
 test('no grades yet', () => {

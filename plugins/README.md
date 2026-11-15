@@ -36,3 +36,10 @@ The built modules are committed so the test suite does not need the wasm target.
 
 To start your own plugin, use the developer kit: `hearth-cli plugin new|validate|test|pack|sign`
 (see `docs/PLUGIN_DEVELOPERS.md`).
+
+## License
+
+Everything in this folder is MIT (`LICENSE`), and so are the example content pack
+`fixtures/packs/example-faith/` and the starters that `hearth-cli plugin new --kind content|code`
+writes: copy from them into a plugin under any license, keeping
+the MIT notice with what you copy. Hearth itself is AGPL-3.0-or-later (`../LICENSE`).

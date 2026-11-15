@@ -6,7 +6,7 @@
   "kind": "content",
   "min_hearth": "0.5.0",
   "authors": [{ "name": "Hearth maintainers" }],
-  "license": "CC0-1.0",
+  "license": "MIT",
   "description": "A made-up example of a content pack: one course with placeholder lessons and a calendar overlay with two placeholder dates. It has no real religious content.",
   "provides": {
     "courses": "content/courses.json",

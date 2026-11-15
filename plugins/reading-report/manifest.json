@@ -6,7 +6,7 @@
   "kind": "code",
   "min_hearth": "0.5.0",
   "authors": [{ "name": "Hearth maintainers" }],
-  "license": "CC0-1.0",
+  "license": "MIT",
   "description": "Adds a weekly reading-minutes report per student to Progress, with a CSV export. It reads names and reading logs and changes nothing.",
   "code": {
     "module": "plugin.wasm",

@@ -59,7 +59,7 @@ pub fn new(parent: &Path, id: &str, kind: &str) -> Result<PathBuf> {
         "content" => {
             let m = json!({
                 "api": "1", "id": id, "name": name, "version": "0.1.0", "kind": "content",
-                "authors": [{ "name": "Your name" }], "license": "CC0-1.0",
+                "authors": [{ "name": "Your name" }], "license": "MIT",
                 "description": "Describe what this pack adds.",
                 "provides": { "courses": "content/courses.json" }
             });
@@ -93,7 +93,7 @@ pub fn new(parent: &Path, id: &str, kind: &str) -> Result<PathBuf> {
             write(
                 &dir.join("Cargo.toml"),
                 &format!(
-                    "[package]\nname = \"{crate_name}\"\nversion = \"0.1.0\"\nedition = \"2024\"\npublish = false\n\n# A Hearth code plugin, built on its own (not part of any workspace).\n[workspace]\n\n[lib]\ncrate-type = [\"cdylib\"]\n\n[dependencies]\nextism-pdk = \"1\"\nserde_json = \"1\"\n\n[profile.release]\nopt-level = \"s\"\nlto = true\nstrip = true\n"
+                    "[package]\nname = \"{crate_name}\"\nversion = \"0.1.0\"\nedition = \"2024\"\npublish = false\nlicense = \"MIT\"\n\n# A Hearth code plugin, built on its own (not part of any workspace).\n[workspace]\n\n[lib]\ncrate-type = [\"cdylib\"]\n\n[dependencies]\nextism-pdk = \"1\"\nserde_json = \"1\"\n\n[profile.release]\nopt-level = \"s\"\nlto = true\nstrip = true\n"
                 ),
             )?;
             write(&dir.join("src/lib.rs"), PDK_TEMPLATE)?;
@@ -112,8 +112,11 @@ pub fn new(parent: &Path, id: &str, kind: &str) -> Result<PathBuf> {
     Ok(dir)
 }
 
-/// The Rust PDK starter: every export reads JSON and returns JSON.
-const PDK_TEMPLATE: &str = r#"//! A Hearth code plugin (Plugin API v1). Data crosses the boundary as UTF-8 JSON.
+/// The Rust PDK starter: every export reads JSON and returns JSON. Like the starters' manifests
+/// above, it is MIT (`plugins/LICENSE`, ADR-165), not AGPL, and it carries that notice itself.
+const PDK_TEMPLATE: &str = r#"// SPDX-License-Identifier: MIT
+// Copyright (c) 2026 Hearth contributors (Hearth plugin starter, see plugins/LICENSE)
+//! A Hearth code plugin (Plugin API v1). Data crosses the boundary as UTF-8 JSON.
 use extism_pdk::*;
 use serde_json::{Value, json};
 
@@ -351,6 +354,9 @@ mod tests {
         assert!(new(&root, "Bad Id", "content").is_err());
         assert!(new(&root, "org.example.x", "theme").is_err());
         let dir = new(&root, "org.example.broken", "content").unwrap();
+        // Both starters are MIT like the rest of the developer kit (ADR-165).
+        let m: Value = serde_json::from_str(&std::fs::read_to_string(dir.join("manifest.json")).unwrap()).unwrap();
+        assert_eq!(m["license"], "MIT");
         std::fs::write(dir.join("content/courses.json"), r#"{ "courses": [{ "key": "x" }] }"#).unwrap();
         let problems = validate(&dir).unwrap();
         assert!(problems.iter().any(|p| p.contains("courses")), "{problems:?}");
@@ -359,6 +365,12 @@ mod tests {
         for f in ["Cargo.toml", "src/lib.rs", "README.md", "manifest.json", "ui/students.json"] {
             assert!(code.join(f).exists(), "{f}");
         }
+        // The Rust starter says MIT in both manifests and carries the notice in the copied source.
+        let lib = std::fs::read_to_string(code.join("src/lib.rs")).unwrap();
+        assert!(lib.starts_with("// SPDX-License-Identifier: MIT\n// Copyright (c) 2026 Hearth contributors"), "{lib}");
+        assert!(std::fs::read_to_string(code.join("Cargo.toml")).unwrap().contains("license = \"MIT\""));
+        let m: Value = serde_json::from_str(&std::fs::read_to_string(code.join("manifest.json")).unwrap()).unwrap();
+        assert_eq!(m["license"], "MIT");
         assert!(validate(&code).unwrap()[0].contains("cargo build --release --target wasm32-unknown-unknown"));
         let _ = std::fs::remove_dir_all(root);
     }
