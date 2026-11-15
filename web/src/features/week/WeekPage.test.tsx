@@ -264,6 +264,6 @@ test('a tray item placed from the keyboard can be undone from the toast', async 
   });
   fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
   await waitFor(() =>
-    expect(calls.find((c) => c.command === 'schedule.deleteBlock')?.payload).toEqual({ id: 'b-new' }),
+    expect(calls.find((c) => c.command === 'schedule.deleteBlock')?.payload).toEqual({ id: 'b-new', undo: true }),
   );
 });

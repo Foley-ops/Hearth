@@ -122,14 +122,22 @@ async fn set_status(ctx: Ctx, v: Value) -> CoreResult<Value> {
 }
 
 #[derive(Deserialize)]
-struct IdReq {
+struct DeleteReq {
     id: String,
+    /// The toast's Undo of a block just added (and a batch draft's undo steps): removed outright,
+    /// even when it is marked done, instead of kept as a tombstone for D1 (ADR-170).
+    #[serde(default)]
+    undo: bool,
 }
 
 async fn delete_block(ctx: Ctx, v: Value) -> CoreResult<Value> {
     let actor = ctx.actor()?.clone();
-    let r: IdReq = parse(v)?;
-    blocks::delete(ctx.pool(), &actor, &r.id).await?;
+    let r: DeleteReq = parse(v)?;
+    if r.undo {
+        blocks::purge(ctx.pool(), &actor, &r.id).await?;
+    } else {
+        blocks::delete(ctx.pool(), &actor, &r.id).await?;
+    }
     ok(json!({ "ok": true }))
 }
 
@@ -287,5 +295,46 @@ mod tests {
             k.guardian("schedule.deleteBlock", json!({ "id": id })).await.unwrap();
         }
         assert_eq!(count().await, before);
+    }
+
+    /// ADR-170: a deleted block that was marked done is kept for the Progress charts but is gone from
+    /// the guardian's week, the student's portal and the conflict check, and can no longer be changed.
+    #[tokio::test]
+    async fn a_deleted_done_block_is_hidden_from_every_schedule_view() {
+        let k = Kit::new().await;
+        let range = json!({ "from": "2026-11-09T00:00:00Z", "to": "2026-11-14T00:00:00Z" });
+        // A spelling block that overlaps Eli's Math (15:00–15:45), so Math is in the conflicts.
+        let cat = hearth_core::categories::by_key(
+            &k.app.pool,
+            &k.guardian.household_id,
+            &hearth_core::categories::student_key(&k.eli),
+        )
+        .await
+        .unwrap()
+        .id;
+        let clash = json!({ "title": "Spelling", "categoryId": cat, "startAt": "2026-11-10T15:15:00Z", "durationMin": 30,
+                            "studentIds": [k.eli] });
+        k.guardian("schedule.createBlock", clash).await.unwrap();
+        let mark = json!({ "blockId": k.eli_block, "occurrenceStart": "2026-11-10T15:00:00Z", "status": "done" });
+        k.guardian("schedule.setStatus", mark.clone()).await.unwrap();
+        let shows = |v: serde_json::Value| v.to_string().contains(&k.eli_block);
+        let views = || async {
+            [
+                shows(k.guardian("schedule.listRange", range.clone()).await.unwrap()),
+                shows(k.as_student(&k.eli, "schedule.listRange", range.clone()).await.unwrap()),
+                shows(k.guardian("schedule.conflicts", range.clone()).await.unwrap()),
+            ]
+        };
+        assert_eq!(views().await, [true; 3], "before the delete, every view has Math");
+        k.guardian("schedule.deleteBlock", json!({ "id": k.eli_block })).await.unwrap();
+        assert_eq!(views().await, [false; 3], "after it, none has");
+        assert!(k.guardian("schedule.setStatus", mark).await.is_err());
+        assert!(k.guardian("schedule.updateBlock", json!({ "id": k.eli_block, "title": "Back" })).await.is_err());
+        let kept: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM schedule_block WHERE id=? AND deleted_at IS NOT NULL")
+            .bind(&k.eli_block)
+            .fetch_one(&k.app.pool)
+            .await
+            .unwrap();
+        assert_eq!(kept, 1);
     }
 }

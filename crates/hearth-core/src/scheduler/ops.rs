@@ -268,7 +268,8 @@ pub async fn set_status(
 /// Log something already done as a one-off block marked done (`schedule.logDone`; voice logging,
 /// S348, ADR-148; usable by hand). Guardians only. No repeat rule, no program source or rhythm key,
 /// and the start must not be in the future. It is `blocks::create` (same checks and audit) then
-/// [`set_status`] (same audit and events); if marking it done fails, the new block is removed again.
+/// [`set_status`] (same audit and events); if marking it done fails, the new block is removed again
+/// ([`blocks::purge`]).
 /// Attendance follows from the done block, so nothing else is written.
 pub async fn log_done(pool: &Pool, actor: &Actor, mut b: NewBlock) -> CoreResult<Block> {
     actor.require_guardian()?;
@@ -283,7 +284,7 @@ pub async fn log_done(pool: &Pool, actor: &Actor, mut b: NewBlock) -> CoreResult
     }
     let block = blocks::create(pool, actor, b).await?;
     if let Err(e) = set_status(pool, actor, &block.row.id, &block.row.start_at, "done").await {
-        let _ = blocks::delete(pool, actor, &block.row.id).await;
+        let _ = blocks::purge(pool, actor, &block.row.id).await;
         return Err(e);
     }
     blocks::get(pool, &actor.household_id, &block.row.id).await

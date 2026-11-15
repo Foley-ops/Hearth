@@ -15,15 +15,17 @@ export const refreshPlanner = (qc: QueryClient) =>
   });
 
 /** The toast's Undo for blocks just created (a tray placement, Add block, a rhythm's Apply, an
- * accepted `log` or `create` schedule draft): each is deleted with `schedule.deleteBlock`. A lesson or assignment whose block is
- * deleted goes back to the Unscheduled tray. */
+ * accepted `log` or `create` schedule draft): each is deleted with `schedule.deleteBlock {undo: true}`,
+ * which removes it outright even when it is marked done (a logged block is), so nothing of it stays
+ * on Progress (ADR-170). A lesson or assignment whose block is deleted goes back to the Unscheduled
+ * tray. */
 export function undoCreated(ids: string[], qc: QueryClient, toast: Toast) {
   return {
     label: t('common.undo'),
     onClick: () =>
       void (async () => {
         try {
-          for (const id of ids) await call('schedule.deleteBlock', { id });
+          for (const id of ids) await call('schedule.deleteBlock', { id, undo: true });
         } catch (err) {
           toast.show((err as ApiError).message, { tone: 'error' });
         }

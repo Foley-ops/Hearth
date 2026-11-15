@@ -176,7 +176,7 @@ pub async fn apply(
         for b in &r.blocks {
             let key = format!("{}:{}:{}", r.id, d, b.id);
             let exists: i64 =
-                sqlx::query_scalar("SELECT COUNT(*) FROM schedule_block WHERE household_id=? AND rhythm_apply_key=?")
+                sqlx::query_scalar("SELECT COUNT(*) FROM schedule_block WHERE household_id=? AND rhythm_apply_key=? AND deleted_at IS NULL")
                     .bind(&hid)
                     .bind(&key)
                     .fetch_one(pool)
@@ -271,8 +271,23 @@ mod tests {
         .unwrap();
         assert_eq!(r.span, Some(("08:00".into(), "12:45".into())));
         let dates = vec!["2026-11-09".to_string(), "2026-11-10".to_string()];
-        assert_eq!(apply(&pool, &w.actor, &r.id, &dates, None).await.unwrap().len(), 8);
+        let ids = apply(&pool, &w.actor, &r.id, &dates, None).await.unwrap();
+        assert_eq!(ids.len(), 8);
         assert!(apply(&pool, &w.actor, &r.id, &dates, None).await.unwrap().is_empty());
+        // ADR-170: a block marked done and then deleted stays as a tombstone, but applying the
+        // rhythm again puts that block back.
+        let first = blocks::get(&pool, &w.actor.household_id, &ids[0]).await.unwrap();
+        crate::scheduler::ops::set_status(&pool, &w.actor, &ids[0], &first.row.start_at, "done").await.unwrap();
+        blocks::delete(&pool, &w.actor, &ids[0]).await.unwrap();
+        let again = apply(&pool, &w.actor, &r.id, &dates, None).await.unwrap();
+        assert_eq!(again.len(), 1);
+        let back = blocks::get(&pool, &w.actor.household_id, &again[0]).await.unwrap();
+        assert_eq!((back.row.title, back.row.start_at), (first.row.title, first.row.start_at));
+        let tombstones: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM schedule_block WHERE deleted_at IS NOT NULL")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(tombstones, 1);
         let occ = occurrences(
             &pool,
             &w.actor.household_id,

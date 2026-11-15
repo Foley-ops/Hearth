@@ -26,7 +26,7 @@ pub async fn unscheduled(pool: &Pool, household_id: &str, today: NaiveDate) -> C
         "SELECT l.id, l.title, l.student_id, l.est_minutes, c.id, c.title FROM lesson l
          JOIN unit u ON u.id = l.unit_id JOIN course c ON c.id = u.course_id
          WHERE c.household_id=? AND l.student_id IS NOT NULL AND l.status IN ('planned','in_progress')
-           AND NOT EXISTS (SELECT 1 FROM schedule_block b WHERE b.lesson_id = l.id)
+           AND NOT EXISTS (SELECT 1 FROM schedule_block b WHERE b.lesson_id = l.id AND b.deleted_at IS NULL)
          ORDER BY u.position, l.position",
     )
     .bind(household_id)
@@ -36,7 +36,7 @@ pub async fn unscheduled(pool: &Pool, household_id: &str, today: NaiveDate) -> C
         "SELECT a.id, a.title, a.student_id, a.due_date, c.id, c.title FROM assignment a
          JOIN course c ON c.id = a.course_id
          WHERE c.household_id=? AND a.status IN ('todo','in_progress')
-           AND NOT EXISTS (SELECT 1 FROM schedule_block b WHERE b.assignment_id = a.id)
+           AND NOT EXISTS (SELECT 1 FROM schedule_block b WHERE b.assignment_id = a.id AND b.deleted_at IS NULL)
          ORDER BY a.due_date, a.title",
     )
     .bind(household_id)
@@ -122,5 +122,54 @@ mod tests {
         let tray = unscheduled(&pool, &hid, parse_date("2026-11-12").unwrap()).await.unwrap();
         let summary: Vec<_> = tray.iter().map(|t| (t.id.as_str(), t.minutes, t.carried_from.as_deref())).collect();
         assert_eq!(summary, vec![("l1", 40, None), ("a1", 45, Some("2026-11-10"))]);
+    }
+
+    /// ADR-170: a lesson whose only block was marked done and then deleted is unscheduled again,
+    /// although the block is kept as a tombstone for its history.
+    #[tokio::test]
+    async fn a_deleted_done_block_frees_its_lesson() {
+        let pool = open_in_memory().await.unwrap();
+        let w = week(&pool).await;
+        let hid = w.actor.household_id.clone();
+        let x = |sql: &'static str| sqlx::query(sql);
+        x("INSERT INTO course (id,household_id,title,grading_scheme,created_at,updated_at) VALUES ('m5',?,'Math 5','points','x','x')")
+            .bind(&hid)
+            .execute(&pool)
+            .await
+            .unwrap();
+        x("INSERT INTO unit (id,course_id,position,title) VALUES ('u','m5',1,'U')").execute(&pool).await.unwrap();
+        x("INSERT INTO lesson (id,unit_id,student_id,position,title,est_minutes,created_at,updated_at) VALUES ('l1','u',?,1,'Fractions review',40,'x','x')")
+            .bind(&w.eli)
+            .execute(&pool)
+            .await
+            .unwrap();
+        let b = create(
+            &pool,
+            &w.actor,
+            NewBlock {
+                title: "Fractions review".into(),
+                category_id: w.cat_eli.clone(),
+                start_at: "2026-11-10T15:00:00Z".into(),
+                duration_min: 40,
+                student_ids: vec![w.eli.clone()],
+                lesson_id: Some("l1".into()),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        let today = parse_date("2026-11-12").unwrap();
+        let ids =
+            || async { unscheduled(&pool, &hid, today).await.unwrap().into_iter().map(|t| t.id).collect::<Vec<_>>() };
+        assert!(ids().await.is_empty(), "scheduled");
+        crate::scheduler::ops::set_status(&pool, &w.actor, &b.row.id, "2026-11-10T15:00:00Z", "done").await.unwrap();
+        crate::scheduler::blocks::delete(&pool, &w.actor, &b.row.id).await.unwrap();
+        let kept: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM schedule_block WHERE id=? AND deleted_at IS NOT NULL")
+            .bind(&b.row.id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(kept, 1, "kept as a tombstone");
+        assert_eq!(ids().await, vec!["l1".to_string()]);
     }
 }

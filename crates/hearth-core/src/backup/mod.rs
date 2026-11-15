@@ -38,8 +38,11 @@ fn io(e: std::io::Error) -> CoreError {
 async fn counts(pool: &Pool) -> CoreResult<BTreeMap<String, i64>> {
     let mut out = BTreeMap::new();
     for t in COUNTED {
-        let n: i64 =
-            sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT COUNT(*) FROM \"{t}\""))).fetch_one(pool).await?;
+        // Deleted blocks kept only for their history (ADR-170) are not on the schedule.
+        let live = if t == "schedule_block" { " WHERE deleted_at IS NULL" } else { "" };
+        let n: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT COUNT(*) FROM \"{t}\"{live}")))
+            .fetch_one(pool)
+            .await?;
         out.insert(t.to_string(), n);
     }
     Ok(out)

@@ -37,6 +37,7 @@ Open **Week planner**. Each day has a column per student plus a shared "together
 - **Day rhythms** (Settings → Day rhythms) are reusable day templates: apply "Standard weekday" or "Co-op Wednesday" to a week in one step.
 - **Shift unfinished forward** moves anything not done to the next school day, skipping breaks and leaving pinned blocks alone.
 - The status pill cycles **Plan → Now → Done**.
+- **Deleting a block** removes it from the planner, Today, the student portal and the calendar feed. If any of its days were marked done or skipped, Hearth keeps that history: the done and skipped time still counts on Progress, and the block stays in **Download everything** and the CSV/JSON exports, marked deleted (with its title and notes). **Delete everything** (Settings → Privacy) removes it. The **Undo** right after adding a block removes it completely.
 
 **Today** shows each child's now and next, what needs you (work to grade, overlaps, carried-over work, compliance items), what's coming up, and reading this term. **Add a note or photo** saves a dated note about a child, optionally straight into their portfolio.
 
@@ -103,7 +104,7 @@ Hearth makes a backup every day (the database plus every photo and file) and kee
 
 ### Privacy
 
-Settings → **Privacy** shows what you have agreed to and when. **Download everything** saves all of your household's data (JSON plus your files). **Delete everything** removes your household, your children's records and every file from this Hearth; type your household's name to confirm. It cannot be undone.
+Settings → **Privacy** shows what you have agreed to and when. **Download everything** saves all of your household's data (JSON plus your files), including deleted planner blocks kept for their done or skipped history, marked deleted. **Delete everything** removes your household, your children's records and every file from this Hearth; type your household's name to confirm. It cannot be undone.
 
 ### Hosted Hearth
 

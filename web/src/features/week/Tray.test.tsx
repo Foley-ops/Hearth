@@ -117,6 +117,6 @@ test('a dropped tray item can be undone from the toast: its block is deleted', a
   expect(await screen.findByText('Section 4.2 is on the planner.')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
   await waitFor(() =>
-    expect(calls.find((c) => c.command === 'schedule.deleteBlock')?.payload).toEqual({ id: 'b-new' }),
+    expect(calls.find((c) => c.command === 'schedule.deleteBlock')?.payload).toEqual({ id: 'b-new', undo: true }),
   );
 });

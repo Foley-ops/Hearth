@@ -117,7 +117,8 @@ async fn before_change(ctx: &Ctx, target_type: &str, op: &str, data: &Value) -> 
 fn undo_for(target_type: &str, op: &str, before: &Value, result: &Value) -> Option<(&'static str, Value)> {
     match (target_type, op) {
         // `Block` serializes its row flattened, so the new block's id is at the top level.
-        ("schedule", "create") => Some(("schedule.deleteBlock", json!({ "id": result["id"] }))),
+        // `undo`: the block never happened, so it goes outright, not as a tombstone (ADR-170).
+        ("schedule", "create") => Some(("schedule.deleteBlock", json!({ "id": result["id"], "undo": true }))),
         // A one-off block goes back to its old start and length.
         ("schedule", "move") if before["startAt"].is_string() => Some((
             "schedule.moveOccurrence",
@@ -613,15 +614,67 @@ mod tests {
         assert_eq!(results[0]["rrule"], "FREQ=WEEKLY;BYDAY=MO,WE;COUNT=4");
         assert_eq!(blocks(&k).await, before + 2);
         // The result says how to take the plan back, newest first (ADR-158); doing so leaves the
-        // calendar as it was.
+        // calendar as it was, even for a block marked done in between (no tombstone, ADR-170).
         let undo = out["result"]["undo"].as_array().unwrap();
         assert_eq!(undo.len(), 2);
-        assert_eq!(undo[0], json!({ "command": "schedule.deleteBlock", "data": { "id": results[1]["id"] } }));
+        assert_eq!(
+            undo[0],
+            json!({ "command": "schedule.deleteBlock", "data": { "id": results[1]["id"], "undo": true } })
+        );
         assert_eq!(undo[1]["data"]["id"], results[0]["id"]);
+        let mark = json!({ "blockId": results[0]["id"], "occurrenceStart": "2026-11-16T15:00:00Z", "status": "done" });
+        k.guardian("schedule.setStatus", mark).await.unwrap();
         for u in undo {
             k.guardian(u["command"].as_str().unwrap(), u["data"].clone()).await.unwrap();
         }
         assert_eq!(blocks(&k).await, before);
+    }
+
+    /// ADR-170: the accepted toast's Undo of a voice-log `log` draft (`schedule.deleteBlock` with
+    /// `undo`) removes the logged block outright, although it was created done, so D1 and D2 go back
+    /// to what they were. A plain delete of the same kind of block keeps it as a tombstone.
+    #[tokio::test]
+    async fn undoing_an_accepted_log_draft_leaves_nothing_on_d1_or_d2() {
+        let k = Kit::new().await;
+        let cat = eli_category(&k).await;
+        let start = hearth_core::time::format_iso(chrono::Utc::now() - chrono::Duration::hours(2));
+        let data = json!({ "title": "Nature walk", "categoryId": cat, "startAt": start, "durationMin": 90,
+                           "studentIds": [k.eli] });
+        let metrics = || async {
+            let m = |key: &str| json!({ "studentId": k.eli, "metricKey": key, "range": "weeks4" });
+            (
+                k.guardian("progress.metric", m("D1")).await.unwrap(),
+                k.guardian("progress.metric", m("D2")).await.unwrap(),
+            )
+        };
+        let left = |id: Value| {
+            let pool = k.app.pool.clone();
+            async move {
+                sqlx::query_scalar::<_, i64>(
+                    "SELECT (SELECT COUNT(*) FROM schedule_block WHERE id=?1) + (SELECT COUNT(*) FROM block_status_event WHERE block_id=?1)",
+                )
+                .bind(id.as_str().unwrap().to_string())
+                .fetch_one(&pool)
+                .await
+                .unwrap()
+            }
+        };
+        let before = metrics().await;
+
+        let id = plugin_draft(&k, "schedule", json!({ "op": "log", "data": data.clone() })).await;
+        let out = k.guardian("draft.accept", json!({ "id": id })).await.unwrap();
+        let logged = out["result"]["id"].clone();
+        assert_eq!(out["result"]["status"], "done");
+        assert_ne!(metrics().await.0, before.0, "the logged hours are on D1");
+        k.guardian("schedule.deleteBlock", json!({ "id": logged, "undo": true })).await.unwrap();
+        assert_eq!(left(logged).await, 0, "no block row or status event is left");
+        assert_eq!(metrics().await, before);
+
+        // Deleting it later, not undoing it, keeps the history.
+        let kept = k.guardian("schedule.logDone", data).await.unwrap()["id"].clone();
+        k.guardian("schedule.deleteBlock", json!({ "id": kept })).await.unwrap();
+        assert_eq!(left(kept).await, 2, "the tombstone and its done event stay");
+        assert_ne!(metrics().await.0, before.0);
     }
 
     /// S321: one failing change undoes the ones already applied; the draft stays pending and names

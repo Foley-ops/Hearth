@@ -164,6 +164,27 @@ pub async fn occurrences(pool: &Pool, household_id: &str, from: UtcTime, to: Utc
     Ok(out)
 }
 
+/// [`occurrences`] plus the done and skipped occurrences of deleted blocks kept for their history
+/// (ADR-170). Only the Progress habits charts (D1 adherence, D2 time on task) read this; every
+/// schedule view uses [`occurrences`], which leaves deleted blocks out.
+pub async fn history_occurrences(
+    pool: &Pool,
+    household_id: &str,
+    from: UtcTime,
+    to: UtcTime,
+) -> CoreResult<Vec<Occurrence>> {
+    let tz = household::get(pool, household_id).await?.tz();
+    let mut out = occurrences(pool, household_id, from, to).await?;
+    for b in blocks::list_deleted(pool, household_id).await? {
+        let ex = if b.row.rrule.is_some() { exceptions_for(pool, &b.row.id).await? } else { vec![] };
+        out.extend(
+            expand_block(&b, &ex, tz, from, to)?.into_iter().filter(|o| o.status == "done" || o.status == "skipped"),
+        );
+    }
+    out.sort_by(|a, b| a.start.cmp(&b.start).then(a.title.cmp(&b.title)));
+    Ok(out)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -1171,7 +1171,9 @@ test('inbox: accepting a logged voice draft offers Undo, which deletes the done 
   fireEvent.click(await screen.findByRole('button', { name: 'Accept: Voice logging' }));
   expect(await screen.findByText('Accepted.')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
-  await waitFor(() => expect(calls.find((c) => c.command === 'schedule.deleteBlock')?.payload).toEqual({ id: 'blk9' }));
+  await waitFor(() =>
+    expect(calls.find((c) => c.command === 'schedule.deleteBlock')?.payload).toEqual({ id: 'blk9', undo: true }),
+  );
 });
 
 test('inbox: accepting a draft that adds no block offers no Undo', async () => {
@@ -1202,7 +1204,9 @@ test('inbox: accepting a schedule create draft offers Undo, which deletes the bl
   fireEvent.click(await screen.findByRole('button', { name: /^Accept:/ }));
   expect(await screen.findByText('Accepted.')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
-  await waitFor(() => expect(calls.find((c) => c.command === 'schedule.deleteBlock')?.payload).toEqual({ id: 'blk4' }));
+  await waitFor(() =>
+    expect(calls.find((c) => c.command === 'schedule.deleteBlock')?.payload).toEqual({ id: 'blk4', undo: true }),
+  );
 });
 
 test('inbox: accepting a plan offers Undo, which runs its undo steps; unknown commands are ignored', async () => {

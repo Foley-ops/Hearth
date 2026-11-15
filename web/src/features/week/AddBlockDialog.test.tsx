@@ -64,5 +64,7 @@ test('the added block can be undone from the toast', async () => {
   fireEvent.click(within(dialog).getByRole('button', { name: 'Add block' }));
   expect(await screen.findByText('Piano practice is on the planner.')).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
-  await waitFor(() => expect(calls.find((c) => c.command === 'schedule.deleteBlock')?.payload).toEqual({ id: 'b7' }));
+  await waitFor(() =>
+    expect(calls.find((c) => c.command === 'schedule.deleteBlock')?.payload).toEqual({ id: 'b7', undo: true }),
+  );
 });

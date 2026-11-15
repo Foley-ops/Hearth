@@ -437,3 +437,17 @@ async fn m0042_tutor() {
         sqlx::query_scalar("SELECT hints_per_problem FROM ai_student_setting").fetch_optional(&pool).await.unwrap();
     assert_eq!(hints, None);
 }
+
+/// ADR-170: a deleted schedule block with history is kept as a tombstone; a block is live by default.
+#[tokio::test]
+async fn m0043_block_tombstone() {
+    let pool = assert_tables(&["schedule_block"]).await;
+    household(&pool).await;
+    sqlx::query("INSERT INTO block_category (id,household_id,key,label,kind,color_bg,color_fg) VALUES ('c','h','together','Together','together','#E9ECF1','#263042')")
+        .execute(&pool).await.unwrap();
+    sqlx::query("INSERT INTO schedule_block (id,household_id,title,category_id,start_at,duration_min,timezone,created_at,updated_at) VALUES ('b','h','T','c',?,30,'America/Chicago',?,?)")
+        .bind(NOW).bind(NOW).bind(NOW).execute(&pool).await.unwrap();
+    let deleted: Option<String> =
+        sqlx::query_scalar("SELECT deleted_at FROM schedule_block WHERE id='b'").fetch_one(&pool).await.unwrap();
+    assert_eq!(deleted, None);
+}

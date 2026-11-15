@@ -118,7 +118,7 @@ pub async fn render(pool: &Pool, token: &str) -> CoreResult<Option<String>> {
     let blocks: Vec<BlockRow> = sqlx::query_as(
         "SELECT b.id, b.title, b.start_at, b.duration_min, b.rrule, b.timezone, b.notes, c.label AS category_label
          FROM schedule_block b LEFT JOIN block_category c ON c.id = b.category_id
-         WHERE b.household_id = ?1 AND b.source != 'external'
+         WHERE b.household_id = ?1 AND b.source != 'external' AND b.deleted_at IS NULL
            AND (?2 IS NULL OR EXISTS (SELECT 1 FROM block_lane l WHERE l.block_id = b.id
                                       AND (l.student_id IS NULL OR l.student_id = ?2)))
          ORDER BY b.start_at",

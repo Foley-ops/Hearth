@@ -124,7 +124,8 @@ pub async fn load(
         .into_iter()
         .map(|(id, label, kind, sid)| (id, (label, kind, sid)))
         .collect();
-    let occs = crate::scheduler::expand::occurrences(pool, household_id, start, end).await?;
+    // Deleted blocks still count with their done and skipped occurrences (ADR-170).
+    let occs = crate::scheduler::expand::history_occurrences(pool, household_id, start, end).await?;
     Ok(occs
         .into_iter()
         .filter_map(|o| {

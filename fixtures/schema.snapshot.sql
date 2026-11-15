@@ -257,7 +257,7 @@ CREATE TABLE schedule_block (id TEXT PRIMARY KEY, household_id TEXT NOT NULL REF
   status TEXT NOT NULL DEFAULT 'planned' CHECK (status IN ('planned','now','done','skipped')),
   notes TEXT, source TEXT NOT NULL DEFAULT 'local' CHECK (source IN ('local','external','program')),
   external_event_id TEXT, rhythm_apply_key TEXT,
-  created_at TEXT NOT NULL, updated_at TEXT NOT NULL, source_pack_id TEXT);
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL, source_pack_id TEXT, deleted_at TEXT);
 CREATE TABLE session (id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES app_user(id),
   created_at TEXT NOT NULL, expires_at TEXT NOT NULL, device TEXT, csrf_token TEXT NOT NULL);
 CREATE TABLE setting (key TEXT PRIMARY KEY, value TEXT NOT NULL);

@@ -115,7 +115,7 @@ pub async fn refresh(pool: &Pool, household_id: &str, window_id: &str, now: Date
     let want = wanted(&w, day_start);
     let category = appointment_category(pool, household_id).await?;
     let existing: Vec<(String, String)> = sqlx::query_as(
-        "SELECT id, external_event_id FROM schedule_block WHERE household_id=? AND source='program' AND external_event_id LIKE ?",
+        "SELECT id, external_event_id FROM schedule_block WHERE household_id=? AND source='program' AND external_event_id LIKE ? AND deleted_at IS NULL",
     )
     .bind(household_id)
     .bind(format!("program:{window_id}:%"))
@@ -306,6 +306,26 @@ mod tests {
         let main2: Option<String> =
             sqlx::query_scalar("SELECT calendar_block_id FROM program_window_follow").fetch_one(&pool).await.unwrap();
         assert_eq!(main, main2, "the tentative block moved rather than being replaced");
+
+        // ADR-170: the opening, marked done and then deleted, stays as a tombstone, and the next
+        // refresh makes the date again as a new live block.
+        let opening = main2.clone().unwrap();
+        crate::scheduler::ops::set_status(&pool, &w.actor, &opening, "2027-02-03T15:00:00Z", "done").await.unwrap();
+        blocks::delete(&pool, &w.actor, &opening).await.unwrap();
+        refresh_all(&pool, "US-TX", now).await.unwrap();
+        let live: Vec<(String, String)> = sqlx::query_as(
+            "SELECT id, start_at FROM schedule_block WHERE external_event_id LIKE '%:window' AND deleted_at IS NULL",
+        )
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+        assert_eq!(live.len(), 1);
+        assert_ne!(live[0].0, opening);
+        assert_eq!(live[0].1, "2027-02-03T15:00:00Z");
+        let main3: Option<String> =
+            sqlx::query_scalar("SELECT calendar_block_id FROM program_window_follow").fetch_one(&pool).await.unwrap();
+        assert_eq!(main3.as_deref(), Some(live[0].0.as_str()));
+        assert!(blocks::get(&pool, &w.actor.household_id, &opening).await.is_err(), "the tombstone stays hidden");
 
         // Students cannot follow; unfollow removes everything.
         let eli = Actor { role: crate::auth::Role::Student, student_id: Some(w.eli.clone()), ..w.actor.clone() };

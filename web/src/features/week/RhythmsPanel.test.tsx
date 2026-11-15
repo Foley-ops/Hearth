@@ -68,8 +68,8 @@ test('Apply can be undone from the toast: every block it added is deleted', asyn
   fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
   await waitFor(() => expect(calls.filter((c) => c.command === 'schedule.deleteBlock')).toHaveLength(2));
   expect(calls.filter((c) => c.command === 'schedule.deleteBlock').map((c) => c.payload)).toEqual([
-    { id: 'n1' },
-    { id: 'n2' },
+    { id: 'n1', undo: true },
+    { id: 'n2', undo: true },
   ]);
 });
 

@@ -44,7 +44,7 @@ const ENTITIES: &[Entity] = &[
         sql: "SELECT b.id, b.title, b.category_id AS categoryId, b.start_at AS startAt, b.duration_min AS durationMin,
                      b.rrule, b.timezone, b.lesson_id AS lessonId, b.assignment_id AS assignmentId, b.status, b.notes,
                      b.source, b.source_pack_id AS sourcePackId
-              FROM schedule_block b WHERE b.household_id = ?1",
+              FROM schedule_block b WHERE b.household_id = ?1 AND b.deleted_at IS NULL",
         fields: &[
             "id", "title", "categoryId", "startAt", "durationMin", "rrule", "timezone", "lessonId", "assignmentId", "status",
             "notes", "source", "sourcePackId",
@@ -303,5 +303,42 @@ mod tests {
         ] {
             assert!(run(&pool, h, &bad).await.is_err(), "{bad}");
         }
+    }
+
+    /// ADR-170: a plugin's `schedule` query never sees a deleted block kept for its history.
+    #[tokio::test]
+    async fn schedule_leaves_out_deleted_blocks() {
+        use crate::scheduler::{blocks, ops};
+        let pool = open_in_memory().await.unwrap();
+        let w = week(&pool).await;
+        let h = &w.actor.household_id;
+        let b = blocks::create(
+            &pool,
+            &w.actor,
+            blocks::NewBlock {
+                title: "Piano".into(),
+                category_id: w.cat_eli.clone(),
+                start_at: "2026-11-10T15:00:00Z".into(),
+                duration_min: 30,
+                student_ids: vec![w.eli.clone()],
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        let ids = || async {
+            let got = run(&pool, h, &json!({ "entity": "schedule", "fields": ["id"] })).await.unwrap();
+            got["rows"].as_array().unwrap().iter().map(|r| r["id"].as_str().unwrap().to_string()).collect::<Vec<_>>()
+        };
+        assert!(ids().await.contains(&b.row.id));
+        ops::set_status(&pool, &w.actor, &b.row.id, "2026-11-10T15:00:00Z", "done").await.unwrap();
+        blocks::delete(&pool, &w.actor, &b.row.id).await.unwrap();
+        let kept: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM schedule_block WHERE id=?")
+            .bind(&b.row.id)
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(kept, 1, "kept as a tombstone");
+        assert!(!ids().await.contains(&b.row.id));
     }
 }

@@ -119,7 +119,7 @@ struct OwnBlock {
 async fn own_blocks(pool: &Pool, household_id: &str, student: Option<&str>) -> CoreResult<Vec<OwnBlock>> {
     Ok(sqlx::query_as(
         "SELECT b.id, b.title, b.start_at, b.duration_min, b.rrule, b.timezone FROM schedule_block b
-         WHERE b.household_id = ?1 AND b.source = 'local'
+         WHERE b.household_id = ?1 AND b.source = 'local' AND b.deleted_at IS NULL
            AND (?2 IS NULL OR EXISTS (SELECT 1 FROM block_lane l WHERE l.block_id = b.id
                                       AND (l.student_id IS NULL OR l.student_id = ?2)))
          ORDER BY b.id",
@@ -466,7 +466,11 @@ mod tests {
         let b = blocks::get(&pool, &w.actor.household_id, &block).await.unwrap();
         assert_eq!((b.row.title.as_str(), b.row.start_at.as_str()), ("Dentist", "2026-11-12T20:00:00Z"));
 
-        // Deleting a Hearth block removes its pushed copy.
+        // Deleting a Hearth block removes its pushed copy, also when the block is kept for its done
+        // history (ADR-170).
+        crate::scheduler::ops::set_status(&pool, &w.actor, &june_block.row.id, "2026-11-12T15:00:00Z", "done")
+            .await
+            .unwrap();
         blocks::delete(&pool, &w.actor, &june_block.row.id).await.unwrap();
         let r = sync_link(&pool, &fake, &link).await.unwrap();
         assert_eq!(r.unpushed, 1);

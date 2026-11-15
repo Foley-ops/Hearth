@@ -191,13 +191,21 @@ pub async fn create(pool: &Pool, actor: &Actor, b: NewBlock) -> CoreResult<Block
     Ok(block)
 }
 
+/// A live block. A deleted block kept for its history (ADR-170) is not found.
 pub async fn get(pool: &Pool, household_id: &str, id: &str) -> CoreResult<Block> {
-    let row: BlockRow = sqlx::query_as("SELECT * FROM schedule_block WHERE id=? AND household_id=?")
-        .bind(id)
-        .bind(household_id)
-        .fetch_optional(pool)
-        .await?
-        .ok_or_else(|| CoreError::not_found("block"))?;
+    fetch(pool, household_id, id, false).await
+}
+
+/// One block; `deleted` also finds a tombstoned one.
+async fn fetch(pool: &Pool, household_id: &str, id: &str, deleted: bool) -> CoreResult<Block> {
+    let row: BlockRow =
+        sqlx::query_as("SELECT * FROM schedule_block WHERE id=? AND household_id=? AND (? OR deleted_at IS NULL)")
+            .bind(id)
+            .bind(household_id)
+            .bind(deleted)
+            .fetch_optional(pool)
+            .await?
+            .ok_or_else(|| CoreError::not_found("block"))?;
     let lanes: Vec<(Option<String>,)> =
         sqlx::query_as("SELECT student_id FROM block_lane WHERE block_id=? ORDER BY rowid")
             .bind(id)
@@ -212,7 +220,8 @@ pub async fn get(pool: &Pool, household_id: &str, id: &str) -> CoreResult<Block>
 pub async fn list(pool: &Pool, household_id: &str) -> CoreResult<Vec<Block>> {
     let ids: Vec<String> =
         // Pack overlay dates show only while their pack is enabled (Plugin API v1 §4).
-        sqlx::query_scalar("SELECT id FROM schedule_block WHERE household_id=? AND (source_pack_id IS NULL OR source_pack_id IN (SELECT plugin_id FROM active_plugin)) ORDER BY start_at, id")
+        // Deleted blocks kept for their history are left out (ADR-170).
+        sqlx::query_scalar("SELECT id FROM schedule_block WHERE household_id=? AND deleted_at IS NULL AND (source_pack_id IS NULL OR source_pack_id IN (SELECT plugin_id FROM active_plugin)) ORDER BY start_at, id")
             .bind(household_id)
             .fetch_all(pool)
             .await?;
@@ -221,6 +230,34 @@ pub async fn list(pool: &Pool, household_id: &str) -> CoreResult<Vec<Block>> {
         out.push(get(pool, household_id, &id).await?);
     }
     Ok(out)
+}
+
+/// Deleted blocks kept for their done/skipped history (ADR-170). Only the Progress habits charts
+/// read these, through [`super::expand::history_occurrences`].
+pub async fn list_deleted(pool: &Pool, household_id: &str) -> CoreResult<Vec<Block>> {
+    let ids: Vec<String> = sqlx::query_scalar(
+        "SELECT id FROM schedule_block WHERE household_id=? AND deleted_at IS NOT NULL ORDER BY start_at, id",
+    )
+    .bind(household_id)
+    .fetch_all(pool)
+    .await?;
+    let mut out = Vec::with_capacity(ids.len());
+    for id in ids {
+        out.push(fetch(pool, household_id, &id, true).await?);
+    }
+    Ok(out)
+}
+
+/// Whether any occurrence of a block was marked done or skipped: a one-off block keeps its status in
+/// the row, a repeating block in `status` exceptions.
+async fn has_history(pool: &Pool, id: &str) -> CoreResult<bool> {
+    Ok(sqlx::query_scalar(
+        "SELECT EXISTS (SELECT 1 FROM schedule_block WHERE id=?1 AND rrule IS NULL AND status IN ('done','skipped'))
+             OR EXISTS (SELECT 1 FROM block_exception WHERE block_id=?1 AND kind='status' AND status IN ('done','skipped'))",
+    )
+    .bind(id)
+    .fetch_one(pool)
+    .await?)
 }
 
 /// Update without audit.
@@ -288,11 +325,35 @@ pub async fn update(pool: &Pool, actor: &Actor, id: &str, p: BlockPatch) -> Core
     Ok(b)
 }
 
+/// Delete a block. One with done or skipped occurrences is kept as a tombstone (`deleted_at` set) so
+/// the Progress habits charts still count that history; every schedule view hides it from then on.
+/// One with no such history is removed outright (ADR-170). An Undo uses [`purge`] instead.
 pub async fn delete(pool: &Pool, actor: &Actor, id: &str) -> CoreResult<()> {
     ensure_editable(pool, &actor.household_id, id).await?;
     get(pool, &actor.household_id, id).await?;
+    if has_history(pool, id).await? {
+        let now = now_iso();
+        sqlx::query("UPDATE schedule_block SET deleted_at=?, updated_at=? WHERE id=?")
+            .bind(&now)
+            .bind(&now)
+            .bind(id)
+            .execute(pool)
+            .await?;
+        return audit::record(pool, Some(actor), "schedule.deleteBlock", id, json!({ "keptHistory": true })).await;
+    }
     sqlx::query("DELETE FROM schedule_block WHERE id=?").bind(id).execute(pool).await?;
     audit::record(pool, Some(actor), "schedule.deleteBlock", id, json!({})).await
+}
+
+/// Take back a block that was just added: the toast's Undo (`schedule.deleteBlock {undo: true}`), a
+/// batch draft's undo steps and `ops::log_done`'s rollback. The block never happened, so it is removed
+/// outright with its lanes, exceptions and status events even when it is marked done (a logged block
+/// is created done), and nothing of it stays on D1 or D2 (ADR-170).
+pub async fn purge(pool: &Pool, actor: &Actor, id: &str) -> CoreResult<()> {
+    ensure_editable(pool, &actor.household_id, id).await?;
+    get(pool, &actor.household_id, id).await?;
+    sqlx::query("DELETE FROM schedule_block WHERE id=?").bind(id).execute(pool).await?;
+    audit::record(pool, Some(actor), "schedule.deleteBlock", id, json!({ "undo": true })).await
 }
 
 #[cfg(test)]
@@ -353,5 +414,114 @@ mod tests {
         assert!(t.together && t.student_ids.is_empty());
         delete(&pool, &actor, &b.row.id).await.unwrap();
         assert!(get(&pool, &actor.household_id, &b.row.id).await.is_err());
+    }
+
+    async fn rows(pool: &Pool, sql: &str, id: &str) -> i64 {
+        sqlx::query_scalar(sqlx::AssertSqlSafe(sql.to_string())).bind(id).fetch_one(pool).await.unwrap()
+    }
+
+    /// ADR-170: deleting a block with done or skipped occurrences keeps it as a tombstone. D1 (and
+    /// D2) still count that history; the week, today and student views, the ICS feed and every other
+    /// schedule read leave it out; the export carries it, marked deleted. A block with no done or
+    /// skipped occurrence is still removed outright.
+    #[tokio::test]
+    async fn deleting_keeps_done_and_skipped_history_for_d1_only() {
+        use crate::analytics::habits;
+        use crate::calendar::ics;
+        use crate::scheduler::{conflicts, expand, ops};
+        use chrono::NaiveDate;
+        let pool = open_in_memory().await.unwrap();
+        let w = week(&pool).await;
+        let hid = w.actor.household_id.clone();
+        let eli = |title: &str, start: &str, minutes: i64, rrule: Option<&str>| NewBlock {
+            title: title.into(),
+            category_id: w.cat_eli.clone(),
+            start_at: start.into(),
+            duration_min: minutes,
+            rrule: rrule.map(str::to_string),
+            student_ids: vec![w.eli.clone()],
+            ..Default::default()
+        };
+        // Math every weekday of the week: Monday done, Tuesday skipped, the rest still ahead.
+        let math = create(
+            &pool,
+            &w.actor,
+            eli("Math", "2026-11-09T15:00:00Z", 60, Some("FREQ=DAILY;BYDAY=MO,TU,WE,TH,FR;COUNT=5")),
+        )
+        .await
+        .unwrap();
+        ops::set_status(&pool, &w.actor, &math.row.id, "2026-11-09T15:00:00Z", "done").await.unwrap();
+        ops::set_status(&pool, &w.actor, &math.row.id, "2026-11-10T15:00:00Z", "skipped").await.unwrap();
+        // A one-off reading on Tuesday, done.
+        let reading = create(&pool, &w.actor, eli("Reading", "2026-11-10T17:00:00Z", 30, None)).await.unwrap();
+        ops::set_status(&pool, &w.actor, &reading.row.id, "2026-11-10T17:00:00Z", "done").await.unwrap();
+
+        let d = |s: &str| NaiveDate::parse_from_str(s, "%Y-%m-%d").unwrap();
+        let (from, to) = (d("2026-11-09"), d("2026-11-15"));
+        let tz = household::get(&pool, &hid).await.unwrap().tz();
+        let now = parse_iso("2026-11-11T12:00:00Z").unwrap(); // Wednesday morning, before math
+        let habits_now = || async {
+            let occs = habits::load(&pool, &hid, &w.eli, from, to, tz, now).await.unwrap();
+            (habits::adherence(&occs, from, to), habits::time_on_task(&occs, from, to))
+        };
+        let (d1_before, d2_before) = habits_now().await;
+        assert_eq!(d1_before.len(), 1);
+        let wk = &d1_before[0].weeks[0];
+        assert_eq!((wk.planned_hours, wk.done_hours, wk.carry_overs), (5.5, 1.5, 1));
+
+        delete(&pool, &w.actor, &math.row.id).await.unwrap();
+        delete(&pool, &w.actor, &reading.row.id).await.unwrap();
+
+        // D1 keeps the done hours and the skipped carry-over; the occurrences never marked (still
+        // ahead) leave the planned hours with their block. D2 is unchanged.
+        let (d1_after, d2_after) = habits_now().await;
+        let wk = &d1_after[0].weeks[0];
+        assert_eq!((wk.planned_hours, wk.done_hours, wk.carry_overs), (2.5, 1.5, 1));
+        assert_eq!(d2_after, d2_before);
+        // The status history stays with the tombstones.
+        let events = "SELECT COUNT(*) FROM block_status_event WHERE block_id=?";
+        assert_eq!(rows(&pool, events, &math.row.id).await, 2);
+        assert_eq!(rows(&pool, events, &reading.row.id).await, 1);
+
+        // Hidden everywhere else.
+        let (a, b) = (parse_iso("2026-11-09T00:00:00Z").unwrap(), parse_iso("2026-11-16T00:00:00Z").unwrap());
+        let gone = |ids: Vec<String>| ids.iter().all(|id| *id != math.row.id && *id != reading.row.id);
+        assert!(gone(expand::occurrences(&pool, &hid, a, b).await.unwrap().into_iter().map(|o| o.block_id).collect()));
+        assert!(gone(
+            conflicts::all_occurrences(&pool, &hid, a, b).await.unwrap().into_iter().map(|o| o.block_id).collect()
+        ));
+        assert!(gone(list(&pool, &hid).await.unwrap().into_iter().map(|b| b.row.id).collect()));
+        for id in [&math.row.id, &reading.row.id] {
+            assert!(matches!(get(&pool, &hid, id).await, Err(CoreError::NotFound(_))));
+            assert!(
+                update(&pool, &w.actor, id, BlockPatch { title: Some("Back".into()), ..Default::default() })
+                    .await
+                    .is_err()
+            );
+            assert!(ops::set_status(&pool, &w.actor, id, "2026-11-10T17:00:00Z", "planned").await.is_err());
+            assert!(delete(&pool, &w.actor, id).await.is_err(), "already deleted");
+        }
+        let scope = ics::Scope { scope: "household".into(), student_id: None };
+        let token = ics::ensure_token(&pool, &w.actor, &scope).await.unwrap();
+        let feed = ics::render(&pool, &token).await.unwrap().unwrap();
+        assert!(!feed.contains("Math") && !feed.contains("Reading"), "{feed}");
+
+        // The export keeps them, marked deleted.
+        let export = crate::export::snapshot_household(&pool, &hid).await.unwrap();
+        let kept: Vec<_> = export.tables["schedule_block"]
+            .iter()
+            .filter(|r| r["id"] == math.row.id.as_str() || r["id"] == reading.row.id.as_str())
+            .collect();
+        assert_eq!(kept.len(), 2);
+        assert!(kept.iter().all(|r| r["deleted_at"].is_string()), "{kept:?}");
+
+        // No done or skipped occurrence (one marked done and then back to planned counts as none):
+        // the block goes, with its lanes and events.
+        let undone = create(&pool, &w.actor, eli("Spelling", "2026-11-12T15:00:00Z", 20, None)).await.unwrap();
+        ops::set_status(&pool, &w.actor, &undone.row.id, "2026-11-12T15:00:00Z", "done").await.unwrap();
+        ops::set_status(&pool, &w.actor, &undone.row.id, "2026-11-12T15:00:00Z", "planned").await.unwrap();
+        delete(&pool, &w.actor, &undone.row.id).await.unwrap();
+        assert_eq!(rows(&pool, "SELECT COUNT(*) FROM schedule_block WHERE id=?", &undone.row.id).await, 0);
+        assert_eq!(rows(&pool, events, &undone.row.id).await, 0);
     }
 }
