@@ -1699,3 +1699,10 @@ Decision: The owner chose the wording (DEFERRED "C2 lines label no mastery level
 Consequences: `grades::tests::c2_weeks_say_which_hold_mastery_levels` covers which weeks are marked and the wire name; `GradeCharts.test.tsx` covers the note with and without mapped weeks. USER_GUIDE's Progress section says so. The DEFERRED row is removed.
 Rejected: a per-point label on the line chart (Progress.dc.html has none, and a week averages several items); leaving mapped items out of the lines (they would disagree with C1's marks).
 Reason: owner decision; ADR-073; C1's `c1NoteMapped`.
+
+## ADR-168: A draft whose dates have passed says so in the inbox
+Date: 2026-11-15
+Decision: The owner decided (DEFERRED "Stale catch-up drafts in the inbox (S323)"): the drafts inbox shows a warn-tone "Dates have passed" pill (`drafts.warning.dates_passed`, in the same row as the other `drafts.warning.*` pills) when a draft's `meta.staleAfter` (`YYYY-MM-DD`; a catch-up plan's work carries its start Monday, ADR-121) is before today. Today is the household's date (`useHouseholdToday`, the household's time zone, the browser's until it loads); ISO dates compare as text. Equal to today, after today, missing or not a date: no pill. The draft is not greyed out and can still be accepted; nothing else changes. No core or API change: `draft.list` already returns `payload.meta`.
+Consequences: `AiInboxLog.test.tsx` covers `datesPassed` (before, equal, after, missing, malformed) and the pill on a rendered inbox at a moment that is still the day before in the household's zone. USER_GUIDE's drafts inbox section says so. The DEFERRED row is removed.
+Rejected: greying out or blocking accept (no mockup; the guardian may still want the work); re-pacing the work on accept (`generateCommit` takes the start date the draft carries).
+Reason: owner decision; ADR-121; S323.

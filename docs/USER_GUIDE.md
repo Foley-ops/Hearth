@@ -235,7 +235,7 @@ Everything an **(AI)** button writes waits under **Settings → AI → Drafts in
 - **Edit** opens **Edit before accepting**, then **Accept edited**.
 - **Discard** throws it away.
 
-Hearth marks things to check, such as **Check numbers**, **Check names** or **Check quotes**. Accepted documents go to **Kept documents**, where **Print (PDF)** prints them.
+Hearth marks things to check, such as **Check numbers**, **Check names** or **Check quotes**. A draft whose work starts on a day already past (such as catch-up work) says **Dates have passed**; you can still accept it. Accepted documents go to **Kept documents**, where **Print (PDF)** prints them.
 
 ### AI log
 

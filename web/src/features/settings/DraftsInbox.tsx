@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router';
 import { call, type ApiError } from '../../api/call';
-import { useCommand, useMutationCommand } from '../../api/hooks';
+import { useCommand, useHouseholdToday, useMutationCommand } from '../../api/hooks';
 import { Button, Card, Dialog, EmptyState, Pill, TextAreaField, useToast } from '../../components';
 import { Citations } from '../../components/ai/AiAnswer';
 import { has, t } from '../../i18n';
@@ -131,6 +131,9 @@ interface Meta {
   unstructured?: boolean;
   /** A page for an outing still ahead: for after the outing on this day (`YYYY-MM-DD`, S326). */
   afterDate?: string;
+  /** The day a draft's dates start from (`YYYY-MM-DD`): before today, "Dates have passed" (a
+   * catch-up plan's work, S323). */
+  staleAfter?: string;
   /** The phonics patterns a decodable story was written with, for the guardian to check (S331). */
   patterns?: string[];
   /** Words a transcription couldn't read (`[?]`), counted by Hearth (S336); for a voice log, the
@@ -237,6 +240,12 @@ function StructureDetails({ d }: { d: DraftView }) {
 }
 
 const metaOf = (d: DraftView): Meta => (d.payload?.meta ?? {}) as Meta;
+
+/** Whether a draft's dates have passed: its `meta.staleAfter` is before `today` (both `YYYY-MM-DD`,
+ * the household's date; ISO dates compare as text). Missing or not a date: no. */
+export function datesPassed(m: { staleAfter?: unknown }, today: string): boolean {
+  return typeof m.staleAfter === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(m.staleAfter) && m.staleAfter < today;
+}
 
 /** A suggested day rhythm (S345): how the day flows, then a line per block. Accepting saves it under
  * Day rhythms; it goes on the calendar only when the guardian applies it. */
@@ -582,6 +591,7 @@ export function DraftsInbox({ names }: { names?: Names }) {
   const discard = useMutationCommand('draft.discard', INVALIDATE);
   const toast = useToast();
   const accepted = useAcceptedToast();
+  const today = useHouseholdToday();
   const [editing, setEditing] = useState<DraftView | null>(null);
   const [kept, setKept] = useState(false);
   const fail = (e: unknown) => toast.show((e as ApiError).message, { tone: 'error' });
@@ -641,7 +651,9 @@ export function DraftsInbox({ names }: { names?: Names }) {
                 : undefined;
             const warnings = [
               ...new Set(
-                (m.warnings ?? []).filter((w) => has(`drafts.warning.${w}`)).map((w) => t(`drafts.warning.${w}`)),
+                [...(m.warnings ?? []), ...(datesPassed(m, today) ? ['dates_passed'] : [])]
+                  .filter((w) => has(`drafts.warning.${w}`))
+                  .map((w) => t(`drafts.warning.${w}`)),
               ),
             ];
             return (

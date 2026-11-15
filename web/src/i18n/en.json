@@ -1912,7 +1912,8 @@
       "photo_skipped": "A photo was skipped",
       "pages_out_of_order": "Check pages",
       "rhythm_overlap": "Check overlaps",
-      "minutes_not_heard": "Check minutes"
+      "minutes_not_heard": "Check minutes",
+      "dates_passed": "Dates have passed"
     },
     "charts": "Charts",
     "changes": "Schedule changes: {n}",

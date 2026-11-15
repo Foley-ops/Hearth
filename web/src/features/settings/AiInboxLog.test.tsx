@@ -4,7 +4,7 @@ import { axeViolations } from '../../test/axe';
 import { renderAt, signedInGuardian } from '../../test/render';
 import { saveFile } from '../../lib/download';
 import { AiLog, type LogRow } from './AiLog';
-import { DraftsInbox, type DraftView } from './DraftsInbox';
+import { datesPassed, DraftsInbox, type DraftView } from './DraftsInbox';
 
 vi.mock('../../lib/download', async (orig) => ({
   ...(await orig<typeof import('../../lib/download')>()),
@@ -1227,4 +1227,51 @@ test('inbox: accepting a plan offers Undo, which runs its undo steps; unknown co
   fireEvent.click(screen.getByRole('button', { name: 'Undo' }));
   await waitFor(() => expect(calls.find((c) => c.command === 'schedule.deleteBlock')?.payload).toEqual({ id: 'blk5' }));
   expect(calls.some((c) => c.command === 'household.delete')).toBe(false);
+});
+
+test('inbox: dates have passed only when meta.staleAfter is before today', () => {
+  expect(datesPassed({ staleAfter: '2026-11-16' }, '2026-11-17')).toBe(true);
+  expect(datesPassed({ staleAfter: '2026-11-17' }, '2026-11-17')).toBe(false);
+  expect(datesPassed({ staleAfter: '2026-11-18' }, '2026-11-17')).toBe(false);
+  expect(datesPassed({}, '2026-11-17')).toBe(false);
+  expect(datesPassed({ staleAfter: 'soon' }, '2026-11-17')).toBe(false);
+  expect(datesPassed({ staleAfter: 20261116 }, '2026-11-17')).toBe(false);
+});
+
+test('inbox: a catch-up draft whose start Monday is past says the dates have passed (household date)', async () => {
+  // 03:00 UTC on Nov 18 is still Nov 17 in the household's Chicago time zone.
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-11-18T03:00:00Z'));
+  try {
+    const work = (id: string, staleAfter?: string) =>
+      draft({
+        id,
+        featureKey: 'catch_up_plan',
+        targetType: 'assignments',
+        promptVersion: 'catch_up_plan@1',
+        payload: {
+          op: 'generate',
+          data: { textbookId: 'tb1', nodeIds: ['n1'] },
+          meta: { summary: `Catch-up work ${id}`, ...(staleAfter ? { staleAfter } : {}) },
+        },
+      });
+    const calls = signedInGuardian({
+      'household.get': { timezone: 'America/Chicago' },
+      'draft.list': [work('a', '2026-11-16'), work('b', '2026-11-17'), work('c', '2026-11-18'), work('d')],
+    });
+    const { container } = renderAt(<DraftsInbox names={names} />);
+    const list = await screen.findByRole('list', { name: 'Drafts inbox' });
+    const [before, equal, after, missing] = within(list).getAllByRole('article');
+    // Together, so the household's zone has loaded (in UTC it is already Nov 18, and "b" would be stale).
+    await waitFor(() => {
+      expect(within(before).getByText('Dates have passed')).toBeInTheDocument();
+      expect(within(equal).queryByText('Dates have passed')).toBeNull();
+      expect(within(after).queryByText('Dates have passed')).toBeNull();
+      expect(within(missing).queryByText('Dates have passed')).toBeNull();
+    });
+    expect(calls.some((c) => c.command === 'household.get')).toBe(true);
+    expect(await axeViolations(container)).toEqual([]);
+  } finally {
+    vi.useRealTimers();
+  }
 });
