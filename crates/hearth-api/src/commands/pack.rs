@@ -26,6 +26,7 @@ async fn install(ctx: Ctx, v: Value) -> CoreResult<Value> {
     let actor = ctx.actor()?.clone();
     let mut r: InstallReq = parse(v)?;
     r.options.trusted = ctx.app.config.plugins.trusted_keys.clone();
+    r.options.public_only = ctx.app.plugin_run_options().public_only;
     let bytes = base64::engine::general_purpose::STANDARD
         .decode(r.data_base64.trim())
         .map_err(|_| CoreError::invalid("file", "The file could not be read"))?;
@@ -57,7 +58,8 @@ struct EnabledReq {
 async fn set_enabled(ctx: Ctx, v: Value) -> CoreResult<Value> {
     let actor = ctx.actor()?.clone();
     let r: EnabledReq = parse(v)?;
-    ok(plugins::set_enabled(ctx.pool(), &ctx.blobs()?, &actor, &r.id, r.enabled).await?)
+    let guard = ctx.app.plugin_run_options().public_only;
+    ok(plugins::set_enabled(ctx.pool(), &ctx.blobs()?, &actor, &r.id, r.enabled, guard.as_ref()).await?)
 }
 
 #[derive(Deserialize)]
@@ -77,7 +79,8 @@ async fn pause(ctx: Ctx, v: Value) -> CoreResult<Value> {
 async fn resume(ctx: Ctx, v: Value) -> CoreResult<Value> {
     let actor = ctx.actor()?.clone();
     let id = parse::<IdReq>(v)?.id;
-    plugins::events::resume(ctx.pool(), &ctx.blobs()?, &actor, &id).await?;
+    let guard = ctx.app.plugin_run_options().public_only;
+    plugins::events::resume(ctx.pool(), &ctx.blobs()?, &actor, &id, guard.as_ref()).await?;
     ok(plugins::view(ctx.pool(), &actor, &id).await?)
 }
 
@@ -112,7 +115,8 @@ async fn approve_update(ctx: Ctx, v: Value) -> CoreResult<Value> {
     let actor = ctx.actor()?.clone();
     let r: ApproveReq = parse(v)?;
     let trusted = &ctx.app.config.plugins.trusted_keys;
-    ok(plugins::approve_update(ctx.pool(), &ctx.blobs()?, &actor, &r.id, &r.approved, trusted).await?)
+    let guard = ctx.app.plugin_run_options().public_only;
+    ok(plugins::approve_update(ctx.pool(), &ctx.blobs()?, &actor, &r.id, &r.approved, trusted, guard.as_ref()).await?)
 }
 
 pub fn register(r: &mut Registry) {

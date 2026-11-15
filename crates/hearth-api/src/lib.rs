@@ -80,9 +80,15 @@ impl App {
         })
     }
 
-    /// How plugins run here: with the model gateway for `hearth_ai_complete`.
+    /// How plugins run here: with the model gateway for `hearth_ai_complete`, and on a hosted
+    /// Hearth reaching public internet addresses only (ADR-160).
     pub fn plugin_run_options(&self) -> hearth_core::plugins::runtime::RunOptions {
-        hearth_core::plugins::runtime::RunOptions { ai: Some(self.ai.clone()), ..Default::default() }
+        let public_only = self
+            .config
+            .server
+            .hosted
+            .then(|| Arc::new(hearth_core::egress::SystemResolver) as Arc<dyn hearth_core::egress::Resolve>);
+        hearth_core::plugins::runtime::RunOptions { ai: Some(self.ai.clone()), public_only, ..Default::default() }
     }
 
     /// An app over a fresh in-memory database and a temp data dir (tests).
@@ -121,11 +127,40 @@ impl App {
         self.config.library.link_check && hearth_core::library::linkcheck::due(&self.pool, now).await.unwrap_or(false)
     }
 
+    /// The link checker's client: on a hosted Hearth it reaches public internet addresses only,
+    /// because a household's content plugin can supply the links (ADR-160).
+    pub fn link_check_client(&self) -> hearth_core::library::linkcheck::Http {
+        self.link_check_client_with(Arc::new(hearth_core::egress::SystemResolver))
+    }
+
+    /// [`Self::link_check_client`] looking names up through `resolver` when hosted (tests use fake DNS).
+    fn link_check_client_with(
+        &self,
+        resolver: Arc<dyn hearth_core::egress::Resolve>,
+    ) -> hearth_core::library::linkcheck::Http {
+        let timeout = hearth_core::library::linkcheck::TIMEOUT;
+        if self.config.server.hosted {
+            hearth_core::library::linkcheck::public_client(timeout, resolver)
+        } else {
+            hearth_core::library::linkcheck::client(timeout)
+        }
+    }
+
     /// Background jobs: program feed polling (on start, then every `feeds.poll_hours`) and the
     /// daily backup (checked hourly; one snapshot per day, pruned to `backup.keep_daily`).
     pub fn start_background(self: &Arc<Self>) {
         // Recordings a crash left in <data_dir>/speech/tmp.
         self.ai.speech().sweep_tmp();
+        if self.config.server.hosted
+            && let Some(var) = hearth_core::egress::proxy_from_env()
+        {
+            // ADR-160: the proxy looks up names itself, and its own name must resolve to a public
+            // address (or be given as an IP address) or every outbound request is refused.
+            tracing::warn!(
+                "{var} is set on a hosted Hearth: name the proxy by its IP address if it is on a private network, \
+                 and make sure it refuses private address ranges itself"
+            );
+        }
         let clock = Arc::new(hearth_core::programs::poller::SystemClock);
         self.programs.clone().spawn(clock);
         // Plugin events (Plugin API v1 §7): delivered soon after they are emitted, retried every minute;
@@ -162,7 +197,7 @@ impl App {
                 // never shown as live.
                 let now = chrono::Utc::now();
                 if app.link_check_due(now).await {
-                    let http = hearth_core::library::linkcheck::client(hearth_core::library::linkcheck::TIMEOUT);
+                    let http = app.link_check_client();
                     match hearth_core::library::linkcheck::check_all(&app.pool, &http, now).await {
                         Ok(None) => {
                             tracing::info!("link check skipped: no site answered (offline?); next try in a day")
@@ -193,6 +228,8 @@ pub fn registry() -> Registry {
 
 #[cfg(test)]
 mod link_check_tests {
+    use std::sync::Arc;
+
     use super::App;
 
     #[tokio::test]
@@ -204,5 +241,56 @@ mod link_check_tests {
         assert!(!off.link_check_due(now).await, "off by default");
         let on = App::in_memory_with(|c| c.library.link_check = true).await;
         assert!(on.link_check_due(now).await);
+    }
+
+    /// ADR-160: plugins on a hosted Hearth reach public internet addresses only.
+    #[tokio::test]
+    async fn hosted_plugins_reach_public_addresses_only() {
+        assert!(App::in_memory().await.plugin_run_options().public_only.is_none());
+        let hosted = App::in_memory_with(|c| c.server.hosted = true).await;
+        assert!(hosted.plugin_run_options().public_only.is_some());
+    }
+
+    /// DNS that answers 127.0.0.1 for every name, so a "public" name points at this computer.
+    struct Inward;
+
+    #[async_trait::async_trait]
+    impl hearth_core::egress::Resolve for Inward {
+        async fn lookup(&self, _host: &str, _port: u16) -> Vec<std::net::IpAddr> {
+            vec![std::net::Ipv4Addr::LOCALHOST.into()]
+        }
+    }
+
+    /// A server on 127.0.0.1 answering 200 to each connection; returns its port and a connection count.
+    fn local_server() -> (u16, std::sync::Arc<std::sync::atomic::AtomicUsize>) {
+        use std::io::{Read, Write};
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = l.local_addr().unwrap().port();
+        let hits = std::sync::Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        let count = hits.clone();
+        std::thread::spawn(move || {
+            for mut s in l.incoming().flatten() {
+                count.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                let _ = s.read(&mut [0u8; 4096]);
+                let _ = s.write_all(b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok");
+            }
+        });
+        (port, hits)
+    }
+
+    /// ADR-160: the hourly loop's link check reaches this server's own network on a desktop
+    /// Hearth only; a hosted one refuses a literal local address and a name that resolves to one.
+    #[tokio::test]
+    async fn the_hosted_link_check_reaches_public_addresses_only() {
+        use hearth_core::library::linkcheck::check_one;
+        let (port, hits) = local_server();
+        let literal = format!("http://127.0.0.1:{port}/");
+        let hosted = App::in_memory_with(|c| c.server.hosted = true).await;
+        assert_eq!(check_one(&hosted.link_check_client(), &literal).await, "unreachable");
+        let named = format!("http://inside.example:{port}/");
+        assert_eq!(check_one(&hosted.link_check_client_with(Arc::new(Inward)), &named).await, "unreachable");
+        assert_eq!(hits.load(std::sync::atomic::Ordering::SeqCst), 0, "the hosted check never connected");
+        let desktop = App::in_memory().await;
+        assert_eq!(check_one(&desktop.link_check_client(), &literal).await, "ok");
     }
 }

@@ -8,10 +8,13 @@
 //!   otherwise they are Cloud (a name can point anywhere).
 //! - Everything else is Cloud and must use HTTPS.
 //! - On a hosted Hearth every provider is Cloud, and a host that is, or resolves to, a non-public
-//!   address is refused, so the server cannot be pointed at its own network. The check runs again
-//!   each time a provider is opened.
+//!   address is refused when it is added and again each time it is opened, so the server cannot be
+//!   pointed at its own network. The opened provider's client then looks its host up again on
+//!   every connection and drops every non-public answer ([`crate::egress::PublicOnly`]), so a name
+//!   whose answer changes after the check (DNS rebinding) still reaches only public addresses; a
+//!   literal non-public IP is refused before any request (ADR-160).
 
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
+use std::net::IpAddr;
 use std::sync::Arc;
 
 use serde::Serialize;
@@ -25,6 +28,8 @@ use super::provider::Provider;
 use super::secrets::SecretStore;
 use crate::auth::Actor;
 use crate::db::Pool;
+pub use crate::egress::{Resolve, SystemResolver};
+use crate::egress::{local_ip, non_global};
 use crate::{CoreError, CoreResult, audit, ids, time};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -86,89 +91,6 @@ pub struct NewProvider {
     pub label: String,
     pub base_url: String,
     pub api_key: Option<ApiKey>,
-}
-
-/// An address on this computer or a private network: a Local provider.
-fn local_ip(ip: IpAddr) -> bool {
-    match ip {
-        IpAddr::V4(v4) => {
-            let o = v4.octets();
-            v4.is_loopback() || v4.is_private() || v4.is_link_local() || (o[0] == 100 && (o[1] & 0xc0) == 64) // 100.64.0.0/10 (carrier-grade NAT, VPNs)
-        }
-        IpAddr::V6(v6) => {
-            let seg0 = v6.segments()[0];
-            v6.is_loopback()
-                || (seg0 & 0xfe00) == 0xfc00 // unique local fc00::/7
-                || (seg0 & 0xffc0) == 0xfe80 // link-local fe80::/10
-                || embedded_v4(v6).is_some_and(|v4| local_ip(IpAddr::V4(v4)))
-        }
-    }
-}
-
-/// An IPv4 address carried inside an IPv6 one (mapped, compatible, NAT64, 6to4).
-fn embedded_v4(v6: Ipv6Addr) -> Option<Ipv4Addr> {
-    let s = v6.segments();
-    let tail = Ipv4Addr::new((s[6] >> 8) as u8, s[6] as u8, (s[7] >> 8) as u8, s[7] as u8);
-    if let Some(v4) = v6.to_ipv4_mapped() {
-        return Some(v4);
-    }
-    if s[..6] == [0, 0, 0, 0, 0, 0] && !v6.is_loopback() && !v6.is_unspecified() {
-        return Some(tail); // IPv4-compatible ::a.b.c.d
-    }
-    if s[0] == 0x64 && s[1] == 0xff9b && s[2..6] == [0, 0, 0, 0] {
-        return Some(tail); // NAT64 64:ff9b::/96
-    }
-    if s[0] == 0x2002 {
-        return Some(Ipv4Addr::new((s[1] >> 8) as u8, s[1] as u8, (s[2] >> 8) as u8, s[2] as u8)); // 6to4
-    }
-    None
-}
-
-/// Not a public internet address: refused for a hosted Hearth's providers.
-fn non_global(ip: IpAddr) -> bool {
-    if local_ip(ip) {
-        return true;
-    }
-    match ip {
-        IpAddr::V4(v4) => {
-            let o = v4.octets();
-            v4.is_unspecified()
-                || v4.is_broadcast()
-                || v4.is_multicast()
-                || v4.is_documentation()
-                || o[0] == 0 // 0.0.0.0/8
-                || (o[0] == 192 && o[1] == 0 && o[2] == 0) // 192.0.0.0/24
-                || (o[0] == 198 && (o[1] & 0xfe) == 18) // 198.18.0.0/15
-                || o[0] >= 240 // reserved
-        }
-        IpAddr::V6(v6) => {
-            let seg0 = v6.segments()[0];
-            v6.is_unspecified()
-                || v6.is_multicast()
-                || (seg0 == 0x2001 && v6.segments()[1] == 0x0db8) // documentation
-                || embedded_v4(v6).is_some_and(|v4| non_global(IpAddr::V4(v4)))
-        }
-    }
-}
-
-/// Looks up the addresses of a host name. Tests use a fixed table; the app asks the system.
-#[async_trait::async_trait]
-pub trait Resolve: Send + Sync {
-    async fn lookup(&self, host: &str, port: u16) -> Vec<IpAddr>;
-}
-
-pub struct SystemResolver;
-
-#[async_trait::async_trait]
-impl Resolve for SystemResolver {
-    async fn lookup(&self, host: &str, port: u16) -> Vec<IpAddr> {
-        let found =
-            tokio::time::timeout(std::time::Duration::from_secs(5), tokio::net::lookup_host((host, port))).await;
-        match found {
-            Ok(Ok(addrs)) => addrs.map(|a| a.ip()).collect(),
-            _ => vec![],
-        }
-    }
 }
 
 /// Where a base URL points, and whether Hearth accepts it.
@@ -438,15 +360,22 @@ pub trait ProviderFactory: Send + Sync {
 }
 
 /// The real adapters. The locality stored with a provider is checked against its URL again each
-/// time it is opened (the server may have become hosted, a name may now point elsewhere).
+/// time it is opened (the server may have become hosted, a name may now point elsewhere). On a
+/// hosted Hearth the opened provider reaches public addresses only, on every connection.
 pub struct HttpProviderFactory {
     pub hosted: bool,
 }
 
-#[async_trait::async_trait]
-impl ProviderFactory for HttpProviderFactory {
-    async fn open(&self, row: &ProviderRow, key: Option<ApiKey>) -> CoreResult<Arc<dyn Provider>> {
-        let now = classify(&row.base_url, self.hosted, &SystemResolver).await.map_err(|_| {
+impl HttpProviderFactory {
+    /// [`ProviderFactory::open`] with a given resolver (tests). It answers the check and, on a
+    /// hosted Hearth, every lookup the provider's client makes later.
+    pub async fn open_with(
+        &self,
+        row: &ProviderRow,
+        key: Option<ApiKey>,
+        resolver: Arc<dyn Resolve>,
+    ) -> CoreResult<Arc<dyn Provider>> {
+        let now = classify(&row.base_url, self.hosted, resolver.as_ref()).await.map_err(|_| {
             CoreError::Unavailable(format!("{} can no longer be used from here; check it in Settings → AI", row.label))
         })?;
         if now != row.locality {
@@ -455,10 +384,20 @@ impl ProviderFactory for HttpProviderFactory {
                 row.label
             )));
         }
-        Ok(match row.kind {
-            ProviderKind::OpenaiCompat => Arc::new(OpenAiCompat::new(row.endpoint(), key)?),
-            ProviderKind::Anthropic => Arc::new(Anthropic::new(row.endpoint(), key)?),
+        let ep = row.endpoint();
+        Ok(match (row.kind, self.hosted) {
+            (ProviderKind::OpenaiCompat, false) => Arc::new(OpenAiCompat::new(ep, key)?),
+            (ProviderKind::OpenaiCompat, true) => Arc::new(OpenAiCompat::public_only(ep, key, resolver)?),
+            (ProviderKind::Anthropic, false) => Arc::new(Anthropic::new(ep, key)?),
+            (ProviderKind::Anthropic, true) => Arc::new(Anthropic::public_only(ep, key, resolver)?),
         })
+    }
+}
+
+#[async_trait::async_trait]
+impl ProviderFactory for HttpProviderFactory {
+    async fn open(&self, row: &ProviderRow, key: Option<ApiKey>) -> CoreResult<Arc<dyn Provider>> {
+        self.open_with(row, key, Arc::new(SystemResolver)).await
     }
 }
 
@@ -470,7 +409,7 @@ pub(crate) mod tests {
     use super::*;
     use crate::ai::DataClass;
     use crate::ai::mock::tests::request;
-    use crate::ai::provider::Cleared;
+    use crate::ai::provider::{AiError, Cleared};
     use crate::ai::secrets::{FileSecrets, MemorySecrets};
     use crate::ai::testing::{FakeServer, Reply};
     use crate::db::open_in_memory;
@@ -681,6 +620,99 @@ pub(crate) mod tests {
         assert!(HttpProviderFactory { hosted: false }.open(&local, None).await.is_ok());
         // The same row on a server that became hosted is refused.
         assert!(HttpProviderFactory { hosted: true }.open(&local, None).await.is_err());
+    }
+
+    fn cloud_row(kind: ProviderKind, base_url: String) -> ProviderRow {
+        ProviderRow {
+            id: "p".into(),
+            household_id: "h".into(),
+            kind,
+            label: "Rebinder".into(),
+            base_url,
+            locality: Locality::Cloud,
+            secret_ref: None,
+        }
+    }
+
+    /// ADR-160: a hosted provider's name passes the check with a public answer, then answers with
+    /// internal addresses. Every later connection looks it up again and drops them, so nothing
+    /// reaches the listener on this computer that the URL's port points at.
+    #[tokio::test]
+    async fn hosted_providers_drop_internal_answers_at_connect_time() {
+        use crate::egress::tests::{Listener, Rebinding};
+        let l = Listener::start("HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}").await;
+        for kind in [ProviderKind::OpenaiCompat, ProviderKind::Anthropic] {
+            let dns = Rebinding::new(&[
+                &["93.184.216.34"],
+                &["10.0.0.5"],
+                &["127.0.0.1"],
+                &["::ffff:10.0.0.1"],
+                &["fd00::1"],
+                &["127.0.0.1", "10.0.0.5"],
+            ]);
+            let row = cloud_row(kind, format!("https://rebind.example:{}/v1", l.port));
+            let p = HttpProviderFactory { hosted: true }.open_with(&row, None, dns.clone()).await.unwrap();
+            for _ in 0..5 {
+                let e = p.list_models().await.unwrap_err();
+                assert_eq!(e, AiError::Unreachable("the provider's address is not on the public internet".into()));
+            }
+            assert_eq!(dns.asked().len(), 6, "the check, then one lookup per connection ({kind:?})");
+            assert!(dns.asked().iter().all(|h| h == "rebind.example"));
+        }
+        assert_eq!(l.connections(), 0, "no internal address was ever connected to");
+    }
+
+    /// The resolver is really installed on the hosted client: a public-looking name that resolves
+    /// only to this computer is refused, and the fake server hears nothing. The same server is
+    /// reached by a Local provider on a Hearth that is not hosted.
+    #[tokio::test]
+    async fn the_hosted_client_resolves_through_the_guard_and_local_providers_still_work() {
+        use crate::egress::tests::Rebinding;
+        let s = FakeServer::start(vec![("GET /v1/models", Reply::json(200, "openai/models.json"))]).await;
+        let port = s.base.rsplit(':').next().unwrap();
+        let dns = Rebinding::new(&[&["127.0.0.1"]]);
+        let ep = Endpoint {
+            id: "p".into(),
+            base_url: format!("https://api.example.test:{port}/v1"),
+            locality: Locality::Cloud,
+        };
+        let hosted = OpenAiCompat::public_only(ep, None, dns.clone()).unwrap();
+        assert!(matches!(hosted.list_models().await, Err(AiError::Unreachable(_))));
+        assert_eq!(dns.asked(), ["api.example.test"], "the guard was asked, never the system");
+        assert!(s.requests().is_empty(), "the fake server heard nothing");
+
+        let local = ProviderRow {
+            base_url: format!("{}/v1", s.base),
+            locality: Locality::Local,
+            ..cloud_row(ProviderKind::OpenaiCompat, String::new())
+        };
+        let p = HttpProviderFactory { hosted: false }.open_with(&local, None, dns.clone()).await.unwrap();
+        assert!(!p.list_models().await.unwrap().is_empty(), "a Local provider still reaches 127.0.0.1");
+        assert_eq!(s.requests().len(), 1);
+        assert_eq!(dns.asked().len(), 1, "a literal local address is not looked up");
+    }
+
+    /// A hosted client is never made for a literal non-public address (the resolver never sees
+    /// those), nor for plain http.
+    #[test]
+    fn hosted_clients_refuse_literal_non_public_urls() {
+        let dns: Arc<dyn Resolve> = Arc::new(Fixed(vec![]));
+        for u in [
+            "https://10.0.0.5/v1",
+            "https://127.0.0.1:11434/v1",
+            "https://[::1]:8080/v1",
+            "https://[::ffff:10.0.0.1]/v1",
+            "https://[fd00::1]/v1",
+            "https://169.254.169.254/v1",
+            "https://100.100.100.200/v1",
+            "http://93.184.216.34/v1",
+        ] {
+            let ep = Endpoint { id: "p".into(), base_url: u.into(), locality: Locality::Cloud };
+            assert!(OpenAiCompat::public_only(ep.clone(), None, dns.clone()).is_err(), "{u}");
+            assert!(Anthropic::public_only(ep, None, dns.clone()).is_err(), "{u}");
+        }
+        let ep = Endpoint { id: "p".into(), base_url: "https://93.184.216.34/v1".into(), locality: Locality::Cloud };
+        assert!(OpenAiCompat::public_only(ep, None, dns).is_ok(), "a public literal address is fine");
     }
 
     #[tokio::test]

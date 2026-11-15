@@ -36,16 +36,42 @@ async fn skipped(pool: &Pool) -> CoreResult<Option<Skipped>> {
     Ok(crate::settings::get::<Skipped>(pool, SKIPPED_KEY).await.unwrap_or(None))
 }
 
-pub fn client(timeout: Duration) -> reqwest::Client {
-    reqwest::Client::builder()
-        .timeout(timeout)
-        .user_agent(concat!("Hearth/", env!("CARGO_PKG_VERSION"), " (homeschool app; weekly link check)"))
-        .build()
-        .expect("http client")
+/// The link checker's HTTP client.
+pub struct Http {
+    client: reqwest::Client,
+    /// A hosted Hearth: public internet addresses only (ADR-160).
+    public_only: bool,
 }
 
-/// `ok`, `broken` or `unreachable`.
-pub async fn check_one(http: &reqwest::Client, url: &str) -> &'static str {
+fn builder(timeout: Duration) -> reqwest::ClientBuilder {
+    reqwest::Client::builder().timeout(timeout).user_agent(concat!(
+        "Hearth/",
+        env!("CARGO_PKG_VERSION"),
+        " (homeschool app; weekly link check)"
+    ))
+}
+
+/// The checker's client: it follows up to 10 redirects, so a moved page is judged by where it lands.
+pub fn client(timeout: Duration) -> Http {
+    Http { client: builder(timeout).build().expect("http client"), public_only: false }
+}
+
+/// [`client`] on a hosted Hearth, where a content plugin's links come from a household: it reaches
+/// public internet addresses only. Every name is looked up through `resolver` on each connection
+/// and only public answers are used, a link or redirect to a literal non-public address is never
+/// requested, and a redirect may lead only to http(s) (ADR-160).
+pub fn public_client(timeout: Duration, resolver: std::sync::Arc<dyn crate::egress::Resolve>) -> Http {
+    let b = crate::egress::public_only(builder(timeout), resolver).redirect(crate::egress::redirects(10));
+    Http { client: b.build().expect("http client"), public_only: true }
+}
+
+/// `ok`, `broken` or `unreachable`. On a hosted Hearth a link to a non-public address is
+/// `unreachable` without a request.
+pub async fn check_one(http: &Http, url: &str) -> &'static str {
+    if http.public_only && !reqwest::Url::parse(url).is_ok_and(|u| crate::egress::public_url(&u)) {
+        return "unreachable";
+    }
+    let http = &http.client;
     match http.head(url).send().await {
         Ok(r) if r.status().is_success() || r.status().is_redirection() => return "ok",
         Ok(r) if matches!(r.status().as_u16(), 404 | 410) => return "broken",
@@ -97,7 +123,7 @@ fn host(url: &str) -> Option<String> {
 /// (the last results stay, and `due` waits [`OFFLINE_RETRY_HOURS`] before the next try). One host
 /// that never answers is just a dead site, and after [`OFFLINE_SKIPS`] skipped runs in a row the
 /// next all-failed run is written too, so dead hosts are not retried forever or shown as live.
-pub async fn check_all(pool: &Pool, http: &reqwest::Client, now: DateTime<Utc>) -> CoreResult<Option<usize>> {
+pub async fn check_all(pool: &Pool, http: &Http, now: DateTime<Utc>) -> CoreResult<Option<usize>> {
     let rows: Vec<(String, String)> =
         sqlx::query_as(concat!("SELECT r.id, r.url", shown!(), " ORDER BY r.id")).fetch_all(pool).await?;
     let hosts: std::collections::HashSet<Option<String>> = rows.iter().map(|(_, url)| host(url)).collect();
@@ -312,5 +338,23 @@ mod tests {
         .unwrap();
         assert_eq!(hidden, None);
         assert!(!due(&pool, now).await.unwrap(), "hidden rows never make the check due");
+    }
+
+    /// ADR-160: on a hosted Hearth a link (a household's content plugin may supply one) never
+    /// reaches this server's own network: not by a name that resolves inward, not by a literal
+    /// address. A redirect to one is refused too (`egress::redirects`, tested there).
+    #[tokio::test]
+    async fn hosted_checks_reach_public_addresses_only() {
+        use crate::egress::tests::{Listener, Rebinding};
+        let l = Listener::start("HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok").await;
+        let literal = format!("http://127.0.0.1:{}/ok", l.port);
+        assert_eq!(check_one(&client(Duration::from_secs(2)), &literal).await, "ok", "a desktop Hearth checks it");
+        assert_eq!(l.connections(), 1);
+        let dns = Rebinding::new(&[&["127.0.0.1"], &["10.0.0.5", "::1"]]);
+        let hosted = public_client(Duration::from_secs(2), dns.clone());
+        assert_eq!(check_one(&hosted, &literal).await, "unreachable");
+        assert_eq!(check_one(&hosted, &format!("http://inside.example:{}/ok", l.port)).await, "unreachable");
+        assert_eq!(l.connections(), 1, "the hosted check never connected");
+        assert!(!dns.asked().is_empty() && dns.asked().iter().all(|h| h == "inside.example"));
     }
 }

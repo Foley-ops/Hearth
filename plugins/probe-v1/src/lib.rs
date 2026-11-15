@@ -76,6 +76,11 @@ pub fn hearth_init(input: String) -> FnResult<String> {
         return Err(WithReturnCode::new(Error::msg("init failed on purpose"), 1));
     }
     host("log", &json!({ "level": "info", "message": format!("init {}", i["plugin_id"].as_str().unwrap_or("")) }))?;
+    // `config.init_call`: a host function to call at start with `config.init_input` (tests of what
+    // hearth_init may reach); a failed call means the plugin does not start.
+    if let Some(name) = i["config"]["init_call"].as_str() {
+        host(name, &i["config"]["init_input"])?;
+    }
     Ok(json!({ "ok": true }).to_string())
 }
 

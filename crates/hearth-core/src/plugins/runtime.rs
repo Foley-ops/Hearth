@@ -20,6 +20,9 @@ pub struct RunOptions {
     pub allow_local_http: bool,
     /// The model gateway for `hearth_ai_complete`.
     pub ai: Option<std::sync::Arc<crate::ai::gateway::Gateway>>,
+    /// On a hosted Hearth: `hearth_http` reaches public addresses only, looking names up through
+    /// this on every connection (ADR-160).
+    pub public_only: Option<std::sync::Arc<dyn crate::egress::Resolve>>,
 }
 
 /// The result of a call and the host calls it made.
@@ -107,6 +110,10 @@ pub async fn run_module(
     ctx.now = opts.now;
     ctx.allow_local_http = opts.allow_local_http;
     ctx.ai = opts.ai.clone();
+    if let Some(r) = &opts.public_only {
+        ctx.http = super::host_fns::public_http_client(r.clone());
+        ctx.public_only = true;
+    }
     let calls = ctx.calls.clone();
     let last_ai = ctx.last_ai.clone();
     let wasm = wasm.to_vec();
@@ -267,7 +274,7 @@ pub(crate) mod tests {
         assert!(action(&pool, &b, &w.actor, json!({})).await.unwrap_err().to_string().contains("turned off"));
         crate::settings::set(&pool, crate::plugins::KILL_SWITCH, &false).await.unwrap();
         action(&pool, &b, &w.actor, json!({})).await.unwrap();
-        crate::plugins::set_enabled(&pool, &b, &w.actor, PROBE, false).await.unwrap();
+        crate::plugins::set_enabled(&pool, &b, &w.actor, PROBE, false, None).await.unwrap();
         assert!(action(&pool, &b, &w.actor, json!({})).await.is_err());
         let student = Actor { role: crate::auth::Role::Student, student_id: Some(w.eli.clone()), ..w.actor.clone() };
         assert!(action(&pool, &b, &student, json!({})).await.is_err(), "students never run plugins");
@@ -402,6 +409,60 @@ pub(crate) mod tests {
         assert!(logged.iter().any(|c| !c.allowed && c.capability.as_deref() == Some("net:localhost")));
     }
 
+    /// ADR-160: on a hosted Hearth a listed host still reaches public addresses only, whether it
+    /// is a literal address or a name that resolves to this computer.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn hosted_net_reaches_public_addresses_only() {
+        let pool = open_in_memory().await.unwrap();
+        let w = week(&pool).await;
+        let b = blobs();
+        install_probe(&pool, &b, &w.actor, &["net:127.0.0.1", "net:inside.example"], json!({})).await;
+        let (port, hits) = local_server();
+        let dns = crate::egress::tests::Rebinding::new(&[&["127.0.0.1"]]);
+        let opts = RunOptions { allow_local_http: true, public_only: Some(dns.clone()), ..Default::default() };
+        let call = |url: String| {
+            let input = json!({ "action": "probe", "params": { "call": "http", "input": { "url": url } } });
+            let (pool, b, actor, opts) = (pool.clone(), b.clone(), w.actor.clone(), opts.clone());
+            async move { run(&pool, &b, &actor, PROBE, "run_action", input, &opts).await }
+        };
+        let e = call(format!("http://127.0.0.1:{port}/ok")).await.unwrap_err();
+        assert!(e.to_string().contains("public internet addresses only"), "{e}");
+        let e = call(format!("https://inside.example:{port}/ok")).await.unwrap_err();
+        assert!(e.to_string().contains("not on the public internet"), "{e}");
+        assert_eq!(dns.asked(), ["inside.example"]);
+        assert_eq!(hits.load(std::sync::atomic::Ordering::SeqCst), 0, "nothing reached this computer");
+    }
+
+    /// ADR-160: `hearth_init` (install, update, approval, enable, resume) runs under the same guard
+    /// on a hosted Hearth, so a plugin cannot reach this server's network while it starts.
+    #[tokio::test(flavor = "multi_thread")]
+    async fn hosted_hearth_init_reaches_public_addresses_only() {
+        let pool = open_in_memory().await.unwrap();
+        let w = week(&pool).await;
+        let b = blobs();
+        let (port, hits) = local_server();
+        let dns = crate::egress::tests::Rebinding::new(&[&["127.0.0.1"]]);
+        let caps = ["net:127.0.0.1", "net:inside.example"];
+        for url in [format!("http://127.0.0.1:{port}/ok"), format!("https://inside.example:{port}/ok")] {
+            // The probe's hearth_init calls hearth_http with its config defaults.
+            let mut files = package::unzip(&probe_package("1.0.0", &caps, &[], json!({}))).unwrap();
+            let mut m: Value = serde_json::from_slice(&files["manifest.json"]).unwrap();
+            m["config_schema"] = json!({ "type": "object", "properties": {
+                "init_call": { "type": "string", "default": "http" },
+                "init_input": { "type": "object", "default": { "url": url } } } });
+            files.insert("manifest.json".into(), m.to_string().into_bytes());
+            let refs: Vec<(&str, &[u8])> = files.iter().map(|(n, b)| (n.as_str(), b.as_slice())).collect();
+            let mut approved: Vec<String> = caps.iter().map(|c| c.to_string()).collect();
+            approved.push("ui:report".into());
+            let opts =
+                InstallOptions { approved, allow_unsigned: true, public_only: Some(dns.clone()), ..Default::default() };
+            let e = install(&pool, &b, &w.actor, &package::build(&refs), &opts).await.unwrap_err().to_string();
+            assert!(e.contains("public internet addresses only") || e.contains("not on the public internet"), "{e}");
+        }
+        assert_eq!(dns.asked(), ["inside.example"], "the name was looked up through the guard");
+        assert_eq!(hits.load(std::sync::atomic::Ordering::SeqCst), 0, "nothing reached this computer");
+    }
+
     #[tokio::test(flavor = "multi_thread")]
     async fn storage_is_private_capped_and_needs_the_capability() {
         let pool = open_in_memory().await.unwrap();
@@ -485,9 +546,9 @@ pub(crate) mod tests {
                 .unwrap()
         };
         assert_eq!(inits().await, 1, "hearth_init ran (it logs once)");
-        crate::plugins::set_enabled(&pool, &b, &w.actor, PROBE, false).await.unwrap();
+        crate::plugins::set_enabled(&pool, &b, &w.actor, PROBE, false, None).await.unwrap();
         assert_eq!(inits().await, 1, "disabling runs nothing");
-        crate::plugins::set_enabled(&pool, &b, &w.actor, PROBE, true).await.unwrap();
+        crate::plugins::set_enabled(&pool, &b, &w.actor, PROBE, true, None).await.unwrap();
         assert_eq!(inits().await, 2, "enabling runs hearth_init again");
 
         // A plugin whose hearth_init fails is refused, and nothing is installed.
@@ -605,12 +666,12 @@ pub(crate) mod tests {
         };
         assert_eq!(inits().await, 1);
         crate::plugins::control::pause(&pool, &w.actor, PROBE).await.unwrap();
-        crate::plugins::set_enabled(&pool, &b, &w.actor, PROBE, false).await.unwrap();
-        crate::plugins::set_enabled(&pool, &b, &w.actor, PROBE, true).await.unwrap();
+        crate::plugins::set_enabled(&pool, &b, &w.actor, PROBE, false, None).await.unwrap();
+        crate::plugins::set_enabled(&pool, &b, &w.actor, PROBE, true, None).await.unwrap();
         let opts = InstallOptions { approved: vec!["ui:report".into()], allow_unsigned: true, ..Default::default() };
         install(&pool, &b, &w.actor, &probe_package("1.0.1", &[], &[], json!({})), &opts).await.unwrap();
         assert_eq!(inits().await, 1, "no init while paused (enable or update)");
-        crate::plugins::events::resume(&pool, &b, &w.actor, PROBE).await.unwrap();
+        crate::plugins::events::resume(&pool, &b, &w.actor, PROBE, None).await.unwrap();
         assert_eq!(inits().await, 2, "resume runs hearth_init");
     }
 

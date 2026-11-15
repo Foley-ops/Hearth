@@ -22,8 +22,8 @@ pub mod signing;
 pub mod slots;
 
 pub use install::{
-    InstallOptions, Keep, Pending, PluginView, Preview, UninstallSummary, approve_update, install, list, preview,
-    set_enabled, uninstall, uninstall_preview, view,
+    Guard, InstallOptions, Keep, Pending, PluginView, Preview, UninstallSummary, approve_update, install, list,
+    preview, set_enabled, uninstall, uninstall_preview, view,
 };
 
 use std::io::{Cursor, Read};
@@ -397,14 +397,14 @@ mod tests {
         let picker = crate::compliance::selectable_jurisdictions(&pool).await.unwrap();
         assert!(picker.iter().all(|j| !j.id.contains("US-ZZ")), "plugin compliance packs stay hidden");
 
-        set_enabled(&pool, &b, &w.actor, &v.id, false).await.unwrap();
+        set_enabled(&pool, &b, &w.actor, &v.id, false, None).await.unwrap();
         assert!(!templates::list(&pool).await.unwrap().iter().any(|t| t.key.ends_with("/nature-journal")));
         assert!(!library::resources(&pool).await.unwrap().iter().any(|r| r.name == "Field guide"));
         assert_eq!(overlay_blocks(&pool, &w.actor.household_id).await, 0);
         assert_eq!(count(&pool, TEMPLATE).await, 1, "hidden, not deleted");
         assert_eq!(count(&pool, "SELECT COUNT(*) FROM schedule_block WHERE source_pack_id IS NOT NULL").await, 1);
 
-        set_enabled(&pool, &b, &w.actor, &v.id, true).await.unwrap();
+        set_enabled(&pool, &b, &w.actor, &v.id, true, None).await.unwrap();
         assert!(templates::list(&pool).await.unwrap().iter().any(|t| t.key.ends_with("/nature-journal")));
         let again: String =
             sqlx::query_scalar("SELECT id FROM assignment_template WHERE source_pack_id='org.example.test-pack'")
@@ -553,9 +553,13 @@ mod tests {
         assert_eq!(v.granted, ["read:students"]);
         let p = v.pending.unwrap();
         assert_eq!((p.version.as_str(), p.added.clone()), ("1.1.0", vec!["read:grades".to_string()]));
-        assert!(approve_update(&pool, &b, &w.actor, "org.example.v1", &["read:everything".into()], &[]).await.is_err());
+        assert!(
+            approve_update(&pool, &b, &w.actor, "org.example.v1", &["read:everything".into()], &[], None)
+                .await
+                .is_err()
+        );
         let both = ["read:students".to_string(), "read:grades".to_string()];
-        let v = approve_update(&pool, &b, &w.actor, "org.example.v1", &both, &[]).await.unwrap();
+        let v = approve_update(&pool, &b, &w.actor, "org.example.v1", &both, &[], None).await.unwrap();
         assert_eq!((v.version.as_str(), v.granted.len(), v.pending.is_none()), ("1.1.0", 2, true));
         // An update that asks for nothing new activates at once.
         let same = v1("1.2.0", "code", &["read:students"], &[]);
@@ -714,7 +718,7 @@ mod example_pack {
         let r = report::report(&pool, &w.actor, &at.id).await.unwrap();
         assert_eq!(r.placement.as_deref(), Some("Demo result: finished the stretch"));
         // Disabling hides it from the picker; uninstalling keeps the taken attempt.
-        set_enabled(&pool, &blobs, &w.actor, &v.id, false).await.unwrap();
+        set_enabled(&pool, &blobs, &w.actor, &v.id, false, None).await.unwrap();
         assert!(engine::list(&pool, &w.actor).await.unwrap().is_empty());
         uninstall(&pool, &w.actor, &v.id, true).await.unwrap();
         assert_eq!(engine::attempts(&pool, &w.actor, Some(&w.eli)).await.unwrap().len(), 1);

@@ -1,10 +1,13 @@
 //! HTTP plumbing shared by the adapters: clients, status mapping, redaction and an idle timeout.
 
+use std::sync::Arc;
 use std::time::Duration;
 
 use super::Locality;
 use super::key::ApiKey;
 use super::provider::{AiError, from_status};
+use crate::egress::{self, Resolve};
+use crate::{CoreError, CoreResult};
 
 /// Bytes with no new data before a stream counts as stalled.
 pub(in crate::ai) const IDLE: Duration = Duration::from_secs(30);
@@ -15,13 +18,27 @@ pub(in crate::ai) const MAX_BODY: usize = 8 * 1024 * 1024;
 /// guardian entered). A local provider ignores proxy settings, so it stays on this computer or
 /// network; a cloud provider is reached over HTTPS only.
 pub(in crate::ai) fn client(locality: Locality) -> reqwest::Client {
+    builder(locality).build().unwrap_or_default()
+}
+
+fn builder(locality: Locality) -> reqwest::ClientBuilder {
     let b =
         reqwest::Client::builder().redirect(reqwest::redirect::Policy::none()).connect_timeout(Duration::from_secs(5));
-    let b = match locality {
+    match locality {
         Locality::Local => b.no_proxy(),
         Locality::Cloud => b.https_only(true),
-    };
-    b.build().unwrap_or_default()
+    }
+}
+
+/// A hosted Hearth's client for the provider at `base` (always Cloud): it refuses a base URL that
+/// is a literal non-public address, and looks the host up through `resolver` on every connection,
+/// dropping every non-public answer, so a name that changes its answer after the check still
+/// reaches only public addresses (ADR-160).
+pub(in crate::ai) fn public_client(base: &reqwest::Url, resolver: Arc<dyn Resolve>) -> CoreResult<reqwest::Client> {
+    if base.scheme() != "https" || !egress::public_url(base) {
+        return Err(CoreError::invalid("baseUrl", "On a hosted Hearth, AI providers must be public services"));
+    }
+    egress::public_only(builder(Locality::Cloud), resolver).build().map_err(CoreError::internal)
 }
 
 /// A test client: plain HTTP to the fake server, whatever the locality.
@@ -105,6 +122,8 @@ pub(in crate::ai) fn redact_error(e: AiError, key: Option<&ApiKey>) -> AiError {
 pub(in crate::ai) fn send_error(e: reqwest::Error) -> AiError {
     if e.is_timeout() {
         AiError::Timeout
+    } else if egress::is_not_public(&e) {
+        AiError::Unreachable("the provider's address is not on the public internet".into())
     } else if e.is_connect() {
         AiError::Unreachable("could not connect".into())
     } else if e.is_redirect() || e.status().is_some_and(|s| s.is_redirection()) {

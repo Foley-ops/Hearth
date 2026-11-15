@@ -289,8 +289,15 @@ pub async fn paused(pool: &Pool, household_id: &str) -> CoreResult<Vec<(String, 
     .await?)
 }
 
-/// Turn a paused plugin back on; its waiting deliveries are retried.
-pub async fn resume(pool: &Pool, blobs: &BlobStore, actor: &Actor, plugin_id: &str) -> CoreResult<()> {
+/// Turn a paused plugin back on; its waiting deliveries are retried. `public_only` is the hosted
+/// server's guard for `hearth_init` (ADR-160).
+pub async fn resume(
+    pool: &Pool,
+    blobs: &BlobStore,
+    actor: &Actor,
+    plugin_id: &str,
+    public_only: Option<&super::Guard>,
+) -> CoreResult<()> {
     actor.require_guardian()?;
     // It starts again the way an enable does: hearth_init first (Plugin API v1 §6). If that fails it stays paused.
     let row: Option<(String, String, bool)> = sqlx::query_as(
@@ -305,7 +312,7 @@ pub async fn resume(pool: &Pool, blobs: &BlobStore, actor: &Actor, plugin_id: &s
     {
         let loaded = super::install::load(&blobs.get(&blob)?)?;
         let granted: Vec<String> = serde_json::from_str(&granted).unwrap_or_default();
-        super::install::init(pool, actor, &loaded, &granted).await?;
+        super::install::init(pool, actor, &loaded, &granted, public_only).await?;
     }
     let n = sqlx::query("UPDATE plugin_install SET paused=0, event_failures=0 WHERE household_id=? AND plugin_id=?")
         .bind(&actor.household_id)
@@ -486,7 +493,7 @@ mod tests {
         assert_eq!(audited, 1);
         // Once the cause is fixed, resuming delivers what waited, in order.
         sqlx::query("UPDATE plugin_event SET payload_json='{}' WHERE id<>?").bind(&next).execute(&pool).await.unwrap();
-        resume(&pool, &b, &w.actor, PROBE).await.unwrap();
+        resume(&pool, &b, &w.actor, PROBE, None).await.unwrap();
         assert_eq!(run(&pool, &b).await.delivered, 2);
         assert!(paused(&pool, h).await.unwrap().is_empty());
     }

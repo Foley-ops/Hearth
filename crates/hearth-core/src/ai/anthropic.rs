@@ -110,6 +110,18 @@ impl Anthropic {
         Ok(Anthropic { ep, base, key, http, idle: IDLE })
     }
 
+    /// [`Anthropic::new`] on a hosted Hearth: it reaches public addresses only, looking the host up
+    /// through `resolver` on every connection (`http::public_client`).
+    pub fn public_only(
+        ep: Endpoint,
+        key: Option<ApiKey>,
+        resolver: std::sync::Arc<dyn crate::egress::Resolve>,
+    ) -> CoreResult<Self> {
+        let base = ep.url()?;
+        let http = http::public_client(&base, resolver)?;
+        Ok(Anthropic { ep, base, key, http, idle: IDLE })
+    }
+
     #[cfg(test)]
     fn for_test(ep: Endpoint, key: Option<ApiKey>, idle: Duration) -> Self {
         let mut p = Anthropic::new(ep, key).unwrap();

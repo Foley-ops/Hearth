@@ -241,7 +241,14 @@ pub struct InstallOptions {
     /// Publisher keys this Hearth trusts, from configuration (never from the request).
     #[serde(skip)]
     pub trusted: Vec<super::signing::TrustedKey>,
+    /// On a hosted Hearth, from configuration (never from the request): `hearth_init` reaches
+    /// public internet addresses only, as every other run does (ADR-160).
+    #[serde(skip)]
+    pub public_only: Option<Guard>,
 }
+
+/// The resolver that keeps a plugin's `hearth_http` on public addresses ([`crate::egress`]).
+pub type Guard = std::sync::Arc<dyn crate::egress::Resolve>;
 
 /// What the install screen shows before anything is installed (§10).
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -375,11 +382,11 @@ pub async fn install(
             .await?;
             return view(pool, actor, &id).await;
         }
-        activate(pool, actor, &loaded, &blob, &granted, &signature, Some(cur)).await?;
+        activate(pool, actor, &loaded, &blob, &granted, &signature, Some(cur), opts.public_only.as_ref()).await?;
         audit::record(pool, Some(actor), "plugin.update", &id, json!({ "from": cur.version, "to": loaded.version() }))
             .await?;
     } else {
-        activate(pool, actor, &loaded, &blob, &opts.approved, &signature, None).await?;
+        activate(pool, actor, &loaded, &blob, &opts.approved, &signature, None, opts.public_only.as_ref()).await?;
         audit::record(
             pool,
             Some(actor),
@@ -393,6 +400,7 @@ pub async fn install(
 }
 
 /// The guardian approves (or narrows) the capabilities a pending update asked for; it activates.
+/// `public_only` is the hosted server's guard for `hearth_init` ([`InstallOptions::public_only`]).
 pub async fn approve_update(
     pool: &Pool,
     blobs: &BlobStore,
@@ -400,6 +408,7 @@ pub async fn approve_update(
     id: &str,
     approved: &[String],
     trusted: &[super::signing::TrustedKey],
+    public_only: Option<&Guard>,
 ) -> CoreResult<PluginView> {
     actor.require_guardian()?;
     let cur = row(pool, &actor.household_id, id).await?.ok_or_else(|| CoreError::not_found("plugin"))?;
@@ -415,7 +424,7 @@ pub async fn approve_update(
     let loaded = load(&bytes)?;
     // The guardian already accepted this package's signature status when it arrived.
     let signature = super::signing::check(&loaded, &bytes, true, trusted)?;
-    activate(pool, actor, &loaded, &pending.blob, approved, &signature, Some(&cur)).await?;
+    activate(pool, actor, &loaded, &pending.blob, approved, &signature, Some(&cur), public_only).await?;
     audit::record(
         pool,
         Some(actor),
@@ -445,7 +454,14 @@ pub(crate) async fn forget(pool: &Pool, household: &str, plugin_id: &str) -> Cor
 /// Plugin API v1 §6: a code plugin's `hearth_init` runs at install, update, approval and enable,
 /// with the capabilities it will hold. A plugin that does not start (an error, or no `{ "ok": true }`)
 /// is not activated. With the kill switch on nothing runs, so this waits for the next enable.
-pub(crate) async fn init(pool: &Pool, actor: &Actor, loaded: &Loaded, granted: &[String]) -> CoreResult<()> {
+/// `public_only` is the hosted server's guard, as for any other run.
+pub(crate) async fn init(
+    pool: &Pool,
+    actor: &Actor,
+    loaded: &Loaded,
+    granted: &[String],
+    public_only: Option<&Guard>,
+) -> CoreResult<()> {
     let Loaded::V1(p) = loaded else { return Ok(()) };
     let Some(code) = &p.manifest.code else { return Ok(()) };
     if !code.exports.iter().any(|e| e == "hearth_init") || super::kill_switch_on(pool).await? {
@@ -462,7 +478,7 @@ pub(crate) async fn init(pool: &Pool, actor: &Actor, loaded: &Loaded, granted: &
         .unwrap_or_default();
     let input = json!({ "api": "1", "plugin_id": p.manifest.id, "config": config });
     let limits = super::host::Limits::resolve(&code.limits);
-    let opts = super::runtime::RunOptions::default();
+    let opts = super::runtime::RunOptions { public_only: public_only.cloned(), ..Default::default() };
     let out = super::runtime::run_module(
         pool,
         actor,
@@ -482,6 +498,7 @@ pub(crate) async fn init(pool: &Pool, actor: &Actor, loaded: &Loaded, granted: &
     Ok(())
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn activate(
     pool: &Pool,
     actor: &Actor,
@@ -490,8 +507,9 @@ async fn activate(
     granted: &[String],
     signature: &Value,
     previous: Option<&Row>,
+    public_only: Option<&Guard>,
 ) -> CoreResult<()> {
-    let r = activate_steps(pool, actor, loaded, blob, granted, signature, previous).await;
+    let r = activate_steps(pool, actor, loaded, blob, granted, signature, previous, public_only).await;
     if r.is_err() && previous.is_none() {
         // A fresh install that failed (hearth_init or applying its content) leaves nothing behind
         // for a later install of the same id to inherit.
@@ -501,6 +519,7 @@ async fn activate(
     r
 }
 
+#[allow(clippy::too_many_arguments)]
 async fn activate_steps(
     pool: &Pool,
     actor: &Actor,
@@ -509,10 +528,11 @@ async fn activate_steps(
     granted: &[String],
     signature: &Value,
     previous: Option<&Row>,
+    public_only: Option<&Guard>,
 ) -> CoreResult<()> {
     // A paused plugin runs nothing, not even hearth_init: it starts again on resume.
     if previous.is_none_or(|r| r.enabled && !r.paused) {
-        init(pool, actor, loaded, granted).await?;
+        init(pool, actor, loaded, granted, public_only).await?;
     }
     let id = loaded.id();
     let keep = apply(pool, actor, loaded, super::signing::by_maintainers(signature)).await?;
@@ -852,12 +872,14 @@ async fn remove_definitions(pool: &Pool, household: &str, id: &str, keep: Option
 
 /// Disable hides the pack's definitions and deletes nothing (§4). Enabling shows them again; it
 /// also re-applies the package, so packs disabled under v0.5 (which deleted definitions) come back.
+/// `public_only` is the hosted server's guard for `hearth_init` ([`InstallOptions::public_only`]).
 pub async fn set_enabled(
     pool: &Pool,
     blobs: &BlobStore,
     actor: &Actor,
     id: &str,
     enabled: bool,
+    public_only: Option<&Guard>,
 ) -> CoreResult<PluginView> {
     actor.require_guardian()?;
     let r = row(pool, &actor.household_id, id).await?.ok_or_else(|| CoreError::not_found("plugin"))?;
@@ -866,7 +888,7 @@ pub async fn set_enabled(
         let loaded = load(&blobs.get(&r.package_blob)?)?;
         let granted: Vec<String> = serde_json::from_str(&r.granted_json).unwrap_or_default();
         if !r.paused {
-            init(pool, actor, &loaded, &granted).await?;
+            init(pool, actor, &loaded, &granted, public_only).await?;
         }
         apply(pool, actor, &loaded, super::signing::by_maintainers(&sig)).await?;
     }

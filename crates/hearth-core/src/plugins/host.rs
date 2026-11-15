@@ -110,6 +110,8 @@ pub struct HostCtx {
     pub http: reqwest::Client,
     /// Tests reach a local stand-in server over plain http.
     pub allow_local_http: bool,
+    /// A hosted Hearth: `hearth_http` reaches public addresses only (ADR-160).
+    pub public_only: bool,
     /// A fixed "now" (the developer kit's fake clock); real time when `None`.
     pub now: Option<chrono::DateTime<chrono::Utc>>,
     pub calls: Arc<Mutex<Vec<HostCall>>>,
@@ -138,6 +140,7 @@ impl HostCtx {
             rt: tokio::runtime::Handle::current(),
             http: super::host_fns::http_client(),
             allow_local_http: false,
+            public_only: false,
             now: None,
             calls: Arc::default(),
             denied: Arc::default(),

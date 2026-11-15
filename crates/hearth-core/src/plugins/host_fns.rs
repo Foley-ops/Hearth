@@ -162,9 +162,6 @@ pub fn kv_delete(ctx: &HostCtx, input: Value) -> Result<Value, HostError> {
     Ok(json!({ "ok": true, "deleted": n > 0 }))
 }
 
-/// `{ method, url, headers, body }` → `{ status, headers, body }`, with `net:<host>` for the URL's
-/// host. HTTPS only (tests may reach http://127.0.0.1), no redirects (a redirect could leave the
-/// listed host), 5 MB each way.
 /// The host a `hearth_http` URL reaches, lower case: what `net:<host>` is checked against (and logged as).
 pub fn net_host(raw: &str) -> Option<String> {
     reqwest::Url::parse(raw).ok()?.host_str().map(str::to_ascii_lowercase)
@@ -184,11 +181,17 @@ const FORBIDDEN_HEADERS: [&str; 9] = [
     "proxy-connection",
 ];
 
+/// `{ method, url, headers, body }` → `{ status, headers, body }`, with `net:<host>` for the URL's
+/// host. HTTPS only (tests may reach http://127.0.0.1), no redirects (a redirect could leave the
+/// listed host), 5 MB each way. On a hosted Hearth, public internet addresses only (ADR-160).
 pub fn http(ctx: &HostCtx, input: Value) -> Result<Value, HostError> {
     let raw = input["url"].as_str().unwrap_or("");
     let url = reqwest::Url::parse(raw).map_err(|_| HostError::Failed("url is not a valid URL".into()))?;
     let host = net_host(raw).unwrap_or_default();
     ctx.require(&format!("net:{host}"))?;
+    if ctx.public_only && !crate::egress::public_url(&url) {
+        return Err(HostError::Failed("on a hosted Hearth, plugins can reach public internet addresses only".into()));
+    }
     let local = matches!(host.as_str(), "127.0.0.1" | "localhost");
     match url.scheme() {
         "https" => {}
@@ -230,7 +233,7 @@ pub fn http(ctx: &HostCtx, input: Value) -> Result<Value, HostError> {
     }
     req = req.timeout(wait);
     ctx.rt.block_on(async {
-        let mut res = req.send().await.map_err(|e| HostError::Failed(format!("the request failed: {e}")))?;
+        let mut res = req.send().await.map_err(send_failed)?;
         let status = res.status().as_u16();
         let headers: serde_json::Map<String, Value> = res
             .headers()
@@ -248,13 +251,29 @@ pub fn http(ctx: &HostCtx, input: Value) -> Result<Value, HostError> {
     })
 }
 
+/// A failed `hearth_http` request in words; a host with no public address on a hosted Hearth says so.
+fn send_failed(e: reqwest::Error) -> HostError {
+    if crate::egress::is_not_public(&e) {
+        return HostError::Failed(format!("the request failed: {}", crate::egress::NotPublic));
+    }
+    HostError::Failed(format!("the request failed: {e}"))
+}
+
 /// The client `hearth_http` uses: no redirects, a bounded wait.
 pub fn http_client() -> reqwest::Client {
+    builder().build().unwrap_or_default()
+}
+
+fn builder() -> reqwest::ClientBuilder {
     reqwest::Client::builder()
         .redirect(reqwest::redirect::Policy::none())
         .timeout(std::time::Duration::from_secs(HTTP_TIMEOUT_SECS))
-        .build()
-        .unwrap_or_default()
+}
+
+/// [`http_client`] on a hosted Hearth: every name is looked up through `resolver` on each
+/// connection and only public answers are used (ADR-160).
+pub fn public_http_client(resolver: std::sync::Arc<dyn crate::egress::Resolve>) -> reqwest::Client {
+    crate::egress::public_only(builder(), resolver).build().unwrap_or_default()
 }
 
 /// `{ prompt_template, input? } | { messages }, schema?, data_class` → `{ output }`, with
