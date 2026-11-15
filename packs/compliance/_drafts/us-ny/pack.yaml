@@ -1,11 +1,234 @@
-# New York compliance pack: DRAFT.
-# A maintainer must research the state's homeschool law, cite official sources, write each
-# requirement, set last_verified, and only then set verified: true. Until then Hearth never
-# offers this jurisdiction.
+# New York compliance pack: DRAFT — researched by an automated assistant on 2026-11-14 from
+# primary sources (NY Education Law on nysenate.gov, 8 NYCRR 100.10 as linked by NYSED, and
+# NYSED's own home instruction pages). A maintainer must check every requirement and citation
+# before setting verified: true. Until then Hearth never offers this jurisdiction.
+#
+# Deadlines below (July 1, August 15, "within 14 days", ...) are deadlines stated in the
+# Commissioner's Regulations themselves, quoted with their citation. They are not program
+# application windows; New York has no program feed in this pack.
 jurisdiction: US-NY
 name: New York
-version: 0.0.0
-last_verified: 2026-11-12
+version: 0.1.0-draft
+last_verified: 2026-11-14
 verified: false
-sources: []
-requirements: []
+summary: "New York requires an annual notice of intent, an individualized home instruction plan (IHIP), quarterly reports and an annual assessment filed with the school district; children may instead attend a public school or a nonpublic (private or religious) school, which this pack does not cover."
+sources:
+  - https://www.nysenate.gov/legislation/laws/EDN/3204
+  - https://www.nysenate.gov/legislation/laws/EDN/3205
+  - https://www.nysenate.gov/legislation/laws/EDN/3210
+  - https://www.nysenate.gov/legislation/laws/EDN/3212
+  - https://govt.westlaw.com/nycrr/Document/I3652de29c22211ddb29d8bee567fca9f
+  - https://www.nysed.gov/curriculum-instruction/10010-home-instruction
+  - https://www.nysed.gov/nonpublic-schools/home-instruction-questions-and-answers
+requirements:
+  # Source: N.Y. Educ. Law §3205(1)(a), (1)(c), (3) — https://www.nysenate.gov/legislation/laws/EDN/3205
+  - id: ny-compulsory-age
+    kind: continuous
+    level: required
+    rule: "A child from six to sixteen must receive full-time instruction. A child who turns six on or before December 1 starts that September; attendance runs to the end of the school year in which the child turns sixteen. A board of education may require unemployed 16-year-olds to continue to the end of the year they turn seventeen."
+    sources:
+      - https://www.nysenate.gov/legislation/laws/EDN/3205
+
+  # Source: 8 NYCRR §100.10(b)(1) — https://govt.westlaw.com/nycrr/Document/I3652de29c22211ddb29d8bee567fca9f
+  - id: ny-notice-of-intent
+    kind: annual
+    level: required
+    task: "Send written notice of intent to instruct at home to the superintendent of your school district of residence by July 1 of each school year (the school year runs July 1 to June 30)"
+    evidence: [copy_of_notice, proof_of_delivery]
+    sources:
+      - https://govt.westlaw.com/nycrr/Document/I3652de29c22211ddb29d8bee567fca9f
+      - https://www.nysed.gov/curriculum-instruction/10010-home-instruction
+
+  # Source: 8 NYCRR §100.10(b)(2) — https://govt.westlaw.com/nycrr/Document/I3652de29c22211ddb29d8bee567fca9f
+  - id: ny-notice-of-intent-midyear
+    kind: one_time
+    level: required
+    trigger: { starts_home_instruction_or_moves_into_district_after_school_year_starts: true }
+    task: "Send written notice of intent to the district superintendent within 14 days after home instruction begins in the district"
+    evidence: [copy_of_notice, proof_of_delivery]
+    sources:
+      - https://govt.westlaw.com/nycrr/Document/I3652de29c22211ddb29d8bee567fca9f
+      - https://www.nysed.gov/nonpublic-schools/home-instruction-questions-and-answers
+
+  # Source: 8 NYCRR §100.10(c)(2), (d) — https://govt.westlaw.com/nycrr/Document/I3652de29c22211ddb29d8bee567fca9f
+  - id: ny-ihip
+    kind: annual
+    level: required
+    task: "Submit an individualized home instruction plan (IHIP) for each child within four weeks of receiving the district's IHIP form, or by August 15, whichever is later"
+    rule: "Each IHIP lists the child's name, age and grade level; the syllabi, curriculum materials, textbooks or plan of instruction for each required subject; the dates of the four quarterly reports, spaced in even and logical periods; and the names of the people providing instruction."
+    evidence: [copy_of_ihip, district_compliance_notice]
+    sources:
+      - https://govt.westlaw.com/nycrr/Document/I3652de29c22211ddb29d8bee567fca9f
+      - https://www.nysed.gov/nonpublic-schools/home-instruction-questions-and-answers
+
+  # Source: 8 NYCRR §100.10(c)(4)-(6) — https://govt.westlaw.com/nycrr/Document/I3652de29c22211ddb29d8bee567fca9f
+  - id: ny-ihip-revision
+    kind: one_time
+    level: required
+    trigger: { ihip_deficiency_notice_received: true }
+    task: "Submit a revised IHIP correcting the deficiencies within 15 days of receiving the district's notice of deficiency, or by September 15, whichever is later"
+    rule: "If the revised IHIP is found out of compliance, the parent may contest it at a board of education meeting (notifying the board at least three business days before) and may appeal the board's final determination to the Commissioner of Education within 30 days."
+    evidence: [copy_of_revised_ihip, district_compliance_notice]
+    sources:
+      - https://govt.westlaw.com/nycrr/Document/I3652de29c22211ddb29d8bee567fca9f
+
+  # Source: 8 NYCRR §100.10(d)(5) — https://govt.westlaw.com/nycrr/Document/I3652de29c22211ddb29d8bee567fca9f
+  - id: ny-ihip-full-time-college
+    kind: annual
+    level: optional
+    trigger: { student_in_full_time_college_study: true }
+    task: "If the child meets compulsory education through full-time study (at least 12 semester hours a semester) at a degree-granting institution, state this in the IHIP and name the institution and the subjects covered"
+    evidence: [copy_of_ihip, college_enrollment_record]
+    sources:
+      - https://govt.westlaw.com/nycrr/Document/I3652de29c22211ddb29d8bee567fca9f
+
+  # Source: N.Y. Educ. Law §3204(2) — https://www.nysenate.gov/legislation/laws/EDN/3204 ; NYSED Home Instruction Q&A (credentials) — https://www.nysed.gov/nonpublic-schools/home-instruction-questions-and-answers
+  - id: ny-competent-teacher-english
+    kind: continuous
+    level: required
+    rule: "Instruction may be given only by a competent teacher and must be at least substantially equivalent to the public schools. English is the language of instruction and textbooks are to be in English; pupils with limited English proficiency may have bilingual or ESL instruction for three years, which the Commissioner may extend to no more than six years from enrollment. NYSED guidance says state law requires no specific credentials for the person providing home instruction."
+    sources:
+      - https://www.nysenate.gov/legislation/laws/EDN/3204
+      - https://www.nysed.gov/nonpublic-schools/home-instruction-questions-and-answers
+
+  # Source: 8 NYCRR §100.10(e)(2)(i) — https://govt.westlaw.com/nycrr/Document/I3652de29c22211ddb29d8bee567fca9f
+  - id: ny-subjects-grades-1-6
+    kind: continuous
+    level: required
+    trigger: { grade_band: "1-6" }
+    rule: "Grades 1-6: teach arithmetic, reading, spelling, writing, the English language, geography, United States history, science, health education, music, visual arts and physical education, plus bilingual education and/or English as a second language where the need is indicated"
+    subjects: [arithmetic, reading, spelling, writing, english_language, geography, us_history, science, health_education, music, visual_arts, physical_education]
+    sources:
+      - https://govt.westlaw.com/nycrr/Document/I3652de29c22211ddb29d8bee567fca9f
+
+  # Source: 8 NYCRR §100.10(e)(1), (e)(2)(ii) — https://govt.westlaw.com/nycrr/Document/I3652de29c22211ddb29d8bee567fca9f
+  - id: ny-subjects-grades-7-8
+    kind: continuous
+    level: required
+    trigger: { grade_band: "7-8" }
+    rule: "Grades 7-8, cumulative over both years (a unit is 6,480 minutes of instruction): English 2 units; history and geography 2 units; science 2 units; mathematics 2 units; art 1/2 unit; music 1/2 unit; and, on a regular basis, physical education, health education, practical arts and library skills"
+    subjects: [english, history_and_geography, science, mathematics, art, music, physical_education, health_education, practical_arts, library_skills]
+    sources:
+      - https://govt.westlaw.com/nycrr/Document/I3652de29c22211ddb29d8bee567fca9f
+
+  # Source: 8 NYCRR §100.10(e)(2)(iii) — https://govt.westlaw.com/nycrr/Document/I3652de29c22211ddb29d8bee567fca9f
+  - id: ny-subjects-once-by-grade-8
+    kind: continuous
+    level: required
+    trigger: { grade_band: "1-8" }
+    rule: "Teach at least once during the first eight grades: United States history, New York State history, and the Constitutions of the United States and New York State"
+    subjects: [us_history, new_york_state_history, us_and_ny_constitutions]
+    sources:
+      - https://govt.westlaw.com/nycrr/Document/I3652de29c22211ddb29d8bee567fca9f
+
+  # Source: 8 NYCRR §100.10(e)(1), (e)(2)(iv) — https://govt.westlaw.com/nycrr/Document/I3652de29c22211ddb29d8bee567fca9f
+  - id: ny-subjects-grades-9-12
+    kind: continuous
+    level: required
+    trigger: { grade_band: "9-12" }
+    rule: "Grades 9-12, cumulative (a unit is 6,480 minutes of instruction): English 4 units; social studies 4 units, including 1 unit of American history, 1/2 unit of participation in government and 1/2 unit of economics; mathematics 2 units; science 2 units; art and/or music 1 unit; health education 1/2 unit; physical education 2 units; electives 3 units"
+    subjects: [english, social_studies, american_history, participation_in_government, economics, mathematics, science, art_or_music, health_education, physical_education, electives]
+    sources:
+      - https://govt.westlaw.com/nycrr/Document/I3652de29c22211ddb29d8bee567fca9f
+
+  # Source: 8 NYCRR §100.10(e)(2)(v) (citing Educ. Law §§801, 804, 806, 808) — https://govt.westlaw.com/nycrr/Document/I3652de29c22211ddb29d8bee567fca9f
+  - id: ny-subjects-k-12-topics
+    kind: continuous
+    level: required
+    rule: "Cover during grades K-12: patriotism and citizenship; health education about alcohol, drug and tobacco misuse; highway safety and traffic regulations, including bicycle safety; and fire and arson prevention and safety"
+    subjects: [patriotism_and_citizenship, substance_misuse_education, highway_and_bicycle_safety, fire_and_arson_prevention]
+    sources:
+      - https://govt.westlaw.com/nycrr/Document/I3652de29c22211ddb29d8bee567fca9f
+
+  # Source: 8 NYCRR §100.10(f)(1)-(3); N.Y. Educ. Law §3210(2) — https://govt.westlaw.com/nycrr/Document/I3652de29c22211ddb29d8bee567fca9f
+  - id: ny-instruction-time
+    kind: continuous
+    level: required
+    rule: "Provide the substantial equivalent of 180 days of instruction each school year: 900 hours a year for grades 1-6 and 990 hours a year for grades 7-12. Absences are allowed on the same basis as the district's policy for its own students."
+    evidence: [attendance_log]
+    sources:
+      - https://govt.westlaw.com/nycrr/Document/I3652de29c22211ddb29d8bee567fca9f
+      - https://www.nysenate.gov/legislation/laws/EDN/3210
+
+  # Source: 8 NYCRR §100.10(f)(4) — https://govt.westlaw.com/nycrr/Document/I3652de29c22211ddb29d8bee567fca9f
+  - id: ny-attendance-records
+    kind: continuous
+    level: required
+    rule: "Keep attendance records for each child and make them available to the school district on request"
+    evidence: [attendance_log]
+    sources:
+      - https://govt.westlaw.com/nycrr/Document/I3652de29c22211ddb29d8bee567fca9f
+      - https://www.nysed.gov/nonpublic-schools/home-instruction-questions-and-answers
+
+  # Source: 8 NYCRR §100.10(f)(5) — https://govt.westlaw.com/nycrr/Document/I3652de29c22211ddb29d8bee567fca9f
+  - id: ny-instruction-site
+    kind: continuous
+    level: required
+    trigger: { instruction_away_from_primary_residence: true }
+    rule: "Instruction given somewhere other than the parents' primary residence must be in a building not found to violate the local building code"
+    sources:
+      - https://govt.westlaw.com/nycrr/Document/I3652de29c22211ddb29d8bee567fca9f
+
+  # Source: 8 NYCRR §100.10(g), (d)(3) — https://govt.westlaw.com/nycrr/Document/I3652de29c22211ddb29d8bee567fca9f
+  - id: ny-quarterly-report
+    kind: periodic
+    level: required
+    task: "File a quarterly report for each child with the school district on or before each date set in the IHIP"
+    rule: "Each report gives the hours of instruction that quarter; a description of the material covered in each IHIP subject; a grade in each subject or a written narrative of progress; and a written explanation for any subject where less than 80 percent of the material planned for that quarter was covered."
+    evidence: [quarterly_report_copy, attendance_log]
+    sources:
+      - https://govt.westlaw.com/nycrr/Document/I3652de29c22211ddb29d8bee567fca9f
+
+  # Source: 8 NYCRR §100.10(h), (h)(1), (h)(3) — https://govt.westlaw.com/nycrr/Document/I3652de29c22211ddb29d8bee567fca9f
+  - id: ny-annual-assessment
+    kind: annual
+    level: required
+    task: "File an annual assessment with the fourth quarterly report"
+    rule: "The assessment is the result of a commercially published norm-referenced achievement test from the regulation's list (Iowa, California, Stanford, Comprehensive Test of Basic Skills, Metropolitan, a State Education Department test, or another SED-approved test), or an allowed alternative evaluation; there is no alternative to a test in grades 9-12. A test score is adequate if the composite is above the 33rd percentile on national norms or shows one academic year of growth over a prior test. Testing at home or another location needs the superintendent's consent to the test administrator. The district provides the test on request; the parent pays for testing facilities, transportation and personnel when the test is not given by public school staff. Disputes with the superintendent about the assessment may be taken to the board of education and then appealed to the Commissioner within 30 days."
+    evidence: [test_score_report]
+    sources:
+      - https://govt.westlaw.com/nycrr/Document/I3652de29c22211ddb29d8bee567fca9f
+      - https://www.nysed.gov/nonpublic-schools/home-instruction-questions-and-answers
+
+  # Source: 8 NYCRR §100.10(h)(2) — https://govt.westlaw.com/nycrr/Document/I3652de29c22211ddb29d8bee567fca9f
+  - id: ny-assessment-written-narrative
+    kind: annual
+    level: optional
+    trigger: { grade_band: "1-8" }
+    task: "Instead of a test, file a written narrative evaluation (any year in grades 1-3; no more than every other year in grades 4-8)"
+    rule: "The narrative is written by a New York State-certified teacher, a home instruction peer review panel, or another person who has interviewed the child and reviewed a portfolio of work, and certifies whether the child made adequate academic progress. The parent chooses the evaluator with the superintendent's consent and bears any cost."
+    evidence: [written_narrative, work_portfolio]
+    sources:
+      - https://govt.westlaw.com/nycrr/Document/I3652de29c22211ddb29d8bee567fca9f
+      - https://www.nysed.gov/nonpublic-schools/home-instruction-questions-and-answers
+
+  # Source: 8 NYCRR §100.10(i)(1)-(3) — https://govt.westlaw.com/nycrr/Document/I3652de29c22211ddb29d8bee567fca9f
+  - id: ny-probation-remediation-plan
+    kind: one_time
+    level: required
+    trigger: { annual_assessment_inadequate: true }
+    task: "Submit a plan of remediation to the school district addressing the deficiencies in the child's achievement"
+    rule: "An assessment that does not meet the standard places the program on probation for up to two school years. The district reviews the plan and may require changes. Probation ends if, after the end of any semester, the child reaches the level set in the plan; if the child does not attain at least 75 percent of the plan's objectives at the end of any semester, or all of them after two years, the program goes to the board of education for a noncompliance review. During probation, if the superintendent has reasonable grounds to believe the program is in substantial noncompliance, home visits may be required after three days' written notice."
+    evidence: [remediation_plan]
+    sources:
+      - https://govt.westlaw.com/nycrr/Document/I3652de29c22211ddb29d8bee567fca9f
+      - https://www.nysed.gov/nonpublic-schools/home-instruction-questions-and-answers
+
+  # Source: 8 NYCRR §100.10(c)(7)-(8) — https://govt.westlaw.com/nycrr/Document/I3652de29c22211ddb29d8bee567fca9f
+  - id: ny-noncompliance-arrangements
+    kind: one_time
+    level: required
+    trigger: { noncompliance_review_completed: true }
+    task: "Once review of a noncompliance determination is complete (not contested, not appealed, or upheld by the Commissioner), immediately arrange other instruction for the child and, within 10 days, give the superintendent written notice of those arrangements (not needed if the child enrolls in a public school)"
+    evidence: [copy_of_notice]
+    sources:
+      - https://govt.westlaw.com/nycrr/Document/I3652de29c22211ddb29d8bee567fca9f
+
+  # Source: NYSED Home Instruction Questions and Answers ("Should parents maintain records...") — https://www.nysed.gov/nonpublic-schools/home-instruction-questions-and-answers
+  - id: ny-rec-keep-program-records
+    kind: continuous
+    level: recommended
+    rule: "Keep evidence of the program, the child's achievement, and correspondence with the school district"
+    evidence: [work_portfolio, district_correspondence]
+    sources:
+      - https://www.nysed.gov/nonpublic-schools/home-instruction-questions-and-answers

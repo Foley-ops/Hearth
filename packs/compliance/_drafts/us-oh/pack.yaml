@@ -1,11 +1,101 @@
-# Ohio compliance pack: DRAFT.
-# A maintainer must research the state's homeschool law, cite official sources, write each
-# requirement, set last_verified, and only then set verified: true. Until then Hearth never
-# offers this jurisdiction.
+# Ohio compliance pack: DRAFT. Researched by an automated assistant on 2026-11-14 from primary
+# sources (Ohio Revised Code and Ohio Administrative Code at codes.ohio.gov; Ohio Department of
+# Education and Workforce at education.ohio.gov). A maintainer must check every requirement and
+# citation before setting verified: true. Until then Hearth never offers this jurisdiction.
+# Current law: ORC 3321.042 as enacted by H.B. 33 (135th G.A.), effective 2023-10-03. ORC 3301.132
+# (H.B. 33) directs the director to rescind the old home-education excuse rules (OAC 3301-34:
+# assessment/portfolio, parent qualifications, hours) and bars new home-education rules;
+# 3321.042(E) says the section is not subject to department rules.
 jurisdiction: US-OH
 name: Ohio
-version: 0.0.0
-last_verified: 2026-11-12
+version: 0.1.0-draft
+last_verified: 2026-11-14
 verified: false
-sources: []
-requirements: []
+summary: "Ohio home education (ORC 3321.042): notify the district superintendent within five calendar days of starting, moving districts, or withdrawing from school, renew by August 30 each year, and teach English language arts, math, science, history, government and social studies. Ohio law does not require testing, a portfolio, set hours or a parent qualification for home education. Another legal route is a non-chartered, non-tax-supported (\"08\") religious school under ORC 3301.0732 and OAC 3301-35-08."
+sources:
+  - https://codes.ohio.gov/ohio-revised-code/section-3321.042
+  - https://codes.ohio.gov/ohio-revised-code/section-3301.132
+  - https://codes.ohio.gov/ohio-revised-code/section-3321.01
+  - https://codes.ohio.gov/ohio-revised-code/section-3321.04
+  - https://codes.ohio.gov/ohio-revised-code/section-3313.5312
+  - https://codes.ohio.gov/ohio-revised-code/section-3313.6110
+  - https://codes.ohio.gov/ohio-revised-code/section-3365.03
+  - https://codes.ohio.gov/ohio-revised-code/section-3301.0732
+  - https://codes.ohio.gov/ohio-administrative-code/rule-3301-35-08
+  - https://education.ohio.gov/Topics/Ohio-Education-Options/Home-Schooling
+requirements:
+  # Source: Ohio Rev. Code §3321.042(A), (C); optional form: ODEW Home Education Notification Form — https://codes.ohio.gov/ohio-revised-code/section-3321.042
+  - id: oh-home-education-notice
+    kind: one_time
+    level: required
+    trigger: { starting_home_education_or_moving_district_or_withdrawing_from_school: true }
+    task: "Send a home education notice to the superintendent of your school district of residence within five calendar days of starting home education, moving into a new district, or withdrawing from a public or nonpublic school"
+    rule: "The notice gives the parent's name and address, the child's name, and an assurance that the child will be taught English language arts, mathematics, science, history, government and social studies. A new notice is due within five calendar days of each later move into a new district or withdrawal from a school. The exemption takes effect when the superintendent receives the notice, and the superintendent must send a written acknowledgment within 14 calendar days (ORC 3321.042(C)). The state's notification form is optional; any format with the required information works."
+    evidence: [copy_of_notice, proof_of_delivery, superintendent_acknowledgment]
+    sources:
+      - https://codes.ohio.gov/ohio-revised-code/section-3321.042
+      - https://education.ohio.gov/getattachment/Topics/Ohio-Education-Options/Home-Schooling/Home-Education-Notification-Form.pdf.aspx?lang=en-US
+  # Source: Ohio Rev. Code §3321.042(C) ("by the thirtieth day of August each year thereafter") — https://codes.ohio.gov/ohio-revised-code/section-3321.042
+  - id: oh-home-education-annual-notice
+    kind: annual
+    level: required
+    task: "Send the home education notice to the district superintendent again by August 30 each year (ORC 3321.042(C))"
+    rule: "Same contents as the first notice: parent's name and address, child's name, and an assurance of instruction in the required subject areas. Keep the superintendent's written acknowledgment."
+    evidence: [copy_of_notice, proof_of_delivery, superintendent_acknowledgment]
+    sources:
+      - https://codes.ohio.gov/ohio-revised-code/section-3321.042
+  # Source: Ohio Rev. Code §3321.042(B) and (C) (subject areas named in the assurance) — https://codes.ohio.gov/ohio-revised-code/section-3321.042
+  - id: oh-required-subjects
+    kind: continuous
+    level: required
+    rule: "Teach English language arts, mathematics, science, history, government and social studies"
+    subjects: [english_language_arts, mathematics, science, history, government, social_studies]
+    sources:
+      - https://codes.ohio.gov/ohio-revised-code/section-3321.042
+  # Source: Ohio Rev. Code §3321.042(F) (evidence a child is not being educated -> §3321.19). This is a recommendation, not a legal requirement.
+  - id: oh-rec-instruction-records
+    kind: continuous
+    level: recommended
+    rule: "Ohio law requires no records. Keeping a record of instruction and work samples in the required subjects helps if the district ever questions whether the child is being taught (ORC 3321.042(F))."
+    evidence: [attendance_log, work_samples]
+    sources:
+      - https://codes.ohio.gov/ohio-revised-code/section-3321.042
+  # Source: Ohio Rev. Code §3313.5312(A)-(F) — https://codes.ohio.gov/ohio-revised-code/section-3313.5312
+  - id: oh-extracurricular-participation
+    kind: continuous
+    level: optional
+    trigger: { wants_public_school_extracurriculars: true }
+    rule: "A home-educated student may join extracurricular activities at the district school the student would otherwise be assigned to. Another district may admit the student to an activity the home district does not offer. The superintendent sets the age and grade level, and the student must meet the same nonacademic and financial requirements as other participants. The district may not add rules or charge fees beyond those for other participants. A student who was not home-educated in the preceding grading period must have met the district's academic eligibility standards in that period. A student who leaves mid-year is judged on the former district's interim assessment. A student found ineligible when home education began must wait until the superintendent verifies eligibility, and may not participate in that same semester."
+    sources:
+      - https://codes.ohio.gov/ohio-revised-code/section-3313.5312
+  # Source: Ohio Rev. Code §3365.03(A), (A)(1)(b)-(c), (A)(2)(a), (A)(2)(b)(ii); required documents: ODEW College Credit Plus for Home School Families — https://codes.ohio.gov/ohio-revised-code/section-3365.03
+  - id: oh-college-credit-plus-notice
+    kind: periodic
+    level: optional
+    trigger: { wants_college_credit_plus: true }
+    task: "College Credit Plus: the parent notifies the Department of Education and Workforce by the statutory deadline before the semester or term, and the student applies to a participating college (ORC 3365.03(A)(2))"
+    rule: "To be eligible, the student must apply to a participating college under its admission procedures, be remediation-free or meet the chancellor's alternative option, meet the college's admission and course placement standards, and choose a funding option for each course (ORC 3365.03(A)(1)(b)-(c), (A)(2)(a)). The department's application asks for the superintendent's home-education acknowledgment letter and each college acceptance letter (ODEW CCP page)."
+    window: { feed: us-oh/ccp }
+    evidence: [ccp_application, superintendent_acknowledgment, college_acceptance]
+    sources:
+      - https://codes.ohio.gov/ohio-revised-code/section-3365.03
+      - https://education.ohio.gov/Topics/Ohio-Education-Options/Home-Schooling/College-Credit-Plus-for-Home-School-Families
+  # Source: Ohio Rev. Code §3313.6110(A), (C), (D) — https://codes.ohio.gov/ohio-revised-code/section-3313.6110
+  - id: oh-parent-issued-diploma
+    kind: one_time
+    level: optional
+    trigger: { completing_high_school_at_home: true }
+    task: "A parent may grant a high school diploma to a student who completed the final year of education at home under ORC 3321.042 and fulfilled the applicable high school curriculum"
+    evidence: [diploma, transcript]
+    sources:
+      - https://codes.ohio.gov/ohio-revised-code/section-3313.6110
+  # Source: Ohio Rev. Code §3301.0732(A), (C); Ohio Admin. Code 3301-35-08(A), (C) — https://codes.ohio.gov/ohio-revised-code/section-3301.0732
+  - id: oh-nonchartered-school-enrollment-report
+    kind: annual
+    level: optional
+    trigger: { route: nonchartered_nonpublic_school }
+    task: "Alternative route (non-chartered, non-tax-supported school): report the child's enrollment to the treasurer of the district board of education within the first two weeks of each school year, and report a mid-year entry or withdrawal within the first week of the next school month"
+    rule: "This applies only to families using a non-chartered nonpublic school that does not seek a charter because of truly held religious beliefs (ORC 3301.0732(A); OAC 3301-35-08(A)). The report gives the name, age and residence of each pupil under 18, and the school may file it for the parent (ORC 3301.0732(C)). That school has its own requirements (hours, curriculum, teacher degree, annual certification), which the school meets. The home education notice does not apply."
+    sources:
+      - https://codes.ohio.gov/ohio-revised-code/section-3301.0732
+      - https://codes.ohio.gov/ohio-administrative-code/rule-3301-35-08

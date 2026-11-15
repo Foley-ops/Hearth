@@ -1,11 +1,269 @@
-# Pennsylvania compliance pack: DRAFT.
-# A maintainer must research the state's homeschool law, cite official sources, write each
-# requirement, set last_verified, and only then set verified: true. Until then Hearth never
-# offers this jurisdiction.
+# Pennsylvania compliance pack: DRAFT — researched by an automated assistant on 2026-11-14 from
+# primary sources; a maintainer must check every requirement and citation before setting
+# verified: true. Until then Hearth never offers this jurisdiction.
+# Primary sources used: the Public School Code of 1949 (Act 14) on palegis.us, the official site
+# of the Pennsylvania General Assembly, and the Pennsylvania Department of Education's (PDE) own
+# pages (Home Education Program BEC; Home Education and Private Tutoring Guide, May 2026).
+#
+# Citation style: "24 P.S. §13-1327.1" (Purdon's) is the same provision as Public School Code
+# of 1949 (Act 14 of 1949) §1327.1. Section text checked as amended through Act 55 of 2022.
+# Statutory deadlines below (August 1, June 30, 10 and 30 days) are stated in the statute itself;
+# they are not program windows.
 jurisdiction: US-PA
 name: Pennsylvania
-version: 0.0.0
-last_verified: 2026-11-12
+version: 0.1.0-draft
+last_verified: 2026-11-14
 verified: false
-sources: []
-requirements: []
+summary: >-
+  Pennsylvania's most common homeschool route is a home education program under 24 P.S. §13-1327.1:
+  the parent (supervisor) files a notarized affidavit (PDE also accepts an unsworn declaration) with
+  the school district superintendent before starting and annually on August 1 (PDE: by August 1),
+  teaches the required subjects for 180 days or 900 (K-6) / 990 (7-12) hours, keeps a portfolio (with
+  standardized test results in grades 3, 5 and 8), and gives the superintendent a qualified evaluator's
+  certification by June 30.
+  Other legal routes: a properly qualified private tutor (a Pennsylvania-certified teacher, paid, teaching
+  one family; 24 P.S. §13-1327(a)), a day school run by a bona fide church or religious body (§13-1327(b)),
+  an accredited day or boarding school (§13-1327(c)), or public options such as cyber charter schools.
+  Compulsory school age runs from school entry (no later than age 6) to age 18 (24 P.S. §13-1326);
+  PDE guidance says kindergarten is not compulsory.
+sources:
+  - "https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?SESSYR=1949&SESSIND=0&ACTNUM=14&SMTHLWIND=&CHPT=13&SCTN=27&SUBSCTN=1"
+  - "https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?SESSYR=1949&SESSIND=0&ACTNUM=14&SMTHLWIND=&CHPT=13&SCTN=27&SUBSCTN=0"
+  - "https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?SESSYR=1949&SESSIND=0&ACTNUM=14&SMTHLWIND=&CHPT=13&SCTN=26&SUBSCTN=0"
+  - "https://www.pa.gov/agencies/education/programs-and-services/instruction/elementary-and-secondary-education/home-education-and-private-tutoring"
+  - "https://www.pa.gov/agencies/education/resources/policies-acts-and-laws/basic-education-circulars-becs/purdons-statutes/home-education-program"
+  - "https://www.pa.gov/content/dam/copapwp-pagov/en/education/documents/instruction/home-education-and-private-tutoring/home%20education%20and%20private%20tutoring%20guide.pdf"
+requirements:
+  # Source: 24 P.S. §13-1326 ("compulsory school age") — https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?SESSYR=1949&SESSIND=0&ACTNUM=14&SMTHLWIND=&CHPT=13&SCTN=26&SUBSCTN=0
+  - id: pa-compulsory-school-age
+    kind: continuous
+    level: required
+    rule: "Compulsory school age runs from school entry (no later than age 6) until age 18, unless the child has graduated"
+    sources:
+      - "https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?SESSYR=1949&SESSIND=0&ACTNUM=14&SMTHLWIND=&CHPT=13&SCTN=26&SUBSCTN=0"
+
+  # Source: 24 P.S. §13-1327.1(a) ("Supervisor") — https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?SESSYR=1949&SESSIND=0&ACTNUM=14&SMTHLWIND=&CHPT=13&SCTN=27&SUBSCTN=1
+  - id: pa-supervisor-qualification
+    kind: continuous
+    level: required
+    rule: "The supervisor (parent, guardian or legal custodian) who provides instruction must have a high school diploma or its equivalent"
+    evidence: [high_school_diploma_or_equivalent]
+    sources:
+      - "https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?SESSYR=1949&SESSIND=0&ACTNUM=14&SMTHLWIND=&CHPT=13&SCTN=27&SUBSCTN=1"
+
+  # Source: 24 P.S. §13-1327.1(b)(1) — https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?SESSYR=1949&SESSIND=0&ACTNUM=14&SMTHLWIND=&CHPT=13&SCTN=27&SUBSCTN=1
+  # Unsworn declaration alternative: PDE Home Education Program BEC — https://www.pa.gov/agencies/education/resources/policies-acts-and-laws/basic-education-circulars-becs/purdons-statutes/home-education-program
+  - id: pa-affidavit-initial
+    kind: one_time
+    level: required
+    trigger: { starting_home_education_program: true }
+    task: "Before the program begins, file a notarized affidavit (or PDE's unsworn declaration) with the superintendent of the school district of residence"
+    rule: "The affidavit names the supervisor; the name and age of each child; the program site's address and phone; that required subjects are taught in English, with an outline of proposed education objectives by subject; immunization and health-services evidence; and that the program will comply with §1327.1"
+    evidence: [copy_of_affidavit, objectives_outline, proof_of_delivery]
+    sources:
+      - "https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?SESSYR=1949&SESSIND=0&ACTNUM=14&SMTHLWIND=&CHPT=13&SCTN=27&SUBSCTN=1"
+      - "https://www.pa.gov/agencies/education/resources/policies-acts-and-laws/basic-education-circulars-becs/purdons-statutes/home-education-program"
+
+  # Source: 24 P.S. §13-1327.1(b)(1) ("annually thereafter on August 1") — https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?SESSYR=1949&SESSIND=0&ACTNUM=14&SMTHLWIND=&CHPT=13&SCTN=27&SUBSCTN=1
+  # "By no later than August 1": PDE Home Education Program BEC — https://www.pa.gov/agencies/education/resources/policies-acts-and-laws/basic-education-circulars-becs/purdons-statutes/home-education-program
+  - id: pa-affidavit-annual
+    kind: annual
+    level: required
+    task: "File the year's notarized affidavit (or unsworn declaration) with the superintendent no later than August 1 (statute: 'annually thereafter on August 1', 24 P.S. §13-1327.1(b)(1); PDE BEC: 'by no later than August 1')"
+    rule: "Same contents as the initial affidavit, including a new outline of proposed education objectives by subject area"
+    evidence: [copy_of_affidavit, objectives_outline, proof_of_delivery]
+    sources:
+      - "https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?SESSYR=1949&SESSIND=0&ACTNUM=14&SMTHLWIND=&CHPT=13&SCTN=27&SUBSCTN=1"
+      - "https://www.pa.gov/agencies/education/resources/policies-acts-and-laws/basic-education-circulars-becs/purdons-statutes/home-education-program"
+
+  # Source: 24 P.S. §13-1327.1(b)(1) (criminal-offense certification; offenses listed in 24 P.S. §1-111(e)) — https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?SESSYR=1949&SESSIND=0&ACTNUM=14&SMTHLWIND=&CHPT=13&SCTN=27&SUBSCTN=1
+  - id: pa-criminal-history-certification
+    kind: annual
+    level: required
+    task: "Sign the affidavit's certification that the supervisor, every adult living in the home and anyone with legal custody has no conviction for an offense listed in §111(e) in the past five years"
+    evidence: [signed_certification_in_affidavit]
+    sources:
+      - "https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?SESSYR=1949&SESSIND=0&ACTNUM=14&SMTHLWIND=&CHPT=13&SCTN=27&SUBSCTN=1"
+
+  # Source: 24 P.S. §13-1327.1(b)(1) — https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?SESSYR=1949&SESSIND=0&ACTNUM=14&SMTHLWIND=&CHPT=13&SCTN=27&SUBSCTN=1
+  # Source: 24 P.S. §13-1303(a) (immunization), (c) (medical exemption), (d) (religious objection) — https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?SESSYR=1949&SESSIND=0&ACTNUM=14&SMTHLWIND=&CHPT=13&SCTN=3&SUBSCTN=0
+  # Source: 24 P.S. §14-1402 (health services: screenings, medical and dental exams) — https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?SESSYR=1949&SESSIND=0&ACTNUM=14&SMTHLWIND=&CHPT=14&SCTN=2&SUBSCTN=0
+  # Source: 24 P.S. §14-1419 (religious objection to examinations) — https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?SESSYR=1949&SESSIND=0&ACTNUM=14&SMTHLWIND=&CHPT=14&SCTN=19&SUBSCTN=0
+  # Moral/ethical-conviction immunization exemption (28 Pa. Code §23.84) as described in the PDE BEC and Guide — https://www.pa.gov/agencies/education/resources/policies-acts-and-laws/basic-education-circulars-becs/purdons-statutes/home-education-program
+  - id: pa-immunization-health-evidence
+    kind: annual
+    level: required
+    task: "Attach to each affidavit evidence of immunization (§1303(a)) and of the health and medical services required for the child's age or grade (Article XIV, §1402), or the exemption documentation"
+    rule: "Statutory exemptions: a physician's certificate of medical contraindication (§1303(c)) or a written religious objection (§1303(d)) for immunizations, and a religious objection to medical or dental examinations (§1419); PDE also accepts a strong moral or ethical conviction objection to immunization (28 Pa. Code §23.84, per PDE)"
+    evidence: [immunization_record_or_exemption, health_services_record_or_exemption]
+    sources:
+      - "https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?SESSYR=1949&SESSIND=0&ACTNUM=14&SMTHLWIND=&CHPT=13&SCTN=27&SUBSCTN=1"
+      - "https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?SESSYR=1949&SESSIND=0&ACTNUM=14&SMTHLWIND=&CHPT=13&SCTN=3&SUBSCTN=0"
+      - "https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?SESSYR=1949&SESSIND=0&ACTNUM=14&SMTHLWIND=&CHPT=14&SCTN=2&SUBSCTN=0"
+      - "https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?SESSYR=1949&SESSIND=0&ACTNUM=14&SMTHLWIND=&CHPT=14&SCTN=19&SUBSCTN=0"
+      - "https://www.pa.gov/agencies/education/resources/policies-acts-and-laws/basic-education-circulars-becs/purdons-statutes/home-education-program"
+
+  # Source: 24 P.S. §13-1327(d) — https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?SESSYR=1949&SESSIND=0&ACTNUM=14&SMTHLWIND=&CHPT=13&SCTN=27&SUBSCTN=0
+  - id: pa-special-education-approval
+    kind: annual
+    level: required
+    trigger: { student_identified_as_needing_special_education: true, identified_only_as_gifted_or_talented: false }
+    task: "Have the program approved by a Pennsylvania-certified special education teacher or a licensed clinical or certified school psychologist, and submit written notice of approval with the affidavit"
+    rule: "The program must address the specific needs of the exceptional student; students identified only as gifted and/or talented are excluded"
+    evidence: [written_approval_notice]
+    sources:
+      - "https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?SESSYR=1949&SESSIND=0&ACTNUM=14&SMTHLWIND=&CHPT=13&SCTN=27&SUBSCTN=0"
+
+  # Source: 24 P.S. §13-1327.1(c) — https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?SESSYR=1949&SESSIND=0&ACTNUM=14&SMTHLWIND=&CHPT=13&SCTN=27&SUBSCTN=1
+  # Reading (180 days K-12, or 900 hours K-6 / 990 hours 7-12): PDE Home Education and Private Tutoring Guide (May 2026) — https://www.pa.gov/content/dam/copapwp-pagov/en/education/documents/instruction/home-education-and-private-tutoring/home%20education%20and%20private%20tutoring%20guide.pdf
+  - id: pa-instruction-time
+    kind: continuous
+    level: required
+    rule: "Provide at least 180 days of instruction, or 900 hours per year at the elementary level or 990 hours per year at the secondary level"
+    evidence: [attendance_log]
+    sources:
+      - "https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?SESSYR=1949&SESSIND=0&ACTNUM=14&SMTHLWIND=&CHPT=13&SCTN=27&SUBSCTN=1"
+      - "https://www.pa.gov/content/dam/copapwp-pagov/en/education/documents/instruction/home-education-and-private-tutoring/home%20education%20and%20private%20tutoring%20guide.pdf"
+
+  # Source: 24 P.S. §13-1327.1(c)(1); elementary = grades K-6 per §13-1327.1(e)(1)(i) — https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?SESSYR=1949&SESSIND=0&ACTNUM=14&SMTHLWIND=&CHPT=13&SCTN=27&SUBSCTN=1
+  - id: pa-elementary-subjects
+    kind: continuous
+    level: required
+    trigger: { grade_band: elementary_k_6 }
+    rule: "Teach in English: English (spelling, reading, writing), arithmetic, science, geography, U.S. and Pennsylvania history, civics, safety education including fire prevention, health and physiology, physical education, music and art"
+    subjects: [english, spelling, reading, writing, arithmetic, science, geography, us_history, pennsylvania_history, civics, safety_education, fire_prevention, health, physiology, physical_education, music, art]
+    sources:
+      - "https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?SESSYR=1949&SESSIND=0&ACTNUM=14&SMTHLWIND=&CHPT=13&SCTN=27&SUBSCTN=1"
+
+  # Source: 24 P.S. §13-1327.1(c)(2); secondary = grades 7-12 per §13-1327.1(e)(1)(ii) — https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?SESSYR=1949&SESSIND=0&ACTNUM=14&SMTHLWIND=&CHPT=13&SCTN=27&SUBSCTN=1
+  - id: pa-secondary-subjects
+    kind: continuous
+    level: required
+    trigger: { grade_band: secondary_7_12 }
+    rule: "Teach in English: English (language, literature, speech, composition), science, geography, social studies (civics, world history, U.S. and Pennsylvania history), mathematics (general math, algebra, geometry), art, music, physical education, health, and safety education including fire prevention"
+    subjects: [english_language, literature, speech, composition, science, geography, civics, world_history, us_history, pennsylvania_history, general_mathematics, algebra, geometry, art, music, physical_education, health, safety_education, fire_prevention]
+    sources:
+      - "https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?SESSYR=1949&SESSIND=0&ACTNUM=14&SMTHLWIND=&CHPT=13&SCTN=27&SUBSCTN=1"
+
+  # Source: 24 P.S. §13-1327.1(e)(1) — https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?SESSYR=1949&SESSIND=0&ACTNUM=14&SMTHLWIND=&CHPT=13&SCTN=27&SUBSCTN=1
+  - id: pa-portfolio
+    kind: continuous
+    level: required
+    rule: "Keep a portfolio on file: a log made at the time of instruction listing reading materials by title, plus samples of writings, worksheets, workbooks or creative materials the student used or made"
+    evidence: [reading_log, work_samples]
+    sources:
+      - "https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?SESSYR=1949&SESSIND=0&ACTNUM=14&SMTHLWIND=&CHPT=13&SCTN=27&SUBSCTN=1"
+
+  # Source: 24 P.S. §13-1327.1(e)(1); approved test list in PDE Home Education Program BEC — https://www.pa.gov/agencies/education/resources/policies-acts-and-laws/basic-education-circulars-becs/purdons-statutes/home-education-program
+  - id: pa-standardized-tests-3-5-8
+    kind: annual
+    level: required
+    trigger: { student_grade_in: [3, 5, 8] }
+    task: "Give the statewide tests (PSSA) or a PDE-approved nationally normed test in reading/language arts and mathematics, and put the results in the portfolio"
+    rule: "The child's parent or guardian may not administer the test"
+    evidence: [test_results]
+    sources:
+      - "https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?SESSYR=1949&SESSIND=0&ACTNUM=14&SMTHLWIND=&CHPT=13&SCTN=27&SUBSCTN=1"
+      - "https://www.pa.gov/agencies/education/resources/policies-acts-and-laws/basic-education-circulars-becs/purdons-statutes/home-education-program"
+
+  # Source: 24 P.S. §13-1327.1(e)(2); grading experience §13-1327.1(e)(1)(i)-(iii) — https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?SESSYR=1949&SESSIND=0&ACTNUM=14&SMTHLWIND=&CHPT=13&SCTN=27&SUBSCTN=1
+  - id: pa-annual-evaluation
+    kind: annual
+    level: required
+    task: "Get a written evaluation from a qualified evaluator, based on an interview of the child and a review of the portfolio, certifying whether an appropriate education is occurring"
+    rule: "Evaluator: a licensed clinical or school psychologist, a Pennsylvania-certified teacher with experience at the student's level, or a nonpublic teacher/administrator with 2 years' teaching in a Pennsylvania school in the last 10, at the student's level; a teacher or administrator must also have at least 2 years' experience grading the listed subjects at that level (K-6 or 7-12); others only with the superintendent's prior consent; never the supervisor or spouse"
+    evidence: [written_evaluation]
+    sources:
+      - "https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?SESSYR=1949&SESSIND=0&ACTNUM=14&SMTHLWIND=&CHPT=13&SCTN=27&SUBSCTN=1"
+
+  # Source: 24 P.S. §13-1327.1(h.1) — https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?SESSYR=1949&SESSIND=0&ACTNUM=14&SMTHLWIND=&CHPT=13&SCTN=27&SUBSCTN=1
+  - id: pa-evaluator-certification
+    kind: annual
+    level: required
+    task: "Give the superintendent the evaluator's certification that an appropriate education is occurring by June 30 (24 P.S. §13-1327.1(h.1))"
+    evidence: [evaluator_certification, proof_of_delivery]
+    sources:
+      - "https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?SESSYR=1949&SESSIND=0&ACTNUM=14&SMTHLWIND=&CHPT=13&SCTN=27&SUBSCTN=1"
+
+  # Source: 24 P.S. §13-1327.1(h.1) — https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?SESSYR=1949&SESSIND=0&ACTNUM=14&SMTHLWIND=&CHPT=13&SCTN=27&SUBSCTN=1
+  - id: pa-overdue-certification-letter
+    kind: one_time
+    level: required
+    trigger: { received_certified_letter: overdue_certification }
+    task: "If the superintendent's certified letter says the June 30 certification is past due, submit it within 10 days of receiving the letter, or the board must hold a hearing"
+    evidence: [evaluator_certification, proof_of_delivery]
+    sources:
+      - "https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?SESSYR=1949&SESSIND=0&ACTNUM=14&SMTHLWIND=&CHPT=13&SCTN=27&SUBSCTN=1"
+
+  # Source: 24 P.S. §13-1327.1(i.1) — https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?SESSYR=1949&SESSIND=0&ACTNUM=14&SMTHLWIND=&CHPT=13&SCTN=27&SUBSCTN=1
+  - id: pa-midyear-evaluation-request
+    kind: one_time
+    level: required
+    trigger: { received_certified_letter: appropriate_education_concern }
+    task: "If the superintendent's certified letter requires an evaluation, have one done and submit the evaluator's certification within 30 days of receiving the letter"
+    rule: "If the grade 3, 5 or 8 tests are not yet given, send the evaluator the other documentation now and the test results at the end of the school year"
+    evidence: [evaluator_certification, proof_of_delivery]
+    sources:
+      - "https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?SESSYR=1949&SESSIND=0&ACTNUM=14&SMTHLWIND=&CHPT=13&SCTN=27&SUBSCTN=1"
+
+  # Source: 24 P.S. §13-1327.1(j.1) — https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?SESSYR=1949&SESSIND=0&ACTNUM=14&SMTHLWIND=&CHPT=13&SCTN=27&SUBSCTN=1
+  - id: pa-compliance-certification-request
+    kind: one_time
+    level: required
+    trigger: { received_certified_letter: other_noncompliance_concern }
+    task: "If the superintendent's certified letter questions compliance with another part of §1327.1, submit a certification that the program complies within 30 days"
+    evidence: [compliance_certification, proof_of_delivery]
+    sources:
+      - "https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?SESSYR=1949&SESSIND=0&ACTNUM=14&SMTHLWIND=&CHPT=13&SCTN=27&SUBSCTN=1"
+
+  # Source: 24 P.S. §13-1327.1(b)(2)-(3) — https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?SESSYR=1949&SESSIND=0&ACTNUM=14&SMTHLWIND=&CHPT=13&SCTN=27&SUBSCTN=1
+  - id: pa-relocation-letter-of-transfer
+    kind: one_time
+    level: required
+    trigger: { relocating_to_another_pennsylvania_school_district: true }
+    task: "At least 30 days before moving, ask the current superintendent by registered mail for a letter of transfer, then file that letter with the new district's superintendent"
+    evidence: [registered_mail_receipt, letter_of_transfer]
+    sources:
+      - "https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?SESSYR=1949&SESSIND=0&ACTNUM=14&SMTHLWIND=&CHPT=13&SCTN=27&SUBSCTN=1"
+
+  # Source: 24 P.S. §13-1327.1(d) — https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?SESSYR=1949&SESSIND=0&ACTNUM=14&SMTHLWIND=&CHPT=13&SCTN=27&SUBSCTN=1
+  - id: pa-graduation-courses
+    kind: continuous
+    level: required
+    trigger: { graduating_from_home_education_program: true }
+    rule: "To graduate from a home education program, complete in grades 9-12 at least 4 years of English, 3 of mathematics, 3 of science, 3 of social studies and 2 of arts and humanities"
+    evidence: [transcript]
+    sources:
+      - "https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?SESSYR=1949&SESSIND=0&ACTNUM=14&SMTHLWIND=&CHPT=13&SCTN=27&SUBSCTN=1"
+
+  # Source: 24 P.S. §13-1327.1(d.1) — https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?SESSYR=1949&SESSIND=0&ACTNUM=14&SMTHLWIND=&CHPT=13&SCTN=27&SUBSCTN=1
+  - id: pa-home-education-diploma
+    kind: one_time
+    level: optional
+    trigger: { graduating_from_home_education_program: true }
+    task: "Award a diploma: the supervisor's diploma on PDE's standard form, signed by the 12th-grade evaluator, or one from a PDE-approved diploma-granting organization"
+    rule: "The student must have completed the §1327.1(d) courses while enrolled in a compliant home education program"
+    evidence: [diploma]
+    sources:
+      - "https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?SESSYR=1949&SESSIND=0&ACTNUM=14&SMTHLWIND=&CHPT=13&SCTN=27&SUBSCTN=1"
+      - "https://www.pa.gov/agencies/education/programs-and-services/instruction/elementary-and-secondary-education/home-education-and-private-tutoring"
+
+  # Source: 24 P.S. §13-1327(a) ("properly qualified private tutor") — https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?SESSYR=1949&SESSIND=0&ACTNUM=14&SMTHLWIND=&CHPT=13&SCTN=27&SUBSCTN=0
+  - id: pa-private-tutor-option
+    kind: one_time
+    level: optional
+    trigger: { legal_route: private_tutor }
+    task: "Alternative route: a properly qualified private tutor files a copy of their Pennsylvania teaching certificate and the required criminal history record with the superintendent"
+    rule: "The tutor must be Pennsylvania-certified, teach children of a single family, give most of the instruction, be paid, and not be disqualified from school employment under §111(e); regular daily instruction in English for the required time"
+    evidence: [tutor_certificate_copy, criminal_history_record]
+    sources:
+      - "https://www.palegis.us/statutes/unconsolidated/law-information/view-statute?SESSYR=1949&SESSIND=0&ACTNUM=14&SMTHLWIND=&CHPT=13&SCTN=27&SUBSCTN=0"
+
+  # Source: PDE Home Education and Private Tutoring Guide (May 2026), "Transcripts" — https://www.pa.gov/content/dam/copapwp-pagov/en/education/documents/instruction/home-education-and-private-tutoring/home%20education%20and%20private%20tutoring%20guide.pdf
+  - id: rec-pa-transcripts
+    kind: continuous
+    level: recommended
+    rule: "Keep transcripts to document the homeschool history and that required courses and tests were completed (PDE guidance, not statute)"
+    evidence: [transcript]
+    sources:
+      - "https://www.pa.gov/content/dam/copapwp-pagov/en/education/documents/instruction/home-education-and-private-tutoring/home%20education%20and%20private%20tutoring%20guide.pdf"

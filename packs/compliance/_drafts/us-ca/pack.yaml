@@ -1,11 +1,137 @@
-# California compliance pack: DRAFT.
-# A maintainer must research the state's homeschool law, cite official sources, write each
-# requirement, set last_verified, and only then set verified: true. Until then Hearth never
-# offers this jurisdiction.
+# California compliance pack: DRAFT — researched by an automated assistant on 2026-11-14 from
+# primary sources (California Legislative Information, leginfo.legislature.ca.gov, and the
+# California Department of Education, cde.ca.gov), and adversarially re-verified the same day
+# against the current statute text. A maintainer must check every requirement and citation
+# before setting verified: true. Until then Hearth never offers this jurisdiction.
+#
+# California has no separate homeschool statute. The route modeled here is the most common one:
+# a home-based private school (the parent files the Private School Affidavit under Educ. Code
+# §33190, and the child is exempt from public school attendance under §48222). The private tutor
+# route (§48224) is an optional entry. Enrolling in another private school's independent study
+# program, or in a public charter or public independent study program, is described in the
+# summary only: in those routes the enrolling school, not the parent, files and keeps records.
 jurisdiction: US-CA
 name: California
-version: 0.0.0
-last_verified: 2026-11-12
+version: 0.1.0-draft
+last_verified: 2026-11-14
 verified: false
-sources: []
-requirements: []
+summary: "California has no homeschool law of its own: children aged 6 to 18 must attend public school unless exempt, and most homeschooling families run a home-based private school that files the Private School Affidavit each year and keeps attendance, course and faculty records, while others use a credentialed private tutor or enroll in an existing private school's independent study program, a public charter school or a public independent study program (routes this pack does not cover)."
+sources:
+  - "https://www.cde.ca.gov/sp/ps/homeschool.asp"
+  - "https://leginfo.legislature.ca.gov/faces/codes_displaySection.xhtml?lawCode=EDC&sectionNum=48200"
+  - "https://leginfo.legislature.ca.gov/faces/codes_displaySection.xhtml?lawCode=EDC&sectionNum=48222"
+  - "https://leginfo.legislature.ca.gov/faces/codes_displaySection.xhtml?lawCode=EDC&sectionNum=48224"
+  - "https://leginfo.legislature.ca.gov/faces/codes_displaySection.xhtml?lawCode=EDC&sectionNum=33190"
+  - "https://leginfo.legislature.ca.gov/faces/codes_displaySection.xhtml?lawCode=EDC&sectionNum=33191"
+  - "https://leginfo.legislature.ca.gov/faces/codes_displaySection.xhtml?lawCode=EDC&sectionNum=51210"
+  - "https://leginfo.legislature.ca.gov/faces/codes_displaySection.xhtml?lawCode=EDC&sectionNum=51220"
+  - "https://leginfo.legislature.ca.gov/faces/codes_displaySection.xhtml?lawCode=EDC&sectionNum=44237"
+  - "https://leginfo.legislature.ca.gov/faces/codes_displaySection.xhtml?lawCode=HSC&sectionNum=120335"
+requirements:
+  # Source: Cal. Educ. Code §33190 (annual affidavit, filed October 1–15, under penalty of perjury) — https://leginfo.legislature.ca.gov/faces/codes_displaySection.xhtml?lawCode=EDC&sectionNum=33190
+  # Source: Cal. Educ. Code §33191(a) (affidavit includes a statement of compliance with §44237) — https://leginfo.legislature.ca.gov/faces/codes_displaySection.xhtml?lawCode=EDC&sectionNum=33191
+  # Source: Cal. Educ. Code §48222, 2nd paragraph (exemption valid only after the district verifies the §33190 filing) — https://leginfo.legislature.ca.gov/faces/codes_displaySection.xhtml?lawCode=EDC&sectionNum=48222
+  - id: ca-private-school-affidavit
+    kind: annual
+    level: required
+    trigger: { legal_route: home_based_private_school }
+    task: "File the Private School Affidavit with the Superintendent of Public Instruction, under penalty of perjury (statutory filing period: October 1–15 each year, Educ. Code §33190; it includes a §44237 compliance statement, §33191(a))"
+    evidence: [copy_of_affidavit, filing_confirmation]
+    sources:
+      - "https://leginfo.legislature.ca.gov/faces/codes_displaySection.xhtml?lawCode=EDC&sectionNum=33190"
+      - "https://leginfo.legislature.ca.gov/faces/codes_displaySection.xhtml?lawCode=EDC&sectionNum=33191"
+      - "https://leginfo.legislature.ca.gov/faces/codes_displaySection.xhtml?lawCode=EDC&sectionNum=48222"
+  # Source: Cal. Educ. Code §33191(b) (instructor who is also the administrator: affidavit available to parents on request) — https://leginfo.legislature.ca.gov/faces/codes_displaySection.xhtml?lawCode=EDC&sectionNum=33191
+  - id: ca-affidavit-available-to-parents
+    kind: continuous
+    level: required
+    rule: "Where the instructor is also the school's administrator, make the affidavit available on request to the parents or guardians of every pupil enrolled, and of any child whose parents are considering enrolling them (Educ. Code §33191(b))."
+    evidence: [copy_of_affidavit]
+    sources:
+      - "https://leginfo.legislature.ca.gov/faces/codes_displaySection.xhtml?lawCode=EDC&sectionNum=33191"
+  # Source: Cal. Educ. Code §48222, 1st paragraph (attendance register) — https://leginfo.legislature.ca.gov/faces/codes_displaySection.xhtml?lawCode=EDC&sectionNum=48222
+  # Source: Cal. Educ. Code §33190(f)(1) (affidavit attests the §48222 records are kept) — https://leginfo.legislature.ca.gov/faces/codes_displaySection.xhtml?lawCode=EDC&sectionNum=33190
+  - id: ca-attendance-register
+    kind: continuous
+    level: required
+    rule: "Keep attendance in a register that clearly shows every absence of a half day or more on each day school is held during the year (Educ. Code §48222). The affidavit states this record is kept at the records address (§33190(f)(1))."
+    evidence: [attendance_register]
+    sources:
+      - "https://leginfo.legislature.ca.gov/faces/codes_displaySection.xhtml?lawCode=EDC&sectionNum=48222"
+      - "https://leginfo.legislature.ca.gov/faces/codes_displaySection.xhtml?lawCode=EDC&sectionNum=33190"
+  # Source: Cal. Educ. Code §48222, 1st paragraph (private full-time day school, capable teachers, English language) — https://leginfo.legislature.ca.gov/faces/codes_displaySection.xhtml?lawCode=EDC&sectionNum=48222
+  - id: ca-capable-teachers-in-english
+    kind: continuous
+    level: required
+    rule: "The exemption covers children instructed in a private full-time day school by persons capable of teaching, and the school must be taught in the English language (Educ. Code §48222; the statute allows an exception under Educ. Code §30, which is not modeled here). The statute sets no minimum hours or days for this route."
+    sources:
+      - "https://leginfo.legislature.ca.gov/faces/codes_displaySection.xhtml?lawCode=EDC&sectionNum=48222"
+  # Source: Cal. Educ. Code §48222, 1st paragraph (branches of study required in public schools) — https://leginfo.legislature.ca.gov/faces/codes_displaySection.xhtml?lawCode=EDC&sectionNum=48222
+  # Source: Cal. Educ. Code §51210(a)(1)–(7) (course of study, grades 1 to 6) — https://leginfo.legislature.ca.gov/faces/codes_displaySection.xhtml?lawCode=EDC&sectionNum=51210
+  # Source: California Department of Education, "Schooling at Home" (refers home schools to §51210 and §51220) — https://www.cde.ca.gov/sp/ps/homeschool.asp
+  - id: ca-courses-grades-1-6
+    kind: continuous
+    level: required
+    rule: "Offer instruction in the branches of study required in California public schools (Educ. Code §48222). For grades 1–6 the CDE points to the areas in Educ. Code §51210: English, mathematics, social sciences, science, visual and performing arts, health, and physical education."
+    subjects: [english, mathematics, social_sciences, science, visual_and_performing_arts, health, physical_education]
+    sources:
+      - "https://leginfo.legislature.ca.gov/faces/codes_displaySection.xhtml?lawCode=EDC&sectionNum=48222"
+      - "https://leginfo.legislature.ca.gov/faces/codes_displaySection.xhtml?lawCode=EDC&sectionNum=51210"
+      - "https://www.cde.ca.gov/sp/ps/homeschool.asp"
+  # Source: Cal. Educ. Code §48222, 1st paragraph (branches of study required in public schools) — https://leginfo.legislature.ca.gov/faces/codes_displaySection.xhtml?lawCode=EDC&sectionNum=48222
+  # Source: Cal. Educ. Code §51220(a)–(j) (course of study, grades 7 to 12) — https://leginfo.legislature.ca.gov/faces/codes_displaySection.xhtml?lawCode=EDC&sectionNum=51220
+  # Source: California Department of Education, "Schooling at Home" (refers home schools to §51210 and §51220) — https://www.cde.ca.gov/sp/ps/homeschool.asp
+  - id: ca-courses-grades-7-12
+    kind: continuous
+    level: required
+    rule: "Offer instruction in the branches of study required in California public schools (Educ. Code §48222). For grades 7–12 the CDE points to the areas in Educ. Code §51220: English, social sciences, world language, physical education, science, mathematics, visual and performing arts, applied arts, career technical education, and driver education."
+    subjects: [english, social_sciences, world_language, physical_education, science, mathematics, visual_and_performing_arts, applied_arts, career_technical_education, driver_education]
+    sources:
+      - "https://leginfo.legislature.ca.gov/faces/codes_displaySection.xhtml?lawCode=EDC&sectionNum=48222"
+      - "https://leginfo.legislature.ca.gov/faces/codes_displaySection.xhtml?lawCode=EDC&sectionNum=51220"
+      - "https://www.cde.ca.gov/sp/ps/homeschool.asp"
+  # Source: Cal. Educ. Code §33190(f)(2) (courses of study offered) — https://leginfo.legislature.ca.gov/faces/codes_displaySection.xhtml?lawCode=EDC&sectionNum=33190
+  - id: ca-courses-of-study-record
+    kind: continuous
+    level: required
+    rule: "Keep a true and accurate record of the courses of study offered, at the records address given on the affidavit (Educ. Code §33190(f)(2))."
+    evidence: [course_of_study_list]
+    sources:
+      - "https://leginfo.legislature.ca.gov/faces/codes_displaySection.xhtml?lawCode=EDC&sectionNum=33190"
+  # Source: Cal. Educ. Code §33190(f)(3) (faculty names, addresses, educational qualifications) — https://leginfo.legislature.ca.gov/faces/codes_displaySection.xhtml?lawCode=EDC&sectionNum=33190
+  - id: ca-faculty-record
+    kind: continuous
+    level: required
+    rule: "Keep the names and addresses (city and street) of the faculty, that is everyone who teaches, with a record of each person's educational qualifications, at the records address given on the affidavit (Educ. Code §33190(f)(3))."
+    evidence: [faculty_qualifications_record]
+    sources:
+      - "https://leginfo.legislature.ca.gov/faces/codes_displaySection.xhtml?lawCode=EDC&sectionNum=33190"
+  # Source: Cal. Educ. Code §44237(a), (b)(2), (b)(4), (d), (e)(1), (f) (fingerprint check for paid staff with pupil contact; parents teaching only their own children excluded) — https://leginfo.legislature.ca.gov/faces/codes_displaySection.xhtml?lawCode=EDC&sectionNum=44237
+  # Source: Cal. Educ. Code §33190(g) and §33191(a) (affidavit attests criminal record information was obtained under §44237) — https://leginfo.legislature.ca.gov/faces/codes_displaySection.xhtml?lawCode=EDC&sectionNum=33190
+  - id: ca-staff-background-check
+    kind: continuous
+    level: optional
+    trigger: { school_employs_staff_with_pupil_contact: true }
+    rule: "Only if the school hires someone for a paid (full-time, part-time or seasonal) position with contact with pupils, other than a parent or guardian working only with their own children or a secondary pupil working at their own school: require a fingerprint-based state and national criminal history check, do not employ the person until the Department of Justice completes its state check, do not employ anyone barred under §44237(e)(1), and request subsequent arrest service (Educ. Code §44237)."
+    evidence: [background_check_record]
+    sources:
+      - "https://leginfo.legislature.ca.gov/faces/codes_displaySection.xhtml?lawCode=EDC&sectionNum=44237"
+      - "https://leginfo.legislature.ca.gov/faces/codes_displaySection.xhtml?lawCode=EDC&sectionNum=33190"
+      - "https://leginfo.legislature.ca.gov/faces/codes_displaySection.xhtml?lawCode=EDC&sectionNum=33191"
+  # Source: Cal. Educ. Code §48224 (private tutor exemption) — https://leginfo.legislature.ca.gov/faces/codes_displaySection.xhtml?lawCode=EDC&sectionNum=48224
+  - id: ca-private-tutor-route
+    kind: continuous
+    level: optional
+    trigger: { legal_route: private_tutor }
+    rule: "Alternative to a private full-time day school: the child is taught by a private tutor or other person who holds a valid state credential for the grade taught, at least 3 hours a day for 175 days each calendar year, between 8 a.m. and 4 p.m., in English and in the branches of study required in public schools (Educ. Code §48224)."
+    evidence: [tutor_credential, instruction_log]
+    sources:
+      - "https://leginfo.legislature.ca.gov/faces/codes_displaySection.xhtml?lawCode=EDC&sectionNum=48224"
+  # Source: California Department of Education, "Schooling at Home" page (record keeping, "highly recommended") — https://www.cde.ca.gov/sp/ps/homeschool.asp
+  - id: ca-rec-affidavit-and-pupil-records
+    kind: continuous
+    level: recommended
+    rule: "Keep copies of each year's Private School Affidavit and individual pupil records; the CDE points to the pupil records described in Cal. Code Regs., tit. 5, §§430–437."
+    evidence: [copy_of_affidavit, pupil_records]
+    sources:
+      - "https://www.cde.ca.gov/sp/ps/homeschool.asp"

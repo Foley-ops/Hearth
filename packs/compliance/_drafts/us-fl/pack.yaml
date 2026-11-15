@@ -1,11 +1,102 @@
-# Florida compliance pack: DRAFT.
-# A maintainer must research the state's homeschool law, cite official sources, write each
-# requirement, set last_verified, and only then set verified: true. Until then Hearth never
+# Florida compliance pack: DRAFT — researched by an automated assistant on 2026-11-14 from primary
+# sources (2026 Florida Statutes on the Florida Legislature's official sites). A maintainer must
+# check every requirement and citation before setting verified: true. Until then Hearth never
 # offers this jurisdiction.
+# Route modeled: home education program under Fla. Stat. §1002.41 (the most common route).
+# Other routes: private tutoring program (§1002.43) and personalized education program
+# (§1002.01(2), §1002.395) appear only as optional, triggered entries. Private school
+# (§1002.01(3); §1003.01(16)(b)-(c)) is mentioned in the summary only and is not modeled.
+# BEFORE VERIFYING: evaluate.rs only understands the trigger student_previously_enrolled_in_public_school;
+# the triggers below need evaluator support or they become unconditional tasks.
 jurisdiction: US-FL
 name: Florida
-version: 0.0.0
-last_verified: 2026-11-12
+version: 0.1.0-draft
+last_verified: 2026-11-14
 verified: false
-sources: []
-requirements: []
+# Summary facts: §1002.41(1)(a), (1)(e), (1)(f); §1003.01(16); compulsory attendance ages 6 (or 6 by Feb 1) to 16 — §1003.21(1)(a)1.
+summary: "A Florida home education program files a notice of intent with the district school superintendent within 30 days of starting, keeps a portfolio for 2 years, and files an annual evaluation; compulsory attendance covers ages 6 to 16, and private tutoring, private school, and the personalized education program are separate legal routes."
+sources:
+  - https://www.flsenate.gov/Laws/Statutes/2026/1002.41
+  - https://www.flsenate.gov/Laws/Statutes/2026/1002.01
+  - https://www.flsenate.gov/Laws/Statutes/2026/1003.21
+  - https://www.flsenate.gov/Laws/Statutes/2026/1003.01
+  - https://www.flsenate.gov/Laws/Statutes/2026/490.003
+  - https://www.leg.state.fl.us/statutes/index.cfm?App_mode=Display_Statute&URL=1000-1099/1002/Sections/1002.43.html
+  - https://www.flsenate.gov/Laws/Statutes/2026/1002.395
+requirements:
+  # Source: Fla. Stat. §1002.41(1)(a) — https://www.flsenate.gov/Laws/Statutes/2026/1002.41
+  - id: fl-notice-of-intent
+    kind: one_time
+    level: required
+    task: "File a signed written notice of intent with the district school superintendent within 30 days of starting the home education program"
+    rule: "File the notice with the district school superintendent of the county where the parent lives. It must be in writing, signed by the parent, and include the full legal names, addresses, and birthdates of all children enrolled in the home education program."
+    evidence: [copy_of_notice, proof_of_delivery]
+    sources:
+      - https://www.flsenate.gov/Laws/Statutes/2026/1002.41
+  # Source: Fla. Stat. §1002.01(1); §1003.21(1)(b) — https://www.flsenate.gov/Laws/Statutes/2026/1002.01
+  - id: fl-sequential-instruction
+    kind: continuous
+    level: required
+    rule: "The home education program is the sequentially progressive instruction of the student directed by the parent (the statutory definition of a home education program). No subjects are prescribed, and the state and school districts may not oversee or control home education curricula or academic programs."
+    sources:
+      - https://www.flsenate.gov/Laws/Statutes/2026/1002.01
+      - https://www.flsenate.gov/Laws/Statutes/2026/1003.21
+  # Source: Fla. Stat. §1002.41(1)(d)1.–2., (1)(e) — https://www.flsenate.gov/Laws/Statutes/2026/1002.41
+  - id: fl-portfolio
+    kind: continuous
+    level: required
+    rule: "Keep a portfolio of records and materials: a log of educational activities, made at the time of instruction, that names by title any reading materials used; and samples of any writings, worksheets, workbooks, or creative materials the student used or developed. Keep it for 2 years and, if the district school superintendent requests it on 15 days' written notice, make it available for inspection."
+    evidence: [activity_log, reading_list, work_samples]
+    sources:
+      - https://www.flsenate.gov/Laws/Statutes/2026/1002.41
+  # Source: Fla. Stat. §1002.41(1)(f)1.–5.; §490.003(7)–(8) — https://www.flsenate.gov/Laws/Statutes/2026/1002.41
+  - id: fl-annual-evaluation
+    kind: annual
+    level: required
+    task: "File a copy of the student's annual educational evaluation with the district school superintendent's office in the county where the student lives"
+    rule: "The parent picks one method: (1) portfolio review and discussion by a teacher with a valid regular Florida certificate for academic subjects (elementary or secondary); (2) a nationally normed achievement test given by a certified teacher; (3) a district state assessment given by a certified teacher at a district-approved location and conditions; (4) a person licensed under s. 490.003(7) or (8); (5) another valid tool agreed with the superintendent."
+    evidence: [evaluation_report, proof_of_delivery]
+    sources:
+      - https://www.flsenate.gov/Laws/Statutes/2026/1002.41
+      - https://www.flsenate.gov/Laws/Statutes/2026/490.003
+  # Source: Fla. Stat. §1002.41(2) — https://www.flsenate.gov/Laws/Statutes/2026/1002.41
+  - id: fl-remedial-instruction
+    kind: one_time
+    level: required
+    trigger: { superintendent_notified_insufficient_progress: true }
+    task: "If the district school superintendent notifies you in writing that progress is not commensurate with the student's ability, you have 1 year from receipt to provide remedial instruction; the student is then reevaluated under s. 1002.41(1)(f)"
+    rule: "Continuation in the home education program depends on the student showing educational progress commensurate with his or her ability at the end of the 1-year probationary period."
+    evidence: [superintendent_notice, evaluation_report]
+    sources:
+      - https://www.flsenate.gov/Laws/Statutes/2026/1002.41
+  # Source: Fla. Stat. §1002.41(1)(c) — https://www.flsenate.gov/Laws/Statutes/2026/1002.41
+  - id: fl-notice-of-termination
+    kind: one_time
+    level: required
+    trigger: { home_education_program_ending: true }
+    task: "Within 30 days of ending the home education program, file a written notice of termination with the district school superintendent, together with the annual evaluation"
+    evidence: [copy_of_notice, evaluation_report, proof_of_delivery]
+    sources:
+      - https://www.flsenate.gov/Laws/Statutes/2026/1002.41
+  # Source: Fla. Stat. §1002.43(1)(a)–(c), (2); §1003.01(16)(e) — https://www.leg.state.fl.us/statutes/index.cfm?App_mode=Display_Statute&URL=1000-1099/1002/Sections/1002.43.html
+  - id: fl-private-tutor-option
+    kind: continuous
+    level: optional
+    trigger: { attendance_route: private_tutoring }
+    rule: "Alternative route (not a home education program): the private tutor must hold a valid Florida certificate to teach the subjects or grades taught; keep all records and make all reports the state and district school board require; make regular attendance reports and keep records under s. 1003.23(2); and require actual attendance for the minimum length of time in s. 1011.60(2)."
+    evidence: [attendance_records]
+    sources:
+      - https://www.leg.state.fl.us/statutes/index.cfm?App_mode=Display_Statute&URL=1000-1099/1002/Sections/1002.43.html
+      - https://www.flsenate.gov/Laws/Statutes/2026/1003.01
+  # Source: Fla. Stat. §1002.01(2); §1002.395(7)(b)2., 2.c.–d.; §1003.01(16)(f) — https://www.flsenate.gov/Laws/Statutes/2026/1002.395
+  - id: fl-pep-option
+    kind: annual
+    level: optional
+    trigger: { attendance_route: personalized_education_program }
+    task: "Personalized education program (alternative route, not a home education program): before each renewal, give the scholarship-funding organization a revised student learning plan and norm-referenced test or state assessment results"
+    rule: "While registered with an eligible nonprofit scholarship-funding organization under s. 1002.395, the parent signs an agreement and annually submits a sworn compliance statement, revises the student learning plan at least annually before renewal, and has the student take a nationally norm-referenced test identified by the Department of Education or a statewide assessment, giving the results to the organization before renewal."
+    evidence: [student_learning_plan, test_results, sworn_compliance_statement]
+    sources:
+      - https://www.flsenate.gov/Laws/Statutes/2026/1002.01
+      - https://www.flsenate.gov/Laws/Statutes/2026/1002.395
+      - https://www.flsenate.gov/Laws/Statutes/2026/1003.01

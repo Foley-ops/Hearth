@@ -282,15 +282,32 @@ requirements:
         assert_eq!(picker.iter().map(|j| j.name.as_str()).collect::<Vec<_>>(), ["Texas"]);
     }
 
-    /// S208: the five state drafts load as hidden drafts; only Texas is ever offered.
+    /// S208: the five state drafts load as hidden drafts; only Texas is ever offered. The drafts
+    /// now hold researched requirements for a maintainer to check (docs/review/STATE_PACKS_REVIEW.md),
+    /// and none may be marked verified here: only a maintainer does that.
     #[tokio::test]
     async fn drafts_never_appear_in_the_picker() {
         let pool = open_in_memory().await.unwrap();
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../packs/compliance/_drafts");
         let (loaded, errors) = load_dir(&pool, &dir).await.unwrap();
         assert!(errors.is_empty(), "{errors:?}");
-        assert_eq!(loaded.len(), 5);
-        assert!(loaded.iter().all(|p| !p.verified && p.requirements.is_empty()));
+        let ids: Vec<_> = loaded.iter().map(|p| p.jurisdiction.as_str()).collect();
+        assert_eq!(ids, ["US-CA", "US-FL", "US-NY", "US-OH", "US-PA"]);
+        for p in &loaded {
+            assert!(!p.verified, "{} is a draft", p.jurisdiction);
+            assert!(p.version.ends_with("-draft"), "{}: a draft's version says so", p.jurisdiction);
+            assert!(!p.requirements.is_empty(), "{}", p.jurisdiction);
+            // Every requirement cites an official source: its own, or the pack's.
+            for r in &p.requirements {
+                let cited = if r.sources.is_empty() { &p.sources } else { &r.sources };
+                assert!(!cited.is_empty(), "{}: {} cites no source", p.jurisdiction, r.id);
+            }
+        }
+        let verified: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM jurisdiction WHERE verified=1 AND id != 'US-TX'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+        assert_eq!(verified, 0);
         let picker = super::super::selectable_jurisdictions(&pool).await.unwrap();
         assert_eq!(picker.iter().map(|j| j.id.as_str()).collect::<Vec<_>>(), ["US-TX"]);
     }
