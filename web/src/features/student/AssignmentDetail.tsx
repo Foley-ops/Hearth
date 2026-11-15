@@ -56,10 +56,11 @@ export function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
   const params = useParams();
   const id = assignmentId ?? params.assignmentId ?? '';
   const { me, layout } = useStudent();
-  // The younger layout never shows the AI helpers (they're off in younger-student mode anyway).
+  // The younger layout never shows the hint tutor or writing coach (off in younger-student mode).
   const helper = useTutorStatus(id, layout !== 'young' && !!id);
-  // The portal's own helpers on this work (S352): the practice quiz and dictation.
-  const helpers = useHelpers(id, layout !== 'young' && !!id);
+  // The portal's own helpers on this work (S352): the practice quiz and dictation. Dictation is a
+  // younger-mode helper too (YOUNG_HELPERS), so the younger layout asks for them as well.
+  const helpers = useHelpers(id, !!id);
   const [open, setOpen] = useState<OpenHelper | null>(null);
   const qc = useQueryClient();
   const toast = useToast();
@@ -132,7 +133,7 @@ export function AssignmentDetail({ assignmentId }: { assignmentId?: string }) {
   const coachOpen = open?.kind === 'coach' && !!coach?.on;
   const quiz = layout !== 'young' && helpers.status?.quizReady ? helpers.entry('practice_quiz') : undefined;
   const quizOpen = open?.kind === 'quiz' && !!quiz?.on;
-  const dictation = layout !== 'young' && editable && helpers.on('dictation');
+  const dictation = editable && helpers.on('dictation');
   const panel = quizOpen ? (
     <PracticeQuiz key="quiz" assignmentId={id} onClose={() => setOpen(null)} />
   ) : coachOpen && coach ? (

@@ -6,6 +6,7 @@ import type { Assignment } from '../gradebook/types';
 import type { SubmissionDetail } from './AssignmentDetail';
 import { AssignmentDetail } from './AssignmentDetail';
 import { StudentShell } from './StudentShell';
+import { entry, helperStatus, renderPortal } from './helpers/fixtures';
 
 export const assignment: Assignment = {
   id: 'a1',
@@ -83,4 +84,19 @@ test('answering and turning in sends every answer, then submits', async () => {
   expect(calls.find((c) => c.command === 'submission.submit')?.payload).toEqual({ id: 's1' });
   expect(await screen.findByText('Sent to your parent. Answers are checked against their key.')).toBeInTheDocument();
   expect(await axeViolations(container)).toEqual([]);
+});
+
+test('younger layout: dictation shows in the typed editor, the practice quiz never does', async () => {
+  const { calls, container } = renderPortal(820, true, {
+    'auth.status': studentStatus('eli', { simplifiedMode: true }),
+    'helper.status': helperStatus([entry('dictation', { left: 60 }), entry('practice_quiz', { left: 10 })], {
+      quizReady: true,
+    }),
+  });
+  expect(await screen.findByRole('button', { name: 'Speak instead of type' })).toBeInTheDocument();
+  expect(container.querySelector('[data-layout="young"]')).not.toBeNull();
+  expect(calls.find((c) => c.command === 'helper.status')?.payload).toMatchObject({ assignmentId: 'a1' });
+  expect(screen.queryByRole('button', { name: 'Practice quiz' })).toBeNull();
+  // The hint tutor and writing coach stay off in the younger layout: their status is never asked.
+  expect(calls.some((c) => c.command === 'tutor.status')).toBe(false);
 });

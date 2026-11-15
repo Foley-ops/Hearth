@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, answer IDEA.md questions 1–10 and IDEA_ADDENDUM.md questions 11–15.
 
-**Current step:** S357
+**Current step:** S358
 
 ## Starting point (S233)
 
@@ -332,7 +332,7 @@ New deferrals this plan will need (logged when their steps run): the maintainers
 - [x] S354 · Assisted flag in analytics — 75e38e5
 - [x] S355 · Accessibility features — 57f6572
 - [x] S356 · Student AI authorization sweep — 0d00045
-- [ ] S357 · Student AI end-to-end
+- [x] S357 · Student AI end-to-end — 1a355de
 - [ ] S358 · Phase gate 25
 
 ### Phase 26 — Release
@@ -546,6 +546,37 @@ A review workflow checked Phase 24 (guardian AI features, S316–S344, plus the 
 - Version 0.7.0, release notes added, tag v0.7.0.
 ```
 
+```
+Gate: S358  Date: 2026-11-14
+1 offline ok: yes
+2 data local unless guardian enabled sync: yes
+3 students blocked from siblings/guardian data: yes
+4 every student feature works in browser + tablet, no phone: yes
+5 schedule changes by drag and drop, undoable: yes
+6 program dates from feed/pack with source + last checked: yes
+7 no textbook text or problems stored or shipped: yes
+8 screens match mockups: yes
+9 every feature traces to R1–R27 / non-negotiables: yes
+10 everything exportable: yes
+11 works with all AI off: yes
+12 every AI/plugin output goes through guardian approval: yes
+13 student data to cloud only where enabled, visible in AI log: yes
+14 charts/trends/flags computed in code, reproducible, with evidence: yes
+15 plug-ins only through the documented API and approved capabilities: yes
+Notes:
+A review workflow checked Phase 25 (student AI, speech, accessibility, S346–S357). There was one checker per question group (11, 12a speech/guardian, 12b student helpers, 13a tutor, 13b speech, 14, 15, 3, and 1–10), and an adversarial verifier for each defect a checker claimed.
+- 11: Student helpers, tutor and speech are off by default. With no binary or model, the speech engines report none. Helper controls, VoiceLog, voice typing, translate and AiAction hide when off. Migrations 0041/0042 insert no rows. Export, backup and restore handle empty speech and tutor tables. The easier display and the device read-aloud fallback need no model.
+  - One "no" was refuted: the Progress page now lists courses with first tries (ADR-154). That holds whether AI is on or off, and every card shows an accurate empty state.
+- 12: Narration transcription and voice logging only create pending drafts. Voice-log ids come from refs Hearth gave and from local occurrences, and accept re-validates through schedule.* commands; transcription documents apply nothing. Translate and voice typing return text only, and the user saves. Tutor, coach, word help, quiz and dictation write only helper tables (sessions, turns, hints), never grades, mastery, submissions or status. The child adds dictated words herself.
+- 13: The helpers are local-only in the UI; cloud is possible only through the API with the guardian's switch and is tested in S356. D3 never leaves the machine and names are pseudonymized. The answer key is read only in tutor/context.rs and keys.rs. Only the selected problem's key reaches the hint prompt (ADR-150); the coach, word help and quiz prompts get none. Checkers block leaked answers, the safe text replaces them, the original is withheld, and the AI log shows blocked_<code>. The tutor is unavailable during assessments, and the busy lock and daily limits hold. Speech runs locally; model downloads are guardian-only, and tests use the fake engine.
+  - Two "no" claims were refuted as ADR-150/151/152 design: hint replies are screened only against their own problem's key, and coach replies were not screened at all.
+  - Hardening anyway: coach replies are now also blocked when they reveal one of the student's open keys (ADR-151/152). The remaining hint gap is under Noticed.
+- 14: The assisted flag and C3 are computed in SQL and code from tutor_hint and item_attempt. Quiz scoring is code. Transcript flags come from the stored checker codes.
+- 15: Plug-ins and MCP apps have no path into tutor, student helpers, speech or student audio. New commands are not exposed to MCP or plug-ins.
+- 3: S356's sweep holds. A sibling's session gives denied_not_own_work, another household's record is NotFound, and the transcript viewer and speech settings are guardian-only.
+- 1–10: One defect was confirmed and fixed (questions 4 and 8). A guardian could turn on Dictation for a younger-mode student (YOUNG_HELPERS and the AISettings mockup), but the younger layout never showed it. YoungToday now has "Speak instead of type" for typed work she can still change. "Add it" saves to her draft through submission.saveDraft, and a failed save keeps the words. AssignmentDetail shows dictation in the young layout too (ADR-152). Otherwise: offline with local speech or AI off; nothing needs a phone, and the E2E runs at tablet size; no textbook text (the quiz is original); the screens match AISettings.dc.html and the student mockups; tutor sessions, turns and settings are exported.
+```
+
 ## Noticed (not in the current step)
 
 - S319: The struggle playbook may draft both `smaller_chunks` and `rest` for the same session. Accepting the shorten draft first and then the move works; in the other order the second accept fails and that draft goes back to the inbox (no data is corrupted). A later step could mark the two as alternatives, or rebase the second draft when the first is accepted.
@@ -690,6 +721,7 @@ A review workflow checked Phase 24 (guardian AI features, S316–S344, plus the 
 - S352: "Hear it" in the helper row shows only while word help can run (a probed model on this computer), because both are behind the one Read-aloud switch and `helper.status` lists a helper only when it can run. The device voice needs no model; S355's `showReadAloud` preference shows the button without it.
 - S352: The younger layout's "What's this word?" works on the current task's steps only; the day tiles and the story card are not tappable for word help.
 - S352: Dictation adds the words at the editor's caret when the caret is in it, else at the end of the last line; nothing shows where the words will go before "Add it".
+- S358 (gate 25 fix): the younger layout now offers dictation on typed work (ADR-152). With no editor on screen there, "Add it" appends the words to the end of the saved draft, and the child can't see or change the typed text in that layout; only "You said: …" and "Added to your work!" show (a failed save keeps "You said: …" with the error for another "Add it"). `helper.dictate`'s `reading_note` field has no sender (no student-writable reading note exists).
 - S352: A practice quiz the student leaves half-done counts its minutes like the others, but it is ended only when the next quiz on that work starts, an answer comes after 30 idle minutes, or the day changes; until then the guardian's list shows it as open.
 - S352 review: `helper.quiz.start` checks the 10-a-day quiz count before it takes the session lock, so two starts at the same moment could make an 11th quiz that day. Counting again under the lock, as the tutor does with its cap, would close it.
 - S352 review: `helper.flag`'s "at least one helper on" check counts a helper that younger-student mode has turned off, so a younger student whose only enabled helper is hidden by that mode can still send a flag.
@@ -707,3 +739,5 @@ A review workflow checked Phase 24 (guardian AI features, S316–S344, plus the 
 - S356: With a cloud model and no allowance, a student helper is refused by the gate as `denied_not_available` (not servable for her), so the AI log row doesn't say the cloud was the reason; only a call that passes the gate and then carries a higher class (word help's page sentence, D1) logs the gateway's `denied_cloud_not_allowed`. A gate outcome naming the cloud when the only route is a cloud model without an allowance would tell the guardian why.
 - S356: Word help on a cloud model the guardian chose for it (D0) passes the gate, but a page sentence makes the call D1; without a D1 allowance the gateway refuses that call, so the same word is explained without the sentence and gets "The helper can't answer right now" with it. Dropping the sentence (and sending the D0 call) when the policy refuses D1 would keep word help working there.
 - S357: The student's My work page lists only overdue work, work due today and work due by Sunday (`MyWork.tsx` `groupWork`). Work whose first due day is next week (for example a section generated on a Saturday for Monday to Friday) is not listed there at all until the week turns, so a child can't start it early from My work. A later step could add a "Coming up" section for open work due after this week.
+- S357: `e2e/global-setup.ts` builds `web/dist` only when the folder is missing, so a stale bundle from an earlier build can hide web changes from the Playwright suite (pre-existing; the S357 design left `global-setup.ts` unchanged). Rebuilding when any file under `web/src` is newer than `web/dist/index.html` would keep the e2e run honest.
+- S358: Hint replies are screened only against the selected problem's key (ADR-150), so a hint thread for one problem can still state another open problem's answer if the student types that problem in.

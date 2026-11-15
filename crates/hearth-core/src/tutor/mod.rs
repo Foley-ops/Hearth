@@ -18,7 +18,9 @@
 //! - **The writing coach (S351, ADR-151)** reads the student's last saved draft and only asks
 //!   questions about it. Code checks every reply ([`check::coach`]) and shows one of Hearth's own
 //!   questions ([`safe::question`]) in place of one that rewrites more than one of her sentences,
-//!   can't be read, tells instead of asking, runs long or names someone. It never counts as a hint.
+//!   can't be read, tells instead of asking, runs long, names someone or reveals one of her open
+//!   answer keys ([`keys::reveals_any`], in code only: the coach's prompt never gets a key). It
+//!   never counts as a hint.
 //! - **Word help, the practice quiz and dictation (S352, ADR-152)** live in `hearth-api`'s
 //!   `student_ai`; they go through this gate and these sessions, and every student-visible model
 //!   text they show passes [`keys::reveals_any`] against the student's open answer keys.
@@ -427,8 +429,9 @@ async fn unavailable(
 /// 1. The draft (typed work, saved, 15 words to 12,000 characters), before anything is stored;
 ///    a refusal is logged.
 /// 2. Today's session, locked while the model answers; the day's minutes again under the lock.
-/// 3. The model, through the gateway, as for the hint tutor (no key: the coach never reads one).
-/// 4. The checker: a rewrite, a statement, a long reply or a name is replaced with one of Hearth's
+/// 3. The model, through the gateway, as for the hint tutor (no key goes into the coach's prompt).
+/// 4. The checker: a reply that reveals one of the student's open answer keys (screened here, in
+///    code), a rewrite, a statement, a long reply or a name is replaced with one of Hearth's
 ///    questions and kept for the guardian; the log row says why. No hint is counted.
 async fn ask_coach(
     pool: &Pool,
@@ -479,7 +482,14 @@ async fn answer_coach(
     let mut withheld = vec![];
     match (&result, reply_of(&result)) {
         (Ok(res), Some(reply)) => {
-            match check::coach(&reply, draft).or_else(|| check::names(&reply, &res.provenance.warnings)) {
+            // The open keys stay in memory for this check; the prompt above never carried one.
+            let open = keys::open_keys(pool, &g.student_id).await?;
+            let block = if keys::reveals_any(&reply, &open) {
+                Some(check::Block::Answer)
+            } else {
+                check::coach(&reply, draft).or_else(|| check::names(&reply, &res.provenance.warnings))
+            };
+            match block {
                 None => {
                     answered.text = reply;
                     answered.source = Some(Source::Model);

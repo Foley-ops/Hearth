@@ -1,11 +1,19 @@
 import { fireEvent, screen, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { ApiError } from '../../api/call';
 import { axeViolations } from '../../test/axe';
 import { mockApi, renderRoutes, studentStatus } from '../../test/render';
 import { occ } from '../week/fixtures';
 import { StudentShell } from './StudentShell';
 import { StudentToday } from './StudentToday';
 import { currentBlock } from './YoungToday';
+
+// The browser's conversion to a 16 kHz WAV is wav.ts's own test; here it is a stand-in.
+vi.mock('../../lib/speech/wav', async (orig) => ({
+  ...(await orig<typeof import('../../lib/speech/wav')>()),
+  toSpeechWav: vi.fn(async () => new Blob(['RIFF'], { type: 'audio/wav' })),
+  blobToBase64: vi.fn(async () => 'UklGRg=='),
+}));
 
 const routes = [
   { path: '/student', element: <StudentShell />, children: [{ path: 'today', element: <StudentToday /> }] },
@@ -274,4 +282,194 @@ test('younger student: no word help when Read-aloud is off, and Hear it still wo
   expect(screen.queryByRole('button', { name: "What's this word?" })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Hear it: today’s plan' }));
   expect(spoken[0]).toContain('Do practice pages 34 to 37');
+});
+
+class FakeRecorder {
+  static isTypeSupported = (m: string) => m === 'audio/webm';
+  ondataavailable: ((e: { data: Blob }) => void) | null = null;
+  onstop: (() => void) | null = null;
+  state = 'inactive';
+  start() {
+    this.state = 'recording';
+  }
+  stop() {
+    this.state = 'inactive';
+    this.ondataavailable?.({ data: new Blob(['abc'], { type: 'audio/webm' }) });
+    this.onstop?.();
+  }
+}
+
+const story_ = { ...assignment, answerMode: 'typed', title: 'Write about the storm', steps: [] };
+const writeBlocks = blocks.map((b) => (b.blockId === 'math' ? { ...b, title: 'Write about the storm' } : b));
+const dictationOn = { helpers: [{ key: 'dictation', on: true, why: null, left: 60 }], assessment: false };
+
+describe('younger student: dictation (gate 25)', () => {
+  beforeEach(() => {
+    Object.defineProperty(window, 'isSecureContext', { configurable: true, value: true });
+    vi.stubGlobal('MediaRecorder', FakeRecorder);
+    Object.defineProperty(navigator, 'mediaDevices', {
+      configurable: true,
+      value: { getUserMedia: async () => ({ getTracks: () => [{ stop() {} }] }) },
+    });
+  });
+  afterEach(() => {
+    Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: undefined });
+  });
+
+  test('"Speak instead of type" on typed work; "Add it" saves the words to her draft', async () => {
+    const calls = mockApi({
+      'auth.status': studentStatus('june'),
+      'speech.available': { read: false, listen: true },
+      'helper.status': dictationOn,
+      'helper.dictate': { text: 'The storm came at night.' },
+      'schedule.listRange': writeBlocks,
+      'assignment.list': [story_],
+      'reading.list': [],
+      'submission.getOrCreateDraft': { id: 'sub1', textBody: '<p>It was windy.</p>' },
+      'submission.saveDraft': { ok: true },
+    });
+    const { container } = renderRoutes(routes, '/student/today');
+    const speak = await screen.findByRole('button', { name: 'Speak instead of type' });
+    expect(container.querySelector('[data-layout="young"]')).not.toBeNull();
+    // The young layout's 56 px rule (helpers.css) applies to it.
+    expect(speak).toHaveClass('helper-btn');
+    expect(speak.closest('.student-app.young')).not.toBeNull();
+    // Asked about this work, so the gate sees a test, "off here" or turned-in work.
+    expect(calls.find((c) => c.command === 'helper.status' && c.payload?.assignmentId === 'a1')).toBeDefined();
+    fireEvent.click(speak);
+    fireEvent.click(await screen.findByRole('button', { name: 'Stop' }));
+    expect(await screen.findByText('You said: “The storm came at night.”')).toBeInTheDocument();
+    expect(calls.find((c) => c.command === 'helper.dictate')?.payload).toEqual({
+      audioBase64: 'UklGRg==',
+      field: 'typed',
+      assignmentId: 'a1',
+    });
+    expect(calls.some((c) => c.command === 'submission.saveDraft')).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: 'Add it' }));
+    await waitFor(() =>
+      expect(calls.find((c) => c.command === 'submission.saveDraft')?.payload).toEqual({
+        id: 'sub1',
+        textBody: '<p>It was windy.</p> The storm came at night.',
+      }),
+    );
+    expect(await screen.findByText('Added to your work!')).toBeInTheDocument();
+    expect(await axeViolations(container)).toEqual([]);
+
+    // Recording again clears the earlier "added" line, so new words never look already saved.
+    fireEvent.click(screen.getByRole('button', { name: 'Speak instead of type' }));
+    expect(await screen.findByRole('button', { name: 'Stop' })).toBeInTheDocument();
+    expect(screen.queryByText('Added to your work!')).toBeNull();
+  });
+
+  test('words with < and & are saved as text, not markup', async () => {
+    const calls = mockApi({
+      'auth.status': studentStatus('june'),
+      'speech.available': { read: false, listen: true },
+      'helper.status': dictationOn,
+      'helper.dictate': { text: 'a < b & c' },
+      'schedule.listRange': writeBlocks,
+      'assignment.list': [story_],
+      'reading.list': [],
+      'submission.getOrCreateDraft': { id: 'sub1', textBody: '' },
+      'submission.saveDraft': { ok: true },
+    });
+    renderRoutes(routes, '/student/today');
+    fireEvent.click(await screen.findByRole('button', { name: 'Speak instead of type' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Stop' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Add it' }));
+    await waitFor(() =>
+      expect(String(calls.find((c) => c.command === 'submission.saveDraft')?.payload?.textBody)).toContain(
+        'a &lt; b &amp; c',
+      ),
+    );
+  });
+
+  test('a failed save keeps her words on screen with the error, and never says "added"', async () => {
+    let fail = true;
+    const calls = mockApi({
+      'auth.status': studentStatus('june'),
+      'speech.available': { read: false, listen: true },
+      'helper.status': dictationOn,
+      'helper.dictate': { text: 'The storm came at night.' },
+      'schedule.listRange': writeBlocks,
+      'assignment.list': [story_],
+      'reading.list': [],
+      'submission.getOrCreateDraft': { id: 'sub1', textBody: '' },
+      'submission.saveDraft': () =>
+        fail ? new ApiError('conflict', 'This work is already turned in', 409) : { ok: true },
+    });
+    renderRoutes(routes, '/student/today');
+    fireEvent.click(await screen.findByRole('button', { name: 'Speak instead of type' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Stop' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Add it' }));
+    expect(await screen.findByText('This work is already turned in')).toBeInTheDocument();
+    expect(screen.getByText('You said: “The storm came at night.”')).toBeInTheDocument();
+    expect(screen.queryByText('Added to your work!')).toBeNull();
+    // She can press "Add it" again without saying it again.
+    fail = false;
+    fireEvent.click(screen.getByRole('button', { name: 'Add it' }));
+    expect(await screen.findByText('Added to your work!')).toBeInTheDocument();
+    expect(screen.queryByText('You said: “The storm came at night.”')).toBeNull();
+    expect(calls.filter((c) => c.command === 'submission.saveDraft')).toHaveLength(2);
+  });
+
+  test.each(['submitted', 'graded'])('no dictation on typed work that is %s', async (status) => {
+    mockApi({
+      'auth.status': studentStatus('june'),
+      'speech.available': { read: false, listen: true },
+      'helper.status': dictationOn,
+      'schedule.listRange': writeBlocks,
+      'assignment.list': [{ ...story_, status }],
+      'reading.list': [],
+    });
+    renderRoutes(routes, '/student/today');
+    expect(await screen.findByText('Math 1')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Speak instead of type' })).toBeNull();
+  });
+
+  test('no dictation when the gate says it is off here (a test)', async () => {
+    const calls = mockApi({
+      'auth.status': studentStatus('june'),
+      'speech.available': { read: false, listen: true },
+      'helper.status': { helpers: [{ key: 'dictation', on: false, why: 'assessment', left: 60 }], assessment: true },
+      'schedule.listRange': writeBlocks,
+      'assignment.list': [story_],
+      'reading.list': [],
+    });
+    renderRoutes(routes, '/student/today');
+    expect(await screen.findByText('Math 1')).toBeInTheDocument();
+    await waitFor(() =>
+      expect(calls.some((c) => c.command === 'helper.status' && c.payload?.assignmentId === 'a1')).toBe(true),
+    );
+    expect(screen.queryByRole('button', { name: 'Speak instead of type' })).toBeNull();
+  });
+
+  test('no dictation when it is off, or when the work is not typed', async () => {
+    mockApi({
+      'auth.status': studentStatus('june'),
+      'speech.available': { read: false, listen: false },
+      'helper.status': { helpers: [], assessment: false },
+      'schedule.listRange': writeBlocks,
+      'assignment.list': [story_],
+      'reading.list': [],
+    });
+    const off = renderRoutes(routes, '/student/today');
+    expect(await screen.findByRole('heading', { name: 'Write about the storm' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'I did it' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Speak instead of type' })).toBeNull();
+    off.unmount();
+
+    // Dictation on, but this is photo work: there is nothing typed to add the words to.
+    mockApi({
+      'auth.status': studentStatus('june'),
+      'speech.available': { read: false, listen: true },
+      'helper.status': dictationOn,
+      'schedule.listRange': blocks,
+      'assignment.list': [assignment],
+      'reading.list': [],
+    });
+    renderRoutes(routes, '/student/today');
+    expect(await screen.findByText('Do practice pages 34 to 37')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Speak instead of type' })).toBeNull();
+  });
 });

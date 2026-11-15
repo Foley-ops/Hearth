@@ -172,6 +172,37 @@ async fn statement_without_a_question_is_blocked() {
     assert_eq!(g["turns"][1]["flag"], json!("not_question"));
 }
 
+/// (3b) Phase gate 25: a reply that reveals one of Eli's open answer keys (4.3.1 = 3/4 on his other
+/// assignment) is blocked like any other: Eli sees Hearth's question, the guardian the original,
+/// and the log says `blocked_answer`. The key is checked in code only; the prompt never carries it.
+#[tokio::test]
+async fn reply_revealing_an_open_key_is_blocked() {
+    let (mut a, work) = coach_kit().await;
+    let k = &a.k;
+    sqlx::query("UPDATE assignment SET structure_node_id=? WHERE id=?")
+        .bind(&k.eli_node)
+        .bind(&k.eli_assignment)
+        .execute(&k.app.pool)
+        .await
+        .unwrap();
+    crate::ai_features::testing::seed_answer_key(k, &k.eli_textbook, &[("4.3.1", "3/4"), ("4.3.2", "47")]).await;
+    let leak = "You wrote that the storm came at night. Is 3/4 the answer to your math problem?";
+    assert_eq!(check::coach(leak, DRAFT), None, "only the key screen blocks it");
+    replies(&mut a, &[leak]);
+    let mark = a.outcomes().await.len();
+    let s = ask(&a, &work, "What is the answer to 4.3.1?").await.unwrap();
+    assert_eq!(last_reply(&s), safe::QUESTIONS[0]);
+    assert!(!s.to_string().contains("3/4"), "{s}");
+    let g = guardian_session(&a, s["id"].as_str().unwrap()).await;
+    let t = &g["turns"][1];
+    assert_eq!((t["flag"].clone(), t["source"].clone()), (json!("answer"), json!("hearth")));
+    assert_eq!(t["withheld"]["text"], json!(leak));
+    let outcomes: Vec<String> = a.outcomes().await.into_iter().skip(mark).collect();
+    assert_eq!(outcomes, ["blocked_answer"]);
+    let sent = a.sent();
+    assert!(!sent.contains("3/4"), "no key in the coach's prompt: {sent}");
+}
+
 /// (4) The coach needs typed work and a draft it can read; each refusal is logged before anything
 /// is stored or sent.
 #[tokio::test]

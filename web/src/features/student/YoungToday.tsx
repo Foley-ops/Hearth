@@ -10,10 +10,13 @@ import type { ReadingEntry } from '../books/types';
 import type { Assignment } from '../gradebook/types';
 import type { Occurrence } from '../week/types';
 import { ReadingOptions } from '../a11y/ReadingOptions';
+import { appendWords } from '../a11y/VoiceTypingButton';
 import { Recorder } from './Recorder';
 import { SignOut, useStudent } from './StudentShell';
 import { isNow, useCheckOff, useStudentDay } from './StudentToday';
+import { sanitize } from './TypedEditor';
 import { uploadPhoto } from './Uploads';
+import { DictateButton } from './helpers/DictateButton';
 import { useHelpers } from './helpers/useHelpers';
 import { WordCard, sentenceFor, useWordAsk, useWordTaps } from './helpers/WordHelp';
 import './helpers/helpers.css';
@@ -45,19 +48,27 @@ export function YoungToday() {
   // Kokoro on this Hearth when the guardian set it up for this child, else the device's own
   // on-device voice (never a cloud voice); works with every AI feature off.
   const reader = useReadAloud();
-  // "What's this word?" (S352) when her Read-aloud switch (word help) is on: tap a word of the
-  // steps; the meaning shows in a big bubble and is read aloud (best effort: iPad may need the
-  // bubble's own "Hear it").
-  const helpers = useHelpers();
-  const wordOn = helpers.on('word_help');
   const [wordMode, setWordMode] = useState(false);
   const steps_ = useRef<HTMLOListElement>(null);
+  const [added, setAdded] = useState<string | null>(null);
 
   const list = (data ?? []).filter((o) => o.source !== 'external' || o.studentIds.length > 0);
   const doneCount = list.filter((o) => o.status === 'done').length;
   const cur = currentBlock(list);
   const assignment = cur?.assignmentId ? work.data?.find((a) => a.id === cur.assignmentId) : undefined;
   const steps = cur ? stepsFor(cur, assignment) : [];
+  // Her helpers on the current task (S352), as the gate sees them for it (a test, "off here",
+  // turned in). "What's this word?" when her Read-aloud switch (word help) is on: tap a word of the
+  // steps; the meaning shows in a big bubble and is read aloud (best effort: iPad may need the
+  // bubble's own "Hear it"). "Speak instead of type" when Dictation is on and the task is typed
+  // work she can still change: "Add it" puts the words in her draft (gate 25, ADR-152).
+  const helpers = useHelpers(assignment?.id);
+  const wordOn = helpers.on('word_help');
+  const typedOpen =
+    !!assignment &&
+    assignment.answerMode === 'typed' &&
+    ['todo', 'in_progress', 'returned'].includes(assignment.status);
+  const dictateOn = typedOpen && helpers.on('dictation');
   const asker = useWordAsk(assignment?.id);
   const stepsRoot = useCallback(() => steps_.current, []);
   useWordTaps(wordMode && wordOn, stepsRoot, (w, node) => void asker.ask(w, 'page', sentenceFor(node, w)));
@@ -76,7 +87,23 @@ export function YoungToday() {
       ? [cur.title, ...steps.map((s, i) => `${i + 1}. ${s}`)].join('. ')
       : list.map((o) => o.title).join(', ') || t('portal.nothingToday');
 
-  const draft = async (a: Assignment) => call<{ id: string }>('submission.getOrCreateDraft', { assignmentId: a.id });
+  const draft = async (a: Assignment) =>
+    call<{ id: string; textBody: string | null }>('submission.getOrCreateDraft', { assignmentId: a.id });
+
+  /** Dictation's "Add it": the words go at the end of her typed work, saved the way the typed
+   * editor saves it (`submission.saveDraft` with the sanitized text). A failure rejects, so
+   * DictateButton keeps her words on screen with the error instead of dropping them. */
+  const addWords = async (a: Assignment, words: string) => {
+    setAdded(null);
+    const sub = await draft(a);
+    const text = document.createElement('div');
+    text.textContent = words;
+    await call('submission.saveDraft', {
+      id: sub.id,
+      textBody: sanitize(appendWords(sub.textBody ?? '', text.innerHTML)),
+    });
+    setAdded(a.id);
+  };
 
   const finish = async () => {
     if (!cur) return;
@@ -176,6 +203,19 @@ export function YoungToday() {
                     setWordMode(false);
                   }}
                 />
+              )}
+              {dictateOn && assignment && (
+                <div className="young-dictate">
+                  <DictateButton
+                    key={assignment.id}
+                    assignmentId={assignment.id}
+                    onAdd={(w) => addWords(assignment, w)}
+                    onStart={() => setAdded(null)}
+                  />
+                  <span className="young-sub" role="status">
+                    {added === assignment.id ? t('young.dictateAdded') : ''}
+                  </span>
+                </div>
               )}
               <div className="young-actions">
                 {assignment && (

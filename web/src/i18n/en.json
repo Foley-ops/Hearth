@@ -745,7 +745,8 @@
     "allDone": "All done for today!",
     "storyTime": "Story time",
     "storyHint": "Read together, then tell what happened.",
-    "tell": "Tell what happened"
+    "tell": "Tell what happened",
+    "dictateAdded": "Added to your work!"
   },
   "sbooks": {
     "readingNow": "Reading now",

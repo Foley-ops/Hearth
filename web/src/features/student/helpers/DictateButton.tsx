@@ -11,24 +11,33 @@ import './helpers.css';
 export const DICTATION_MAX_MS = 60_000;
 
 type Step =
-  { kind: 'idle' } | { kind: 'working' } | { kind: 'heard'; text: string } | { kind: 'message'; text: string };
+  | { kind: 'idle' }
+  | { kind: 'working' }
+  | { kind: 'heard'; text: string; saving?: boolean; error?: string }
+  | { kind: 'message'; text: string };
 
 /**
  * Dictation (S352, ADR-152): "Speak instead of type". Records at most a minute, turns it into a
  * 16 kHz WAV in the browser, and the server turns it into words on this computer (never a cloud
  * service; no browser speech recognition, which uploads audio). The words show first; they go
- * into the work only when the student presses "Add it".
+ * into the work only when the student presses "Add it". When "Add it" saves over the network (the
+ * younger layout), the words stay on screen until the save lands, and stay there with the error
+ * if it fails, so she never has to say them again.
  */
 export function DictateButton({
   assignmentId,
   field = 'typed',
   onAdd,
+  onStart,
   disabled,
 }: {
   assignmentId?: string;
   field?: 'typed' | 'reading_note';
-  /** Where "Add it" puts the words; in the typed editor's slot, the editor itself. */
-  onAdd?(text: string): void;
+  /** Where "Add it" puts the words; in the typed editor's slot, the editor itself. A promise is
+   * awaited: the words go away only once it resolves, and a rejection shows its message. */
+  onAdd?(text: string): void | Promise<unknown>;
+  /** A new recording starts (so a caller can clear an earlier "added" line). */
+  onStart?(): void;
   disabled?: boolean;
 }) {
   const [step, setStep] = useState<Step>({ kind: 'idle' });
@@ -63,7 +72,17 @@ export function DictateButton({
       setStep({ kind: 'message', text: t('helper.dictateNoMic') });
       return;
     }
+    onStart?.();
     setStep({ kind: 'idle' });
+  };
+  const addHeard = async (text: string) => {
+    setStep({ kind: 'heard', text, saving: true });
+    try {
+      await add(text);
+      setStep({ kind: 'idle' });
+    } catch (err) {
+      setStep({ kind: 'heard', text, error: (err as ApiError).message || t('helper.dictateFailed') });
+    }
   };
   const left = Math.max(0, Math.round(DICTATION_MAX_MS / 1000) - mic.seconds);
   return (
@@ -84,7 +103,9 @@ export function DictateButton({
               ? t('helper.dictateWorking')
               : step.kind === 'message'
                 ? step.text
-                : ''}
+                : step.kind === 'heard' && step.error
+                  ? step.error
+                  : ''}
         </span>
       </div>
       {step.kind === 'heard' && (
@@ -94,14 +115,12 @@ export function DictateButton({
             <Button
               variant="primary"
               className="helper-btn"
-              onClick={() => {
-                add(step.text);
-                setStep({ kind: 'idle' });
-              }}
+              disabled={disabled || step.saving}
+              onClick={() => void addHeard(step.text)}
             >
               {t('helper.dictateAdd')}
             </Button>
-            <Button className="helper-btn" onClick={() => void begin()}>
+            <Button className="helper-btn" disabled={disabled || step.saving} onClick={() => void begin()}>
               {t('helper.dictateAgain')}
             </Button>
           </div>

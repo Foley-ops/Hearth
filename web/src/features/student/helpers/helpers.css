@@ -110,3 +110,14 @@
   font-size: 20px;
   line-height: 1.5;
 }
+/* Dictation on the younger layout's task (gate 25): the 56 px .helper-btn rule above, big words. */
+.young-dictate {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.young-dictate .dictate-heard,
+.young-dictate .small {
+  font-size: 20px;
+  line-height: 1.5;
+}

@@ -1,6 +1,7 @@
 //! The key screen for every student-visible model text that isn't a hint (ADR-152): word help's
-//! meaning and example, and each practice-quiz question's text, choices, answer and why. With
-//! `context.rs`, the only place in the tutor that reads the answer key.
+//! meaning and example, each practice-quiz question's text, choices, answer and why, and each
+//! writing-coach reply (ADR-151). With `context.rs`, the only place in the tutor that reads the
+//! answer key.
 //!
 //! - [`open_keys`] holds the guardian's keys for the problems of the student's open work (to do, in
 //!   progress, turned in and returned): a turned-in assignment can still come back for fixes, so its
@@ -10,8 +11,9 @@
 //!   message to judge. A hit costs the student a safe line or a dropped question; a miss would cost
 //!   an answer, so the screen errs that way (a key of "3" drops every quiz answer of 3).
 //!
-//! Hint and coach replies are not screened against every open key: the hint tutor checks its one
-//! problem's key, and the coach never reads one.
+//! Hint replies are not screened against every open key: the hint tutor checks its one problem's
+//! key (ADR-150). Coach replies are screened here after the call, in code; the coach's prompt never
+//! gets a key (D2, ADR-149).
 
 use std::collections::BTreeSet;
 
