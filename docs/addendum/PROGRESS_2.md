@@ -2,11 +2,11 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, answer IDEA.md questions 1–10 and IDEA_ADDENDUM.md questions 11–15.
 
-**Current step:** S362
+**Current step:** none — BUILD_PLAN_2 complete, v0.8.0 tagged
 
 ## Final summary (S362)
 
-BUILD_PLAN_2 is complete: S233–S362, every step ticked with its commit. `CHECK_E2E=1 scripts/check.sh` passes at the release commit.
+BUILD_PLAN_2 is complete: S233–S362, every step ticked with its commit. `CHECK_E2E=1 scripts/check.sh` passes at the release commit `f91f0c5`: 104 web test files (515 tests), 16 Playwright specs, all Rust tests.
 
 **What was built in the addendum (v0.5.0 → v0.8.0)**
 - **v0.6.0 (Phases 20–21):**
@@ -39,7 +39,7 @@ BUILD_PLAN_2 is complete: S233–S362, every step ticked with its commit. `CHECK
 - **Device testing:** Safari/iPad recording decode, word mode and dictation on real tablets, mobile builds.
 - **Smaller product gaps:** a plugin settings screen, plugin actions as MCP tools, history of deleted blocks, local AI provider Edit, C2 mastery labeling, a bundled dyslexia font, human-translated interface languages, a content-safety list for word help, D3 detection in free text, masking names inside photos, HEIC conversion, overnight term comments, stale catch-up drafts, an AI price list, the MCP conformance suite.
 
-**Release tags:** v0.1.0 (`e7e876e`), v0.2.0 (`ef509eb`), v0.3.0 (`1adea22`), v0.4.0 (`06dd56a`), v0.5.0 (`2a06d69`), v0.6.0 (`cf0acfb`), v0.7.0 (`a58e8bd`), v0.8.0 (the S362 release commit; tag `v0.8.0`).
+**Release tags:** v0.1.0 (`e7e876e`), v0.2.0 (`ef509eb`), v0.3.0 (`1adea22`), v0.4.0 (`06dd56a`), v0.5.0 (`2a06d69`), v0.6.0 (`cf0acfb`), v0.7.0 (`a58e8bd`), v0.8.0 (`f91f0c5`, S362).
 
 ## Starting point (S233)
 
@@ -377,7 +377,7 @@ New deferrals this plan will need (logged when their steps run): the maintainers
 - [x] S359 · Docs — 8d34a76
 - [x] S360 · Privacy review notes — 9516ee9
 - [x] S361 · Full check — 163f48f
-- [ ] S362 · Release v0.8.0
+- [x] S362 · Release v0.8.0 — f91f0c5
 
 ## Phase gate log
 
