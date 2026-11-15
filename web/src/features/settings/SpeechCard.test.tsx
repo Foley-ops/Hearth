@@ -10,9 +10,9 @@ const catalog: SpeechStatus['catalog'] = [
     kind: 'stt',
     label: 'English · tiny (fast, less accurate)',
     file: 'ggml-tiny.en.bin',
-    approxBytes: 77_700_000,
+    approxBytes: 77_704_715,
     host: 'huggingface.co',
-    pinned: false,
+    pinned: true,
     installed: false,
   },
   {
@@ -20,9 +20,9 @@ const catalog: SpeechStatus['catalog'] = [
     kind: 'stt',
     label: 'English · base (recommended)',
     file: 'ggml-base.en.bin',
-    approxBytes: 148_000_000,
+    approxBytes: 147_964_211,
     host: 'huggingface.co',
-    pinned: false,
+    pinned: true,
     installed: false,
   },
 ];
@@ -70,7 +70,8 @@ test('not set up: the download dialog names the file, its size and host, then do
   expect(
     within(dialog).getByText(/Hearth downloads ggml-base\.en\.bin \(148 MB\) from huggingface\.co/),
   ).toBeInTheDocument();
-  expect(within(dialog).getByText(/can't compare this file with a known fingerprint/)).toBeInTheDocument();
+  expect(within(dialog).getByText(/exact size and fingerprint \(SHA-256\) of the official/)).toBeInTheDocument();
+  expect(within(dialog).queryByText(/can't compare this file with a known fingerprint/)).toBeNull();
   fireEvent.change(within(dialog).getByLabelText('Speech model'), { target: { value: 'whisper-tiny.en' } });
   expect(within(dialog).getByText(/ggml-tiny\.en\.bin \(78 MB\)/)).toBeInTheDocument();
   expect(await axeViolations(dialog)).toEqual([]);
@@ -79,6 +80,20 @@ test('not set up: the download dialog names the file, its size and host, then do
     expect(calls.find((c) => c.command === 'speech.model.download')?.payload).toEqual({ id: 'whisper-tiny.en' }),
   );
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+});
+
+test('a model without a pinned fingerprint says it can only be checked as a whisper.cpp model', async () => {
+  signedInGuardian({
+    'speech.status': status({ catalog: catalog.map((c) => ({ ...c, pinned: c.id !== 'whisper-base.en' })) }),
+  });
+  renderAt(<SpeechCard hosted={false} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Download a speech model' }));
+  const dialog = screen.getByRole('dialog', { name: 'Download a speech model' });
+  expect(within(dialog).getByText(/can't compare this file with a known fingerprint yet/)).toBeInTheDocument();
+  expect(within(dialog).queryByText(/exact size and fingerprint/)).toBeNull();
+  fireEvent.change(within(dialog).getByLabelText('Speech model'), { target: { value: 'whisper-tiny.en' } });
+  expect(within(dialog).getByText(/exact size and fingerprint \(SHA-256\) of the official/)).toBeInTheDocument();
+  expect(within(dialog).queryByText(/can't compare this file/)).toBeNull();
 });
 
 test('a download in progress shows a percentage, a failed one says why', async () => {

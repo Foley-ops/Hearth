@@ -28,6 +28,7 @@ use crate::config::Config;
 use crate::db::Pool;
 use crate::{CoreError, CoreResult};
 
+pub mod argv;
 pub mod mock;
 pub mod models;
 pub mod run;

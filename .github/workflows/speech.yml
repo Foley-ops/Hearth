@@ -1,0 +1,237 @@
+# The real speech engines (DEFERRED S346, S347; ADR-175). Everyday tests use FakeStt and FakeTts;
+# this builds whisper.cpp's whisper-cli from its official release source and fetches an official
+# sherpa-onnx release and Kokoro model, then runs Hearth's real-engine tests against them on
+# Windows, macOS and Linux. Every download is pinned to an exact URL and SHA-256; the whisper.cpp
+# source is checked out at the release tag's commit and its contents (`git archive` of that commit)
+# must match a pinned SHA-256 before it is built. whisper-cli is built fresh on every run (no build
+# cache) and uploaded before any third-party action runs. The whisper-cli builds are uploaded as
+# unsigned artifacts: signing and bundling them into the installers is a person's job (DEFERRED).
+# Third-party actions are pinned to full commit SHAs. No job keeps the GITHUB_TOKEN in .git/config.
+#
+# The real-engine tests print "skipped:" and pass when their environment variables are missing, so
+# every test step here fails on "skipped:" and on a test that didn't report "ok".
+name: speech
+
+on:
+  push:
+    paths:
+      - "crates/hearth-core/src/ai/speech/**"
+      - "fixtures/speech/**"
+      - ".github/workflows/speech.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # whisper.cpp v1.9.5 (2026-10-06): the annotated tag d2a764c6 points at this commit.
+  WHISPER_TAG: v1.9.5
+  WHISPER_COMMIT: d1be6fde11ac6e0407606b4e42fe72d34add8037
+  # SHA-256 of `git -c core.autocrlf=false archive --format=tar <commit>` (no prefix). With the
+  # prefix GitHub uses, the same command gives exactly the decompressed official tag and commit
+  # tarballs that were checked here (ADR-175).
+  WHISPER_SRC_SHA256: 25c41e3350f76e92c636d76d940414c7cc7a33ff1ae4ac6cefb0b27a2680fbd0
+  # ggml-tiny.en.bin at one commit of the official model repository (ADR-174).
+  WHISPER_MODEL_URL: https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/ggml-tiny.en.bin
+  WHISPER_MODEL_SHA256: 921e4cf8686fdd993dcd081a5da5b6c365bfde1162e72b08d75ac75289920b1f
+  # sherpa-onnx v2.0.1 (2026-10-26) and Kokoro multi-lang v1.0 from its tts-models release. sherpa-onnx 2
+  # no longer uses espeak-ng: it needs the folder's lexicon, which kokoro-en-v0_19 doesn't have.
+  SHERPA_VERSION: v2.0.1
+  KOKORO_URL: https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/kokoro-multi-lang-v1_0.tar.bz2
+  KOKORO_SHA256: 60703707bc05ccd48d60e1eb723f38b07d6e474795a0b6a588d7220400e0f7a4
+  CARGO_TERM_COLOR: never
+
+jobs:
+  whisper:
+    name: whisper-cli (${{ matrix.target }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: linux-x64
+            exe: ""
+            # One self-contained binary (no RPATH into the build tree).
+            cmake_extra: -DBUILD_SHARED_LIBS=OFF
+          - os: macos-latest
+            target: macos-arm64
+            exe: ""
+            # CPU only: Metal is on by default on Apple and is turned off. Accelerate (the system's CPU
+            # BLAS) stays on.
+            cmake_extra: -DBUILD_SHARED_LIBS=OFF -DGGML_METAL=OFF
+          - os: windows-latest
+            target: windows-x64
+            exe: .exe
+            # Shared, as upstream ships it: whisper.dll and ggml*.dll go next to whisper-cli.exe.
+            cmake_extra: ""
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: whisper.cpp ${{ env.WHISPER_TAG }} source (official repository, pinned commit)
+        uses: actions/checkout@v4
+        with:
+          repository: ggml-org/whisper.cpp
+          ref: ${{ env.WHISPER_COMMIT }}
+          path: whisper.cpp
+          persist-credentials: false
+
+      - name: Check the source's commit and SHA-256
+        run: |
+          test "$(git -C whisper.cpp rev-parse HEAD)" = "$WHISPER_COMMIT"
+          # The commit's contents, byte for byte as the official tarball holds them (no line-ending
+          # conversion, which Git for Windows turns on), against the pinned SHA-256.
+          git -C whisper.cpp -c core.autocrlf=false archive --format=tar "$WHISPER_COMMIT" > whisper-src.tar
+          if command -v sha256sum > /dev/null; then sum=$(sha256sum whisper-src.tar); else sum=$(shasum -a 256 whisper-src.tar); fi
+          echo "$sum"
+          rm -f whisper-src.tar
+          [ "${sum%% *}" = "$WHISPER_SRC_SHA256" ] || { echo "::error::the whisper.cpp source doesn't match its SHA-256"; exit 1; }
+          # The working tree is that commit, unchanged.
+          test -z "$(git -C whisper.cpp status --porcelain --untracked-files=all)"
+          grep -q 'set(WHISPER_VERSION_PATCH 5)' whisper.cpp/CMakeLists.txt
+
+      - name: Build whisper-cli (CMake Release, CPU only)
+        run: |
+          # GGML_NATIVE=OFF: portable x86 flags (AVX2/FMA/F16C) instead of this runner's CPU.
+          # GGML_OPENMP=OFF: ggml's own threads, so no libgomp or vcomp140.dll is needed.
+          cmake -S whisper.cpp -B build -DCMAKE_BUILD_TYPE=Release \
+            -DGGML_NATIVE=OFF -DGGML_OPENMP=OFF \
+            -DGGML_CUDA=OFF -DGGML_VULKAN=OFF -DGGML_SYCL=OFF -DGGML_HIP=OFF -DGGML_OPENCL=OFF \
+            -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_SERVER=OFF -DWHISPER_SDL2=OFF -DWHISPER_CURL=OFF \
+            ${{ matrix.cmake_extra }}
+          cmake --build build --config Release --target whisper-cli -j 4
+          mkdir -p dist
+          if [ "${{ runner.os }}" = "Windows" ]; then
+            cp build/bin/Release/whisper-cli.exe build/bin/Release/whisper.dll build/bin/Release/ggml*.dll dist/
+          else
+            cp build/bin/whisper-cli dist/
+          fi
+          cp whisper.cpp/LICENSE dist/LICENSE-whisper.cpp.txt
+          echo "whisper.cpp $WHISPER_TAG ($WHISPER_COMMIT), CMake Release, CPU only, unsigned" > dist/BUILD.txt
+          ls -la dist
+
+      - name: whisper-cli runs
+        run: ./dist/whisper-cli${{ matrix.exe }} --help 2>&1 | grep -- "--output-json"
+
+      # Uploaded straight from this run's build, before any third-party action runs. dist/ is never
+      # cached, so nothing a later step does can reach another run's artifact.
+      - uses: actions/upload-artifact@v4
+        with:
+          name: whisper-cli-${{ matrix.target }}-${{ env.WHISPER_TAG }}-unsigned
+          path: dist/
+          if-no-files-found: error
+
+      - name: Cached model
+        uses: actions/cache@v4
+        with:
+          path: speech-cache/models
+          key: ggml-tiny.en-${{ env.WHISPER_MODEL_SHA256 }}
+
+      - name: ggml-tiny.en.bin (pinned SHA-256)
+        run: |
+          mkdir -p speech-cache/models
+          f=speech-cache/models/ggml-tiny.en.bin
+          [ -f "$f" ] || curl -fsSL --retry 3 -o "$f" "$WHISPER_MODEL_URL"
+          if command -v sha256sum > /dev/null; then sum=$(sha256sum "$f"); else sum=$(shasum -a 256 "$f"); fi
+          echo "$sum"
+          [ "${sum%% *}" = "$WHISPER_MODEL_SHA256" ] || { echo "::error::ggml-tiny.en.bin doesn't match its SHA-256"; rm -f "$f"; exit 1; }
+
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - name: Real whisper.cpp test (fails on a skip)
+        env:
+          HEARTH_TEST_WHISPER_BIN: ${{ github.workspace }}/dist/whisper-cli${{ matrix.exe }}
+          HEARTH_TEST_WHISPER_MODEL: ${{ github.workspace }}/speech-cache/models/ggml-tiny.en.bin
+        run: |
+          cargo test -p hearth-core real_whisper_transcribes_the_fixture -- --nocapture 2>&1 | tee whisper-test.log
+          if grep -q "skipped:" whisper-test.log; then echo "::error::the real whisper.cpp test was skipped"; exit 1; fi
+          grep -q "real_whisper_transcribes_the_fixture ... ok" whisper-test.log
+
+  kokoro:
+    name: Kokoro through sherpa-onnx (${{ matrix.target }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            target: linux-x64
+            asset: sherpa-onnx-v2.0.1-linux-x64-shared
+            sha256: 2e823376987c3b6960d50726b6560155e2ad92da0b8b3886325773225ec6bdec
+            exe: ""
+          - os: macos-latest
+            target: macos-universal2
+            asset: sherpa-onnx-v2.0.1-osx-universal2-shared
+            sha256: bf6718f708e15390f1da133dd888661a68df270791b178aaf765d4e3f0baa9fe
+            exe: ""
+          - os: windows-latest
+            target: windows-x64
+            asset: sherpa-onnx-v2.0.1-win-x64-shared-MT-Release
+            sha256: dc703575a68594435f53dec93df775ff4913af851a196c0537163f21d8d2364e
+            exe: .exe
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Cached Kokoro archive
+        uses: actions/cache@v4
+        with:
+          path: speech-cache/kokoro.tar.bz2
+          key: kokoro-${{ env.KOKORO_SHA256 }}
+
+      - name: sherpa-onnx ${{ env.SHERPA_VERSION }} and Kokoro multi-lang v1.0 (pinned SHA-256)
+        run: |
+          check() {
+            if command -v sha256sum > /dev/null; then sum=$(sha256sum "$2"); else sum=$(shasum -a 256 "$2"); fi
+            echo "$sum"
+            [ "${sum%% *}" = "$1" ] || { echo "::error::$2 doesn't match its SHA-256"; rm -f "$2"; exit 1; }
+          }
+          mkdir -p speech-cache/sherpa speech-cache/kokoro
+          s=speech-cache/${{ matrix.asset }}.tar.bz2
+          curl -fsSL --retry 3 -o "$s" \
+            "https://github.com/k2-fsa/sherpa-onnx/releases/download/$SHERPA_VERSION/${{ matrix.asset }}.tar.bz2"
+          check "${{ matrix.sha256 }}" "$s"
+          k=speech-cache/kokoro.tar.bz2
+          [ -f "$k" ] || curl -fsSL --retry 3 -o "$k" "$KOKORO_URL"
+          check "$KOKORO_SHA256" "$k"
+          # Each archive goes into its own empty folder; nothing in them is run but the engine.
+          tar xjf "$s" -C speech-cache/sherpa
+          tar xjf "$k" -C speech-cache/kokoro
+          ls speech-cache/sherpa/${{ matrix.asset }}/bin speech-cache/kokoro/kokoro-multi-lang-v1_0
+
+      - name: sherpa-onnx-offline-tts runs
+        env:
+          LD_LIBRARY_PATH: ${{ github.workspace }}/speech-cache/sherpa/${{ matrix.asset }}/lib
+          DYLD_LIBRARY_PATH: ${{ github.workspace }}/speech-cache/sherpa/${{ matrix.asset }}/lib
+        run: ./speech-cache/sherpa/${{ matrix.asset }}/bin/sherpa-onnx-offline-tts${{ matrix.exe }} --help 2>&1 | grep -- "--kokoro-model"
+
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+        with:
+          toolchain: stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      # Checks every flag Hearth passes against --help, reads "Hello" and the accented "Café naïve — Zoë"
+      # (folded; on Windows through the ANSI command line), and writes its audio under a folder named
+      # "Zoë 张" (ADR-175).
+      - name: Real Kokoro test (fails on a skip)
+        env:
+          HEARTH_TEST_KOKORO_BIN: ${{ github.workspace }}/speech-cache/sherpa/${{ matrix.asset }}/bin/sherpa-onnx-offline-tts${{ matrix.exe }}
+          HEARTH_TEST_KOKORO_DIR: ${{ github.workspace }}/speech-cache/kokoro/kokoro-multi-lang-v1_0
+          LD_LIBRARY_PATH: ${{ github.workspace }}/speech-cache/sherpa/${{ matrix.asset }}/lib
+          DYLD_LIBRARY_PATH: ${{ github.workspace }}/speech-cache/sherpa/${{ matrix.asset }}/lib
+        run: |
+          cargo test -p hearth-core real_kokoro_speaks -- --nocapture 2>&1 | tee kokoro-test.log
+          if grep -q "skipped:" kokoro-test.log; then echo "::error::the real Kokoro test was skipped"; exit 1; fi
+          grep -q "real_kokoro_speaks ... ok" kokoro-test.log

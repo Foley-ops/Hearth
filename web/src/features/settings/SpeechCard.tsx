@@ -211,7 +211,9 @@ function DownloadDialog({ catalog, onClose }: { catalog: CatalogModel[]; onClose
             {t('aiSettings.speech.downloadBody', { file: m.file, size: size(m.approxBytes), host: m.host })}
           </p>
         )}
-        {m && !m.pinned && <p className="small muted">{t('aiSettings.speech.unchecked')}</p>}
+        {m && (
+          <p className="small muted">{t(m.pinned ? 'aiSettings.speech.checked' : 'aiSettings.speech.unchecked')}</p>
+        )}
         {download.error && <p role="alert">{(download.error as ApiError).message}</p>}
         <div className="dialog-actions">
           <Button type="button" onClick={onClose}>

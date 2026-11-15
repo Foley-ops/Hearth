@@ -193,7 +193,7 @@ On a hosted Hearth, providers must be public services.
 
 **Speech on this Hearth** (on the same tab) turns recordings into text (whisper.cpp, for narrations and dictation) and reads text aloud (the Kokoro voice). Both run where Hearth runs, and recordings never leave it. **Not yet available out of the box:** the speech and voice programs aren't included with Hearth yet, so the card says "The speech program isn't installed with this Hearth yet." Whoever sets up your Hearth can put the programs next to it. After that:
 
-- **Download a speech model**: Hearth downloads the file and checks that it is a whisper.cpp model. It can't yet compare the file with a known fingerprint, and it says so. Or choose **Use a model file on this computer**.
+- **Download a speech model**: Hearth downloads the file from whisper.cpp's official repository and checks that it has the exact size and fingerprint (SHA-256) of the official model; a file that doesn't match is deleted, and the card says why. Or choose **Use a model file on this computer**.
 - **Use a Kokoro folder on this computer** adds the voice; **Try it** plays a sample.
 
 Without the Kokoro voice, read-aloud uses your device's own voice. On a hosted Hearth, the server operator sets up speech.

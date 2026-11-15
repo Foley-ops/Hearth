@@ -1844,6 +1844,7 @@
       "downloading": "Downloading {model}: {percent}%",
       "downloaded": "{model} is ready.",
       "downloadFailed": "The download didn't finish: {error}",
+      "checked": "Hearth checks that the file has the exact size and fingerprint (SHA-256) of the official whisper.cpp model, and deletes it if it doesn't.",
       "unchecked": "Hearth can't compare this file with a known fingerprint yet; it checks that it is a whisper.cpp model.",
       "useFile": "Use a model file on this computer",
       "filePath": "Path to the model file",

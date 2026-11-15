@@ -9,6 +9,7 @@ use async_trait::async_trait;
 use serde::Serialize;
 use tokio::time::Instant;
 
+use super::argv::engine_path;
 use super::tmp::TempFiles;
 use super::wav::Pcm16k;
 use crate::ai::Locality;
@@ -148,7 +149,10 @@ impl WhisperCli {
             "-l".into(),
             lang.into(),
         ];
-        if let Some(p) = prompt_of(&o.vocabulary) {
+        // On Windows the prompt must survive the ANSI command line (ADR-175): "Zoë" → "Zoe", and a
+        // word with nothing ASCII left is dropped.
+        let vocabulary: Vec<String> = o.vocabulary.iter().map(|w| super::argv::argv_text(w)).collect();
+        if let Some(p) = prompt_of(&vocabulary) {
             a.push("--prompt".into());
             a.push(p.into());
         }
@@ -205,13 +209,20 @@ impl Stt for WhisperCli {
         }
         // The recording and whisper's answer live only while this call runs (deleted on drop, on
         // every path, including a Stop that drops this future).
-        let mut tmp = TempFiles::new(&self.tmp).map_err(|e| SpeechError::Failed(e.to_string()))?;
+        let failed = |e: std::io::Error| SpeechError::Failed(e.to_string());
+        let cwd = std::path::absolute(&self.tmp).map_err(failed)?;
+        let mut tmp = TempFiles::new(&cwd).map_err(|e| SpeechError::Failed(e.to_string()))?;
         let wav = tmp.file("wav");
         let json = tmp.file("json");
         let base = tmp.base();
         std::fs::write(&wav, audio.to_wav()).map_err(|e| SpeechError::Failed(e.to_string()))?;
-        let mut cmd = tokio::process::Command::new(&self.bin);
-        cmd.args(self.args(&wav, &base, o))
+        // The engine runs in the temp folder, so a path Windows can't pass in the ANSI code page goes
+        // relative to it (ADR-175).
+        let at = |p: &Path| std::path::absolute(p).map(|p| engine_path(&p, &cwd)).map_err(failed);
+        let view = WhisperCli { model: at(&self.model)?, ..self.clone() };
+        let mut cmd = tokio::process::Command::new(std::path::absolute(&self.bin).map_err(failed)?);
+        cmd.args(view.args(&at(&wav)?, &at(&base)?, o))
+            .current_dir(&cwd)
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::piped())

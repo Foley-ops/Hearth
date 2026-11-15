@@ -570,7 +570,7 @@ async fn catalog_download_checks_the_file() {
     assert!(s.downloading.is_empty() && s.can_download && s.can_import);
     let entry = s.catalog.iter().find(|c| c.id == "test-pinned").unwrap();
     assert!(entry.pinned && entry.installed && entry.host == "models.example.test");
-    assert!(s.catalog.iter().any(|c| c.id == "whisper-base.en" && c.host == "huggingface.co" && !c.pinned));
+    assert!(s.catalog.iter().any(|c| c.id == "whisper-base.en" && c.host == "huggingface.co" && c.pinned));
     // Again: already installed.
     let e = models::download(engines.clone(), g.pool.clone(), &g.actor, "test-pinned").await.unwrap_err();
     assert!(matches!(e, CoreError::Conflict(_)));
@@ -613,6 +613,94 @@ async fn catalog_download_checks_the_file() {
     models::download(offline.clone(), g.pool.clone(), &g.actor, "whisper-base.en").await.unwrap().await.unwrap();
     let s = offline.status(&g.pool, &g.actor.household_id).await;
     assert_eq!(s.downloading[0].error.as_deref(), Some("Downloads are off here"));
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn catalog_is_pinned_to_one_revision_of_the_official_repository() {
+    for m in models::CATALOG {
+        let sha = m.sha256.unwrap_or_else(|| panic!("{} has no pinned SHA-256", m.id));
+        assert!(sha.len() == 64 && sha.chars().all(|c| matches!(c, '0'..='9' | 'a'..='f')), "{}: {sha}", m.id);
+        assert_eq!(
+            m.url,
+            format!("https://huggingface.co/ggerganov/whisper.cpp/resolve/{}/{}", models::WHISPER_REVISION, m.file)
+        );
+        assert!(!m.url.contains("/resolve/main/"));
+        assert!(m.approx_bytes > 10_000_000, "{}: an exact size in bytes", m.id);
+    }
+    let shas: std::collections::BTreeSet<_> = models::CATALOG.iter().map(|m| m.sha256).collect();
+    assert_eq!(shas.len(), models::CATALOG.len(), "every file has its own fingerprint");
+    let base_en = models::CATALOG.iter().find(|m| m.id == "whisper-base.en").unwrap();
+    assert_eq!(
+        (base_en.approx_bytes, base_en.sha256),
+        (147_964_211, Some("a03779c86df3323075f5e796cb2ce5029f00ec8869eee3fdfb897afe36c6d002"))
+    );
+}
+
+#[tokio::test]
+async fn pinned_download_needs_its_exact_size_and_fingerprint() {
+    let g = setup().await;
+    let dir = scratch();
+    let models_dir = dir.join("speech").join("models");
+    // The fixture with one byte changed after the magic: same size, still ggml, another SHA-256.
+    let mut bytes = fixture("fake-ggml.bin");
+    bytes[10] ^= 0xff;
+    let tampered = dir.join("tampered.bin");
+    std::fs::write(&tampered, &bytes).unwrap();
+    let url = "https://models.example.test/ggml-test.bin".to_string();
+    let serve = |file: PathBuf| {
+        Arc::new(FixtureSource {
+            files: BTreeMap::from([
+                (url.clone(), file.clone()),
+                ("https://models.example.test/ggml-size.bin".to_string(), file),
+            ]),
+            ..Default::default()
+        })
+    };
+
+    // A file that isn't the pinned one is refused and deleted, and nothing is installed.
+    let bad = Arc::new(engines_in(&dir, false, serve(tampered)));
+    models::download(bad.clone(), g.pool.clone(), &g.actor, "test-pinned").await.unwrap().await.unwrap();
+    assert!(!models_dir.join("ggml-test.bin").exists() && !models_dir.join("ggml-test.bin.part").exists());
+    let s = bad.status(&g.pool, &g.actor.household_id).await;
+    let p = s.downloading.iter().find(|p| p.id == "test-pinned").unwrap();
+    assert_eq!(p.error.as_deref(), Some("The file doesn't match its known fingerprint"));
+    assert!(s.stt.models.is_empty());
+
+    // The right file but not the pinned size (65 bytes, though 64 is within 5%): refused.
+    let good = Arc::new(engines_in(&dir, false, serve(fake_ggml())));
+    models::download(good.clone(), g.pool.clone(), &g.actor, "test-pinned-size").await.unwrap().await.unwrap();
+    assert!(!models_dir.join("ggml-size.bin").exists() && !models_dir.join("ggml-size.bin.part").exists());
+    let s = good.status(&g.pool, &g.actor.household_id).await;
+    let p = s.downloading.iter().find(|p| p.id == "test-pinned-size").unwrap();
+    assert_eq!(p.error.as_deref(), Some("The file wasn't the expected size"));
+    assert!(audits(&g.pool, "speech.model.download").await.is_empty(), "refusals install nothing");
+
+    // One byte past the pin (63 bytes, the fixture is 64): stopped, said in the same words, deleted.
+    let small = Arc::new(FixtureSource {
+        files: BTreeMap::from([("https://models.example.test/ggml-small-pin.bin".to_string(), fake_ggml())]),
+        ..Default::default()
+    });
+    let over = Arc::new(engines_in(&dir, false, small.clone()));
+    models::download(over.clone(), g.pool.clone(), &g.actor, "test-pinned-small").await.unwrap().await.unwrap();
+    assert_eq!(*small.limits.lock().unwrap(), [63], "a pinned download may not run past its size");
+    assert!(!models_dir.join("ggml-small-pin.bin").exists() && !models_dir.join("ggml-small-pin.bin.part").exists());
+    let s = over.status(&g.pool, &g.actor.household_id).await;
+    let p = s.downloading.iter().find(|p| p.id == "test-pinned-small").unwrap();
+    assert_eq!(p.error.as_deref(), Some("The file wasn't the expected size"));
+    assert!(audits(&g.pool, "speech.model.download").await.is_empty(), "refusals install nothing");
+
+    // The pinned file: accepted, with its fingerprint kept beside it and audited.
+    models::download(good.clone(), g.pool.clone(), &g.actor, "test-pinned").await.unwrap().await.unwrap();
+    assert!(models_dir.join("ggml-test.bin").is_file());
+    assert_eq!(std::fs::read_to_string(models_dir.join("ggml-test.bin.sha256")).unwrap(), FAKE_GGML_SHA256);
+    let s = good.status(&g.pool, &g.actor.household_id).await;
+    assert!(s.downloading.iter().all(|p| p.id != "test-pinned"));
+    assert_eq!(
+        s.stt.models.iter().map(|m| (m.file.as_str(), m.sha256.as_deref())).collect::<Vec<_>>(),
+        [("ggml-test.bin", Some(FAKE_GGML_SHA256))]
+    );
+    assert_eq!(audits(&g.pool, "speech.model.download").await, ["test-pinned"]);
     let _ = std::fs::remove_dir_all(dir);
 }
 
@@ -703,11 +791,27 @@ async fn real_whisper_transcribes_the_fixture() {
         assert!(help.contains(flag), "whisper-cli --help lists {flag}");
     }
     let dir = scratch();
-    let cli = WhisperCli { bin: bin.into(), model: model.into(), threads: 4, tmp: dir.join("tmp") };
+    let cli = WhisperCli { bin: bin.clone().into(), model: model.clone().into(), threads: 4, tmp: dir.join("tmp") };
     let deadline = tokio::time::Instant::now() + Duration::from_secs(120);
     let t = cli.transcribe(&fractions(), &SttOptions::default(), deadline).await.unwrap();
     assert!(t.text.to_lowercase().contains("fractions"), "{}", t.text);
     assert_eq!(std::fs::read_dir(dir.join("tmp")).unwrap().count(), 0);
+
+    // A data folder whose name Windows' ANSI command line can't carry (a user called Zoë 张), and a
+    // vocabulary that isn't ASCII (ADR-175): the model and the recording are still found.
+    let data = dir.join("Zoë 张").join("speech");
+    let name = Path::new(&model).file_name().unwrap();
+    std::fs::create_dir_all(data.join("models")).unwrap();
+    if std::fs::hard_link(&model, data.join("models").join(name)).is_err() {
+        std::fs::copy(&model, data.join("models").join(name)).unwrap();
+    }
+    let cli = WhisperCli { bin: bin.into(), model: data.join("models").join(name), threads: 4, tmp: data.join("tmp") };
+    let o = SttOptions { vocabulary: vec!["Zoë".into(), "张伟".into(), "June".into()], ..SttOptions::default() };
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(120);
+    let t = cli.transcribe(&fractions(), &o, deadline).await.unwrap();
+    assert!(t.text.to_lowercase().contains("fractions"), "{}", t.text);
+    assert_eq!(std::fs::read_dir(data.join("tmp")).unwrap().count(), 0);
+    eprintln!("whisper.cpp heard: {}", t.text);
     let _ = std::fs::remove_dir_all(dir);
 }
 
@@ -833,6 +937,81 @@ fn kokoro_dir_check() {
     std::fs::write(k.join("voices.txt"), "../evil\n").unwrap();
     assert_eq!(tts::voices_in(&k).len(), 11, "a list that isn't voice names is ignored");
     let _ = std::fs::remove_dir_all(root);
+}
+
+/// A `model.onnx` stand-in whose tail holds ONNX metadata as protobuf: `speaker_names` → `names`.
+fn model_with_speakers(dir: &Path, names: &str, padding: usize) {
+    let mut b = vec![0u8; padding];
+    b.extend_from_slice(b"\x42\x00\x0a\x0dspeaker_names\x12");
+    let mut n = names.len();
+    while n >= 0x80 {
+        b.push((n as u8 & 0x7f) | 0x80);
+        n >>= 7;
+    }
+    b.push(n as u8);
+    b.extend_from_slice(names.as_bytes());
+    b.extend_from_slice(b"\x42\x09\x0a\x07version\x12\x011");
+    std::fs::write(dir.join("model.onnx"), b).unwrap();
+}
+
+#[test]
+fn kokoro_folders_of_sherpa_onnx_2_and_their_voices() {
+    let root = scratch();
+    // Multi-lang v1.0 for sherpa-onnx 2 (ADR-175): the lexicon is enough, espeak-ng-data may be gone,
+    // and then no --kokoro-data-dir is passed.
+    let v1 = kokoro_folder(&root, "kokoro-multi-lang-v1_0", true);
+    std::fs::remove_dir_all(v1.join("espeak-ng-data")).unwrap();
+    assert!(KokoroCli::check_dir(&v1).is_ok());
+    let a = kokoro(&v1).args("Hi", 0, 1.0, Path::new("/data/speech/tmp/b.wav"));
+    assert!(!a.iter().any(|x| x.to_string_lossy().starts_with("--kokoro-data-dir=")), "{a:?}");
+    assert!(a.contains(&opt("kokoro-lexicon", &v1.join("lexicon-us-en.txt"))));
+    std::fs::remove_file(v1.join("lexicon-us-en.txt")).unwrap();
+    assert_eq!(invalid_message(KokoroCli::check_dir(&v1).unwrap_err()).1, "That Kokoro folder has no espeak-ng-data");
+
+    // The speaker ids come from the model's own metadata: v1.0 has af_sarah at 9, not 3.
+    let v1_names = "af_alloy, af_aoede, af_bella, af_heart, af_jessica, af_kore, af_nicole, af_nova, af_river, af_sarah, \
+                    af_sky, am_adam, zf_xiaobei, em_santa";
+    model_with_speakers(&v1, v1_names, 3 << 20);
+    let v = tts::voices_in(&v1);
+    assert_eq!(v.len(), 14);
+    assert_eq!(v.iter().position(|x| x.id == tts::DEFAULT_VOICE), Some(9));
+    assert_eq!((v[9].label.as_str(), v[12].label.as_str()), ("American English · Sarah", "Chinese · Xiaobei"));
+    assert_eq!(tts::default_voice(&v).unwrap().id, "af_sarah");
+    // v0.19's metadata gives the same list Hearth already knew, with its labels.
+    let v0 = kokoro_folder(&root, "kokoro-en-v0_19", false);
+    model_with_speakers(&v0, &tts::KOKORO_EN_VOICES.iter().map(|(id, _)| *id).collect::<Vec<_>>().join(", "), 10);
+    assert_eq!(tts::voices_in(&v0), tts::default_voices());
+    // A long list (a varint of two bytes) and a voices.txt, which still wins.
+    let many = (0..60).map(|i| format!("af_v{i}")).collect::<Vec<_>>().join(",");
+    model_with_speakers(&v0, &many, 0);
+    assert_eq!(tts::voices_in(&v0).len(), 60);
+    std::fs::write(v0.join("voices.txt"), "af_one\n").unwrap();
+    assert_eq!(tts::voices_in(&v0).len(), 1);
+    std::fs::remove_file(v0.join("voices.txt")).unwrap();
+    // Names that aren't voice ids, or metadata beyond the last 1 MB, fall back to v0.19's list.
+    model_with_speakers(&v0, "af_sarah, ../evil", 0);
+    assert_eq!(tts::voices_in(&v0), tts::default_voices());
+    let mut far = std::fs::read(v1.join("model.onnx")).unwrap();
+    far.extend(vec![0u8; 2 << 20]);
+    std::fs::write(v0.join("model.onnx"), far).unwrap();
+    assert_eq!(tts::speakers_in_model(&v0.join("model.onnx")), None);
+    assert_eq!(tts::speakers_in_model(&v0.join("missing.onnx")), None);
+    let _ = std::fs::remove_dir_all(root);
+}
+
+#[test]
+fn kokoro_reads_accented_words_and_windows_gets_ascii() {
+    // Folded everywhere: sherpa-onnx 2's English lexicon has "cafe" and "naive", not "café".
+    assert_eq!(super::argv::fold("Café naïve — “Zoë’s” œuvre…"), "Cafe naive - \"Zoe's\" oeuvre...");
+    assert_eq!(super::argv::fold("ﬁne\u{a0}Straße 你好"), "fine Strasse 你好");
+    let t = KokoroCli::engine_text("Café naïve — 你好");
+    if cfg!(windows) {
+        // What Windows' ANSI command line can carry: nothing but ASCII (你好 would arrive as "??").
+        assert_eq!(t, "Cafe naive -");
+        assert_eq!(KokoroCli::engine_text("你好"), "");
+    } else {
+        assert_eq!(t, "Cafe naive - 你好");
+    }
 }
 
 #[test]
@@ -1138,7 +1317,23 @@ async fn real_kokoro_speaks() {
         return;
     };
     let tmp = scratch();
-    let cli = KokoroCli { bin: bin.clone().into(), dir: dir.into(), threads: 2, tmp: tmp.join("tmp") };
+    // The temp folder's name isn't ASCII, as under a Windows user called Zoë 张 (ADR-175).
+    let jobs = tmp.join("Zoë 张").join("tmp");
+    let cli = KokoroCli { bin: bin.clone().into(), dir: dir.into(), threads: 2, tmp: jobs.clone() };
+    assert!(KokoroCli::check_dir(&cli.dir).is_ok());
+    // The folder's own speaker list (model metadata) has the default voice.
+    let voices = cli.voices();
+    assert!(voices.iter().any(|v| v.id == tts::DEFAULT_VOICE), "{voices:?}");
+    // The speakers come from the real model.onnx, not the v0.19 fallback (which has af_sarah too,
+    // at the wrong id). Multi-lang v1.0 (the lexicon folder) has 54, with af_sarah at 9 (ADR-175).
+    let named = tts::speakers_in_model(&cli.dir.join("model.onnx")).expect("model.onnx has speaker_names");
+    if !cli.dir.join("voices.txt").is_file() {
+        assert_eq!(voices.iter().map(|v| v.id.as_str()).collect::<Vec<_>>(), named, "voices follow the metadata");
+    }
+    if cli.dir.join("lexicon-us-en.txt").is_file() {
+        assert!(named.len() > 11, "{named:?}");
+        assert_eq!(named.iter().position(|n| n == tts::DEFAULT_VOICE), Some(9), "{named:?}");
+    }
     // The flags Hearth passes are ones this build knows.
     let help = std::process::Command::new(&bin).arg("--help").output().unwrap();
     let help = format!("{}{}", String::from_utf8_lossy(&help.stdout), String::from_utf8_lossy(&help.stderr));
@@ -1153,6 +1348,12 @@ async fn real_kokoro_speaks() {
     let deadline = tokio::time::Instant::now() + Duration::from_secs(120);
     let out = cli.speak("Hello", tts::DEFAULT_VOICE, 1.0, deadline).await.unwrap();
     assert!(out.audio_ms > 300, "{}", out.audio_ms);
-    assert_eq!(std::fs::read_dir(tmp.join("tmp")).unwrap().count(), 0);
+    // Accented words are read, not skipped: sent as-is (and, on Windows, through the ANSI command
+    // line) "Café naïve" came back as 0.2 s; folded, it is about a second.
+    let deadline = tokio::time::Instant::now() + Duration::from_secs(120);
+    let accented = cli.speak("Café naïve — Zoë", tts::DEFAULT_VOICE, 1.0, deadline).await.unwrap();
+    eprintln!("Kokoro read \"Hello\" in {} ms and \"Café naïve — Zoë\" in {} ms", out.audio_ms, accented.audio_ms);
+    assert!(accented.audio_ms > 700, "{}", accented.audio_ms);
+    assert_eq!(std::fs::read_dir(&jobs).unwrap().count(), 0);
     let _ = std::fs::remove_dir_all(tmp);
 }

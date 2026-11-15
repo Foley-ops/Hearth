@@ -9,6 +9,7 @@ use async_trait::async_trait;
 use serde::Serialize;
 use tokio::time::Instant;
 
+use super::argv::{argv_text, engine_path, fold};
 use super::stt::SpeechError;
 use super::tmp::TempFiles;
 use super::wav;
@@ -117,14 +118,51 @@ fn valid_voice_id(id: &str) -> bool {
     !id.is_empty() && id.len() <= 40 && id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
 }
 
-/// The voices of a Kokoro folder: its `voices.txt` if it has one, else the v0.19 English list.
+/// The voices of a Kokoro folder, in speaker-id order: its `voices.txt` if it has one, else the
+/// speaker names in its `model.onnx` ([`speakers_in_model`]), else the v0.19 English list.
 pub fn voices_in(dir: &Path) -> Vec<Voice> {
-    let Ok(text) = std::fs::read_to_string(dir.join("voices.txt")) else { return default_voices() };
-    let named: Vec<&str> = text.lines().map(str::trim).filter(|l| !l.is_empty()).collect();
-    if named.is_empty() || !named.iter().all(|n| valid_voice_id(n)) {
-        return default_voices();
+    let listed = std::fs::read_to_string(dir.join("voices.txt"))
+        .ok()
+        .map(|t| t.lines().map(str::trim).filter(|l| !l.is_empty()).map(String::from).collect::<Vec<_>>())
+        .filter(|named| !named.is_empty() && named.iter().all(|n| valid_voice_id(n)));
+    let Some(named) = listed.or_else(|| speakers_in_model(&dir.join("model.onnx"))) else { return default_voices() };
+    named.iter().map(|id| voice(id, KOKORO_EN_VOICES.iter().find(|(k, _)| k == id).map(|(_, l)| *l))).collect()
+}
+
+/// How far from its end a Kokoro `model.onnx` is searched for its metadata.
+const MODEL_TAIL: u64 = 1 << 20;
+
+/// The speaker names a Kokoro `model.onnx` carries in its metadata (`speaker_names`, comma
+/// separated, in speaker-id order): v0.19 has 11 (`af` … `bm_lewis`), multi-lang v1.0 has 54
+/// (`af_alloy` … `em_santa`, with `af_sarah` at 9). ONNX keeps `metadata_props` at the end of the
+/// file, so only its last 1 MB is read: the entry is the protobuf key `speaker_names` followed by its
+/// value (field 2, length-delimited). `None` when there is none or a name isn't a voice id.
+pub fn speakers_in_model(model: &Path) -> Option<Vec<String>> {
+    use std::io::{Read, Seek, SeekFrom};
+    let mut f = std::fs::File::open(model).ok()?;
+    let len = f.metadata().ok()?.len();
+    f.seek(SeekFrom::Start(len.saturating_sub(MODEL_TAIL))).ok()?;
+    let mut tail = Vec::new();
+    f.take(MODEL_TAIL).read_to_end(&mut tail).ok()?;
+    const KEY: &[u8] = b"\x0a\x0dspeaker_names\x12";
+    let at = tail.windows(KEY.len()).position(|w| w == KEY)? + KEY.len();
+    // The value's length: a varint.
+    let (mut n, mut shift, mut i) = (0usize, 0u32, at);
+    loop {
+        let b = *tail.get(i)?;
+        n |= usize::from(b & 0x7f).checked_shl(shift)?;
+        i += 1;
+        if b & 0x80 == 0 {
+            break;
+        }
+        shift += 7;
+        if shift > 21 {
+            return None;
+        }
     }
-    named.into_iter().map(|id| voice(id, KOKORO_EN_VOICES.iter().find(|(k, _)| *k == id).map(|(_, l)| *l))).collect()
+    let value = std::str::from_utf8(tail.get(i..i.checked_add(n)?)?).ok()?;
+    let names: Vec<String> = value.split(',').map(|s| s.trim().to_string()).collect();
+    (!names.is_empty() && names.len() <= 500 && names.iter().all(|n| valid_voice_id(n))).then_some(names)
 }
 
 /// The voice to use when none is asked for: `af_sarah` if the engine has it, else its first.
@@ -162,15 +200,16 @@ pub fn default_deadline(chars: usize) -> std::time::Duration {
 #[derive(Debug, Clone)]
 pub struct KokoroCli {
     pub bin: PathBuf,
-    /// The model folder: `model.onnx`, `voices.bin`, `tokens.txt`, `espeak-ng-data/` (and, for the
-    /// multi-language v1.0 models, `lexicon-us-en.txt` and `dict/`).
+    /// The model folder: `model.onnx`, `voices.bin`, `tokens.txt`, and `espeak-ng-data/` (v0.19 with
+    /// sherpa-onnx 1.x) or `lexicon-us-en.txt` (multi-language v1.0, also `dict/`; sherpa-onnx 2).
     pub dir: PathBuf,
     pub threads: u32,
     /// `<data_dir>/speech/tmp`: where the engine writes its WAV while this call runs.
     pub tmp: PathBuf,
 }
 
-/// The entries every Kokoro folder has: (name, is a folder).
+/// The entries a Kokoro folder has: (name, is a folder). `espeak-ng-data` may be missing when the
+/// folder has `lexicon-us-en.txt` (sherpa-onnx 2, see [`KokoroCli::check_dir`]).
 pub const KOKORO_PARTS: &[(&str, bool)] =
     &[("model.onnx", false), ("voices.bin", false), ("tokens.txt", false), ("espeak-ng-data", true)];
 
@@ -185,47 +224,65 @@ fn opt(name: &str, value: impl AsRef<std::ffi::OsStr>) -> OsString {
 
 impl KokoroCli {
     /// `--kokoro-model=<dir>/model.onnx --kokoro-voices=<dir>/voices.bin --kokoro-tokens=<dir>/tokens.txt
-    /// --kokoro-data-dir=<dir>/espeak-ng-data [--kokoro-lexicon=<dir>/lexicon-us-en.txt]
+    /// [--kokoro-data-dir=<dir>/espeak-ng-data] [--kokoro-lexicon=<dir>/lexicon-us-en.txt]
     /// [--kokoro-dict-dir=<dir>/dict] --num-threads=<n> --sid=<n> --kokoro-length-scale=<1/speed>
     /// --output-filename=<out> -- <text>`. An array of arguments, never a shell line; the text is one
     /// argument after `--` (the end of options), so it can never be read as an option.
     pub fn args(&self, text: &str, sid: u32, speed: f32, out: &Path) -> Vec<OsString> {
+        self.args_with(text, sid, speed, out, &|p: &Path| p.to_path_buf())
+    }
+
+    /// [`KokoroCli::args`] with each path passed through `at` (the engine's own view of it). The
+    /// folder's entries are looked up on this machine as they are. `--kokoro-data-dir` is given only
+    /// when the folder has `espeak-ng-data/` (sherpa-onnx 2 ignores it and reads the lexicon).
+    fn args_with(&self, text: &str, sid: u32, speed: f32, out: &Path, at: &dyn Fn(&Path) -> PathBuf) -> Vec<OsString> {
         let d = &self.dir;
         let mut a = vec![
-            opt("kokoro-model", d.join("model.onnx")),
-            opt("kokoro-voices", d.join("voices.bin")),
-            opt("kokoro-tokens", d.join("tokens.txt")),
-            opt("kokoro-data-dir", d.join("espeak-ng-data")),
+            opt("kokoro-model", at(&d.join("model.onnx"))),
+            opt("kokoro-voices", at(&d.join("voices.bin"))),
+            opt("kokoro-tokens", at(&d.join("tokens.txt"))),
         ];
+        if d.join("espeak-ng-data").is_dir() {
+            a.push(opt("kokoro-data-dir", at(&d.join("espeak-ng-data"))));
+        }
         if d.join("lexicon-us-en.txt").is_file() {
-            a.push(opt("kokoro-lexicon", d.join("lexicon-us-en.txt")));
+            a.push(opt("kokoro-lexicon", at(&d.join("lexicon-us-en.txt"))));
         }
         if d.join("dict").is_dir() {
-            a.push(opt("kokoro-dict-dir", d.join("dict")));
+            a.push(opt("kokoro-dict-dir", at(&d.join("dict"))));
         }
         a.push(opt("num-threads", self.threads.max(1).to_string()));
         a.push(opt("sid", sid.to_string()));
         // sherpa-onnx takes the speed as a length scale (1 / speed).
         a.push(opt("kokoro-length-scale", format!("{:.2}", 1.0 / clamp_speed(speed))));
-        a.push(opt("output-filename", out));
+        a.push(opt("output-filename", at(out)));
         a.push("--".into());
         a.push(text.into());
         a
     }
 
-    /// The folder is usable: the four required entries exist (the lexicon and dict are optional).
+    /// The folder is usable: `model.onnx`, `voices.bin` and `tokens.txt`, and something to turn text
+    /// into sounds: `espeak-ng-data/` (what sherpa-onnx 1.x reads) or `lexicon-us-en.txt` (what
+    /// sherpa-onnx 2 reads; it no longer uses espeak-ng). The dict is optional.
     pub fn check_dir(dir: &Path) -> CoreResult<()> {
         if !dir.is_dir() {
             return Err(CoreError::invalid("dir", "That isn't a folder on this computer"));
         }
+        let lexicon = dir.join("lexicon-us-en.txt").is_file();
         for (name, folder) in KOKORO_PARTS {
             let p = dir.join(name);
             let there = if *folder { p.is_dir() } else { p.is_file() };
-            if !there {
+            if !there && !(*name == "espeak-ng-data" && lexicon) {
                 return Err(CoreError::invalid("dir", format!("That Kokoro folder has no {name}")));
             }
         }
         Ok(())
+    }
+
+    /// What the engine is given to read: [`fold`]ed (sherpa-onnx 2's English lexicon has no accented
+    /// words), and on Windows ASCII only ([`argv_text`], ADR-175).
+    pub fn engine_text(text: &str) -> String {
+        argv_text(&fold(text))
     }
 }
 
@@ -252,11 +309,21 @@ impl Tts for KokoroCli {
         }
         let voices = self.voices();
         let sid = voices.iter().position(|v| v.id == voice).unwrap_or(0) as u32;
+        let text = Self::engine_text(text);
+        if text.trim().is_empty() {
+            return Err(SpeechError::Failed("nothing in the text can be passed to Kokoro".into()));
+        }
         // The engine's WAV lives only while this call runs (deleted on drop, on every path).
-        let mut tmp = TempFiles::new(&self.tmp).map_err(|e| SpeechError::Failed(e.to_string()))?;
+        let failed = |e: std::io::Error| SpeechError::Failed(e.to_string());
+        let cwd = std::path::absolute(&self.tmp).map_err(failed)?;
+        let mut tmp = TempFiles::new(&cwd).map_err(|e| SpeechError::Failed(e.to_string()))?;
         let out = tmp.file("wav");
-        let mut cmd = tokio::process::Command::new(&self.bin);
-        cmd.args(self.args(text, sid, speed, &out))
+        // The engine runs in the temp folder, so a path Windows can't pass in the ANSI code page goes
+        // relative to it (ADR-175).
+        let at = |p: &Path| std::path::absolute(p).map(|p| engine_path(&p, &cwd)).unwrap_or_else(|_| p.to_path_buf());
+        let mut cmd = tokio::process::Command::new(std::path::absolute(&self.bin).map_err(failed)?);
+        cmd.args(self.args_with(&text, sid, speed, &out, &at))
+            .current_dir(&cwd)
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::piped())

@@ -1,7 +1,7 @@
 //! Speech models (ADR-146). Models are files in `<data_dir>/speech/models`. A guardian gets one by
 //! downloading it from a fixed catalog (never a typed URL) or by importing a file on this computer.
-//! Every model is checked for the ggml magic, its expected size and, once pinned, its SHA-256; both
-//! actions are audited. A hosted server refuses them all: its models are the operator's.
+//! A download is checked for the ggml magic, its exact size and its pinned SHA-256 (ADR-174), an
+//! import for the ggml magic; both actions are audited. A hosted server refuses them all: its models are the operator's.
 //!
 //! Kokoro folders (S347) are imported from a path on this computer into `<models>/kokoro/<name>`;
 //! there is no in-app download (the official package is `.tar.bz2`, and Hearth has no bz2 decoder).
@@ -36,8 +36,10 @@ pub struct CatalogModel {
     pub label: &'static str,
     pub file: &'static str,
     pub url: &'static str,
+    /// The file's size: exact when `sha256` is pinned, otherwise within 5%.
     pub approx_bytes: u64,
-    /// The file's SHA-256 once a maintainer has pinned it (docs/DEFERRED.md S346).
+    /// The file's SHA-256, pinned from the official repository (ADR-174). A pinned download must
+    /// have exactly `approx_bytes` bytes and this SHA-256, or it is deleted.
     pub sha256: Option<&'static str>,
     pub license: &'static str,
 }
@@ -47,40 +49,59 @@ const fn whisper(
     label: &'static str,
     file: &'static str,
     url: &'static str,
-    approx_bytes: u64,
+    bytes: u64,
+    sha256: &'static str,
 ) -> CatalogModel {
-    CatalogModel { id, kind: Kind::Stt, label, file, url, approx_bytes, sha256: None, license: "MIT" }
+    CatalogModel { id, kind: Kind::Stt, label, file, url, approx_bytes: bytes, sha256: Some(sha256), license: "MIT" }
+}
+
+/// The commit of <https://huggingface.co/ggerganov/whisper.cpp> the catalog's files and
+/// fingerprints come from (ADR-174). The URLs name it instead of `main`, so a file can never
+/// change under its pinned SHA-256.
+pub const WHISPER_REVISION: &str = "5359861c739e955e79d9a303bcbc70fb988958b1";
+
+/// A file of whisper.cpp's Hugging Face repository at [`WHISPER_REVISION`] (a test checks they agree).
+macro_rules! whisper_url {
+    ($file:literal) => {
+        concat!("https://huggingface.co/ggerganov/whisper.cpp/resolve/5359861c739e955e79d9a303bcbc70fb988958b1/", $file)
+    };
 }
 
 /// whisper.cpp's ggml models (MIT: whisper.cpp and the OpenAI weights), from its Hugging Face repo.
+/// Each size and SHA-256 is the repository's published LFS size and oid at [`WHISPER_REVISION`],
+/// checked against a downloaded copy (ADR-174).
 pub static CATALOG: &[CatalogModel] = &[
     whisper(
         "whisper-tiny.en",
         "English · tiny (fast, less accurate)",
         "ggml-tiny.en.bin",
-        "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-tiny.en.bin",
-        77_700_000,
+        whisper_url!("ggml-tiny.en.bin"),
+        77_704_715,
+        "921e4cf8686fdd993dcd081a5da5b6c365bfde1162e72b08d75ac75289920b1f",
     ),
     whisper(
         "whisper-base.en",
         "English · base (recommended)",
         "ggml-base.en.bin",
-        "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.en.bin",
-        148_000_000,
+        whisper_url!("ggml-base.en.bin"),
+        147_964_211,
+        "a03779c86df3323075f5e796cb2ce5029f00ec8869eee3fdfb897afe36c6d002",
     ),
     whisper(
         "whisper-small.en",
         "English · small (slower, better)",
         "ggml-small.en.bin",
-        "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-small.en.bin",
-        488_000_000,
+        whisper_url!("ggml-small.en.bin"),
+        487_614_201,
+        "c6138d6d58ecc8322097e0f987c32f1be8bb0a18532a3f88f734d1bbf9c41e5d",
     ),
     whisper(
         "whisper-base",
         "Many languages · base",
         "ggml-base.bin",
-        "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-base.bin",
-        148_000_000,
+        whisper_url!("ggml-base.bin"),
+        147_951_465,
+        "60ed5bc3dd14eea856493d334349b405782ddcaf0028d4b5df4088345fba2efe",
     ),
 ];
 
@@ -98,6 +119,28 @@ pub static TEST_CATALOG: &[CatalogModel] = &[
         file: "ggml-test.bin",
         url: "https://models.example.test/ggml-test.bin",
         approx_bytes: 64,
+        sha256: Some(FAKE_GGML_SHA256),
+        license: "MIT",
+    },
+    CatalogModel {
+        id: "test-pinned-size",
+        kind: Kind::Stt,
+        label: "Test · pinned, another size",
+        file: "ggml-size.bin",
+        url: "https://models.example.test/ggml-size.bin",
+        // Within 5% of the fixture's 64 bytes, but a pinned file must have exactly its size.
+        approx_bytes: 65,
+        sha256: Some(FAKE_GGML_SHA256),
+        license: "MIT",
+    },
+    CatalogModel {
+        id: "test-pinned-small",
+        kind: Kind::Stt,
+        label: "Test · pinned, one byte less",
+        file: "ggml-small-pin.bin",
+        url: "https://models.example.test/ggml-small-pin.bin",
+        // The fixture is 64 bytes: its last byte runs past this pin and stops the download.
+        approx_bytes: 63,
         sha256: Some(FAKE_GGML_SHA256),
         license: "MIT",
     },
@@ -163,10 +206,14 @@ pub struct InstalledModel {
     pub label: String,
 }
 
+/// What a [`ModelSource`] says when a download runs past its `max_bytes`.
+pub const TOO_BIG: &str = "The download is much larger than expected";
+
 /// Where catalog downloads come from.
 #[async_trait]
 pub trait ModelSource: Send + Sync {
-    /// Stream `url` into `to`, reporting (bytes so far, total if known); refuse more than `max_bytes`.
+    /// Stream `url` into `to`, reporting (bytes so far, total if known); refuse more than `max_bytes`
+    /// with `Unavailable(TOO_BIG)`.
     async fn fetch(
         &self,
         url: &str,
@@ -197,7 +244,7 @@ impl ModelSource for HttpSource {
             .map_err(failed)?;
         let mut resp = client.get(url).send().await.map_err(failed)?.error_for_status().map_err(failed)?;
         let total = resp.content_length();
-        let too_big = || CoreError::Unavailable("The download is much larger than expected".into());
+        let too_big = || CoreError::Unavailable(TOO_BIG.into());
         if total.is_some_and(|t| t > max_bytes) {
             return Err(too_big());
         }
@@ -225,11 +272,12 @@ impl ModelSource for NoNetwork {
     }
 }
 
-/// Files by URL (tests). `seen` keeps every URL asked for.
+/// Files by URL (tests). `seen` keeps every URL asked for, and `limits` each `max_bytes` given.
 #[derive(Default)]
 pub struct FixtureSource {
     pub files: std::collections::BTreeMap<String, PathBuf>,
     pub seen: Mutex<Vec<String>>,
+    pub limits: Mutex<Vec<u64>>,
 }
 
 #[async_trait]
@@ -242,10 +290,11 @@ impl ModelSource for FixtureSource {
         progress: &(dyn Fn(u64, Option<u64>) + Send + Sync),
     ) -> CoreResult<()> {
         self.seen.lock().expect("seen").push(url.to_string());
+        self.limits.lock().expect("limits").push(max_bytes);
         let from = self.files.get(url).ok_or_else(|| CoreError::Unavailable("The download failed: 404".into()))?;
         let bytes = std::fs::read(from).map_err(CoreError::internal)?;
         if bytes.len() as u64 > max_bytes {
-            return Err(CoreError::Unavailable("The download is much larger than expected".into()));
+            return Err(CoreError::Unavailable(TOO_BIG.into()));
         }
         std::fs::write(to, &bytes).map_err(CoreError::internal)?;
         progress(bytes.len() as u64, Some(bytes.len() as u64));
@@ -401,14 +450,21 @@ async fn fetch_and_install(engines: &SpeechEngines, pool: &Pool, actor: &Actor, 
         }
     };
     let checked = async {
-        engines.source.fetch(m.url, &part, m.approx_bytes * 2, &progress).await?;
+        // A pinned file has an exact size, so a download that runs past it stops there.
+        // Going one byte past it is as wrong as being short, and says so in the same words.
+        let wrong_size = || CoreError::Unavailable("The file wasn't the expected size".into());
+        let max_bytes = if m.sha256.is_some() { m.approx_bytes } else { m.approx_bytes * 2 };
+        match engines.source.fetch(m.url, &part, max_bytes, &progress).await {
+            Err(CoreError::Unavailable(e)) if e == TOO_BIG && m.sha256.is_some() => return Err(wrong_size()),
+            r => r?,
+        }
         let len = std::fs::metadata(&part).map_err(CoreError::internal)?.len();
         let size_ok = match m.sha256 {
             Some(_) => len == m.approx_bytes,
             None => len.abs_diff(m.approx_bytes) * 20 <= m.approx_bytes,
         };
         if !size_ok {
-            return Err(CoreError::Unavailable("The file wasn't the expected size".into()));
+            return Err(wrong_size());
         }
         if !starts_with_magic(&part) {
             return Err(CoreError::Unavailable("That isn't a whisper.cpp model file (ggml)".into()));
@@ -573,7 +629,8 @@ pub fn installed_voices(engines: &SpeechEngines) -> Vec<InstalledModel> {
 
 /// Copy a Kokoro model folder from a path on this computer into `<models>/kokoro/<name>`
 /// (guardians; refused on a hosted server). The folder must hold `model.onnx`, `voices.bin`,
-/// `tokens.txt` and `espeak-ng-data/`; no symlinks; 1.5 GB and 5,000 files at most. Audited.
+/// `tokens.txt`, and `espeak-ng-data/` or `lexicon-us-en.txt` (ADR-175); no symlinks; 1.5 GB and
+/// 5,000 files at most. Audited.
 pub async fn import_dir(engines: &SpeechEngines, pool: &Pool, actor: &Actor, dir: &str) -> CoreResult<InstalledModel> {
     actor.require_guardian()?;
     engines.refuse_if_managed()?;
