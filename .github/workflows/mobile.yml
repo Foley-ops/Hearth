@@ -26,9 +26,17 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-      - uses: android-actions/setup-android@v3
-      - name: NDK
-        run: sdkmanager "ndk;27.0.12077973" && echo "NDK_HOME=$ANDROID_HOME/ndk/27.0.12077973" >> "$GITHUB_ENV"
+      - name: Free disk space (four Android targets; keeps the Android SDK)
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/local/share/boost && df -h /
+      # The runner image already has the Android SDK and NDKs. android-actions/setup-android@v3
+      # failed there (sdkmanager could not find the retired 'tools' package), so use them as is.
+      - name: Android SDK and NDK from the runner image
+        run: |
+          test -n "$ANDROID_HOME"
+          test -d "$ANDROID_NDK_LATEST_HOME"
+          echo "NDK_HOME=$ANDROID_NDK_LATEST_HOME" >> "$GITHUB_ENV"
+          echo "SDK $ANDROID_HOME, NDK $ANDROID_NDK_LATEST_HOME"
+          ls "$ANDROID_HOME/platforms" "$ANDROID_HOME/build-tools"
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: aarch64-linux-android,armv7-linux-androideabi,i686-linux-android,x86_64-linux-android

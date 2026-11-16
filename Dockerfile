@@ -21,9 +21,12 @@ RUN cargo build --release -p hearth-server -p hearth-cli
 
 # 3. Runtime
 FROM debian:bookworm-slim AS runtime
+# A system user gets no home directory, so /data is made here and owned by hearth; otherwise
+# the volume starts root-owned and the server cannot create its database (found by CI).
 RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates tzdata \
     && rm -rf /var/lib/apt/lists/* \
-    && useradd --system --uid 10001 --home /data hearth
+    && useradd --system --uid 10001 --home /data hearth \
+    && install -d -o hearth -g hearth -m 0700 /data
 COPY --from=server /src/target/release/hearth-server /usr/local/bin/hearth-server
 COPY --from=server /src/target/release/hearth-cli /usr/local/bin/hearth-cli
 COPY --from=web /src/web/dist /app/web

@@ -2037,3 +2037,24 @@ Consequences:
 - An independent review before commit found twelve problems, all fixed above: branch-wide secret access, cache poisoning of the signing build, a write token beside web parsing, rendered page text, a pending file left on `main`, a lost proposal when a pull request failed, rotation, an empty first publish, silent source failures, and the 60-day schedule shutdown.
 - Rejected: committing `.sig` files (a signature could then be merged without going through the environment); a third-party "create pull request" action (more supply-chain surface than `gh`, which the runner already has); signing in the watcher job (the secret would sit next to code fetched from the web).
 Reason: owner task ("Feed workflows…"); CLAUDE.md (time-bound program dates come only from the signed program feed; never generate, print or commit production secrets or signing keys).
+
+## ADR-181: Fixes from the first GitHub Actions runs (Linux keychain on async-io, Docker `/data`, CI disk, Android SDK)
+
+Date: 2026-11-15
+Status: accepted. Amends ADR-161 (keychain) and ADR-176 (mobile).
+Context: The repository was pushed to GitHub (private, `Foley-ops/Hearth`) and the workflows ran for the first time. Speech (all six jobs), the Postgres job and the Windows and macOS keychain jobs passed. Four jobs failed:
+- **keychain (Linux):** `real_keychain_roundtrip` panicked with "Cannot start a runtime from within a runtime". With the `rt-tokio-crypto-rust` feature, zbus's blocking API runs every call on a private tokio runtime of its own (`zbus::utils::block_on`). That panics whenever it is called from a thread inside our tokio runtime, and `KeychainSecrets` calls it from `spawn_blocking`. So every Linux desktop keychain read or write would have panicked, not only the test.
+- **CI docker:** the container exited with "unable to open database file". `useradd --system --home /data` creates no home directory, so `/data` was created root-owned for the volume and the non-root `hearth` user could not write to it.
+- **CI check:** the linker died with "No space left on device" while building the workspace tests.
+- **mobile:** `android-actions/setup-android@v3` failed because sdkmanager could not find the retired `tools` package.
+Decision:
+- The Linux store uses `zbus-secret-service-keyring-store` with `default-features = false, features = ["rt-async-io-crypto-rust"]`. zbus then blocks with `async_io::block_on` on its own executor thread, which is safe inside tokio. `cargo tree --all-features --target x86_64-unknown-linux-gnu -i zbus -e features` shows that nothing else in the workspace turns on `zbus/tokio`.
+- The runtime image runs `install -d -o hearth -g hearth -m 0700 /data` before `VOLUME`, so a new volume starts out owned by `hearth`.
+- The CI `check` job first frees about 20 GB of preinstalled toolchains that Hearth does not use (.NET, Android, GHC, CodeQL, Boost). It also sets `CARGO_PROFILE_DEV_DEBUG=line-tables-only` and `CARGO_INCREMENTAL=0`. Local builds keep full debug info.
+- `today_summary_on_the_demo_seed` failed locally while these fixes were checked. The demo seed fills "this week" by the household's date (America/Chicago), but the test took its Wednesday from the UTC date, so every Sunday from 18:00 Chicago time it asked about the next week. The test now takes the week from the Chicago date.
+- `mobile.yml` uses the Android SDK and the newest NDK that the runner image already has (`$ANDROID_HOME`, `$ANDROID_NDK_LATEST_HOME`) instead of `setup-android`. Pinning one NDK version is left until a release build needs it.
+Consequences:
+- A Linux desktop build with the `keychain` feature compiles zbus's async-io executor instead of using tokio's. Behaviour is the same.
+- An existing Docker volume created by an older image stays root-owned. Its owner fixes it once with `docker run --rm -u 0 -v hearth-data:/data debian:bookworm-slim chown -R 10001:10001 /data`, or starts over with a fresh volume. No release has shipped the old image.
+- Rejected: running the keychain test outside tokio, which would only hide the production panic. Running the container as root, which would weaken the self-hosting setup.
+Reason: overnight task 1 ("Push to GitHub and use `gh run watch` / `gh run view --log-failed` for CI-only checks"); CLAUDE.md (keep the whole suite green).

@@ -179,7 +179,7 @@ mod tests {
 #[cfg(test)]
 mod today_tests {
     use super::*;
-    use chrono::{Datelike, Duration, Utc};
+    use chrono::{Datelike, Duration};
 
     /// S183: the Today aggregate against the demo household (Wednesday of the current week).
     #[tokio::test]
@@ -187,8 +187,10 @@ mod today_tests {
         let dir = std::env::temp_dir().join(format!("hearth-today-{}", hearth_core::ids::new_id()));
         let pool = hearth_core::db::open(&dir).await.unwrap();
         let demo = seed_demo(&pool).await.unwrap();
-        let now = Utc::now();
-        let monday = now.date_naive() - Duration::days(now.weekday().num_days_from_monday() as i64);
+        // The seed fills the current week by the household's date (America/Chicago), so take the
+        // week from that date too: on Sunday evenings in Chicago it is already Monday in UTC.
+        let now = today(hearth_core::time::parse_tz("America/Chicago").unwrap());
+        let monday = now - Duration::days(now.weekday().num_days_from_monday() as i64);
         let wednesday = (monday + Duration::days(2)).and_hms_opt(16, 10, 0).unwrap().and_utc();
         let s = hearth_core::today::summary(&pool, &demo.actor, wednesday).await.unwrap();
         let names: Vec<_> = s.students.iter().map(|d| d.display_name.as_str()).collect();

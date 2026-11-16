@@ -7,8 +7,18 @@ on:
 jobs:
   check:
     runs-on: ubuntu-latest
+    env:
+      # Full debug info made the workspace test build overflow the runner's disk (the linker died
+      # with "No space left on device"). Line tables keep backtraces readable at a fraction of the size.
+      CARGO_PROFILE_DEV_DEBUG: line-tables-only
+      CARGO_INCREMENTAL: "0"
     steps:
       - uses: actions/checkout@v4
+      - name: Free disk space
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/.ghcup /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+          df -h /
       - name: Install system packages (Tauri)
         run: |
           sudo apt-get update
