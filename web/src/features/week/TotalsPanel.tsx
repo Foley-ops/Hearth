@@ -10,13 +10,16 @@ export function TotalsPanel({
   to,
   students,
   syncNote,
+  enabled = true,
 }: {
   from: string;
   to: string;
   students: Student[];
   syncNote?: string;
+  /** False until the week's range is final (the household's time zone has loaded). */
+  enabled?: boolean;
 }) {
-  const totals = useCommand<Totals>('schedule.totals', { from, to });
+  const totals = useCommand<Totals>('schedule.totals', { from, to }, { enabled });
   const d = totals.data;
   const row = (label: string, value: string) => (
     <div className="stat-row" key={label}>

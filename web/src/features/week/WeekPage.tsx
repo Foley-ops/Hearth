@@ -266,7 +266,7 @@ export function WeekPage() {
               />
               <RhythmsPanel monday={monday} />
               <PlanWithAi monday={monday} today={today} tz={tz} students={students.data ?? []} />
-              <TotalsPanel from={from} to={to} students={students.data ?? []} />
+              <TotalsPanel from={from} to={to} students={students.data ?? []} enabled={!!household.data} />
             </aside>
           }
         />

@@ -1,10 +1,11 @@
-import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { QueryClientProvider } from '@tanstack/react-query';
 import { render } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { createMemoryRouter, RouterProvider, type RouteObject } from 'react-router';
 import { ApiError, setTestHandler } from '../api/call';
 import { vi } from 'vitest';
 import { ToastProvider } from '../components';
+import { HearthQueryClient } from '../app/providers';
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 type Payload = any;
@@ -25,7 +26,7 @@ export function mockApi(handlers: Handlers) {
 }
 
 export function wrap(ui: ReactElement) {
-  const qc = new QueryClient({
+  const qc = new HearthQueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
   return (
