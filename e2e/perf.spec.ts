@@ -78,7 +78,23 @@ test('heavy week: render and drag commit times', async ({ page, server }) => {
   const commitMs = Date.now() - t0;
   expect(res.ok()).toBe(true);
 
-  const out = { blocks, renderMs: Math.round(renderMs), commitMs, at: new Date().toISOString() };
+  // Where the render time went: page load milestones and every API call the week view made.
+  const timing = await page.evaluate(() => {
+    const nav = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
+    const calls = (performance.getEntriesByType('resource') as PerformanceResourceTiming[])
+      .filter((r) => r.initiatorType === 'fetch' || r.initiatorType === 'xmlhttprequest' || r.name.includes('/assets/'))
+      .map((r) => ({
+        name: r.name.replace(/^https?:\/\/[^/]+/, ''),
+        start: Math.round(r.startTime),
+        ms: Math.round(r.duration),
+      }));
+    return {
+      domContentLoaded: nav ? Math.round(nav.domContentLoadedEventEnd) : null,
+      load: nav ? Math.round(nav.loadEventEnd) : null,
+      calls,
+    };
+  });
+  const out = { blocks, renderMs: Math.round(renderMs), commitMs, at: new Date().toISOString(), timing };
   mkdirSync(path.join(root, 'e2e', 'test-results'), { recursive: true });
   writeFileSync(path.join(root, 'e2e', 'test-results', 'perf.json'), JSON.stringify(out, null, 2));
   console.log(`perf: ${JSON.stringify(out)}`);
