@@ -1,4 +1,4 @@
-# Program feed watcher (docs/FEED_OPERATIONS.md, ADR-180). Every six hours it runs hearth-feedwatch
+# Program feed watcher (docs/FEED_OPERATIONS.md, ADR-180). Every twelve hours it runs hearth-feedwatch
 # over feeds/sources/. When an official page shows dates that differ from feeds/published/, it
 # opens a pull request with the proposal (feeds/pending/<id>.json). A maintainer checks the
 # official page, runs `hearth-cli feed approve` on the branch and merges; feed-publish.yml then
@@ -12,7 +12,7 @@
 name: feed-watch
 on:
   schedule:
-    - cron: "17 */6 * * *"
+    - cron: "17 */12 * * *"
   workflow_dispatch:
 
 permissions:
