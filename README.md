@@ -1,17 +1,97 @@
 # Hearth
 
-A local-first homeschool management app: plan the week with drag and drop, track lessons, grades, books and textbooks, build assignments from a textbook's structure, run a student portal for the browser and the tablet, keep compliance and program deadlines current, place students with educator-authored checks, and connect with other homeschooling parents. It runs as a downloadable desktop app, a self-hosted server, or a hosted site.
+**Hearth runs a homeschool from one place: the week's plan, lessons, grades, books, reading, and the state's paperwork.** It is local-first: a family's data lives on their own computer and leaves only when a guardian switches on a feature that sends it. Guardians plan and track. Each child gets a student portal that shows only their own work, in a desktop browser or on a tablet, so no child needs a phone.
 
-Status: **v0.5.0**. See `docs/RELEASE_NOTES.md` for what each release added, `docs/USER_GUIDE.md` for how to use it, and `docs/DEFERRED.md` for what still needs a person (signing certificates, OAuth registrations, hosting, legal review, educator content, verification of states beyond Texas).
+What it does:
+- **Week planner.** Drag-and-drop blocks for each child and for the whole family, reusable day rhythms, and "shift unfinished forward".
+- **Lessons and gradebook.** Assignments built from a textbook's structure (chapters, sections, problem numbers; never the book's text), weighted categories, rubrics and assessments.
+- **Books and reading.** Textbooks in use and queued, reading logs, and progress across the term.
+- **Compliance.** Each state's requirements as a checklist with evidence. Texas is verified; other states are unverified drafts. Program dates, such as the Texas Education Freedom Account window, come from a signed feed.
+- **Optional extras.** AI helpers that run locally or with your own key and only draft, a parent community (Matrix), and plugins.
+- **Your data stays yours.** Everything exports in open formats. Run it as a desktop app, a household server or Docker; a hosted mode serves many households.
+
+Status: **v0.8.0**. The [user guide](docs/USER_GUIDE.md) explains how to use it, the [release notes](docs/RELEASE_NOTES.md) list what each release added, and [DEFERRED](docs/DEFERRED.md) lists what still needs a person (code signing, OAuth registrations, hosting, legal review, educator content).
+
+## Screenshots
+
+These come from the built-in demo household: Eli, 11, in 5th grade, and June, 6, in 1st grade, in Texas.
+
+**Today.** The home screen. A card for each child shows what's on now and next, what's due today and the book in progress. Below them: what needs you (an open compliance task, a grade that is slipping), compliance at a glance, what's coming up, and reading this term.
+![Today](docs/screenshots/today.png)
+
+**Week planner.** Each child has a lane per day, and family blocks span the whole day. Drag a block to move it, tap its pill to go Plan → Now → Done, apply a day rhythm ("Co-op Wednesday") with one click, and watch the week's hours on the right.
+![Week planner](docs/screenshots/week.png)
+
+**Gradebook.** One card per course with its weighted grade. Type a score and the average updates. Blank scores are left out, never counted as zero.
+![Gradebook](docs/screenshots/gradebook.png)
+
+**Books.** Each child's textbooks (finished, in use, queued) and their structure, which lessons and assignments are built from.
+![Books](docs/screenshots/books.png)
+
+**Progress.** Charts across the term for each child, with gentle flags when something is drifting.
+![Progress](docs/screenshots/progress.png)
+
+**Compliance.** Your state's requirements as tasks, each with the evidence you attach, and where each rule comes from.
+![Compliance](docs/screenshots/compliance.png)
 
 ## Run it
 
+### 1. Install the tools (once)
+
+All systems need [Git](https://git-scm.com), [Rust](https://rustup.rs) (stable; `rust-toolchain.toml` picks it) and [Node.js](https://nodejs.org) 22 or newer.
+
+| OS | Also install |
+|---|---|
+| **Windows 10/11** | [Visual Studio Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/) with "Desktop development with C++". WebView2 is already on Windows 11. |
+| **macOS** | `xcode-select --install` |
+| **Linux** (Debian/Ubuntu) | `sudo apt install build-essential pkg-config libssl-dev libwebkit2gtk-4.1-dev libgtk-3-dev libayatana-appindicator3-dev librsvg2-dev libsoup-3.0-dev libjavascriptcoregtk-4.1-dev` (the last six are needed only for the desktop app) |
+
+### 2. Get the code and build the web app
+
+The same on every OS (on Windows, use PowerShell or Git Bash):
+
+```bash
+git clone https://github.com/Foley-ops/Hearth.git
+cd Hearth
+npm --prefix web ci
+npm --prefix web run build
+```
+
+### 3a. Try it in the browser with the demo household
+
+```bash
+cargo run -p hearth-cli -- seed --demo --data-dir demo-data
+```
+
+Then start the server on that data. macOS and Linux:
+
+```bash
+HEARTH_STORAGE_DATA_DIR=demo-data cargo run -p hearth-server
+```
+
+Windows (PowerShell):
+
+```powershell
+$env:HEARTH_STORAGE_DATA_DIR="demo-data"; cargo run -p hearth-server
+```
+
+Open <http://localhost:8737> and sign in as `demo` with the password `demo-password`. Leave out the seed step and `HEARTH_STORAGE_DATA_DIR` to start with an empty household and its setup screen.
+
+### 3b. Run the desktop app
+
+```bash
+cargo install tauri-cli --version "^2" --locked
+cd crates/hearth-desktop
+cargo tauri dev
+```
+
+To build an installer, run `cargo tauri build` in the same folder: an `.exe` on Windows, a `.dmg` on macOS, or a `.deb` or AppImage on Linux. The installers are unsigned for now (see DEFERRED).
+
+### Other ways to run it
+
 | How | Command |
 |---|---|
-| Desktop app (development) | `npm --prefix web ci && npm --prefix web exec tauri dev` in `crates/hearth-desktop` |
-| Desktop installer (Windows, unsigned) | `npm --prefix web exec tauri build` in `crates/hearth-desktop` |
-| Self-hosted server | `npm --prefix web run build && cargo run -p hearth-server` (serves `web/dist` on port 8737) |
-| Docker | `docker compose up` (data in the `hearth-data` volume) |
+| Docker (any OS) | `docker compose up`, then open <http://localhost:8737> (data is kept in the `hearth-data` volume) |
 | Hosted, many households | the server with `HEARTH_SERVER_HOSTED=true` |
 | Community (optional) | `[community] homeserver = "https://…"` (a Matrix homeserver); `hearth-discovery` is a separate service |
 | All checks | `bash scripts/check.sh` (`CHECK_E2E=1` adds the Playwright suite) |
