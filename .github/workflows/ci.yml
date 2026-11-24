@@ -46,6 +46,9 @@ jobs:
     env:
       CARGO_PROFILE_DEV_DEBUG: line-tables-only
       CARGO_INCREMENTAL: "0"
+      # The app people install is a release build. A fully unoptimized server made the S191 perf
+      # check and the plugin install (WebAssembly compile) slower than any installed Hearth.
+      CARGO_PROFILE_DEV_OPT_LEVEL: "1"
     steps:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable

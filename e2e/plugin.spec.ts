@@ -17,7 +17,8 @@ test('reading report plugin: review permissions, install, export', async ({ page
   await expect(dialog.getByRole('checkbox', { name: /See your children's names/ })).toBeChecked();
   await dialog.getByRole('button', { name: 'Install' }).click();
   const card = page.getByRole('region', { name: 'Reading minutes report' });
-  await expect(card).toBeVisible();
+  // Installing compiles the plugin's WebAssembly, which takes a few seconds on a slow CI runner.
+  await expect(card).toBeVisible({ timeout: 20_000 });
   const download = page.waitForEvent('download');
   await card.getByRole('button', { name: 'Export reading minutes (CSV)' }).click();
   expect((await download).suggestedFilename()).toBe('reading-minutes.csv');

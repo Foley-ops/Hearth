@@ -90,8 +90,18 @@ async fn schedule_history(
     .bind(at(this_week, 5))
     .fetch_all(pool)
     .await?;
-    for (i, (id, start_at)) in past.iter().enumerate() {
-        let status = if i % 11 == 5 { "skipped" } else { "done" };
+    // One block a week is skipped, the rest done. One a week, not every eleventh block: with a fixed
+    // stride the per-subject carry-overs of the last three weeks rose on some dates, so the demo grew
+    // a "piling up" flag (D1) depending on the day it was seeded.
+    let mut week_of = None;
+    let mut nth = 0;
+    for (id, start_at) in &past {
+        let week = start_at.get(..10).and_then(|d| NaiveDate::parse_from_str(d, "%Y-%m-%d").ok()).map(monday);
+        if week != week_of {
+            (week_of, nth) = (week, 0);
+        }
+        let status = if nth == 5 { "skipped" } else { "done" };
+        nth += 1;
         ops::set_status(pool, actor, id, start_at, status).await?;
     }
     Ok(())
