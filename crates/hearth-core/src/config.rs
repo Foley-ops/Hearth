@@ -44,7 +44,7 @@ pub struct Speech {
     pub tts_bin: String,
     /// Empty: `<data_dir>/speech/models`.
     pub models_dir: String,
-    /// CPU threads per job; 0 = min(4, available cores).
+    /// CPU threads per job; 0 = one fewer than the available cores, 1 to 4.
     pub threads: u32,
     /// Guardians may download catalog models (always off on a hosted server).
     pub allow_download: bool,

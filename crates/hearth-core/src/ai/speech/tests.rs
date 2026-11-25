@@ -16,7 +16,7 @@ use super::stt::{SpeechError, Stt, SttOptions, WhisperCli, clean};
 use super::tmp::{TempFiles, sweep};
 use super::tts::{self, KokoroCli, Tts, speakable};
 use super::wav::{self, Pcm16k, encode, read, speech_input, to_speech_input};
-use super::{ModelSource, NoNetwork, SpeechEngines, Spoken, SttCall, TtsCall};
+use super::{ModelSource, NoNetwork, SpeechEngines, Spoken, SttCall, TtsCall, default_threads, threads_for};
 use crate::CoreError;
 use crate::ai::features::lookup;
 use crate::ai::gateway::tests::{G, setup, turn_on};
@@ -183,6 +183,12 @@ async fn silence_never_reaches_the_engine() {
 }
 
 // ---- 5–8 · whisper.cpp
+
+#[test]
+fn default_threads_leave_a_cpu_free() {
+    assert_eq!([1, 2, 3, 4, 5, 8, 32].map(threads_for), [1, 1, 2, 3, 4, 4, 4]);
+    assert!((1..=4).contains(&default_threads()));
+}
 
 fn cli(model: &str) -> WhisperCli {
     WhisperCli {
@@ -791,7 +797,12 @@ async fn real_whisper_transcribes_the_fixture() {
         assert!(help.contains(flag), "whisper-cli --help lists {flag}");
     }
     let dir = scratch();
-    let cli = WhisperCli { bin: bin.clone().into(), model: model.clone().into(), threads: 4, tmp: dir.join("tmp") };
+    let cli = WhisperCli {
+        bin: bin.clone().into(),
+        model: model.clone().into(),
+        threads: default_threads(),
+        tmp: dir.join("tmp"),
+    };
     let deadline = tokio::time::Instant::now() + Duration::from_secs(120);
     let t = cli.transcribe(&fractions(), &SttOptions::default(), deadline).await.unwrap();
     assert!(t.text.to_lowercase().contains("fractions"), "{}", t.text);
@@ -805,7 +816,12 @@ async fn real_whisper_transcribes_the_fixture() {
     if std::fs::hard_link(&model, data.join("models").join(name)).is_err() {
         std::fs::copy(&model, data.join("models").join(name)).unwrap();
     }
-    let cli = WhisperCli { bin: bin.into(), model: data.join("models").join(name), threads: 4, tmp: data.join("tmp") };
+    let cli = WhisperCli {
+        bin: bin.into(),
+        model: data.join("models").join(name),
+        threads: default_threads(),
+        tmp: data.join("tmp"),
+    };
     let o = SttOptions { vocabulary: vec!["Zoë".into(), "张伟".into(), "June".into()], ..SttOptions::default() };
     let deadline = tokio::time::Instant::now() + Duration::from_secs(120);
     let t = cli.transcribe(&fractions(), &o, deadline).await.unwrap();
@@ -1319,7 +1335,7 @@ async fn real_kokoro_speaks() {
     let tmp = scratch();
     // The temp folder's name isn't ASCII, as under a Windows user called Zoë 张 (ADR-175).
     let jobs = tmp.join("Zoë 张").join("tmp");
-    let cli = KokoroCli { bin: bin.clone().into(), dir: dir.into(), threads: 2, tmp: jobs.clone() };
+    let cli = KokoroCli { bin: bin.clone().into(), dir: dir.into(), threads: default_threads(), tmp: jobs.clone() };
     assert!(KokoroCli::check_dir(&cli.dir).is_ok());
     // The folder's own speaker list (model metadata) has the default voice.
     let voices = cli.voices();

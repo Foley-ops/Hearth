@@ -93,6 +93,18 @@ pub struct Progress {
     pub error: Option<String>,
 }
 
+/// Threads per speech job when `[speech] threads` is 0: one fewer than the CPUs this process may use,
+/// at most 4, at least 1. ggml's workers spin while they wait, so asking for every CPU (or more) on
+/// a machine doing anything else stalls them: on 2 CPUs whisper-cli took 2 s with 2 threads and
+/// 156 s with 4 (ADR-183).
+pub fn default_threads() -> u32 {
+    threads_for(std::thread::available_parallelism().map(|n| n.get() as u32).unwrap_or(1))
+}
+
+pub(crate) fn threads_for(cpus: u32) -> u32 {
+    cpus.saturating_sub(1).clamp(1, 4)
+}
+
 /// The speech engines this Hearth can run, and where their programs and models are.
 pub struct SpeechEngines {
     pub(crate) whisper_bin: PathBuf,
@@ -147,13 +159,12 @@ impl SpeechEngines {
         };
         let s = &c.speech;
         let speech_dir = c.data_dir().join("speech");
-        let cores = std::thread::available_parallelism().map(|n| n.get() as u32).unwrap_or(1);
         SpeechEngines {
             whisper_bin: if s.whisper_bin.is_empty() { beside("whisper-cli") } else { PathBuf::from(&s.whisper_bin) },
             tts_bin: if s.tts_bin.is_empty() { beside("sherpa-onnx-offline-tts") } else { PathBuf::from(&s.tts_bin) },
             models_dir: if s.models_dir.is_empty() { speech_dir.join("models") } else { PathBuf::from(&s.models_dir) },
             tmp_dir: speech_dir.join("tmp"),
-            threads: if s.threads == 0 { cores.min(4) } else { s.threads },
+            threads: if s.threads == 0 { default_threads() } else { s.threads },
             allow_download: s.allow_download && !c.server.hosted,
             hosted: c.server.hosted,
             source,
