@@ -3,7 +3,7 @@
 
 use hearth_core::analytics::flags::{self, Settings};
 use hearth_core::analytics::student_view::{self, Options};
-use hearth_core::analytics::{Range, lifecycle, summary};
+use hearth_core::analytics::{Range, balance, lifecycle, summary};
 use hearth_core::{CoreError, CoreResult};
 use serde::Deserialize;
 use serde_json::Value;
@@ -131,6 +131,19 @@ async fn set_student_options(ctx: Ctx, v: Value) -> CoreResult<Value> {
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
+struct BalanceReq {
+    student_id: String,
+    school_year: Option<String>,
+}
+
+/// Subject balance for one child and school year (COLLEGE_PREP §2); guardians only.
+async fn balance_cmd(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let r: BalanceReq = parse(v)?;
+    ok(balance::load(ctx.pool(), ctx.actor()?, &r.student_id, r.school_year.as_deref(), chrono::Utc::now()).await?)
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 struct ViewReq {
     student_id: Option<String>,
 }
@@ -150,6 +163,7 @@ async fn student_view_cmd(ctx: Ctx, v: Value) -> CoreResult<Value> {
 pub fn register(r: &mut Registry) {
     r.add("progress.summary", MinRole::Guardian, summary_cmd);
     r.add("progress.metric", MinRole::Guardian, metric);
+    r.add("progress.balance", MinRole::Guardian, balance_cmd);
     r.add("progress.flags", MinRole::Guardian, flags_cmd);
     r.add("progress.dismissFlag", MinRole::Guardian, dismiss);
     r.add("progress.snoozeFlag", MinRole::Guardian, snooze);

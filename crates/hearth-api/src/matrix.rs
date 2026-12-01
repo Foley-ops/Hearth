@@ -263,6 +263,7 @@ pub const ROWS: &[Row] = &[
     // progress analytics: guardians; the student view for the student it belongs to
     ("progress.summary", r#"{"studentId":"$ELI","range":"term"}"#, [A, D, D, D]),
     ("progress.metric", r#"{"studentId":"$ELI","metricKey":"A2"}"#, [A, D, D, D]),
+    ("progress.balance", r#"{"studentId":"$ELI"}"#, [A, D, D, D]),
     ("progress.flags", r#"{"studentId":"$ELI"}"#, [A, D, D, D]),
     ("progress.dismissFlag", r#"{"id":"missing"}"#, [A, D, D, D]),
     ("progress.snoozeFlag", r#"{"id":"missing"}"#, [A, D, D, D]),

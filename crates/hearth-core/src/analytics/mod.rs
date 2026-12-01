@@ -10,6 +10,7 @@
 use chrono::{Datelike, Duration, NaiveDate};
 use serde::{Deserialize, Serialize};
 
+pub mod balance;
 pub mod external;
 pub mod flags;
 pub mod grades;
