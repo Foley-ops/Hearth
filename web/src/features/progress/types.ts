@@ -149,3 +149,53 @@ export function shortDate(iso: string): string {
   const [y, m, d] = iso.split('-').map(Number);
   return new Date(y, m - 1, d).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
 }
+
+/** `progress.balance` (COLLEGE_PREP §2.4), as the server sends it. Facts only: no target or flag. */
+export interface BalanceCourse {
+  id: string;
+  title: string;
+  subject: string | null;
+}
+
+export interface BalanceEvidence {
+  kind: 'course' | 'lesson' | 'assignment' | 'time' | 'line';
+  id: string;
+  title: string;
+  courseId: string | null;
+  subject: string | null;
+  enrolled: boolean;
+  /** YYYY-MM-DD in the household's time zone. */
+  on: string | null;
+  minutes: number | null;
+  credits: number | null;
+}
+
+export interface BalanceRow {
+  area: string;
+  label: string;
+  courses: BalanceCourse[];
+  lessonsDone: number;
+  assignmentsDone: number;
+  minutes: number;
+  credits: number;
+  evidence: BalanceEvidence[];
+}
+
+export interface Balance {
+  schoolYear: string;
+  /** Areas with anything this year, in vocabulary order (never by size). */
+  rows: BalanceRow[];
+  emptyAreas: string[];
+  noArea: {
+    subjects: string[];
+    courses: {
+      id: string;
+      title: string;
+      subject: string | null;
+      lessonsDone: number;
+      assignmentsDone: number;
+      minutes: number;
+    }[];
+  };
+  unlinkedMinutes: number;
+}

@@ -1,4 +1,5 @@
-import type { StoredFlag, Summary } from './types';
+import { AREAS } from '../../api/areas';
+import type { Balance, StoredFlag, Summary } from './types';
 
 /** A flag as the server sends it (test fixture). */
 export function flag(over: Partial<StoredFlag> = {}): StoredFlag {
@@ -38,4 +39,21 @@ export function emptySummary(studentId = 'eli', range: Summary['scope']['range']
     e1: [],
     tutorUsed: false,
   };
+}
+
+/** A school year with nothing recorded (`progress.balance`). */
+export function emptyBalance(schoolYear: string): Balance {
+  return {
+    schoolYear,
+    rows: [],
+    emptyAreas: [...AREAS],
+    noArea: { subjects: [], courses: [] },
+    unlinkedMinutes: 0,
+  };
+}
+
+/** The school year `d` is in (August–July), labelled as the server does: "2026–27". */
+export function schoolYearOf(d: Date): string {
+  const y = d.getMonth() >= 7 ? d.getFullYear() : d.getFullYear() - 1;
+  return `${y}–${String((y + 1) % 100).padStart(2, '0')}`;
 }

@@ -3,20 +3,21 @@ import { expect, test } from 'vitest';
 import { axeViolations } from '../../test/axe';
 import { renderAt, signedInGuardian } from '../../test/render';
 import { ProgressPage } from './ProgressPage';
-import { emptySummary } from './fixtures';
+import { emptyBalance, emptySummary, schoolYearOf } from './fixtures';
 import type { Summary } from './types';
 
 test('shell: header, student toggle, range picker, sections in order', async () => {
   const calls = signedInGuardian({
     'progress.summary': (p: { studentId: string; range: Summary['scope']['range'] }) =>
       emptySummary(p.studentId, p.range),
+    'progress.balance': emptyBalance(schoolYearOf(new Date())),
   });
   const { container } = renderAt(<ProgressPage />, '/progress');
   expect(await screen.findByRole('heading', { level: 1, name: 'Progress' })).toBeInTheDocument();
   expect(await screen.findByText('Fall term · weeks 1–13')).toBeInTheDocument();
   expect(screen.getByText('Charts are computed on this computer from your own records.')).toBeInTheDocument();
   const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
-  expect(headings).toEqual(['Worth a look', 'Reading', 'Textbooks', 'Grades', 'Habits']);
+  expect(headings).toEqual(['Worth a look', 'Subject balance', 'Reading', 'Textbooks', 'Grades', 'Habits']);
   expect(calls.find((c) => c.command === 'progress.summary')?.payload).toEqual({ studentId: 'eli', range: 'term' });
   expect(await axeViolations(container)).toEqual([]);
 
@@ -56,6 +57,7 @@ test('the nav has Progress between Gradebook and Books', async () => {
 test('the reading-report plugin renders on /progress for the student on screen', async () => {
   const calls = signedInGuardian({
     'progress.summary': (p: { studentId: string }) => emptySummary(p.studentId),
+    'progress.balance': emptyBalance(schoolYearOf(new Date())),
     'plugin.slots': (p: { slot: string }) =>
       p.slot === 'progress.report'
         ? [

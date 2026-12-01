@@ -13,6 +13,7 @@ import './progress.css';
 /** The parts of the page; each later step fills one in. */
 export interface ProgressParts {
   flags?: (s: Summary, student: Student) => ReactNode;
+  balance?: (s: Summary, student: Student) => ReactNode;
   reading?: (s: Summary, student: Student) => ReactNode;
   textbooks?: (s: Summary, student: Student) => ReactNode;
   grades?: (s: Summary, student: Student) => ReactNode;
@@ -87,6 +88,7 @@ export function ProgressPage({ parts = DEFAULT_PARTS }: { parts?: ProgressParts 
           <ProgressSection id="flags" title={t('progress.worthALook')}>
             {parts.flags?.(s, student) ?? null}
           </ProgressSection>
+          {parts.balance?.(s, student) ?? null}
           <ProgressSection id="reading" title={t('progress.reading')}>
             {parts.reading?.(s, student) ?? null}
           </ProgressSection>

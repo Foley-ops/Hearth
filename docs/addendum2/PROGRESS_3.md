@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, answer IDEA.md questions 1–10, IDEA_ADDENDUM.md questions 11–15 and IDEA_ADDENDUM_2.md questions 16–18.
 
-**Current step:** S366
+**Current step:** S367
 
 ## Starting point (S363)
 
@@ -19,7 +19,7 @@ _The v0.8.0 commit (`git rev-parse "v0.8.0^{commit}"`), the HEAD this plan start
 - [x] S363 · Confirm the starting point
 - [x] S364 · Subject areas
 - [x] S365 · Subject balance engine
-- [ ] S366 · Subject balance section
+- [x] S366 · Subject balance section
 - [ ] S367 · Phase gate 27
 
 ### Phase 28 — The high-school record
@@ -72,3 +72,4 @@ Notes:
 
 - S364: Hearth has no separate new-subject dialog; a subject is created from the course dialog's "New subject…" option. The Area select (starting at "No area") sits there, beside "New subject name". The bare `?` placeholders ported to `$N` in `courses/mod.rs` lowered the `bare_param` baseline from 1564 to 1554.
 - S365: `transcript_entry.area` does not exist until S368 (migration 0048), so `analytics::balance::load` reads transcript lines with no area for now: a line of the year links its course, but its credits reach no area. When S368 adds the column, `balance::LINES_SQL` should select it (the pure `balance()` already sums `LineFact.area` credits).
+- S366: the balance rows and drawer show no College prep badge and no "Counts toward" chips yet: `course.college_prep` arrives in S368, `CollegePrepBadge` in S370 and Counts toward in S381; `balance::CourseRef` will need the course's `collegePrep` then. The school-year select lists the current year and those of the five school years before it that have anything recorded (`progress.balance` per year; the engine has no list of years). The Lessons page has no control to add a lesson, so `e2e/balance.spec.ts` creates the Math 5 lesson with `unit.create` / `lesson.create` and marks it done on the Lessons page.
