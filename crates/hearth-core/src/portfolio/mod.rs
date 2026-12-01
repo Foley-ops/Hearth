@@ -323,14 +323,14 @@ mod tests {
         let math = courses::create_subject(
             &pool,
             &w.actor,
-            SubjectInput { name: "Mathematics".into(), compliance_subjects: vec!["mathematics".into()] },
+            SubjectInput { name: "Mathematics".into(), compliance_subjects: vec!["mathematics".into()], area: None },
         )
         .await
         .unwrap();
         let writing = courses::create_subject(
             &pool,
             &w.actor,
-            SubjectInput { name: "Writing".into(), compliance_subjects: vec![] },
+            SubjectInput { name: "Writing".into(), compliance_subjects: vec![], area: None },
         )
         .await
         .unwrap();
@@ -393,7 +393,7 @@ mod tests {
         let theirs = courses::create_subject(
             &pool,
             &other,
-            SubjectInput { name: "Their Latin".into(), compliance_subjects: vec![] },
+            SubjectInput { name: "Their Latin".into(), compliance_subjects: vec![], area: None },
         )
         .await
         .unwrap();

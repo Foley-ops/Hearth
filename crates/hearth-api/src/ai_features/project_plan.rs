@@ -351,7 +351,7 @@ mod tests {
         let math = courses::create_subject(
             &k.app.pool,
             &k.guardian,
-            courses::SubjectInput { name: "Math".into(), compliance_subjects: vec![] },
+            courses::SubjectInput { name: "Math".into(), compliance_subjects: vec![], area: None },
         )
         .await
         .unwrap()

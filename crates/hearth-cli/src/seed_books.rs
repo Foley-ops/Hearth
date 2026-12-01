@@ -31,7 +31,7 @@ pub async fn seed_books(pool: &Pool, actor: &Actor, eli: &str, june: &str) -> Co
     let math = courses::create_subject(
         pool,
         actor,
-        SubjectInput { name: "Mathematics".into(), compliance_subjects: vec!["mathematics".into()] },
+        SubjectInput { name: "Mathematics".into(), compliance_subjects: vec!["mathematics".into()], area: None },
     )
     .await?;
     let la = courses::create_subject(
@@ -40,6 +40,7 @@ pub async fn seed_books(pool: &Pool, actor: &Actor, eli: &str, june: &str) -> Co
         SubjectInput {
             name: "Language Arts".into(),
             compliance_subjects: vec!["reading".into(), "spelling".into(), "grammar".into()],
+            area: None,
         },
     )
     .await?;
@@ -75,13 +76,21 @@ pub async fn seed_books(pool: &Pool, actor: &Actor, eli: &str, june: &str) -> Co
     let reading = courses::create_subject(
         pool,
         actor,
-        SubjectInput { name: "Reading".into(), compliance_subjects: vec!["reading".into(), "spelling".into()] },
+        SubjectInput {
+            name: "Reading".into(),
+            compliance_subjects: vec!["reading".into(), "spelling".into()],
+            area: None,
+        },
     )
     .await?;
     let history = courses::create_subject(
         pool,
         actor,
-        SubjectInput { name: "History & civics".into(), compliance_subjects: vec!["good_citizenship".into()] },
+        SubjectInput {
+            name: "History & civics".into(),
+            compliance_subjects: vec!["good_citizenship".into()],
+            area: None,
+        },
     )
     .await?;
     for (title, subject, who) in [

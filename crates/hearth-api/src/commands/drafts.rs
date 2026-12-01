@@ -545,7 +545,8 @@ mod tests {
         let pool = &k.app.pool;
         let h = hearth_core::household::create(pool, "Other", "US-TX", "America/Chicago").await.unwrap();
         let other = hearth_core::auth::Actor { household_id: h.id, user_id: "other".into(), ..k.guardian.clone() };
-        let input = hearth_core::courses::SubjectInput { name: "Their Latin".into(), compliance_subjects: vec![] };
+        let input =
+            hearth_core::courses::SubjectInput { name: "Their Latin".into(), compliance_subjects: vec![], area: None };
         let theirs = hearth_core::courses::create_subject(pool, &other, input).await.unwrap();
         let data = json!({ "studentId": k.eli, "sourceType": "note", "caption": "Museum visit" });
         let id = plugin_draft(&k, "portfolio", json!({ "op": "create", "data": data })).await;

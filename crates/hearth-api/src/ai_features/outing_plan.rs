@@ -310,7 +310,7 @@ mod tests {
         courses::create_subject(
             &a.k.app.pool,
             &a.k.guardian,
-            courses::SubjectInput { name: "Science".into(), compliance_subjects: vec![] },
+            courses::SubjectInput { name: "Science".into(), compliance_subjects: vec![], area: None },
         )
         .await
         .unwrap()

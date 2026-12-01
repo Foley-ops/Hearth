@@ -115,6 +115,7 @@ mod tests {
         let subject = |name: &str, maps: &[&str]| SubjectInput {
             name: name.into(),
             compliance_subjects: maps.iter().map(|s| s.to_string()).collect(),
+            area: None,
         };
         let math = courses::create_subject(&pool, &w.actor, subject("Mathematics", &["mathematics"])).await.unwrap();
         let la =

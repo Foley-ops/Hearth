@@ -104,7 +104,7 @@ pub const CONSTRUCTS: &[Construct] = &[
         sql_only: true,
         skip: &[],
         postgres: "$n, numbered as SQLite numbers them (largest so far + 1); db::dialect::to_postgres_placeholders",
-        baseline: 1564,
+        baseline: 1554,
     },
     Construct {
         key: "json_fn",
@@ -810,6 +810,32 @@ const D: &str = "after";
                 .rows_affected();
             assert_eq!(n, want, "transcript_entry");
         }
+        // S364: a subject with an area, written and changed with the `$N` statements.
+        let n = sqlx::query(pg(crate::courses::SUBJECT_INSERT_SQL))
+            .bind("sub1")
+            .bind("h1")
+            .bind("Mathematics")
+            .bind("[\"mathematics\"]")
+            .bind(Some("mathematics"))
+            .execute(&pool)
+            .await
+            .unwrap()
+            .rows_affected();
+        assert_eq!(n, 1, "subject insert");
+        let update = |area: Option<&'static str>| {
+            sqlx::query(pg(crate::courses::SUBJECT_UPDATE_SQL))
+                .bind("Math")
+                .bind("[]")
+                .bind(area)
+                .bind("sub1")
+                .bind("h1")
+        };
+        assert_eq!(update(Some("science")).execute(&pool).await.unwrap().rows_affected(), 1, "subject update");
+        assert!(update(Some("math")).execute(&pool).await.is_err(), "the area CHECK holds on Postgres");
+        assert_eq!(update(None).execute(&pool).await.unwrap().rows_affected(), 1, "subject area cleared");
+        let area: Option<String> =
+            sqlx::query_scalar("SELECT area FROM subject WHERE id='sub1'").fetch_one(&pool).await.unwrap();
+        assert_eq!(area, None);
         let found: Option<String> = sqlx::query_scalar(pg(crate::compliance::evaluate::TASK_EXISTS_SQL))
             .bind("h1")
             .bind("req1")

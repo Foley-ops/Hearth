@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from 'react';
+import { AREAS, areaLabel } from '../../api/areas';
 import { useCommand, useMutationCommand } from '../../api/hooks';
 import type { Student } from '../../api/types';
 import { Button, Card, Checkbox, Dialog, Field, SelectField } from '../../components';
@@ -9,6 +10,30 @@ import type { Course } from '../gradebook/types';
 interface Subject {
   id: string;
   name: string;
+  complianceSubjectsJson?: string;
+  area?: string | null;
+}
+
+function complianceOf(s: Subject): string[] {
+  try {
+    return JSON.parse(s.complianceSubjectsJson ?? '[]') as string[];
+  } catch {
+    return [];
+  }
+}
+
+/** The ten areas plus "No area" (value ''), for a subject's Area select. */
+function AreaOptions() {
+  return (
+    <>
+      <option value="">{t('courses.noArea')}</option>
+      {AREAS.map((a) => (
+        <option key={a} value={a}>
+          {areaLabel(a)}
+        </option>
+      ))}
+    </>
+  );
 }
 
 interface Textbook {
@@ -20,6 +45,7 @@ type Draft = {
   title: string;
   subjectId: string;
   newSubject: string;
+  newSubjectArea: string;
   gradeBand: string;
   gradingScheme: Course['gradingScheme'];
   weights: [string, string][];
@@ -32,6 +58,7 @@ function draftOf(c: Course | null): Draft {
     title: c?.title ?? '',
     subjectId: c?.subjectId ?? '',
     newSubject: '',
+    newSubjectArea: '',
     gradeBand: c?.gradeBand ?? '',
     gradingScheme: c?.gradingScheme ?? 'weighted',
     weights: c
@@ -66,7 +93,7 @@ export function CourseEditor({ course, onClose }: { course: Course | null; onClo
     if (weightError) return;
     let subjectId = d.subjectId || null;
     if (d.subjectId === '__new' && d.newSubject.trim()) {
-      subjectId = (await createSubject.mutateAsync({ name: d.newSubject })).id;
+      subjectId = (await createSubject.mutateAsync({ name: d.newSubject, area: d.newSubjectArea || null })).id;
     }
     save.mutate(
       {
@@ -110,11 +137,20 @@ export function CourseEditor({ course, onClose }: { course: Course | null; onClo
             <option value="__new">{t('courses.newSubject')}</option>
           </SelectField>
           {d.subjectId === '__new' && (
-            <Field
-              label={t('courses.newSubjectName')}
-              value={d.newSubject}
-              onChange={(e) => setD({ ...d, newSubject: e.target.value })}
-            />
+            <>
+              <Field
+                label={t('courses.newSubjectName')}
+                value={d.newSubject}
+                onChange={(e) => setD({ ...d, newSubject: e.target.value })}
+              />
+              <SelectField
+                label={t('courses.area')}
+                value={d.newSubjectArea}
+                onChange={(e) => setD({ ...d, newSubjectArea: e.target.value })}
+              >
+                <AreaOptions />
+              </SelectField>
+            </>
           )}
           <Field
             label={t('courses.gradeBand')}
@@ -214,34 +250,87 @@ export function CourseEditor({ course, onClose }: { course: Course | null; onClo
   );
 }
 
+function SubjectRow({ subject }: { subject: Subject }) {
+  const update = useMutationCommand<Subject>('subject.update', ['subject.']);
+  const [area, setArea] = useState(subject.area ?? '');
+  const compliance = complianceOf(subject);
+  const save = (next: string) => {
+    const before = area;
+    setArea(next);
+    update.mutate(
+      { id: subject.id, name: subject.name, complianceSubjects: compliance, area: next || null },
+      { onError: () => setArea(before) },
+    );
+  };
+  return (
+    <div className="settings-row">
+      <div className="who">
+        <strong>{subject.name}</strong>
+        {compliance.length > 0 && (
+          <span className="muted small">{compliance.map((c) => c.replace(/_/g, ' ')).join(', ')}</span>
+        )}
+      </div>
+      <div className="actions">
+        <SelectField
+          label={t('courses.area')}
+          aria-label={t('courses.areaFor', { name: subject.name })}
+          value={area}
+          onChange={(e) => save(e.target.value)}
+          error={update.error?.message}
+        >
+          <AreaOptions />
+        </SelectField>
+      </div>
+    </div>
+  );
+}
+
+/** Settings → Courses → Subjects (UI_SPEC_ADDENDUM_2 §1): each subject's area, set by the guardian. */
+function SubjectsCard() {
+  const subjects = useCommand<Subject[]>('subject.list', {});
+  return (
+    <Card title={t('courses.subjectsTitle')}>
+      <p className="small muted">{t('courses.subjectsNote')}</p>
+      <div className="settings-list">
+        {(subjects.data ?? []).map((s) => (
+          <SubjectRow key={s.id} subject={s} />
+        ))}
+      </div>
+    </Card>
+  );
+}
+
 export function CoursesSettings() {
   const courses = useCommand<Course[]>('course.list', {});
   const [editing, setEditing] = useState<Course | 'new' | null>(null);
   return (
-    <Card
-      title={t('courses.title')}
-      actions={
-        <Button variant="primary" onClick={() => setEditing('new')}>
-          {t('courses.new')}
-        </Button>
-      }
-    >
-      <div className="settings-list">
-        {(courses.data ?? []).map((c) => (
-          <div key={c.id} className="settings-row">
-            <div className="who">
-              <strong>{c.title}</strong>
-              <span className="muted small">{SCHEME_LABEL[c.gradingScheme]}</span>
+    <>
+      <SubjectsCard />
+      <Card
+        title={t('courses.title')}
+        actions={
+          <Button variant="primary" onClick={() => setEditing('new')}>
+            {t('courses.new')}
+          </Button>
+        }
+      >
+        <div className="settings-list">
+          {(courses.data ?? []).map((c) => (
+            <div key={c.id} className="settings-row">
+              <div className="who">
+                <strong>{c.title}</strong>
+                <span className="muted small">{SCHEME_LABEL[c.gradingScheme]}</span>
+              </div>
+              <div className="actions">
+                <Button size="small" onClick={() => setEditing(c)} aria-label={t('courses.edit', { name: c.title })}>
+                  {t('common.edit')}
+                </Button>
+              </div>
             </div>
-            <div className="actions">
-              <Button size="small" onClick={() => setEditing(c)} aria-label={t('courses.edit', { name: c.title })}>
-                {t('common.edit')}
-              </Button>
-            </div>
-          </div>
-        ))}
-      </div>
-      {editing && <CourseEditor course={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
-    </Card>
+          ))}
+        </div>
+        {editing && <CourseEditor course={editing === 'new' ? null : editing} onClose={() => setEditing(null)} />}
+      </Card>
+    </>
   );
 }

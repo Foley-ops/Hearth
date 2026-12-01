@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, answer IDEA.md questions 1–10, IDEA_ADDENDUM.md questions 11–15 and IDEA_ADDENDUM_2.md questions 16–18.
 
-**Current step:** S364
+**Current step:** S365
 
 ## Starting point (S363)
 
@@ -17,7 +17,7 @@ _The v0.8.0 commit (`git rev-parse "v0.8.0^{commit}"`), the HEAD this plan start
 ### Phase 27 — Handoff and subject balance
 
 - [x] S363 · Confirm the starting point
-- [ ] S364 · Subject areas
+- [x] S364 · Subject areas
 - [ ] S365 · Subject balance engine
 - [ ] S366 · Subject balance section
 - [ ] S367 · Phase gate 27
@@ -69,3 +69,5 @@ Notes:
 ```
 
 ## Noticed (not in the current step)
+
+- S364: Hearth has no separate new-subject dialog; a subject is created from the course dialog's "New subject…" option. The Area select (starting at "No area") sits there, beside "New subject name". The bare `?` placeholders ported to `$N` in `courses/mod.rs` lowered the `bare_param` baseline from 1564 to 1554.

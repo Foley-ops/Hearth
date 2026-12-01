@@ -288,7 +288,8 @@ CREATE TABLE study (id TEXT PRIMARY KEY, pack_id TEXT NOT NULL, title TEXT NOT N
   venue TEXT, year INTEGER, evidence_label TEXT NOT NULL, design TEXT, categories_json TEXT NOT NULL,
   summary TEXT NOT NULL, url TEXT, doi TEXT, source_pack_id TEXT, household_id TEXT REFERENCES household(id));
 CREATE TABLE subject (id TEXT PRIMARY KEY, household_id TEXT NOT NULL REFERENCES household(id),
-  name TEXT NOT NULL, compliance_subjects_json TEXT NOT NULL DEFAULT '[]');
+  name TEXT NOT NULL, compliance_subjects_json TEXT NOT NULL DEFAULT '[]', area TEXT CHECK (area IS NULL OR area IN
+  ('english','mathematics','science','social_studies','world_language','computer_science','arts','pe_health','electives','other')));
 CREATE TABLE submission (id TEXT PRIMARY KEY, assignment_id TEXT NOT NULL REFERENCES assignment(id),
   student_id TEXT NOT NULL REFERENCES student(id), text_body TEXT, steps_done_json TEXT NOT NULL DEFAULT '[]',
   status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','submitted','returned','graded')),

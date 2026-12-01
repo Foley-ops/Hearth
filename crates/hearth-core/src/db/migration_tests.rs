@@ -542,3 +542,58 @@ async fn m0045_plugin_mcp() {
         .unwrap();
     assert!(!allowed);
 }
+
+/// An empty in-memory database with no migrations applied.
+async fn unmigrated() -> super::Pool {
+    use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
+    use std::str::FromStr;
+    let opts = SqliteConnectOptions::from_str("sqlite::memory:").unwrap().foreign_keys(true);
+    SqlitePoolOptions::new().max_connections(1).idle_timeout(None).max_lifetime(None).connect_with(opts).await.unwrap()
+}
+
+/// Runs the migrations up to and including version `n` (COLLEGE_PREP §6), so a test can write rows
+/// the way an older Hearth did before running the full `MIGRATOR` over them with `super::migrate`.
+async fn migrate_to(pool: &super::Pool, n: i64) {
+    let older: Vec<_> = super::MIGRATOR.iter().filter(|m| m.version <= n).cloned().collect();
+    assert_eq!(older.last().map(|m| m.version), Some(n), "migration {n} exists");
+    sqlx::migrate::Migrator::with_migrations(older).run(pool).await.unwrap();
+}
+
+/// S364: subjects written before 0047 have no area afterwards (Hearth never guesses one), and the
+/// column takes only the ten area keys.
+#[tokio::test]
+async fn m0047_subject_area() {
+    let pool = unmigrated().await;
+    migrate_to(&pool, 46).await;
+    let applied: i64 = sqlx::query_scalar("SELECT MAX(version) FROM _sqlx_migrations").fetch_one(&pool).await.unwrap();
+    assert_eq!(applied, 46);
+    let before: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM pragma_table_info('subject') WHERE name='area'")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    assert_eq!(before, 0, "no area column before 0047");
+    household(&pool).await;
+    sqlx::query("INSERT INTO subject (id,household_id,name,compliance_subjects_json) VALUES ('s','h','Mathematics','[\"mathematics\"]')")
+        .execute(&pool)
+        .await
+        .unwrap();
+
+    super::migrate(&pool).await.unwrap();
+
+    let (name, compliance, area): (String, String, Option<String>) =
+        sqlx::query_as("SELECT name, compliance_subjects_json, area FROM subject WHERE id='s'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(name, "Mathematics");
+    assert_eq!(compliance, "[\"mathematics\"]");
+    assert_eq!(area, None, "an existing subject gets no area, even one mapped to mathematics");
+    let set = |a: &'static str| sqlx::query("UPDATE subject SET area=? WHERE id='s'").bind(a);
+    for (key, _) in crate::courses::areas::AREAS {
+        set(key).execute(&pool).await.unwrap();
+    }
+    for bad in ["math", "Math", "history", ""] {
+        assert!(set(bad).execute(&pool).await.is_err(), "{bad} refused");
+    }
+    sqlx::query("UPDATE subject SET area=NULL WHERE id='s'").execute(&pool).await.unwrap();
+}

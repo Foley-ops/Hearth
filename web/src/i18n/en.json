@@ -397,7 +397,24 @@
     "addCategory": "Add a category",
     "total": "Total {sum}%",
     "weightsSum": "Weights must add up to 100 (now {sum})",
-    "students": "Students"
+    "students": "Students",
+    "subjectsTitle": "Subjects",
+    "subjectsNote": "Areas group your courses on Progress → Subject balance and on the transcript. They're labels only.",
+    "area": "Area",
+    "areaFor": "Area for {name}",
+    "noArea": "No area"
+  },
+  "areas": {
+    "english": "English",
+    "mathematics": "Math",
+    "science": "Science",
+    "social_studies": "Social studies & history",
+    "world_language": "World language",
+    "computer_science": "Computer science",
+    "arts": "Arts",
+    "pe_health": "PE & health",
+    "electives": "Electives",
+    "other": "Other"
   },
   "queue": {
     "title": "Needs grading",

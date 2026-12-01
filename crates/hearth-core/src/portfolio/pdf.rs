@@ -385,7 +385,7 @@ mod tests {
         let math = courses::create_subject(
             &pool,
             &w.actor,
-            SubjectInput { name: "Mathematics".into(), compliance_subjects: vec!["mathematics".into()] },
+            SubjectInput { name: "Mathematics".into(), compliance_subjects: vec!["mathematics".into()], area: None },
         )
         .await
         .unwrap();

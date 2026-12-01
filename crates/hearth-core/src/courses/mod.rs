@@ -1,6 +1,8 @@
 //! Subjects (mapped to a jurisdiction's compliance subjects) and courses with their grading
 //! scheme and enrollments.
 
+pub mod areas;
+
 use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
@@ -21,6 +23,8 @@ pub struct Subject {
     pub household_id: String,
     pub name: String,
     pub compliance_subjects_json: String,
+    /// One of `areas::AREAS`, set by the guardian; `None` until then (COLLEGE_PREP §2.1).
+    pub area: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, sqlx::FromRow, PartialEq)]
@@ -53,18 +57,39 @@ pub struct SubjectInput {
     pub name: String,
     #[serde(default)]
     pub compliance_subjects: Vec<String>,
+    /// An area key from `areas::AREAS`, or `None` for no area. The whole subject is sent on update,
+    /// so an absent area means "No area".
+    #[serde(default)]
+    pub area: Option<String>,
 }
 
-pub async fn create_subject(pool: &Pool, actor: &Actor, s: SubjectInput) -> CoreResult<Subject> {
+fn validate_subject(s: &SubjectInput) -> CoreResult<()> {
     if s.name.trim().is_empty() {
         return Err(CoreError::invalid("name", "Name is required"));
     }
+    if let Some(a) = &s.area
+        && !areas::is_area(a)
+    {
+        return Err(CoreError::invalid("area", "Unknown area"));
+    }
+    Ok(())
+}
+
+/// Portable SQL (ADR-178).
+pub(crate) const SUBJECT_INSERT_SQL: &str =
+    "INSERT INTO subject (id,household_id,name,compliance_subjects_json,area) VALUES ($1,$2,$3,$4,$5)";
+pub(crate) const SUBJECT_UPDATE_SQL: &str =
+    "UPDATE subject SET name=$1, compliance_subjects_json=$2, area=$3 WHERE id=$4 AND household_id=$5";
+
+pub async fn create_subject(pool: &Pool, actor: &Actor, s: SubjectInput) -> CoreResult<Subject> {
+    validate_subject(&s)?;
     let id = new_id();
-    sqlx::query("INSERT INTO subject (id,household_id,name,compliance_subjects_json) VALUES (?,?,?,?)")
+    sqlx::query(SUBJECT_INSERT_SQL)
         .bind(&id)
         .bind(&actor.household_id)
         .bind(s.name.trim())
         .bind(json!(s.compliance_subjects).to_string())
+        .bind(&s.area)
         .execute(pool)
         .await?;
     audit::record(pool, Some(actor), "subject.create", &id, json!({})).await?;
@@ -73,13 +98,13 @@ pub async fn create_subject(pool: &Pool, actor: &Actor, s: SubjectInput) -> Core
 
 pub async fn update_subject(pool: &Pool, actor: &Actor, id: &str, s: SubjectInput) -> CoreResult<Subject> {
     get_subject(pool, &actor.household_id, id).await?;
-    if s.name.trim().is_empty() {
-        return Err(CoreError::invalid("name", "Name is required"));
-    }
-    sqlx::query("UPDATE subject SET name=?, compliance_subjects_json=? WHERE id=?")
+    validate_subject(&s)?;
+    sqlx::query(SUBJECT_UPDATE_SQL)
         .bind(s.name.trim())
         .bind(json!(s.compliance_subjects).to_string())
+        .bind(&s.area)
         .bind(id)
+        .bind(&actor.household_id)
         .execute(pool)
         .await?;
     audit::record(pool, Some(actor), "subject.update", id, json!({})).await?;
@@ -87,7 +112,7 @@ pub async fn update_subject(pool: &Pool, actor: &Actor, id: &str, s: SubjectInpu
 }
 
 pub async fn get_subject(pool: &Pool, household_id: &str, id: &str) -> CoreResult<Subject> {
-    sqlx::query_as("SELECT * FROM subject WHERE id=? AND household_id=?")
+    sqlx::query_as("SELECT * FROM subject WHERE id=$1 AND household_id=$2")
         .bind(id)
         .bind(household_id)
         .fetch_optional(pool)
@@ -96,7 +121,7 @@ pub async fn get_subject(pool: &Pool, household_id: &str, id: &str) -> CoreResul
 }
 
 pub async fn list_subjects(pool: &Pool, household_id: &str) -> CoreResult<Vec<Subject>> {
-    Ok(sqlx::query_as("SELECT * FROM subject WHERE household_id=? ORDER BY name")
+    Ok(sqlx::query_as("SELECT * FROM subject WHERE household_id=$1 ORDER BY name")
         .bind(household_id)
         .fetch_all(pool)
         .await?)
@@ -266,7 +291,7 @@ mod tests {
         let math = create_subject(
             &pool,
             &w.actor,
-            SubjectInput { name: "Mathematics".into(), compliance_subjects: vec!["mathematics".into()] },
+            SubjectInput { name: "Mathematics".into(), compliance_subjects: vec!["mathematics".into()], area: None },
         )
         .await
         .unwrap();
@@ -289,5 +314,73 @@ mod tests {
         assert_eq!(list(&pool, &w.actor.household_id, Some(&w.june)).await.unwrap().len(), 1);
         let unknown = CourseInput { title: "X".into(), grading_scheme: "vibes".into(), ..Default::default() };
         assert!(create(&pool, &w.actor, unknown).await.is_err());
+    }
+
+    /// COLLEGE_PREP §2.1: a subject's area is stored as picked, cleared with no area, and anything
+    /// outside the ten keys is refused on create and on update without touching the stored row.
+    #[tokio::test]
+    async fn subject_area_round_trip_and_unknown_refused() {
+        let pool = open_in_memory().await.unwrap();
+        let w = week(&pool).await;
+        let plain =
+            create_subject(&pool, &w.actor, SubjectInput { name: "Latin".into(), ..Default::default() }).await.unwrap();
+        assert_eq!(plain.area, None, "no area unless the guardian picks one");
+        let math = create_subject(
+            &pool,
+            &w.actor,
+            SubjectInput {
+                name: "Mathematics".into(),
+                compliance_subjects: vec!["mathematics".into()],
+                area: Some("mathematics".into()),
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(math.area.as_deref(), Some("mathematics"));
+        assert_eq!(
+            get_subject(&pool, &w.actor.household_id, &math.id).await.unwrap().area.as_deref(),
+            Some("mathematics")
+        );
+        let json = serde_json::to_value(&math).unwrap();
+        assert_eq!(json["area"], "mathematics");
+        // Over the wire: camelCase input with an area.
+        let input: SubjectInput =
+            serde_json::from_value(serde_json::json!({ "name": "Mathematics", "area": "science" })).unwrap();
+        let moved = update_subject(&pool, &w.actor, &math.id, input).await.unwrap();
+        assert_eq!(moved.area.as_deref(), Some("science"));
+        // Refused: unknown keys, labels instead of keys, and the empty string.
+        for bad in ["math", "Math", "history", "", "ncaa_core"] {
+            let r = create_subject(
+                &pool,
+                &w.actor,
+                SubjectInput { name: "X".into(), area: Some(bad.into()), ..Default::default() },
+            )
+            .await;
+            assert!(matches!(r, Err(CoreError::Invalid { ref field, .. }) if field == "area"), "{bad}: {r:?}");
+            let r = update_subject(
+                &pool,
+                &w.actor,
+                &math.id,
+                SubjectInput { name: "Mathematics".into(), area: Some(bad.into()), ..Default::default() },
+            )
+            .await;
+            assert!(matches!(r, Err(CoreError::Invalid { ref field, .. }) if field == "area"), "{bad}: {r:?}");
+        }
+        assert_eq!(list_subjects(&pool, &w.actor.household_id).await.unwrap().len(), 2, "nothing created");
+        assert_eq!(get_subject(&pool, &w.actor.household_id, &math.id).await.unwrap().area.as_deref(), Some("science"));
+        // The database refuses an unknown key too.
+        let raw = sqlx::query("UPDATE subject SET area='math' WHERE id=$1").bind(&math.id).execute(&pool).await;
+        assert!(raw.is_err(), "the CHECK constraint holds");
+        // Clearing: the whole subject is sent, so no area means none.
+        let cleared = update_subject(
+            &pool,
+            &w.actor,
+            &math.id,
+            SubjectInput { name: "Mathematics".into(), compliance_subjects: vec!["mathematics".into()], area: None },
+        )
+        .await
+        .unwrap();
+        assert_eq!(cleared.area, None);
+        assert_eq!(cleared.compliance_subjects_json, r#"["mathematics"]"#);
     }
 }
