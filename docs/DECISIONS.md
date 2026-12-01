@@ -2109,3 +2109,29 @@ Status: accepted (2026-12-01). Supersedes ADR-184.
 Context: the owner made the repository public (2026-12-01). GitHub's standard runners are free and unmetered for public repositories, so the minute limits behind ADR-184 no longer apply.
 Decision: the workflows return to their ADR-182 triggers. `ci.yml` runs e2e on Linux, macOS and Windows on every push and pull request, and it keeps `workflow_dispatch`. `speech.yml` and `keychain.yml` run on pushes that touch their code, and by hand. Public-repository checks: no workflow uses `pull_request_target`; the only secret (`HEARTH_FEED_SK`) is read in `feed-publish.yml` behind the `feed-signing` environment on `main`, which pull requests from forks never reach; the git history holds only fake test keys (`sk-ant-test-…`). New commits use the owner's GitHub noreply address.
 Reason: owner (make it public, 2026-12-01).
+
+## ADR-186: Addendum 2 scope
+Status: accepted (2026-12-01)
+Context: the owner approved Addendum 2 ("For your plan, go for it and build it. Good ideas, NO DRIFTING!", 2026-12-01; `docs/addendum2/IDEA_ADDENDUM_2.md`). `docs/addendum2/COLLEGE_PREP.md` §1 lists what is built and §8 what is not. This ADR fixes both lists before any code, so later steps can be checked against them.
+Decision: Addendum 2 (S363–S386, v0.9.0) builds R28–R33 as COLLEGE_PREP.md describes and nothing more.
+- **Built (§1):**
+  - **R28 Subject balance** (§2, Phase 27): a section on Progress showing, per child and school year, courses, lessons and assignments done, linked time and credits by subject area. Facts only.
+  - **R29 The high-school record** (§3, Phase 28): transcript lines with area, level, where taken and "counts for high school", and a syllabus, description, materials and files on every course, past ones included.
+  - **R33 Application documents** (§3.6–3.7, Phase 28): transcript PDF v2 with areas, levels and credits; a course-descriptions PDF with syllabi; a record export (PDF, JSON, CSV and the attached files).
+  - **R30 College targets the family finds** (§4.1–4.4, Phase 29): a "Find a college's requirements" helper, an entry form shaped like the Common Data Set's C5 table, and a per-child gap view computed in code.
+  - **R31 The College prep tag and Counts toward** (§4.5, Phases 28–29): a tag on courses and lines and a link from a course or line to a target's requirement, shown wherever courses are listed.
+  - **R32 My goals** (§5, Phase 30): hoped-for colleges and/or plans after school in the student portal, in the child's own words, readable by the guardian.
+- **Not built (§8), with reasons:**
+  - Any college's requirements shipped by Hearth (sets, a baseline, drafts, a plugin content kind, feed windows, feedwatch sources, community sharing of targets). Reason: non-negotiable 16; requirements vary by college and change, and every one shown must be the household's entry with its source and date.
+  - NCAA eligibility, Common App integration, admission odds, college search or rankings, deadline tracking. Reason: left out of the plan the owner approved (NCAA explicitly); each would make Hearth an authority on admissions or reach an outside service.
+  - GPA calculation, weighting, credits from hours, automatic level or "counts for high school" decisions. Reason: non-negotiable 18; Hearth totals the guardian's entries and never awards.
+  - A graduation-year field, a count of school years left, or grade levels derived from a date. Reason: not in R28–R33, and a planning field on every child leans toward assuming college (non-negotiable 17).
+  - An area guessed for a subject (no pre-selection from compliance keys or titles); several areas on one line. Reason: the area is the guardian's choice; a guess would be Hearth classifying her course. A two-area course is two lines.
+  - A subject-balance flag, floor or target; balance on the student's progress page; sibling comparison. Reason: non-negotiable 17 (inform, don't prescribe).
+  - A "My plan" or gap view for students; "Counts toward" chips on any student screen; any prompt that assumes college. Reason: non-negotiable 17 and R32 (the child's goals are the child's words, any path).
+  - A school-profile or counselor-letter generator, household school-profile fields, diploma generation, the reading list or portfolio in the record zip. Reason: R33 names the transcript, course descriptions and syllabi only; the reading list and portfolio already export on their own.
+  - The AI course-description draft writing into a description. Reason: ADR-138 stands (accepting writes nothing); the guardian pastes the text.
+  - Changes to Plugin API v1 (`courses.schema.json` gains no `area`); MCP exposure of any new command. Reason: v1 is a published contract (a v1.1 decision, DEFERRED); nothing in this addendum reaches a connected AI app.
+  - Word/ODF uploads (`ALLOWED_MIME` unchanged); a phone tab for About me. Reason: `.docx`/`.odt` are zip containers that need a reviewed sniffing approach (DEFERRED); the phone tab is not in the design.
+Consequences: every later Addendum 2 step is checked against these lists, and anything that seems missing is logged under "Noticed" in `docs/addendum2/PROGRESS_3.md`, not built. The narrower decisions COLLEGE_PREP §8 names (areas as labels mirroring CDS C5, record fields on the transcript line, the `completed` flag, `course.get`, Counts toward through lines, the gap engine's inputs, `goals.*`, `household_id` on new tables, `$N` placeholders) are recorded by S384 (COLLEGE_PREP §8), with ADR-187 to ADR-189 in the steps that name them.
+Reason: owner (NO DRIFTING, 2026-12-01); IDEA_ADDENDUM_2.md non-negotiables 16–18.

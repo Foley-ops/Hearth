@@ -1,0 +1,359 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hearth — College targets</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Space+Grotesk:wght@500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F4F5F7}
+a{color:#2952CC}a:hover{color:#1B3A94}
+</style>
+</helmet>
+<div style="font-family: Inter, system-ui, sans-serif; color: #161B26; background: #F4F5F7; display: flex; flex-wrap: wrap; min-height: 1400px">
+
+  <nav aria-label="Main" style="flex: 1 1 220px; max-width: 260px; box-sizing: border-box; padding: 24px 16px; background: #FFFFFF; border-right: 1px solid #DDE1E8; display: flex; flex-direction: column; gap: 20px">
+    <div style="display: flex; flex-direction: column; gap: 2px; padding: 0 8px">
+      <span style="font-family: 'Space Grotesk', Inter, sans-serif; font-size: 24px; font-weight: 700; letter-spacing: -0.02em">Hearth</span>
+      <span style="font-size: 12px; color: #545D6E">[FAMILY NAME] Homeschool</span>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 2px">
+      <sc-for list="{{ nav }}" as="n" hint-placeholder-count="10">
+        <a href="{{ n.href }}" style="display: block; padding: 10px 12px; border-radius: 8px; text-decoration: none; font-size: 14px; font-weight: 500; color: #2C3445">{{ n.label }}</a>
+      </sc-for>
+    </div>
+    <div style="margin-top: auto; padding: 12px; border-radius: 10px; background: #FDF6EA; font-size: 12px; color: #7A4106; line-height: 1.5">Sample data: “Rowan”, “Sample State University” and “Example College” are fictional. Hearth ships no college’s requirements; every row here was typed by the family.</div>
+  </nav>
+
+  <main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 24px 28px; display: flex; flex-direction: column; gap: 18px">
+    <header style="display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px">
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <span style="font-size: 13px; color: #545D6E">Portfolio › Transcript</span>
+        <h1 style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 30px; font-weight: 600; letter-spacing: -0.02em">Rowan’s transcript</h1>
+        <span style="font-size: 13px; color: #3C4556">11th grade</span>
+      </div>
+    </header>
+
+    <div role="tablist" aria-label="Record sections" style="display: flex; gap: 4px; border-bottom: 1px solid #DDE1E8">
+      <a href="Transcript.dc.html" role="tab" aria-selected="false" style="height: 42px; padding: 0 16px; display: flex; align-items: center; text-decoration: none; font-size: 14px; font-weight: 600; color: #3C4556">Record</a>
+      <button type="button" role="tab" aria-selected="true" style="height: 42px; padding: 0 16px; border: none; border-bottom: 3px solid #2952CC; background: transparent; font: inherit; font-size: 14px; font-weight: 700; color: #1B3A94; cursor: pointer">College targets</button>
+    </div>
+
+    <section aria-labelledby="find-h" style="background: #FFFFFF; border: 1px solid #DDE1E8; border-radius: 14px; padding: 18px 20px; display: flex; flex-direction: column; gap: 12px">
+      <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px">
+        <h2 id="find-h" style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 18px; font-weight: 600">Find a college’s requirements</h2>
+        <button type="button" aria-expanded="{{ findExpanded }}" onClick="{{ toggleFind }}" style="height: 36px; padding: 0 12px; border-radius: 8px; border: 1px solid #DDE1E8; background: #FFFFFF; font: inherit; font-size: 13px; color: #161B26; cursor: pointer">{{ findToggleLabel }}</button>
+      </div>
+      <sc-if value="{{ findOpen }}" hint-placeholder-val="{{ true }}">
+        <div style="display: flex; flex-direction: column; gap: 12px">
+          <label style="display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: #3C4556; max-width: 420px">College name
+            <input value="Sample State University" style="height: 40px; padding: 0 10px; border-radius: 8px; border: 1px solid #DDE1E8; font: inherit; font-size: 14px">
+          </label>
+          <ol style="margin: 0; padding-left: 22px; display: flex; flex-direction: column; gap: 8px; font-size: 14px; color: #161B26; line-height: 1.5">
+            <li><strong>Start on the college’s own admissions site.</strong> Look for its page for homeschooled applicants and its first-year course requirements. Note any extra documents it asks homeschoolers for.</li>
+            <li><strong>Find the college’s Common Data Set</strong> for the newest year. Section C5 is a table of high-school units required and recommended in each subject.</li>
+            <li><strong>Copy the units, any courses they name</strong> (like Algebra II), their test policy and the documents they ask for. Keep the page address and today’s date; requirements change, so check again before applying.</li>
+          </ol>
+          <div style="display: flex; flex-wrap: wrap; gap: 8px">
+            <a href="#" style="height: 40px; padding: 0 14px; border-radius: 8px; border: 1px solid #DDE1E8; background: #FFFFFF; font-size: 14px; color: #161B26; text-decoration: none; display: flex; align-items: center">Search the web ↗</a>
+            <a href="#" style="height: 40px; padding: 0 14px; border-radius: 8px; border: 1px solid #DDE1E8; background: #FFFFFF; font-size: 14px; color: #161B26; text-decoration: none; display: flex; align-items: center">Find its Common Data Set ↗</a>
+            <button type="button" style="height: 40px; padding: 0 14px; border-radius: 8px; border: 1px solid #DDE1E8; background: #FFFFFF; font: inherit; font-size: 14px; color: #161B26; cursor: pointer">Copy search text</button>
+          </div>
+          <span style="font-size: 12px; color: #545D6E; line-height: 1.5">Search links open in your web browser; Hearth itself fetches nothing. Hearth doesn’t know any college’s requirements and doesn’t check them. Nothing here is admissions advice.</span>
+        </div>
+      </sc-if>
+    </section>
+
+    <sc-if value="{{ showGrid }}" hint-placeholder-val="{{ true }}">
+      <div style="display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start">
+        <section aria-labelledby="grid-h" style="flex: 999 1 600px; min-width: 0; background: #FFFFFF; border: 1px solid #DDE1E8; border-radius: 14px; padding: 18px 20px; display: flex; flex-direction: column; gap: 12px">
+          <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px">
+            <h2 id="grid-h" style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 18px; font-weight: 600">Rowan’s targets</h2>
+            <button type="button" onClick="{{ openForm }}" style="height: 40px; padding: 0 14px; border-radius: 8px; border: none; background: #2952CC; font: inherit; font-size: 14px; font-weight: 600; color: #FFFFFF; cursor: pointer">Add a target</button>
+          </div>
+          <div style="overflow-x: auto">
+            <table style="width: 100%; min-width: 640px; border-collapse: collapse; font-size: 13px">
+              <thead>
+                <tr style="text-align: left; vertical-align: bottom">
+                  <th scope="col" style="padding: 6px 8px 8px 0; font-size: 12px; font-weight: 600; color: #545D6E; width: 170px">Requirement</th>
+                  <sc-for list="{{ targets }}" as="t" hint-placeholder-count="2">
+                    <th scope="col" style="padding: 6px 8px 8px; font-weight: 400">
+                      <div style="display: flex; flex-direction: column; gap: 2px">
+                        <span style="font-size: 14px; font-weight: 700; color: #161B26">{{ t.name }}</span>
+                        <span style="font-size: 12px; color: #545D6E">{{ t.term }}</span>
+                        <span style="font-size: 12px; color: #545D6E">Checked {{ t.checked }} · <a href="#">source</a> · <a href="#">Edit</a></span>
+                        <sc-if value="{{ t.stale }}" hint-placeholder-val="{{ false }}">
+                          <span style="font-size: 12px; color: #545D6E; padding: 4px 8px; border-radius: 6px; background: #F1F2F5; line-height: 1.4">Checked over a year ago. Colleges change requirements; check the source again.</span>
+                        </sc-if>
+                      </div>
+                    </th>
+                  </sc-for>
+                </tr>
+              </thead>
+              <tbody>
+                <sc-for list="{{ rows }}" as="r" hint-placeholder-count="12">
+                  <tr style="border-top: 1px solid {{ r.border }}">
+                    <th scope="row" style="padding: 8px 8px 8px 0; text-align: left; font-weight: {{ r.weight }}; font-size: {{ r.size }}; color: {{ r.fg }}; letter-spacing: {{ r.spacing }}; text-transform: {{ r.transform }}; padding-left: {{ r.indent }}">{{ r.label }}</th>
+                    <sc-for list="{{ r.cells }}" as="c" hint-placeholder-count="2">
+                      <td style="padding: 6px 8px">
+                        <sc-if value="{{ c.has }}" hint-placeholder-val="{{ true }}">
+                          <button type="button" onClick="{{ c.pick }}" style="width: 100%; text-align: left; border: {{ c.outline }}; border-radius: 8px; padding: 7px 10px; background: {{ c.bg }}; color: {{ c.fg }}; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; display: flex; flex-direction: column; gap: 2px">
+                            <span>{{ c.text }}</span>
+                            <sc-if value="{{ c.hasRec }}" hint-placeholder-val="{{ false }}"><span style="font-size: 12px; font-weight: 500; color: #545D6E">{{ c.rec }}</span></sc-if>
+                          </button>
+                        </sc-if>
+                        <sc-if value="{{ c.none }}" hint-placeholder-val="{{ false }}"><span style="color: #9AA1AE">—</span></sc-if>
+                      </td>
+                    </sc-for>
+                  </tr>
+                </sc-for>
+              </tbody>
+            </table>
+          </div>
+          <div style="display: flex; flex-direction: column; gap: 4px; padding-top: 8px; border-top: 1px solid #EEF0F3; font-size: 14px; color: #3C4556">
+            <span>Still to go after in-progress courses, for Sample State University: English 1.</span>
+          </div>
+        </section>
+
+        <aside aria-labelledby="ev-h" style="flex: 1 1 320px; max-width: 420px; background: #FFFFFF; border: 1px solid #DDE1E8; border-radius: 14px; padding: 18px 20px; display: flex; flex-direction: column; gap: 12px">
+          <div style="display: flex; flex-direction: column; gap: 2px">
+            <span style="font-size: 12px; color: #545D6E">{{ ev.target }}</span>
+            <h3 id="ev-h" style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 18px; font-weight: 600">{{ ev.title }}</h3>
+          </div>
+          <div style="padding: 10px 12px; border-radius: 10px; background: #F7F8FA; font-size: 13px; line-height: 1.5">
+            <div>{{ ev.asEntered }}</div>
+            <div style="color: #545D6E">Source: <a href="#">{{ ev.source }}</a> · checked {{ ev.checked }}</div>
+          </div>
+          <span style="font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #545D6E">Counted</span>
+          <sc-for list="{{ ev.counted }}" as="i" hint-placeholder-count="3">
+            <div style="display: flex; justify-content: space-between; gap: 8px; padding: 8px 10px; border-radius: 8px; background: #F7F8FA; font-size: 13px">
+              <span>{{ i.what }}</span><span style="color: {{ i.fg }}; white-space: nowrap">{{ i.state }}</span>
+            </div>
+          </sc-for>
+          <sc-if value="{{ ev.hasNot }}" hint-placeholder-val="{{ true }}">
+            <span style="font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #545D6E">Not counted</span>
+            <sc-for list="{{ ev.notCounted }}" as="i" hint-placeholder-count="1">
+              <div style="padding: 8px 10px; border-radius: 8px; border: 1px dashed #DDE1E8; font-size: 13px; color: #3C4556">{{ i }}</div>
+            </sc-for>
+          </sc-if>
+          <sc-if value="{{ ev.isTest }}" hint-placeholder-val="{{ false }}">
+            <label style="display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: #3C4556">Link a result
+              <select style="height: 40px; padding: 0 10px; border-radius: 8px; border: 1px solid #DDE1E8; background: #FFFFFF; font: inherit; font-size: 14px; color: #161B26">
+                <sc-for list="{{ ev.results }}" as="o" hint-placeholder-count="3">
+                  <option>{{ o }}</option>
+                </sc-for>
+              </select>
+              <span style="font-weight: 400; color: #545D6E">Rowan’s results, by test name and date. Scores aren’t shown here.</span>
+            </label>
+          </sc-if>
+          <p style="margin: 0; font-size: 14px; font-weight: 600; line-height: 1.5">{{ ev.sentence }}</p>
+        </aside>
+      </div>
+    </sc-if>
+
+    <sc-if value="{{ showForm }}" hint-placeholder-val="{{ false }}">
+      <section aria-labelledby="form-h" style="background: #FFFFFF; border: 1px solid #DDE1E8; border-radius: 14px; padding: 20px; display: flex; flex-direction: column; gap: 18px">
+        <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px">
+          <h2 id="form-h" style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 20px; font-weight: 600">Edit target · Sample State University</h2>
+          <button type="button" onClick="{{ closeForm }}" style="height: 36px; padding: 0 12px; border-radius: 8px; border: 1px solid #DDE1E8; background: #FFFFFF; font: inherit; font-size: 13px; color: #161B26; cursor: pointer">Cancel</button>
+        </div>
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 10px">
+          <sc-for list="{{ targetFields }}" as="f" hint-placeholder-count="5">
+            <label style="display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: #3C4556">{{ f.label }}<input value="{{ f.value }}" style="height: 40px; padding: 0 10px; border-radius: 8px; border: 1px solid #DDE1E8; font: inherit; font-size: 14px"></label>
+          </sc-for>
+        </div>
+
+        <div style="display: flex; flex-direction: column; gap: 8px">
+          <h3 style="margin: 0; font-size: 15px; font-weight: 700">Units by area</h3>
+          <span style="font-size: 13px; color: #545D6E; line-height: 1.5">Laid out like section C5 of the Common Data Set: years of study, required and recommended. Leave a row empty if the college doesn’t list it. If the college lists Social studies and History separately, add them together.</span>
+          <div style="overflow-x: auto">
+            <table style="width: 100%; min-width: 520px; border-collapse: collapse; font-size: 13px">
+              <thead>
+                <tr style="text-align: left; color: #545D6E; font-size: 12px">
+                  <th scope="col" style="padding: 6px 8px 6px 0; font-weight: 600">Area</th>
+                  <th scope="col" style="padding: 6px 8px; font-weight: 600; width: 120px">Required</th>
+                  <th scope="col" style="padding: 6px 8px; font-weight: 600; width: 120px">Recommended</th>
+                  <th scope="col" style="padding: 6px 0 6px 8px; font-weight: 600">Source</th>
+                </tr>
+              </thead>
+              <tbody>
+                <sc-for list="{{ c5 }}" as="u" hint-placeholder-count="11">
+                  <tr style="border-top: 1px solid #EEF0F3">
+                    <th scope="row" style="padding: 6px 8px 6px 0; text-align: left; font-weight: 600; padding-left: {{ u.indent }}">{{ u.label }}</th>
+                    <td style="padding: 6px 8px"><input aria-label="{{ u.label }} required" value="{{ u.req }}" inputmode="decimal" style="width: 90px; height: 36px; padding: 0 8px; border-radius: 8px; border: 1px solid #DDE1E8; font: inherit; font-size: 14px"></td>
+                    <td style="padding: 6px 8px"><input aria-label="{{ u.label }} recommended" value="{{ u.rec }}" inputmode="decimal" style="width: 90px; height: 36px; padding: 0 8px; border-radius: 8px; border: 1px solid #DDE1E8; font: inherit; font-size: 14px"></td>
+                    <td style="padding: 6px 0 6px 8px"><button type="button" style="border: none; background: transparent; padding: 0; font: inherit; font-size: 12px; color: #2952CC; cursor: pointer">Same source</button></td>
+                  </tr>
+                </sc-for>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px">
+          <sc-for list="{{ lists }}" as="g" hint-placeholder-count="3">
+            <div style="display: flex; flex-direction: column; gap: 8px; padding: 14px; border-radius: 12px; background: #F7F8FA">
+              <h3 style="margin: 0; font-size: 15px; font-weight: 700">{{ g.title }}</h3>
+              <sc-for list="{{ g.items }}" as="i" hint-placeholder-count="2">
+                <div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; padding: 8px 10px; border-radius: 8px; background: #FFFFFF; border: 1px solid #DDE1E8; font-size: 13px">
+                  <span style="font-weight: 600">{{ i.name }}</span><span style="color: #3C4556">{{ i.tail }}</span>
+                </div>
+              </sc-for>
+              <sc-if value="{{ g.hasChips }}" hint-placeholder-val="{{ false }}">
+                <span style="font-size: 12px; color: #545D6E">Name shortcuts (they only fill in a row’s name)</span>
+                <div style="display: flex; flex-wrap: wrap; gap: 6px">
+                  <sc-for list="{{ g.chips }}" as="c" hint-placeholder-count="5">
+                    <button type="button" style="height: 30px; padding: 0 10px; border-radius: 999px; border: 1px solid #DDE1E8; background: #FFFFFF; font: inherit; font-size: 12px; color: #263042; cursor: pointer">+ {{ c }}</button>
+                  </sc-for>
+                </div>
+              </sc-if>
+              <button type="button" style="align-self: flex-start; height: 34px; padding: 0 12px; border-radius: 8px; border: 1px dashed #9FB2EA; background: #FFFFFF; font: inherit; font-size: 13px; color: #1B3A94; cursor: pointer">+ Add</button>
+            </div>
+          </sc-for>
+        </div>
+
+        <label style="display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: #3C4556">Notes
+          <span style="min-height: 60px; padding: 8px 10px; border-radius: 8px; border: 1px solid #DDE1E8; font-size: 13px; font-weight: 400; color: #161B26; line-height: 1.5">Lists a minimum GPA of 3.0 for homeschool applicants. Two short essays. Priority date in early November.</span>
+        </label>
+        <sc-if value="{{ showError }}" hint-placeholder-val="{{ false }}">
+          <div role="alert" style="padding: 10px 12px; border-radius: 10px; background: #FDE7E4; color: #A3261A; font-size: 14px; font-weight: 600">Add where you found this and when you checked it.</div>
+        </sc-if>
+        <div style="display: flex; flex-wrap: wrap; gap: 8px">
+          <button type="button" style="height: 40px; padding: 0 16px; border-radius: 8px; border: none; background: #2952CC; font: inherit; font-size: 14px; font-weight: 600; color: #FFFFFF; cursor: pointer">Save target</button>
+          <button type="button" style="height: 40px; padding: 0 14px; border-radius: 8px; border: 1px solid #DDE1E8; background: #FFFFFF; font: inherit; font-size: 14px; color: #A3261A; cursor: pointer">Delete target</button>
+        </div>
+      </section>
+    </sc-if>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"panel":{"editor":"enum","options":["grid","form"],"default":"grid","section":"Preview"},"missingSource":{"editor":"boolean","default":false,"section":"Preview"},"$preview":{"width":1440,"height":1400}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { panel: null, find: true, cell: 'ssu:english' };
+  }
+
+  renderVals() {
+    const s = this.state;
+    const panel = s.panel || this.props.panel || 'grid';
+    // Cell palette, identical to COLLEGE_PREP §4.4 and UI_SPEC_ADDENDUM_2 §4. No red.
+    // Green: met, recorded, ready. Blue: in progress. Amber: short, a required course not linked,
+    // a required test with none recorded. Grey: everything else (recommended, recommended not linked,
+    // optional / not considered, not yet, check by hand).
+    const GREEN = ['#DDF0E4', '#1C5432'], BLUE = ['#E3EAFB', '#1B3A94'], AMBER = ['#FCEBD2', '#7A4106'], GREY = ['#F1F2F5', '#3C4556'];
+    const P = {
+      met: GREEN, recorded: GREEN, ready: GREEN,
+      prog: BLUE,
+      short: AMBER, notLinkedRequired: AMBER, noneRecordedRequired: AMBER,
+      grey: GREY
+    };
+    // [key, label, kind(group|row|sub), ssu [state, text, rec], ec [state, text, rec]]
+    const R = [
+      ['g-areas', 'Areas', 'group'],
+      ['english', 'English', 'row', ['short', 'Short 1 · 2 + 1 in progress of 4'], ['grey', 'Recommended · 2 + 1 in progress of 4']],
+      ['math', 'Math', 'row', ['prog', '3 of 3 with 1 in progress', 'Recommended 4 · 3 with in progress'], ['grey', 'Recommended · 2 + 1 in progress of 4']],
+      ['science', 'Science', 'row', ['met', 'Met · 2 of 2', 'Recommended 3 · 2 so far'], ['grey', 'Recommended · 2 of 3']],
+      ['lab', 'Lab science', 'sub', ['met', 'Met · 2 of 2'], null],
+      ['social', 'Social studies & history', 'row', ['prog', '3 of 3 with 1 in progress'], ['grey', 'Recommended · 2 + 1 in progress of 3']],
+      ['wl', 'World language', 'row', ['met', 'Met · 2 of 2'], ['grey', 'Recommended · 2 of 2']],
+      ['arts', 'Arts', 'row', ['grey', 'Recommended · 0.5 of 1'], null],
+      ['total', 'Total academic units', 'row', ['grey', 'Check by hand · 11.5 earned + 3 in progress'], null],
+      ['g-courses', 'Courses', 'group'],
+      ['alg2', 'Algebra II', 'row', ['prog', 'In progress · Algebra II (2026–27)'], null],
+      ['g-tests', 'Tests', 'group'],
+      ['satact', 'SAT or ACT', 'row', ['noneRecordedRequired', 'Required · none recorded'], ['grey', 'Optional']],
+      ['g-docs', 'Documents', 'group'],
+      ['doc-tr', 'Transcript', 'row', ['ready', 'Ready'], ['ready', 'Ready']],
+      ['doc-cd', 'Course descriptions', 'row', ['grey', 'Not yet'], ['grey', 'Not yet']],
+      ['doc-cl', 'Counselor letter', 'row', ['grey', 'Not yet'], null],
+      ['doc-sp', 'School profile', 'row', null, ['grey', 'Not yet']],
+      ['g-notes', 'Notes', 'group'],
+      ['notes', 'Notes', 'row', ['grey', 'Check by hand'], ['grey', 'Check by hand']]
+    ];
+    const cellOf = (id, key, c) => {
+      if (!c) return { has: false, none: true, text: '', rec: '', hasRec: false, bg: '', fg: '', outline: 'none', pick: () => {} };
+      const p = P[c[0]];
+      const sel = s.cell === id + ':' + key;
+      return { has: true, none: false, text: c[1], rec: c[2] || '', hasRec: !!c[2], bg: p[0], fg: p[1], outline: sel ? '2px solid #161B26' : '1px solid transparent', pick: () => this.setState({ cell: id + ':' + key }) };
+    };
+    const rows = R.map((r) => {
+      const group = r[2] === 'group';
+      return {
+        label: r[1], border: group ? '#DDE1E8' : '#EEF0F3',
+        weight: group ? '700' : '600', size: group ? '11px' : '13px', fg: group ? '#545D6E' : '#161B26',
+        spacing: group ? '0.06em' : 'normal', transform: group ? 'uppercase' : 'none', indent: r[2] === 'sub' ? '16px' : '0',
+        cells: group ? [] : [cellOf('ssu', r[0], r[3]), cellOf('ec', r[0], r[4])]
+      };
+    });
+    const targets = [
+      { name: 'Sample State University', term: 'Fall 2028 · CDS 2025–26', checked: 'Nov 30, 2026', stale: false },
+      { name: 'Example College', term: 'Fall 2028', checked: 'Sep 2, 2025', stale: true }
+    ];
+
+    const EV = {
+      'ssu:english': {
+        target: 'Sample State University', title: 'English',
+        asEntered: 'Required 4 units (years). Recommended: not listed.', source: 'admissions.example.edu/homeschool', checked: 'Nov 30, 2026',
+        counted: [['English 9 · 2024–25 · 1 credit', 'Completed', '#1C5432'], ['English 10 · 2025–26 · 1 credit', 'Completed', '#1C5432'], ['English 11 · 2026–27 · 1 credit', 'In progress', '#1B3A94']],
+        notCounted: ['Language Arts 8 · 2023–24: not marked as high school'],
+        sentence: '2 earned + 1 in progress = 3 of 4 required. Short 1.'
+      },
+      'ssu:alg2': {
+        target: 'Sample State University', title: 'Algebra II',
+        asEntered: 'Required course.', source: 'admissions.example.edu/requirements', checked: 'Nov 30, 2026',
+        counted: [['Algebra II · 2026–27 · linked by you', 'In progress', '#1B3A94']],
+        notCounted: [],
+        sentence: 'A course you linked is in progress. Hearth counts only courses you link to this row; it doesn’t match course titles.'
+      },
+      'ssu:satact': {
+        target: 'Sample State University', title: 'SAT or ACT',
+        asEntered: 'Required. Note: “Scores sent from the testing agency.”', source: 'admissions.example.edu/requirements', checked: 'Nov 30, 2026',
+        counted: [],
+        notCounted: [],
+        sentence: 'No test result is linked to this row yet. Pick one under “Link a result”. Hearth never reads or judges scores.',
+        isTest: true
+      }
+    };
+    const fallback = { target: s.cell.startsWith('ec') ? 'Example College' : 'Sample State University', title: 'Evidence', asEntered: 'As you entered it.', source: 'example.edu', checked: s.cell.startsWith('ec') ? 'Sep 2, 2025' : 'Nov 30, 2026', counted: [], notCounted: [], sentence: 'The lines counted and the computation show here for every cell.' };
+    const e = EV[s.cell] || fallback;
+    const ev = Object.assign({}, e, {
+      counted: e.counted.map((c) => ({ what: c[0], state: c[1], fg: c[2] })),
+      hasNot: e.notCounted.length > 0,
+      isTest: !!e.isTest,
+      // The child's recorded results (Gradebook → results), by name and date only; never the score.
+      results: ['Choose a result…', 'SAT · Oct 4, 2026', 'PSAT/NMSQT · Oct 15, 2025']
+    });
+
+    const c5 = [
+      ['English', '4', ''], ['Math', '3', '4'], ['Science', '2', '3'], ['Lab science (of the science units)', '2', '', true],
+      ['Social studies & history', '3', ''], ['World language', '2', ''], ['Computer science', '', ''], ['Arts', '', '1'],
+      ['PE & health', '', ''], ['Electives', '', ''], ['Other', '', ''], ['Total academic units', '16', '']
+    ].map((u) => ({ label: u[0], req: u[1], rec: u[2], indent: u[3] ? '16px' : '0' }));
+    const lists = [
+      { title: 'Specific courses', items: [{ name: 'Algebra II', tail: 'Required' }], hasChips: false, chips: [] },
+      { title: 'Tests', items: [{ name: 'SAT or ACT', tail: 'Required · note: sent from the testing agency' }], hasChips: false, chips: [] },
+      { title: 'Documents asked for', items: [{ name: 'Transcript', tail: '☑ Ready' }, { name: 'Course descriptions', tail: '☐ Ready' }, { name: 'Counselor letter', tail: '☐ Ready' }], hasChips: true, chips: ['School profile', 'Portfolio', 'Reading list', 'Transcripts from outside courses', 'Diploma'] }
+    ];
+    const missing = this.props.missingSource ?? false;
+    const targetFields = [['College name *', 'Sample State University'], ['Program or entry term', 'Fall 2028'], ['Source address *', missing ? '' : 'https://admissions.example.edu/homeschool'], ['Date checked *', missing ? '' : '2026-11-30'], ['Common Data Set year', '2025–26']].map((f) => ({ label: f[0], value: f[1] }));
+
+    const navItems = [['Today', 'Today.dc.html'], ['Week planner', 'Main.dc.html'], ['Lessons', '#'], ['Gradebook', 'Gradebook.dc.html'], ['Progress', 'Progress.dc.html'], ['Books', 'Books.dc.html'], ['Compliance', 'Compliance.dc.html'], ['Library', 'Library.dc.html'], ['Community', '#'], ['Plugins', '#']];
+    return {
+      nav: navItems.map((n) => ({ label: n[0], href: n[1] })),
+      findOpen: s.find, findExpanded: s.find ? 'true' : 'false', findToggleLabel: s.find ? 'Hide' : 'Show', toggleFind: () => this.setState({ find: !this.state.find }),
+      showGrid: panel === 'grid', showForm: panel === 'form',
+      openForm: () => this.setState({ panel: 'form', find: false }), closeForm: () => this.setState({ panel: 'grid' }),
+      targets: targets, rows: rows, ev: ev,
+      c5: c5, lists: lists, targetFields: targetFields, showError: missing
+    };
+  }
+}
+</script>
+</body>
+</html>

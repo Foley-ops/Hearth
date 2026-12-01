@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hearth — About me (student) and goals in Settings</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Space+Grotesk:wght@500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F4F5F7}
+a{color:#2952CC}a:hover{color:#1B3A94}
+textarea:focus,input:focus{outline:3px solid #9FB2EA;outline-offset:1px}
+</style>
+</helmet>
+
+<sc-if value="{{ studentView }}" hint-placeholder-val="{{ true }}">
+<div style="font-family: Inter, system-ui, sans-serif; color: #161B26; background: #F4F5F7; min-height: 820px; display: flex; flex-direction: column">
+  <header style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; padding: 14px 28px; background: #FFFFFF; border-bottom: 1px solid #DDE1E8">
+    <span style="font-family: 'Space Grotesk', Inter, sans-serif; font-size: 22px; font-weight: 700; letter-spacing: -0.02em">Hearth</span>
+    <span style="font-size: 13px; color: #545D6E">Student portal</span>
+    <nav aria-label="Student sections" style="display: flex; flex-wrap: wrap; gap: 4px; margin-left: auto">
+      <sc-for list="{{ studentNav }}" as="n" hint-placeholder-count="7">
+        <a href="{{ n.href }}" aria-current="{{ n.current }}" style="padding: 10px 14px; border-radius: 8px; text-decoration: none; font-size: 14px; font-weight: 600; background: {{ n.bg }}; color: {{ n.fg }}">{{ n.label }}</a>
+      </sc-for>
+    </nav>
+    <div style="display: flex; align-items: center; gap: 10px">
+      <span aria-hidden="true" style="width: 36px; height: 36px; border-radius: 50%; background: #2952CC; color: #FFFFFF; font-size: 15px; font-weight: 700; display: flex; align-items: center; justify-content: center">E</span>
+      <span style="font-size: 14px; font-weight: 600">Eli</span>
+    </div>
+  </header>
+
+  <main style="flex: 1; width: 100%; max-width: 860px; box-sizing: border-box; margin: 0 auto; padding: 28px; display: flex; flex-direction: column; gap: 20px">
+    <h1 style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 30px; font-weight: 600">About me</h1>
+
+    <section aria-labelledby="goals-h" style="background: #FFFFFF; border: 1px solid #DDE1E8; border-radius: 16px; padding: 24px; display: flex; flex-direction: column; gap: 18px">
+      <div style="display: flex; flex-direction: column; gap: 6px">
+        <h2 id="goals-h" style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 22px; font-weight: 600">My goals</h2>
+        <p style="margin: 0; font-size: 15px; color: #3C4556; line-height: 1.5">There’s no wrong answer, and you can change it any time.</p>
+      </div>
+
+      <label style="display: flex; flex-direction: column; gap: 6px; font-size: 16px; font-weight: 600">Colleges I’m hoping for
+        <textarea onInput="{{ onColleges }}" rows="3" placeholder="Any you’re thinking about. It’s fine to leave this empty." style="padding: 12px 14px; border-radius: 10px; border: 1px solid #C9CFD9; font: inherit; font-size: 16px; font-weight: 400; line-height: 1.5; resize: vertical">{{ colleges }}</textarea>
+        <span style="align-self: flex-end; font-size: 12px; font-weight: 400; color: #545D6E">{{ collegesCount }} / 1,000</span>
+      </label>
+
+      <label style="display: flex; flex-direction: column; gap: 6px; font-size: 16px; font-weight: 600">After school, I’d like to…
+        <textarea onInput="{{ onAfter }}" rows="4" placeholder="Anything: college, a trade, the military, a job, an apprenticeship, travel, something else." style="padding: 12px 14px; border-radius: 10px; border: 1px solid #C9CFD9; font: inherit; font-size: 16px; font-weight: 400; line-height: 1.5; resize: vertical">{{ after }}</textarea>
+        <span style="align-self: flex-end; font-size: 12px; font-weight: 400; color: #545D6E">{{ afterCount }} / 1,000</span>
+      </label>
+
+      <div style="display: flex; flex-wrap: wrap; align-items: center; gap: 12px">
+        <button type="button" onClick="{{ save }}" style="height: 48px; padding: 0 22px; border-radius: 10px; border: none; background: #2952CC; font: inherit; font-size: 16px; font-weight: 700; color: #FFFFFF; cursor: pointer">Save</button>
+        <span role="status" style="font-size: 14px; color: #1C5432">{{ savedText }}</span>
+      </div>
+      <p style="margin: 0; padding: 12px 14px; border-radius: 10px; background: #F4F5F7; font-size: 14px; color: #3C4556">Your parent can read this. Nobody else sees it.</p>
+    </section>
+  </main>
+</div>
+</sc-if>
+
+<sc-if value="{{ guardianView }}" hint-placeholder-val="{{ false }}">
+<div style="font-family: Inter, system-ui, sans-serif; color: #161B26; background: #F4F5F7; display: flex; flex-wrap: wrap; min-height: 820px">
+  <nav aria-label="Main" style="flex: 1 1 220px; max-width: 260px; box-sizing: border-box; padding: 24px 16px; background: #FFFFFF; border-right: 1px solid #DDE1E8; display: flex; flex-direction: column; gap: 20px">
+    <div style="display: flex; flex-direction: column; gap: 2px; padding: 0 8px">
+      <span style="font-family: 'Space Grotesk', Inter, sans-serif; font-size: 24px; font-weight: 700; letter-spacing: -0.02em">Hearth</span>
+      <span style="font-size: 12px; color: #545D6E">[FAMILY NAME] Homeschool</span>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 2px">
+      <sc-for list="{{ nav }}" as="n" hint-placeholder-count="10">
+        <a href="{{ n.href }}" style="display: block; padding: 10px 12px; border-radius: 8px; text-decoration: none; font-size: 14px; font-weight: 500; color: #2C3445">{{ n.label }}</a>
+      </sc-for>
+    </div>
+    <a href="#" aria-current="page" style="margin-top: auto; display: block; padding: 10px 12px; border-radius: 8px; text-decoration: none; font-size: 14px; font-weight: 700; background: #E3EAFB; color: #1B3A94">Settings</a>
+  </nav>
+
+  <main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 24px 28px; display: flex; flex-direction: column; gap: 18px">
+    <div style="display: flex; flex-direction: column; gap: 4px">
+      <span style="font-size: 13px; color: #545D6E">Settings › Students</span>
+      <h1 style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 30px; font-weight: 600; letter-spacing: -0.02em">Students</h1>
+    </div>
+    <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 14px">
+      <sc-for list="{{ kids }}" as="k" hint-placeholder-count="2">
+        <section style="background: #FFFFFF; border: 1px solid #DDE1E8; border-radius: 14px; padding: 18px 20px; display: flex; flex-direction: column; gap: 12px">
+          <div style="display: flex; align-items: center; gap: 12px">
+            <span aria-hidden="true" style="width: 40px; height: 40px; border-radius: 50%; background: {{ k.color }}; color: #FFFFFF; font-size: 16px; font-weight: 700; display: flex; align-items: center; justify-content: center">{{ k.initial }}</span>
+            <div style="display: flex; flex-direction: column">
+              <span style="font-size: 16px; font-weight: 700">{{ k.name }}</span>
+              <span style="font-size: 13px; color: #545D6E">{{ k.grade }}</span>
+            </div>
+            <button type="button" style="margin-left: auto; height: 36px; padding: 0 12px; border-radius: 8px; border: 1px solid #DDE1E8; background: #FFFFFF; font: inherit; font-size: 13px; color: #161B26; cursor: pointer">Edit</button>
+          </div>
+          <div style="display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border-radius: 10px; background: #F7F8FA">
+            <span style="font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #545D6E">Goals, in {{ k.name }}’s words</span>
+            <sc-if value="{{ k.hasGoals }}" hint-placeholder-val="{{ true }}">
+              <div style="display: flex; flex-direction: column; gap: 2px">
+                <span style="font-size: 12px; font-weight: 600; color: #3C4556">Colleges</span>
+                <q style="font-size: 14px; line-height: 1.5">{{ k.colleges }}</q>
+              </div>
+              <div style="display: flex; flex-direction: column; gap: 2px">
+                <span style="font-size: 12px; font-weight: 600; color: #3C4556">After school</span>
+                <q style="font-size: 14px; line-height: 1.5">{{ k.after }}</q>
+              </div>
+              <span style="font-size: 12px; color: #545D6E">Written {{ k.when }} · only {{ k.name }} can change this</span>
+            </sc-if>
+            <sc-if value="{{ k.noGoals }}" hint-placeholder-val="{{ false }}">
+              <span style="font-size: 14px; color: #3C4556">{{ k.name }} hasn’t written any goals yet.</span>
+            </sc-if>
+          </div>
+        </section>
+      </sc-for>
+    </div>
+  </main>
+</div>
+</sc-if>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"view":{"editor":"enum","options":["student","guardian"],"default":"student","section":"Preview"},"$preview":{"width":1440,"height":820}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = {
+      colleges: 'Somewhere with a good robotics team. Not sure yet!',
+      after: 'Build robots, or fix cars like Grandpa. Maybe a trade school first.',
+      saved: 'Saved Nov 28'
+    };
+  }
+
+  renderVals() {
+    const s = this.state;
+    const view = this.props.view ?? 'student';
+    const items = [['Today', 'StudentWeb.dc.html'], ['Assignments', 'StudentWeb.dc.html'], ['Books', '#'], ['My progress', 'StudentProgress.dc.html'], ['Grades', '#'], ['Portfolio', '#'], ['About me', '#']];
+    const studentNav = items.map((n) => {
+      const on = n[0] === 'About me';
+      return { label: n[0], href: n[1], current: on ? 'page' : 'false', bg: on ? '#E3EAFB' : 'transparent', fg: on ? '#1B3A94' : '#2C3445' };
+    });
+    const navItems = [['Today', 'Today.dc.html'], ['Week planner', 'Main.dc.html'], ['Lessons', '#'], ['Gradebook', 'Gradebook.dc.html'], ['Progress', 'Progress.dc.html'], ['Books', 'Books.dc.html'], ['Compliance', 'Compliance.dc.html'], ['Library', 'Library.dc.html'], ['Community', '#'], ['Plugins', '#']];
+    const kids = [
+      { name: 'Eli', initial: 'E', color: '#2952CC', grade: '5th grade · age 11', hasGoals: true, noGoals: false, colleges: s.colleges, after: s.after, when: 'Nov 28, 2026' },
+      { name: 'June', initial: 'J', color: '#8E3B8A', grade: '1st grade · age 7', hasGoals: false, noGoals: true, colleges: '', after: '', when: '' }
+    ];
+    return {
+      studentView: view === 'student', guardianView: view === 'guardian',
+      studentNav: studentNav, nav: navItems.map((n) => ({ label: n[0], href: n[1] })), kids: kids,
+      colleges: s.colleges, after: s.after,
+      collegesCount: s.colleges.length, afterCount: s.after.length,
+      onColleges: (e) => this.setState({ colleges: e.target.value.slice(0, 1000), saved: '' }),
+      onAfter: (e) => this.setState({ after: e.target.value.slice(0, 1000), saved: '' }),
+      save: () => this.setState({ saved: 'Saved just now' }),
+      savedText: s.saved
+    };
+  }
+}
+</script>
+</body>
+</html>

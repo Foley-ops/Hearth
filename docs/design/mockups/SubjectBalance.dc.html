@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hearth — Progress · Subject balance</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Space+Grotesk:wght@500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F4F5F7}
+a{color:#2952CC}a:hover{color:#1B3A94}
+</style>
+</helmet>
+<div style="font-family: Inter, system-ui, sans-serif; color: #161B26; background: #F4F5F7; display: flex; flex-wrap: wrap; min-height: 1100px">
+
+  <nav aria-label="Main" style="flex: 1 1 220px; max-width: 260px; box-sizing: border-box; padding: 24px 16px; background: #FFFFFF; border-right: 1px solid #DDE1E8; display: flex; flex-direction: column; gap: 20px">
+    <div style="display: flex; flex-direction: column; gap: 2px; padding: 0 8px">
+      <span style="font-family: 'Space Grotesk', Inter, sans-serif; font-size: 24px; font-weight: 700; letter-spacing: -0.02em">Hearth</span>
+      <span style="font-size: 12px; color: #545D6E">[FAMILY NAME] Homeschool</span>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 2px">
+      <sc-for list="{{ nav }}" as="n" hint-placeholder-count="10">
+        <a href="{{ n.href }}" style="display: block; padding: 10px 12px; border-radius: 8px; text-decoration: none; font-size: 14px; font-weight: {{ n.weight }}; background: {{ n.bg }}; color: {{ n.fg }}">{{ n.label }}</a>
+      </sc-for>
+    </div>
+    <div style="margin-top: auto; padding: 12px; border-radius: 10px; background: #F4F5F7; font-size: 12px; color: #545D6E; line-height: 1.5">Charts are computed on this computer from your own records.</div>
+  </nav>
+
+  <main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 24px 28px; display: flex; flex-direction: column; gap: 18px">
+    <header style="display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px">
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <span style="font-size: 13px; color: #545D6E">Fall term · weeks 1–13</span>
+        <h1 style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 30px; font-weight: 600; letter-spacing: -0.02em">Progress</h1>
+      </div>
+      <div style="display: flex; flex-wrap: wrap; gap: 10px">
+        <div role="group" aria-label="Student" style="display: flex; gap: 8px">
+          <sc-for list="{{ studentTabs }}" as="t" hint-placeholder-count="2">
+            <button type="button" aria-pressed="{{ t.pressed }}" onClick="{{ t.pick }}" style="height: 44px; padding: 0 18px; border-radius: 999px; border: 1px solid {{ t.border }}; background: {{ t.bg }}; color: {{ t.fg }}; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">{{ t.label }}</button>
+          </sc-for>
+        </div>
+        <div role="group" aria-label="Range" style="display: flex; border: 1px solid #DDE1E8; border-radius: 8px; overflow: hidden; background: #FFFFFF">
+          <button type="button" aria-pressed="false" style="height: 42px; padding: 0 14px; border: none; background: #FFFFFF; font: inherit; font-size: 14px; color: #161B26; cursor: pointer">4 weeks</button>
+          <button type="button" aria-pressed="true" style="height: 42px; padding: 0 14px; border: none; background: #161B26; font: inherit; font-size: 14px; color: #FFFFFF; cursor: pointer">Term</button>
+          <button type="button" aria-pressed="false" style="height: 42px; padding: 0 14px; border: none; background: #FFFFFF; font: inherit; font-size: 14px; color: #161B26; cursor: pointer">Year</button>
+        </div>
+      </div>
+    </header>
+
+    <div style="padding: 12px 16px; border-radius: 12px; border: 1px dashed #C9CFD9; font-size: 13px; color: #545D6E">“Worth a look” cards appear here as in Progress.dc.html.</div>
+
+    <div style="display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start">
+      <section aria-labelledby="bal-h" style="flex: 999 1 560px; min-width: 0; background: #FFFFFF; border: 1px solid #DDE1E8; border-radius: 14px; padding: 18px 20px; display: flex; flex-direction: column; gap: 14px">
+        <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 12px">
+          <div style="display: flex; flex-direction: column; gap: 4px">
+            <h2 id="bal-h" style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 20px; font-weight: 600">Subject balance</h2>
+            <span style="font-size: 13px; color: #545D6E">{{ who }} · whole school year (the range above doesn’t apply here)</span>
+          </div>
+          <div style="display: flex; flex-wrap: wrap; gap: 10px; align-items: center">
+            <label style="display: flex; align-items: center; gap: 8px; font-size: 13px; color: #3C4556">School year
+              <select style="height: 40px; padding: 0 10px; border-radius: 8px; border: 1px solid #DDE1E8; background: #FFFFFF; font: inherit; font-size: 14px; color: #161B26">
+                <option>2026–27</option>
+                <option>2025–26</option>
+              </select>
+            </label>
+            <div role="group" aria-label="Bar shows" style="display: flex; border: 1px solid #DDE1E8; border-radius: 8px; overflow: hidden; background: #FFFFFF">
+              <sc-for list="{{ measures }}" as="m" hint-placeholder-count="3">
+                <button type="button" aria-pressed="{{ m.pressed }}" onClick="{{ m.pick }}" style="height: 40px; padding: 0 12px; border: none; background: {{ m.bg }}; font: inherit; font-size: 13px; color: {{ m.fg }}; cursor: pointer">{{ m.label }}</button>
+              </sc-for>
+            </div>
+          </div>
+        </div>
+
+        <div style="overflow-x: auto">
+          <table style="width: 100%; min-width: 760px; border-collapse: collapse; font-size: 13px">
+            <thead>
+              <tr style="text-align: left; color: #545D6E; font-size: 12px">
+                <th scope="col" style="padding: 6px 8px 6px 0; font-weight: 600; width: 170px">Area</th>
+                <th scope="col" style="padding: 6px 8px; font-weight: 600">{{ measureLabel }}</th>
+                <th scope="col" style="padding: 6px 8px; font-weight: 600">Courses</th>
+                <th scope="col" style="padding: 6px 8px; font-weight: 600; text-align: right">Lessons done</th>
+                <th scope="col" style="padding: 6px 8px; font-weight: 600; text-align: right">Assignments done</th>
+                <th scope="col" style="padding: 6px 8px; font-weight: 600; text-align: right">Linked time</th>
+                <th scope="col" style="padding: 6px 0 6px 8px; font-weight: 600; text-align: right">Credits</th>
+              </tr>
+            </thead>
+            <tbody>
+              <sc-for list="{{ rows }}" as="r" hint-placeholder-count="3">
+                <tr style="border-top: 1px solid #EEF0F3; background: {{ r.rowBg }}">
+                  <th scope="row" style="padding: 10px 8px 10px 0; text-align: left">
+                    <button type="button" onClick="{{ r.open }}" aria-label="Show what counts for {{ r.label }}" style="border: none; background: transparent; padding: 0; font: inherit; font-size: 14px; font-weight: 700; color: #1B3A94; cursor: pointer; text-align: left">{{ r.label }}</button>
+                  </th>
+                  <td style="padding: 10px 8px; min-width: 180px">
+                    <div style="display: flex; align-items: center; gap: 8px">
+                      <div aria-hidden="true" style="flex: 1; height: 12px; border-radius: 999px; background: #EEF0F3; overflow: hidden"><div style="height: 12px; width: {{ r.barW }}; background: #9FB2EA; border-radius: 999px"></div></div>
+                      <span style="font-size: 12px; color: #3C4556; white-space: nowrap">{{ r.barLabel }}</span>
+                    </div>
+                  </td>
+                  <td style="padding: 10px 8px">
+                    <sc-for list="{{ r.courses }}" as="c" hint-placeholder-count="1">
+                      <span style="display: inline-flex; align-items: center; gap: 6px; margin-right: 8px">{{ c.title }}<sc-if value="{{ c.prep }}" hint-placeholder-val="{{ false }}"><span style="font-size: 10px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; padding: 2px 7px; border-radius: 999px; background: #E3EAFB; color: #1B3A94">College prep</span></sc-if></span>
+                    </sc-for>
+                  </td>
+                  <td style="padding: 10px 8px; text-align: right">{{ r.lessons }}</td>
+                  <td style="padding: 10px 8px; text-align: right">{{ r.assignments }}</td>
+                  <td style="padding: 10px 8px; text-align: right">{{ r.time }}</td>
+                  <td style="padding: 10px 0 10px 8px; text-align: right">{{ r.credits }}</td>
+                </tr>
+              </sc-for>
+            </tbody>
+          </table>
+        </div>
+
+        <p style="margin: 0; font-size: 13px; color: #545D6E; line-height: 1.5">{{ emptyLine }}</p>
+        <sc-if value="{{ hasNoArea }}" hint-placeholder-val="{{ false }}">
+          <p style="margin: 0; font-size: 13px; color: #545D6E; line-height: 1.5">{{ noAreaLine }} · <a href="#">Set areas</a></p>
+        </sc-if>
+        <p style="margin: 0; font-size: 13px; color: #545D6E; line-height: 1.5">{{ unlinkedLine }}</p>
+
+        <div style="display: flex; flex-direction: column; gap: 8px">
+          <button type="button" aria-expanded="{{ helpExpanded }}" onClick="{{ toggleHelp }}" style="align-self: flex-start; border: none; background: transparent; padding: 0; font: inherit; font-size: 13px; font-weight: 600; color: #2952CC; cursor: pointer">What counts here?</button>
+          <sc-if value="{{ showHelp }}" hint-placeholder-val="{{ false }}">
+            <p style="margin: 0; padding: 12px 14px; border-radius: 10px; background: #F7F8FA; font-size: 13px; color: #3C4556; line-height: 1.55">Each course counts in the area you gave its subject. Lessons and assignments count when they were done this school year (August to July). Time comes from done calendar blocks that are linked to a lesson or an assignment. Credits are the ones you entered on the transcript. The reading log and blocks without a lesson or assignment aren’t counted, because they have no subject. This is a record of what happened; Hearth doesn’t set a target for any area.</p>
+          </sc-if>
+        </div>
+      </section>
+
+      <sc-if value="{{ drawerOpen }}" hint-placeholder-val="{{ true }}">
+        <aside aria-labelledby="ev-h" style="flex: 1 1 320px; max-width: 400px; background: #FFFFFF; border: 1px solid #DDE1E8; border-radius: 14px; padding: 18px 20px; display: flex; flex-direction: column; gap: 12px">
+          <div style="display: flex; justify-content: space-between; align-items: center; gap: 8px">
+            <h3 id="ev-h" style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 17px; font-weight: 600">{{ ev.title }}</h3>
+            <button type="button" onClick="{{ closeDrawer }}" aria-label="Close" style="width: 36px; height: 36px; border-radius: 8px; border: 1px solid #DDE1E8; background: #FFFFFF; font: inherit; font-size: 16px; cursor: pointer">×</button>
+          </div>
+          <p style="margin: 0; font-size: 13px; color: #3C4556; line-height: 1.5">{{ ev.rule }}</p>
+          <sc-for list="{{ ev.groups }}" as="g" hint-placeholder-count="4">
+            <div style="display: flex; flex-direction: column; gap: 6px">
+              <span style="font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: #545D6E">{{ g.name }}</span>
+              <sc-for list="{{ g.items }}" as="i" hint-placeholder-count="2">
+                <div style="display: flex; justify-content: space-between; gap: 8px; padding: 8px 10px; border-radius: 8px; background: #F7F8FA; font-size: 13px">
+                  <span>{{ i.what }}</span>
+                  <span style="color: #545D6E; white-space: nowrap">{{ i.when }}</span>
+                </div>
+              </sc-for>
+            </div>
+          </sc-for>
+        </aside>
+      </sc-if>
+    </div>
+
+    <h2 style="margin: 6px 0 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 20px; font-weight: 600; color: #9AA1AE">Reading</h2>
+    <div style="padding: 12px 16px; border-radius: 12px; border: 1px dashed #C9CFD9; font-size: 13px; color: #545D6E">Reading, Textbooks, Grades and Habits continue as in Progress.dc.html.</div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"student":{"editor":"enum","options":["Eli","June"],"default":"Eli","section":"Preview"},"$preview":{"width":1440,"height":1100}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { student: null, measure: 'work', open: 'mathematics', help: false };
+  }
+
+  renderVals() {
+    const s = this.state;
+    const who = s.student || this.props.student || 'Eli';
+    const hm = (m) => m === 0 ? '—' : Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + (m % 60) + ' m' : '');
+    const AREAS = [['english', 'English'], ['mathematics', 'Math'], ['science', 'Science'], ['social_studies', 'Social studies & history'], ['world_language', 'World language'], ['computer_science', 'Computer science'], ['arts', 'Arts'], ['pe_health', 'PE & health'], ['electives', 'Electives'], ['other', 'Other']];
+
+    // Sample data shaped like the demo household (Eli, 5th grade; June, 1st grade), Aug 2026 to mid-Nov.
+    const DATA = {
+      Eli: {
+        rows: {
+          english: { courses: [{ title: 'Language Arts 5', prep: false }], lessons: 30, assignments: 22, minutes: 840, credits: 0 },
+          mathematics: { courses: [{ title: 'Math 5', prep: false }], lessons: 38, assignments: 41, minutes: 1170, credits: 0 },
+          social_studies: { courses: [{ title: 'Civics block', prep: false }], lessons: 12, assignments: 4, minutes: 360, credits: 0 }
+        },
+        noArea: '', unlinked: 1860
+      },
+      June: {
+        rows: {
+          mathematics: { courses: [{ title: 'Math 1', prep: false }], lessons: 34, assignments: 18, minutes: 760, credits: 0 },
+          social_studies: { courses: [{ title: 'Read-aloud & history', prep: false }], lessons: 15, assignments: 2, minutes: 450, credits: 0 }
+        },
+        noArea: '1 subject has no area yet: Reading (Reading 1).', unlinked: 1320
+      }
+    };
+    const d = DATA[who];
+    const val = (r) => s.measure === 'time' ? r.minutes : (s.measure === 'credits' ? r.credits : r.lessons + r.assignments);
+    const present = AREAS.filter((a) => d.rows[a[0]]);
+    const max = Math.max(1, ...present.map((a) => val(d.rows[a[0]])));
+    const rows = present.map((a) => {
+      const r = d.rows[a[0]];
+      const v = val(r);
+      return {
+        label: a[1], courses: r.courses,
+        lessons: r.lessons, assignments: r.assignments, time: hm(r.minutes), credits: r.credits ? String(r.credits) : '—',
+        barW: (v / max * 100).toFixed(1) + '%',
+        barLabel: s.measure === 'time' ? hm(v) : (s.measure === 'credits' ? (v ? v + ' cr' : '—') : v + ' done'),
+        rowBg: s.open === a[0] ? '#F7F8FA' : 'transparent',
+        open: () => this.setState({ open: a[0] })
+      };
+    });
+    const empty = AREAS.filter((a) => !d.rows[a[0]]).map((a) => a[1]);
+
+    const EV = {
+      mathematics: {
+        Eli: [
+          { name: 'Courses', items: [{ what: 'Math 5 · subject Mathematics', when: 'enrolled' }] },
+          { name: 'Lessons done · 38', items: [{ what: '4.3 Comparing fractions', when: 'Nov 13' }, { what: '4.2 Equivalent fractions', when: 'Nov 11' }] },
+          { name: 'Assignments done · 41', items: [{ what: 'Section 4.3 problems', when: 'Nov 13' }, { what: 'Chapter 3 quiz', when: 'Nov 4' }] },
+          { name: 'Linked time · 19 h 30 m', items: [{ what: '39 done blocks linked to Math 5 lessons', when: 'Aug 17 – Nov 13' }] }
+        ],
+        June: [
+          { name: 'Courses', items: [{ what: 'Math 1 · subject Mathematics', when: 'enrolled' }] },
+          { name: 'Lessons done · 34', items: [{ what: 'Counting by tens', when: 'Nov 12' }] },
+          { name: 'Assignments done · 18', items: [{ what: 'Number line page', when: 'Nov 12' }] },
+          { name: 'Linked time · 12 h 40 m', items: [{ what: '31 done blocks linked to Math 1 lessons', when: 'Aug 17 – Nov 12' }] }
+        ]
+      }
+    };
+    const area = AREAS.find((a) => a[0] === s.open);
+    const groups = (EV[s.open] && EV[s.open][who]) || (d.rows[s.open] ? [
+      { name: 'Courses', items: d.rows[s.open].courses.map((c) => ({ what: c.title, when: 'enrolled' })) },
+      { name: 'Lessons done · ' + d.rows[s.open].lessons, items: [{ what: 'Listed by date, newest first', when: '' }] },
+      { name: 'Assignments done · ' + d.rows[s.open].assignments, items: [{ what: 'Listed by date, newest first', when: '' }] },
+      { name: 'Linked time · ' + hm(d.rows[s.open].minutes), items: [{ what: 'Done blocks linked to these courses', when: '' }] }
+    ] : []);
+    const firstCourse = d.rows[s.open] ? d.rows[s.open].courses[0].title : '';
+    const ev = {
+      title: (area ? area[1] : '') + ' · 2026–27',
+      rule: firstCourse ? 'Counted because ' + firstCourse + '’s subject is in the area ' + (area ? area[1] : '') + '. Lessons and assignments done between Aug 1, 2026 and today.' : '',
+      groups: groups
+    };
+
+    const navItems = [['Today', 'Today.dc.html'], ['Week planner', 'Main.dc.html'], ['Lessons', '#'], ['Gradebook', 'Gradebook.dc.html'], ['Progress', 'Progress.dc.html'], ['Books', 'Books.dc.html'], ['Compliance', 'Compliance.dc.html'], ['Library', 'Library.dc.html'], ['Community', '#'], ['Plugins', '#']];
+    const nav = navItems.map((n) => { const a = n[0] === 'Progress'; return { label: n[0], href: n[1], bg: a ? '#E3EAFB' : 'transparent', fg: a ? '#1B3A94' : '#2C3445', weight: a ? '700' : '500' }; });
+    const studentTabs = ['Eli', 'June'].map((n) => { const on = n === who; return { label: n, pressed: on ? 'true' : 'false', bg: on ? '#161B26' : '#FFFFFF', fg: on ? '#FFFFFF' : '#161B26', border: on ? '#161B26' : '#DDE1E8', pick: () => this.setState({ student: n, open: 'mathematics' }) }; });
+    const measures = [['work', 'Work done'], ['time', 'Time'], ['credits', 'Credits']].map((m) => { const on = s.measure === m[0]; return { label: m[1], pressed: on ? 'true' : 'false', bg: on ? '#161B26' : '#FFFFFF', fg: on ? '#FFFFFF' : '#161B26', pick: () => this.setState({ measure: m[0] }) }; });
+
+    return {
+      nav: nav, studentTabs: studentTabs, measures: measures, who: who,
+      measureLabel: s.measure === 'time' ? 'Linked time' : (s.measure === 'credits' ? 'Credits' : 'Work done (lessons + assignments)'),
+      rows: rows,
+      emptyLine: 'Nothing recorded in 2026–27 for: ' + empty.join(', ') + '.',
+      hasNoArea: !!d.noArea, noAreaLine: d.noArea,
+      unlinkedLine: hm(d.unlinked) + ' of learning time isn’t linked to a lesson or assignment, so it isn’t in any area.',
+      showHelp: s.help, helpExpanded: s.help ? 'true' : 'false', toggleHelp: () => this.setState({ help: !this.state.help }),
+      drawerOpen: !!s.open && !!d.rows[s.open], ev: ev, closeDrawer: () => this.setState({ open: null })
+    };
+  }
+}
+</script>
+</body>
+</html>

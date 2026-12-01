@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hearth — Transcript</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Space+Grotesk:wght@500;600;700&amp;display=swap" rel="stylesheet">
+<style>
+body{margin:0;background:#F4F5F7}
+a{color:#2952CC}a:hover{color:#1B3A94}
+</style>
+</helmet>
+<div style="font-family: Inter, system-ui, sans-serif; color: #161B26; background: #F4F5F7; display: flex; flex-wrap: wrap; min-height: 1500px">
+
+  <nav aria-label="Main" style="flex: 1 1 220px; max-width: 260px; box-sizing: border-box; padding: 24px 16px; background: #FFFFFF; border-right: 1px solid #DDE1E8; display: flex; flex-direction: column; gap: 20px">
+    <div style="display: flex; flex-direction: column; gap: 2px; padding: 0 8px">
+      <span style="font-family: 'Space Grotesk', Inter, sans-serif; font-size: 24px; font-weight: 700; letter-spacing: -0.02em">Hearth</span>
+      <span style="font-size: 12px; color: #545D6E">[FAMILY NAME] Homeschool</span>
+    </div>
+    <div style="display: flex; flex-direction: column; gap: 2px">
+      <sc-for list="{{ nav }}" as="n" hint-placeholder-count="10">
+        <a href="{{ n.href }}" style="display: block; padding: 10px 12px; border-radius: 8px; text-decoration: none; font-size: 14px; font-weight: 500; color: #2C3445">{{ n.label }}</a>
+      </sc-for>
+    </div>
+    <div style="margin-top: auto; padding: 12px; border-radius: 10px; background: #FDF6EA; font-size: 12px; color: #7A4106; line-height: 1.5">Sample data: “Rowan” is a fictional teen used only in this mockup. The demo household has Eli and June.</div>
+  </nav>
+
+  <main style="flex: 999 1 560px; min-width: 0; box-sizing: border-box; padding: 24px 28px; display: flex; flex-direction: column; gap: 18px">
+    <header style="display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 16px">
+      <div style="display: flex; flex-direction: column; gap: 4px">
+        <span style="font-size: 13px; color: #545D6E">Portfolio › Transcript</span>
+        <h1 style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 30px; font-weight: 600; letter-spacing: -0.02em">Rowan’s transcript</h1>
+        <span style="font-size: 13px; color: #3C4556">11th grade</span>
+      </div>
+      <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center">
+        <label style="display: flex; align-items: center; gap: 6px; font-size: 13px; color: #3C4556"><input type="checkbox" checked style="width: 18px; height: 18px">High-school courses only</label>
+        <button type="button" style="height: 40px; padding: 0 14px; border-radius: 8px; border: 1px solid #DDE1E8; background: #FFFFFF; font: inherit; font-size: 14px; color: #161B26; cursor: pointer">Export record</button>
+        <button type="button" style="height: 40px; padding: 0 14px; border-radius: 8px; border: none; background: #2952CC; font: inherit; font-size: 14px; font-weight: 600; color: #FFFFFF; cursor: pointer">Build transcript PDF</button>
+      </div>
+    </header>
+
+    <div role="tablist" aria-label="Record sections" style="display: flex; gap: 4px; border-bottom: 1px solid #DDE1E8">
+      <button type="button" role="tab" aria-selected="true" style="height: 42px; padding: 0 16px; border: none; border-bottom: 3px solid #2952CC; background: transparent; font: inherit; font-size: 14px; font-weight: 700; color: #1B3A94; cursor: pointer">Record</button>
+      <a href="CollegeTargets.dc.html" role="tab" aria-selected="false" style="height: 42px; padding: 0 16px; display: flex; align-items: center; text-decoration: none; font-size: 14px; font-weight: 600; color: #3C4556">College targets</a>
+    </div>
+
+    <div style="display: flex; flex-wrap: wrap; gap: 16px; align-items: stretch">
+      <section aria-labelledby="cba-h" style="flex: 2 1 420px; min-width: 0; background: #FFFFFF; border: 1px solid #DDE1E8; border-radius: 14px; padding: 18px 20px; display: flex; flex-direction: column; gap: 10px">
+        <h2 id="cba-h" style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 17px; font-weight: 600">High-school credits by area</h2>
+        <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 8px">
+          <sc-for list="{{ byArea }}" as="a" hint-placeholder-count="8">
+            <div style="display: flex; justify-content: space-between; gap: 8px; padding: 8px 10px; border-radius: 8px; background: #F7F8FA; font-size: 13px">
+              <span>{{ a.label }}</span>
+              <span><strong>{{ a.earned }}</strong><span style="color: #1B3A94">{{ a.prog }}</span><span style="color: #545D6E">{{ a.lab }}</span></span>
+            </div>
+          </sc-for>
+        </div>
+        <div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; font-size: 14px; padding-top: 4px; border-top: 1px solid #EEF0F3">
+          <strong>Total: 11.5 earned <span style="color: #1B3A94; font-weight: 600">+ 3 in progress</span></strong>
+          <span style="font-size: 13px; color: #545D6E">2 lines aren’t marked as high school and aren’t counted.</span>
+        </div>
+      </section>
+      <section aria-labelledby="gpa-h" style="flex: 1 1 300px; min-width: 0; background: #FFFFFF; border: 1px solid #DDE1E8; border-radius: 14px; padding: 18px 20px; display: flex; flex-direction: column; gap: 10px">
+        <h2 id="gpa-h" style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 17px; font-weight: 600">GPA and grading scale</h2>
+        <div style="display: flex; gap: 8px">
+          <label style="flex: 1; display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: #3C4556">GPA<input value="3.71" style="height: 38px; padding: 0 10px; border-radius: 8px; border: 1px solid #DDE1E8; font: inherit; font-size: 14px"></label>
+          <label style="flex: 2; display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: #3C4556">Scale<input value="unweighted, 4.0 scale" style="height: 38px; padding: 0 10px; border-radius: 8px; border: 1px solid #DDE1E8; font: inherit; font-size: 14px"></label>
+        </div>
+        <label style="display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: #3C4556">Grading scale<input value="A 90–100 · B 80–89 · C 70–79 · D 60–69 · F below 60" style="height: 38px; padding: 0 10px; border-radius: 8px; border: 1px solid #DDE1E8; font: inherit; font-size: 14px"></label>
+        <span style="font-size: 12px; color: #545D6E; line-height: 1.5">Hearth prints these exactly as you type them. It doesn’t calculate a GPA.</span>
+      </section>
+    </div>
+
+    <div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; align-items: center">
+      <div role="group" aria-label="Show" style="display: flex; gap: 8px">
+        <sc-for list="{{ filters }}" as="f" hint-placeholder-count="3">
+          <button type="button" aria-pressed="{{ f.pressed }}" onClick="{{ f.pick }}" style="height: 40px; padding: 0 14px; border-radius: 999px; border: 1px solid {{ f.border }}; background: {{ f.bg }}; color: {{ f.fg }}; font: inherit; font-size: 14px; font-weight: 600; cursor: pointer">{{ f.label }}</button>
+        </sc-for>
+      </div>
+      <div style="display: flex; gap: 8px">
+        <button type="button" style="height: 40px; padding: 0 14px; border-radius: 8px; border: 1px solid #DDE1E8; background: #FFFFFF; font: inherit; font-size: 14px; color: #161B26; cursor: pointer">Add this year’s courses</button>
+        <button type="button" style="height: 40px; padding: 0 14px; border-radius: 8px; border: 1px solid #DDE1E8; background: #FFFFFF; font: inherit; font-size: 14px; font-weight: 600; color: #161B26; cursor: pointer">Add a past course</button>
+      </div>
+    </div>
+
+    <div style="display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start">
+      <div style="flex: 999 1 600px; min-width: 0; display: flex; flex-direction: column; gap: 14px">
+        <sc-for list="{{ years }}" as="y" hint-placeholder-count="4">
+          <section style="background: #FFFFFF; border: 1px solid #DDE1E8; border-radius: 14px; padding: 16px 18px; display: flex; flex-direction: column; gap: 8px">
+            <div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; align-items: baseline">
+              <h2 style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 18px; font-weight: 600">{{ y.title }}</h2>
+              <span style="font-size: 13px; color: #545D6E">{{ y.sum }}</span>
+            </div>
+            <div style="overflow-x: auto">
+              <table style="width: 100%; min-width: 720px; border-collapse: collapse; font-size: 13px">
+                <thead>
+                  <tr style="text-align: left; color: #545D6E; font-size: 12px">
+                    <th scope="col" style="padding: 6px 8px 6px 0; font-weight: 600">Course</th>
+                    <th scope="col" style="padding: 6px 8px; font-weight: 600">Area</th>
+                    <th scope="col" style="padding: 6px 8px; font-weight: 600">Level</th>
+                    <th scope="col" style="padding: 6px 8px; font-weight: 600">Where</th>
+                    <th scope="col" style="padding: 6px 8px; font-weight: 600">Final grade</th>
+                    <th scope="col" style="padding: 6px 8px; font-weight: 600; text-align: right">Credits</th>
+                    <th scope="col" style="padding: 6px 8px; font-weight: 600; text-align: center">Completed</th>
+                    <th scope="col" style="padding: 6px 0 6px 8px; font-weight: 600; text-align: center">High school</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  <sc-for list="{{ y.lines }}" as="l" hint-placeholder-count="4">
+                    <tr style="border-top: 1px solid #EEF0F3; background: {{ l.rowBg }}">
+                      <th scope="row" style="padding: 9px 8px 9px 0; text-align: left; font-weight: 500">
+                        <div style="display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: center">
+                          <button type="button" onClick="{{ l.open }}" style="border: none; background: transparent; padding: 0; font: inherit; font-size: 14px; font-weight: 600; color: #1B3A94; cursor: pointer; text-align: left">{{ l.title }}</button>
+                          <sc-if value="{{ l.prep }}" hint-placeholder-val="{{ false }}"><span style="font-size: 10px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; padding: 2px 7px; border-radius: 999px; background: #E3EAFB; color: #1B3A94">College prep</span></sc-if>
+                          <sc-if value="{{ l.hasToward }}" hint-placeholder-val="{{ false }}"><span style="font-size: 11px; padding: 2px 8px; border-radius: 999px; background: #F1F2F5; color: #3C4556">Counts toward: {{ l.toward }}</span></sc-if>
+                          <span style="font-size: 11px; color: #545D6E">{{ l.marks }}</span>
+                        </div>
+                      </th>
+                      <td style="padding: 9px 8px">{{ l.area }}</td>
+                      <td style="padding: 9px 8px">{{ l.level }}</td>
+                      <td style="padding: 9px 8px">{{ l.where }}</td>
+                      <td style="padding: 9px 8px">{{ l.grade }}</td>
+                      <td style="padding: 9px 8px; text-align: right">{{ l.credits }}</td>
+                      <td style="padding: 9px 8px; text-align: center; color: {{ l.doneFg }}">{{ l.done }}</td>
+                      <td style="padding: 9px 0 9px 8px; text-align: center">{{ l.hs }}</td>
+                    </tr>
+                  </sc-for>
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </sc-for>
+      </div>
+
+      <sc-if value="{{ drawerOpen }}" hint-placeholder-val="{{ true }}">
+        <aside aria-labelledby="dr-h" style="flex: 1 1 360px; max-width: 440px; background: #FFFFFF; border: 1px solid #DDE1E8; border-radius: 14px; padding: 18px 20px; display: flex; flex-direction: column; gap: 12px">
+          <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 8px">
+            <div style="display: flex; flex-direction: column; gap: 2px">
+              <h2 id="dr-h" style="margin: 0; font-family: 'Space Grotesk', Inter, sans-serif; font-size: 19px; font-weight: 600">Chemistry</h2>
+              <span style="font-size: 12px; color: #545D6E">2025–26 · past course, entered by you</span>
+            </div>
+            <button type="button" onClick="{{ closeDrawer }}" aria-label="Close" style="width: 36px; height: 36px; border-radius: 8px; border: 1px solid #DDE1E8; background: #FFFFFF; font: inherit; font-size: 16px; cursor: pointer">×</button>
+          </div>
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 8px; font-size: 13px">
+            <sc-for list="{{ fields }}" as="f" hint-placeholder-count="6">
+              <label style="display: flex; flex-direction: column; gap: 3px; font-size: 12px; font-weight: 600; color: #3C4556">{{ f.label }}<span style="height: 34px; padding: 0 10px; border-radius: 8px; border: 1px solid #DDE1E8; display: flex; align-items: center; font-size: 13px; font-weight: 400; color: #161B26">{{ f.value }}</span></label>
+            </sc-for>
+          </div>
+          <div style="display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 13px">
+            <sc-for list="{{ checks }}" as="c" hint-placeholder-count="4">
+              <label style="display: flex; align-items: center; gap: 6px"><input type="checkbox" checked style="width: 18px; height: 18px">{{ c }}</label>
+            </sc-for>
+          </div>
+          <label style="display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: #3C4556">Description <span style="font-weight: 400; color: #545D6E">· 412 / 4,000</span>
+            <span style="padding: 8px 10px; border-radius: 8px; border: 1px solid #DDE1E8; font-size: 13px; font-weight: 400; color: #161B26; line-height: 1.5">A full-year introduction to chemistry taught at our co-op by a parent with a chemistry degree. Topics: measurement, atomic structure, the periodic table, bonding, reactions and stoichiometry, gases, solutions, acids and bases. Weekly lectures and problem sets, 18 hands-on lab sessions with written lab reports, and a unit test each quarter.</span>
+          </label>
+          <label style="display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: #3C4556">Syllabus <span style="font-weight: 400; color: #545D6E">· 2,140 / 20,000</span>
+            <span style="padding: 8px 10px; border-radius: 8px; border: 1px solid #DDE1E8; font-size: 13px; font-weight: 400; color: #161B26; line-height: 1.5; white-space: pre-line">Weeks 1–4: Measurement and matter · Lab 1–2
+Weeks 5–9: Atoms and the periodic table · Lab 3–5
+Weeks 10–15: Bonding and molecular shape · Lab 6–8
+…</span>
+          </label>
+          <label style="display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: #3C4556">Materials and booklist
+            <span style="padding: 8px 10px; border-radius: 8px; border: 1px solid #DDE1E8; font-size: 13px; font-weight: 400; color: #161B26; line-height: 1.5; white-space: pre-line">[CHEMISTRY TEXTBOOK], 3rd edition
+Co-op lab kit and safety goggles
+Lab notebook</span>
+          </label>
+          <div style="display: flex; flex-direction: column; gap: 6px">
+            <span style="font-size: 12px; font-weight: 600; color: #3C4556">Files</span>
+            <sc-for list="{{ files }}" as="f" hint-placeholder-count="2">
+              <div style="display: flex; justify-content: space-between; gap: 8px; padding: 8px 10px; border-radius: 8px; background: #F7F8FA; font-size: 13px">
+                <a href="#">{{ f.name }}</a><span style="color: #545D6E">{{ f.size }} · <button type="button" style="border: none; background: transparent; color: #545D6E; font: inherit; font-size: 13px; cursor: pointer">Remove</button></span>
+              </div>
+            </sc-for>
+            <button type="button" style="align-self: flex-start; height: 36px; padding: 0 12px; border-radius: 8px; border: 1px dashed #9FB2EA; background: #FFFFFF; font: inherit; font-size: 13px; color: #1B3A94; cursor: pointer">Add a file (PDF, image or text)</button>
+            <span style="font-size: 12px; color: #545D6E">Save Word files as PDF first.</span>
+          </div>
+          <label style="display: flex; flex-direction: column; gap: 4px; font-size: 12px; font-weight: 600; color: #3C4556">Counts toward
+            <span style="min-height: 34px; padding: 4px 8px; border-radius: 8px; border: 1px solid #DDE1E8; display: flex; flex-wrap: wrap; gap: 6px; align-items: center"><span style="font-size: 12px; font-weight: 500; padding: 3px 8px; border-radius: 999px; background: #F1F2F5; color: #263042">Sample State University · Lab science ×</span></span>
+          </label>
+          <div style="display: flex; flex-wrap: wrap; gap: 8px">
+            <button type="button" style="height: 40px; padding: 0 14px; border-radius: 8px; border: none; background: #2952CC; font: inherit; font-size: 14px; font-weight: 600; color: #FFFFFF; cursor: pointer">Save</button>
+            <button type="button" style="height: 40px; padding: 0 14px; border-radius: 8px; border: 1px solid #DDE1E8; background: #FFFFFF; font: inherit; font-size: 14px; color: #A3261A; cursor: pointer">Delete line</button>
+          </div>
+        </aside>
+      </sc-if>
+    </div>
+  </main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1500}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { filter: 'All', open: 'Chemistry' };
+  }
+
+  renderVals() {
+    const s = this.state;
+    // Sample teen "Rowan" (fictional; mockup only). Each year's grade label ("11th grade") is the
+    // guardian's entry on the line; Hearth stores no graduation year and derives no grade from a date.
+    // [title, area, level, where, final grade, credits, completed, high school, college prep, marks, counts toward]
+    const Y = [
+      ['2026–27 · 11th grade', [
+        ['English 11', 'English', 'Honors', 'Home', 'A− so far', 1, false, true, false, '', ''],
+        ['Algebra II', 'Math', 'Standard', 'Home', 'B+ so far', 1, false, true, true, 'Syllabus', 'Sample State University · Algebra II'],
+        ['U.S. History', 'Social studies & history', 'College', 'Dual enrollment · [COMMUNITY COLLEGE]', '', 1, false, true, true, '1 file', '']
+      ]],
+      ['2025–26 · 10th grade', [
+        ['English 10', 'English', 'Standard', 'Home', 'A', 1, true, true, false, 'Syllabus', ''],
+        ['Civics & Economics', 'Social studies & history', 'Standard', 'Home', 'A', 1, true, true, false, '', ''],
+        ['Chemistry', 'Science · lab', 'Standard', 'Co-op · [CO-OP NAME]', 'B+', 1, true, true, true, 'Syllabus · 2 files', 'Sample State University · Lab science'],
+        ['Spanish II', 'World language', 'Standard', 'Online · [ONLINE SCHOOL]', 'A−', 1, true, true, true, '1 file', ''],
+        ['Intro to Programming', 'Computer science', 'Standard', 'Home', 'A', 0.5, true, true, false, '', '']
+      ]],
+      ['2024–25 · 9th grade', [
+        ['English 9', 'English', 'Standard', 'Home', 'A−', 1, true, true, false, '', ''],
+        ['Geometry', 'Math', 'Standard', 'Home', 'B+', 1, true, true, true, 'Syllabus', ''],
+        ['Biology', 'Science · lab', 'Standard', 'Home', 'A', 1, true, true, true, 'Syllabus · 1 file', ''],
+        ['World History', 'Social studies & history', 'Standard', 'Home', 'A', 1, true, true, false, '', ''],
+        ['Spanish I', 'World language', 'Standard', 'Online · [ONLINE SCHOOL]', 'B+', 1, true, true, true, '', ''],
+        ['Art I', 'Arts', 'Standard', 'Co-op · [CO-OP NAME]', 'A', 0.5, true, true, false, '', ''],
+        ['PE', 'PE & health', 'Standard', 'Home', 'Pass', 0.5, true, true, false, '', '']
+      ]],
+      ['2023–24 · 8th grade', [
+        ['Algebra I', 'Math', 'Standard', 'Home', 'A', 1, true, true, true, 'Syllabus', ''],
+        ['Life Science', 'Science', '—', 'Home', 'A', 0, true, false, false, '', ''],
+        ['Language Arts 8', 'English', '—', 'Home', 'A−', 0, true, false, false, '', '']
+      ]]
+    ];
+    const years = Y.map((y) => {
+      const lines = y[1].filter((l) => s.filter === 'All' || (s.filter === 'High school' && l[7]) || (s.filter === 'College prep' && l[8])).map((l) => ({
+        title: l[0], area: l[1], level: l[2], where: l[3], grade: l[4] || '—', credits: l[5] ? String(l[5]) : '0',
+        done: l[6] ? '✓ Completed' : 'In progress', doneFg: l[6] ? '#1C5432' : '#1B3A94',
+        hs: l[7] ? '✓' : '—', prep: l[8], marks: l[9], hasToward: !!l[10], toward: l[10],
+        rowBg: s.open === l[0] ? '#F7F8FA' : 'transparent',
+        open: () => this.setState({ open: l[0] })
+      }));
+      const earned = y[1].filter((l) => l[6] && l[7]).reduce((a, l) => a + l[5], 0);
+      const prog = y[1].filter((l) => !l[6] && l[7]).reduce((a, l) => a + l[5], 0);
+      const cr = (n) => n + (n === 1 ? ' credit' : ' credits');
+      const parts = [];
+      if (earned) parts.push(cr(earned) + ' earned');
+      if (prog) parts.push(cr(prog) + ' in progress');
+      return { title: y[0], lines: lines, sum: parts.length ? 'High school: ' + parts.join(' · ') : 'No high-school credits' };
+    }).filter((y) => y.lines.length);
+
+    const byArea = [
+      ['English', '2', ' +1', ''], ['Math', '2', ' +1', ''], ['Science', '2', '', ' · lab 2'], ['Social studies & history', '2', ' +1', ''],
+      ['World language', '2', '', ''], ['Computer science', '0.5', '', ''], ['Arts', '0.5', '', ''], ['PE & health', '0.5', '', '']
+    ].map((a) => ({ label: a[0], earned: a[1], prog: a[2] ? ' ' + a[2] + ' in progress' : '', lab: a[3] }));
+
+    const filters = ['All', 'High school', 'College prep'].map((f) => { const on = s.filter === f; return { label: f, pressed: on ? 'true' : 'false', bg: on ? '#161B26' : '#FFFFFF', fg: on ? '#FFFFFF' : '#161B26', border: on ? '#161B26' : '#DDE1E8', pick: () => this.setState({ filter: f }) }; });
+    const navItems = [['Today', 'Today.dc.html'], ['Week planner', 'Main.dc.html'], ['Lessons', '#'], ['Gradebook', 'Gradebook.dc.html'], ['Progress', 'Progress.dc.html'], ['Books', 'Books.dc.html'], ['Compliance', 'Compliance.dc.html'], ['Library', 'Library.dc.html'], ['Community', '#'], ['Plugins', '#']];
+    const nav = navItems.map((n) => ({ label: n[0], href: n[1] }));
+    const fields = [['Area', 'Science'], ['Level', 'Standard'], ['Where taken', 'Co-op'], ['Provider', '[CO-OP NAME]'], ['Credits', '1'], ['Final grade', 'B+']].map((f) => ({ label: f[0], value: f[1] }));
+    return {
+      nav: nav, filters: filters, years: years, byArea: byArea, fields: fields,
+      checks: ['Completed', 'Counts for high school', 'College prep', 'Lab science'],
+      files: [{ name: 'Chemistry syllabus 2025-26.pdf', size: '212 KB' }, { name: 'Lab report samples.pdf', size: '1.4 MB' }],
+      drawerOpen: s.open === 'Chemistry', closeDrawer: () => this.setState({ open: null })
+    };
+  }
+}
+</script>
+</body>
+</html>
