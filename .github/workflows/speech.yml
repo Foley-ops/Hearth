@@ -13,11 +13,11 @@
 name: speech
 
 on:
-  # Release tags and by hand only (ADR-184): these jobs run on macOS and Windows, which use the
-  # private repository's free Actions minutes ten and two times as fast. After changing the code they
-  # cover, start them by hand: `gh workflow run speech --ref main`.
   push:
-    tags: ["v*"]
+    paths:
+      - "crates/hearth-core/src/ai/speech/**"
+      - "fixtures/speech/**"
+      - ".github/workflows/speech.yml"
   workflow_dispatch:
 
 permissions:

@@ -5,11 +5,13 @@
 name: keychain
 
 on:
-  # Release tags and by hand only (ADR-184): these jobs run on macOS and Windows, which use the
-  # private repository's free Actions minutes ten and two times as fast. After changing the code they
-  # cover, start them by hand: `gh workflow run keychain --ref main`.
   push:
-    tags: ["v*"]
+    paths:
+      - "crates/hearth-core/src/ai/keychain.rs"
+      - "crates/hearth-core/src/ai/secrets.rs"
+      - "crates/hearth-core/Cargo.toml"
+      - "Cargo.lock"
+      - ".github/workflows/keychain.yml"
   workflow_dispatch:
 
 jobs:

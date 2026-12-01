@@ -2103,3 +2103,9 @@ Decision:
 - `mobile.yml` (Linux), `feed-watch.yml` (Linux, every 12 hours), `feed-publish.yml` and `release.yml` are unchanged.
 Consequences: a push costs Linux minutes only. A release adds roughly 600–800 counted minutes (installers, three-OS e2e, speech and keychain). A Windows- or macOS-only bug can now reach `main` and is caught at the next tag or manual run; the Windows speech stall (ADR-183) is the kind of bug that would wait. Rejected: making the repository public, which would make standard runners free but is the owner's decision; trimming the Linux jobs.
 Reason: owner (no billing for Actions, 2026-12-01).
+
+## ADR-185: The repository is public; macOS and Windows CI on every push again
+Status: accepted (2026-12-01). Supersedes ADR-184.
+Context: the owner made the repository public (2026-12-01). GitHub's standard runners are free and unmetered for public repositories, so the minute limits behind ADR-184 no longer apply.
+Decision: the workflows return to their ADR-182 triggers. `ci.yml` runs e2e on Linux, macOS and Windows on every push and pull request, and it keeps `workflow_dispatch`. `speech.yml` and `keychain.yml` run on pushes that touch their code, and by hand. Public-repository checks: no workflow uses `pull_request_target`; the only secret (`HEARTH_FEED_SK`) is read in `feed-publish.yml` behind the `feed-signing` environment on `main`, which pull requests from forks never reach; the git history holds only fake test keys (`sk-ant-test-…`). New commits use the owner's GitHub noreply address.
+Reason: owner (make it public, 2026-12-01).
