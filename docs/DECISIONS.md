@@ -2092,3 +2092,13 @@ Context: the real whisper.cpp test failed on the Windows runner. Each transcript
 Decision: when `[speech] threads` is 0, a speech job gets `clamp(cores - 1, 1, 4)` threads (`speech::default_threads`): one CPU stays free for the household server, the app and whatever else the machine is doing. The real whisper and Kokoro tests use the same default instead of a fixed count. A unit test pins the mapping (1→1, 2→1, 3→2, 4→3, 5 and more→4).
 Consequences: a 4-core machine transcribes on 3 threads instead of 4, a small loss when it is idle and no collapse when it is busy. An explicit `[speech] threads` is still used as given. Rejected: a longer test deadline, which hides the stall that a family's busy laptop would hit too; OpenMP (`GGML_OPENMP=ON`), which adds `vcomp140.dll`/libgomp to the shipped engine.
 Reason: CLAUDE.md (keep the whole suite green; record technical choices).
+
+## ADR-184: macOS and Windows CI only for release tags and by hand
+Status: accepted (2026-12-01). Amends ADR-161 (keychain), ADR-175 (speech) and ADR-182 (e2e).
+Context: the repository is private, so GitHub Actions runs on the owner's free monthly allowance with no billing behind it (owner, 2026-12-01). GitHub counts a macOS minute as ten and a Windows minute as two. In November 2026 the workflows used about 3,290 counted minutes. macOS jobs ran about 160 real minutes and counted 1,570. The allowance ran out on 2026-11-25, and every job was refused until it reset on 2026-12-01.
+Decision:
+- `ci.yml`: check, docker, postgres and the Linux e2e job run on every push and pull request. The macOS and Windows e2e jobs run only for a pushed tag (`v*`) and when the workflow is started by hand (new `workflow_dispatch`).
+- `speech.yml` and `keychain.yml` (real engines and OS keychains on all three OSes) run for release tags and by hand, no longer on pushes that touch their code. Their everyday tests (fakes and mocks) still run on every push in `scripts/check.sh`. After changing that code, start them by hand (`gh workflow run speech --ref main`).
+- `mobile.yml` (Linux), `feed-watch.yml` (Linux, every 12 hours), `feed-publish.yml` and `release.yml` are unchanged.
+Consequences: a push costs Linux minutes only. A release adds roughly 600–800 counted minutes (installers, three-OS e2e, speech and keychain). A Windows- or macOS-only bug can now reach `main` and is caught at the next tag or manual run; the Windows speech stall (ADR-183) is the kind of bug that would wait. Rejected: making the repository public, which would make standard runners free but is the owner's decision; trimming the Linux jobs.
+Reason: owner (no billing for Actions, 2026-12-01).
