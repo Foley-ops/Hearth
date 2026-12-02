@@ -75,8 +75,11 @@ test('years, edits, fill and Build PDF', async () => {
     '2026–27 · Grade 5',
     '2025–26 · Grade 5',
   ]);
-  expect(screen.getByText('High school: 0.5 credits earned')).toBeInTheDocument();
-  expect(screen.getByText('No high-school credits')).toBeInTheDocument();
+  // Each year's summary sits in its card's head, beside the year heading (Transcript.dc.html).
+  const sumOf = (heading: string) =>
+    screen.getByRole('heading', { level: 2, name: heading }).parentElement?.querySelector('.year-sum')?.textContent;
+  expect(sumOf('2025–26 · Grade 5')).toBe('High school: 0.5 credits earned');
+  expect(sumOf('2026–27 · Grade 5')).toBe('No high-school credits');
   const grade = screen.getByLabelText('Final grade for Prealgebra');
   fireEvent.change(grade, { target: { value: 'A' } });
   fireEvent.blur(grade);

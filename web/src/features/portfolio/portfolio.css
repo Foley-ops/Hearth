@@ -55,8 +55,9 @@
   flex-direction: column;
   gap: 14px;
 }
+/* The year card's summary sits beside its heading (Transcript.dc.html). */
 .year-sum {
-  margin: 0 0 4px;
+  font-size: 13px;
 }
 .record-table {
   width: 100%;

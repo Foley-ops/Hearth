@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, answer IDEA.md questions 1–10, IDEA_ADDENDUM.md questions 11–15 and IDEA_ADDENDUM_2.md questions 16–18.
 
-**Current step:** S375
+**Current step:** S376
 
 ## Starting point (S363)
 
@@ -30,8 +30,8 @@ _The v0.8.0 commit (`git rev-parse "v0.8.0^{commit}"`), the HEAD this plan start
 - [x] S371 · Past courses and the course drawer — 23df899
 - [x] S372 · Credits by area and GPA — 9531098
 - [x] S373 · Transcript PDF v2 and the course-descriptions PDF — 5064650
-- [x] S374 · Record export
-- [ ] S375 · Phase gate 28
+- [x] S374 · Record export — e9186a0
+- [x] S375 · Phase gate 28
 
 ### Phase 29 — College targets
 
@@ -106,6 +106,46 @@ Phase 27 (S363–S366: subject areas, the balance engine, the Subject balance se
 - 18: the balance only sums `transcript_entry.credits` as the guardian typed them; nothing awards or converts hours to credits.
 ```
 
+```
+Gate: S375  Date: 2026-12-02
+1 offline ok: yes
+2 data local unless guardian enabled sync: yes
+3 students blocked from siblings/guardian data: yes
+4 every student feature works in browser + tablet, no phone: yes
+5 schedule changes by drag and drop, undoable: yes
+6 program dates from feed/pack with source + last checked: yes
+7 no textbook text or problems stored or shipped: yes
+8 screens match mockups: yes (after the fix below)
+9 every feature traces to R1–R33 / non-negotiables: yes
+10 everything exportable: yes
+11 works with all AI off: yes
+12 every AI/plugin output goes through guardian approval: yes
+13 student data to cloud only where enabled, visible in AI log: yes
+14 charts/trends/flags computed in code, reproducible, with evidence: yes
+15 plug-ins only through the documented API and approved capabilities: yes
+16 every college requirement shown was entered by the household with source and date; Hearth ships none: yes
+17 subject balance informs without prescribing (no default targets, no sibling/norm comparison, no college assumption): yes
+18 credits, levels and GPA are only the guardian's entries; Hearth totals, never awards: yes
+Drift-guard tests (COLLEGE_PREP §7.3) passing: grading::transcript::tests::credits_stay_the_guardians; grading::transcript::tests::gpa_is_stored_as_typed; analytics::balance::tests::facts_only; web SubjectBalance.test.tsx "uses no warning colours" (the college::*, seed::tests::demo_has_no_college_rows and AboutMe tests arrive in S376–S383)
+Portable SQL (sqlite_only_sql_does_not_grow) and CI postgres job: green (sqlite_only_sql_does_not_grow passes; CI run 46873305372 for S374 e9186a0: postgres, check, docker and e2e on ubuntu, macOS and Windows all green; the S375 commit's run is checked before the step is reported done)
+Notes:
+Phase 28 (S368–S374: record fields, record files, course record fields and the College prep badge, past courses and the course drawer, credits by area and GPA, transcript PDF v2 and the course-descriptions PDF, the record export) checked against IDEA.md, IDEA_ADDENDUM.md and IDEA_ADDENDUM_2.md. `CHECK_E2E=1 scripts/check.sh` passes: Rust 1,389 passed, 1 ignored, 0 failed (fmt and clippy clean); web 107 files, 580 tests; Playwright 18 specs.
+- Record tab against `Transcript.dc.html` (screenshots at 1440 px and 390 px with three lines, the GPA texts and the Chemistry drawer open): header (breadcrumb, H1, grade label, "High-school courses only", Export record, Build transcript PDF), the two record cards, the filter pills, Add this year's courses / Add a past course, the year cards with the eight columns, College prep badge and "Syllabus" / "n files" markers, and the drawer (subtitle, fields, the four ticks with Lab science for Science only, the three text areas with counters, Files, Save / Delete line) match. One drift fixed: each year card's summary ("High school: 2 credits earned" / "No high-school credits") sat on its own line under the heading; the mockup puts it beside the heading at 13 px, so it is now in the card's head (`TranscriptPage.test.tsx` "years, edits, fill and Build PDF" asserts it sits in the head of its year's heading). The tab bar (S378) and Counts toward chips and drawer field (S381) come later as planned; the "Course descriptions (AI)" button and the page's intro line predate Addendum 2 and stay (UI_SPEC_ADDENDUM_2 §3: the AI draft is unchanged).
+- 1–2: the record, its files and the export are local; `transcript.pdf`, `transcript.descriptionsPdf` and `transcript.export` build files in memory and send them only to the browser that asked.
+- 3: `transcript.*` and the record files are adults-only (matrix `[A, A, D, D]` to read, `[A, D, D, D]` to write); a student reaches neither the transcript, the record files nor `course.get`; `isolation::tests::no_cross_household_reads_or_writes` and the export scope test cover B's lines and files.
+- 4: the only student-visible change is the College prep badge on My grades (S370), a plain web badge.
+- 5–7: no schedule or program date changed; syllabus, description and materials are the household's own text about its course (titles of books it used), never a book's text or problems.
+- 8: see above.
+- 9: record fields, files, past courses, credits by area, GPA texts and the College prep tag trace to R29 and R31; the PDFs and the export to R33.
+- 10: the record export is a zip of `record.json`, `record.csv`, the transcript PDF, the course-descriptions PDF and every attached file; the household export carries the new columns and record files.
+- 11–13: the AI "Course descriptions" draft is unchanged (drafts inbox, guardian pastes); nothing new goes to a model.
+- 14: the credits-by-area totals, year summaries and "aren't counted" count are sums in code over stored lines.
+- 15: no plug-in or MCP path reaches the record; Plugin API v1 is unchanged.
+- 16: no college tables, requirement sets, packs, feed entries or seed rows exist yet; "Counts toward" is not built yet.
+- 17: Phase 28 did not change the balance except to read line areas and carry the College prep tag; no target, flag or colour was added.
+- 18: credits are stored and printed exactly as entered (`credits_stay_the_guardians`); the GPA, its scale and the grading scale are free texts stored and printed byte for byte (`gpa_is_stored_as_typed`); nothing computes a GPA, converts hours to credits or awards a credit.
+```
+
 ## Noticed (not in the current step)
 
 - S364: Hearth has no separate new-subject dialog; a subject is created from the course dialog's "New subject…" option. The Area select (starting at "No area") sits there, beside "New subject name". The bare `?` placeholders ported to `$N` in `courses/mod.rs` lowered the `bare_param` baseline from 1564 to 1554.
@@ -119,3 +159,4 @@ Phase 27 (S363–S366: subject areas, the balance engine, the Subject balance se
 - S372: COLLEGE_PREP §3.5 gives `credits_by_area` a `Vec<AreaCredits>` result "plus" the totals and the `not_high_school` count, so it returns a `CreditsByArea` holding `areas` (areas with a high-school line, in vocabulary order, "No area" last; `labEarned` / `labInProgress` set for Science only) with `totalEarned`, `totalInProgress` and `notHighSchool`. `transcript.list` is now built by `transcript::listing` (same keys as before plus `creditsByArea` and `meta`); `meta` is null until the guardian saves one, so the listing holds no "gpa" text at all before then. `transcript.setMeta` stores the three texts untrimmed (byte for byte) with no length limit (§3.4 names none). On the Record tab the GPA fields save on leaving a field (the mockup has no Save button) and are read-only for a co-teacher; the Science row reads "· of which lab 2" (UI_SPEC_ADDENDUM_2 §3 wording, the mockup's separator). The PDF still prints no GPA until S373.
 - S373: the seven-column year table didn't fit the PDF writer's truncating `Doc::table` without cutting titles short, and §3.6 says a title is never changed, so `pdf::Doc` gained `table_wrapped` (cells wrap onto more lines; only one word too long for its column is cut) and the year tables use it. Where prints the place label with the provider's name under it for a non-home line ("Dual enrollment" / "Lone Star College", as the record's "Dual enrollment · …"); a home line prints "Home" and no provider. "Credits this year" now adds only that year's completed lines, like "Total credits". The credits-by-area table prints when a printed line counts for high school; the GPA line prints only when a GPA was typed ("GPA: 3.71 (unweighted, 4.0 scale), as reported by the home educator", without the brackets when no scale was typed) and "Grading scale" only when one was. `transcript::pdf` keeps its signature (hsOnly at its default, so `transcript_fills_edits_and_renders_by_year` changed only as the plan says); `transcript::pdf_with` takes `hs_only`. The course-descriptions PDF lists a line's facts on one line (school year · area · level · where, provider · credits), then each of Description, Materials and Syllabus that has text, then "Files" with the names of the line's files and its course's; with no high-school line it says "No high-school courses on the transcript yet." The web Record tab still calls `transcript.pdf` with no `hsOnly` (default) until the "High-school courses only" checkbox comes in S374; no button calls `transcript.descriptionsPdf` yet (S374's Export record bundles it).
 - S374: COLLEGE_PREP §3.7 applies "High-school courses only" to the zip's `transcript.pdf` only ("v2, hsOnly as chosen"), so `record.json`, `record.csv` and `files/` carry every line, each with its `countsForHs` flag; `course-descriptions.pdf` is the high-school lines, as in S373. The web sends the checkbox's value as `hsOnly` with both **Build transcript PDF** and **Export record** (on by default when any line counts for high school, as `transcript.pdf`'s default). `record.json`'s `student` is the name, birthdate and grade label; `creditsByArea` is the §3.5 area list. `record.csv` names its columns as the database does (`school_year`, `title`, `final_grade`, `credits`, then the §3.1 columns in table order), with 0/1 flags and credits as entered. Zip path segments also replace the characters Windows can't hold in a name (`: * ? " < > |`) and drop trailing dots and spaces, so the zip unpacks on Windows; two lines with the same year and title get folders "… (2)", and a file with no name is "Unnamed file.<ext>".
+- S375: a co-teacher sees the Record's inline Final grade and Credits inputs, the Completed / High school ticks, the drawer's Save and the Add buttons, though `transcript.upsert`, `transcript.fill` and `transcript.delete` are guardian-only (they answer with an error toast). This predates Addendum 2 and UI_SPEC_ADDENDUM_2 §3 only says a co-teacher sees the Record content with no tab bar, so nothing was changed; the GPA card is read-only for a co-teacher (S372).

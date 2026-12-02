@@ -791,8 +791,11 @@ export function TranscriptPage() {
             const all = entries.filter((e) => e.schoolYear === y);
             const label = all.find((e) => e.gradeLabel)?.gradeLabel;
             return (
-              <Card key={y} title={label ? `${y} · ${label}` : y}>
-                <p className="small muted year-sum">{yearSum(all)}</p>
+              <Card
+                key={y}
+                title={label ? `${y} · ${label}` : y}
+                actions={<span className="muted year-sum">{yearSum(all)}</span>}
+              >
                 <div
                   className="table-wrap"
                   tabIndex={0}
