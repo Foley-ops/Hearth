@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, answer IDEA.md questions 1–10, IDEA_ADDENDUM.md questions 11–15 and IDEA_ADDENDUM_2.md questions 16–18.
 
-**Current step:** S382
+**Current step:** S383
 
 ## Starting point (S363)
 
@@ -40,8 +40,8 @@ _The v0.8.0 commit (`git rev-parse "v0.8.0^{commit}"`), the HEAD this plan start
 - [x] S378 · The finding helper and the College targets tab — c026de0
 - [x] S379 · Target form — def81ae
 - [x] S380 · Gap view — 5d55344
-- [x] S381 · Counts toward
-- [ ] S382 · Phase gate 29
+- [x] S381 · Counts toward — 6e24153
+- [x] S382 · Phase gate 29
 
 ### Phase 30 — A child's own goals and release
 
@@ -144,6 +144,45 @@ Phase 28 (S368–S374: record fields, record files, course record fields and the
 - 16: no college tables, requirement sets, packs, feed entries or seed rows exist yet; "Counts toward" is not built yet.
 - 17: Phase 28 did not change the balance except to read line areas and carry the College prep tag; no target, flag or colour was added.
 - 18: credits are stored and printed exactly as entered (`credits_stay_the_guardians`); the GPA, its scale and the grading scale are free texts stored and printed byte for byte (`gpa_is_stored_as_typed`); nothing computes a GPA, converts hours to credits or awards a credit.
+```
+
+```
+Gate: S382  Date: 2026-12-02
+1 offline ok: yes
+2 data local unless guardian enabled sync: yes
+3 students blocked from siblings/guardian data: yes
+4 every student feature works in browser + tablet, no phone: yes
+5 schedule changes by drag and drop, undoable: yes
+6 program dates from feed/pack with source + last checked: yes
+7 no textbook text or problems stored or shipped: yes
+8 screens match mockups: yes
+9 every feature traces to R1–R33 / non-negotiables: yes
+10 everything exportable: yes
+11 works with all AI off: yes
+12 every AI/plugin output goes through guardian approval: yes
+13 student data to cloud only where enabled, visible in AI log: yes
+14 charts/trends/flags computed in code, reproducible, with evidence: yes
+15 plug-ins only through the documented API and approved capabilities: yes
+16 every college requirement shown was entered by the household with source and date; Hearth ships none: yes
+17 subject balance informs without prescribing (no default targets, no sibling/norm comparison, no college assumption): yes
+18 credits, levels and GPA are only the guardian's entries; Hearth totals, never awards: yes
+Drift-guard tests (COLLEGE_PREP §7.3) passing: college::tests::ships_no_requirements; seed::tests::demo_has_no_college_rows; college::tests::target_needs_source_and_date; analytics::balance::tests::facts_only; web SubjectBalance.test.tsx "uses no warning colours"; grading::transcript::tests::credits_stay_the_guardians; grading::transcript::tests::gpa_is_stored_as_typed; college::tests::gaps_never_read_a_score; also college::gaps::tests::cells (web AboutMe.test.tsx arrives in S383)
+Portable SQL (sqlite_only_sql_does_not_grow) and CI postgres job: green (sqlite_only_sql_does_not_grow passes; CI run 46945745214 for S381 6e24153: postgres, check, docker and e2e on ubuntu, macOS and Windows all green; the S382 commit's run is checked before the step is reported done)
+Notes:
+Phase 29 (S376–S381: target tables and commands, the gap engine, the finding helper and the College targets tab, the target form, the gap view, Counts toward) checked against IDEA.md, IDEA_ADDENDUM.md and IDEA_ADDENDUM_2.md. `CHECK_E2E=1 scripts/check.sh` passes: Rust 1,406 passed, 1 ignored, 0 failed (fmt and clippy clean); web 111 files, 632 tests; Playwright 19 specs. No drift found, nothing changed in code.
+- 8: the College targets tab compared with `CollegeTargets.dc.html` at 1440, 820 and 390 px (a scratch Playwright script, not committed: Rowan with English, Math, Science, Social studies, World language and Arts lines, two targets, one checked more than a year ago, the English and SAT or ACT drawers open, the Edit form). The tab bar; the "Find a college’s requirements" card (Show / Hide, College name, the three steps and the footer word for word, Search the web and Find its Common Data Set only once a name is typed, Copy search text); the "<Name>’s targets" card with Add a target; the column heads (name, term · CDS year, "Checked <date> · source · Edit", the grey stale line); the Areas · Courses · Tests · Documents · Notes groups with Lab science indented under Science and the total last; "—" for an empty cell; the four-colour palette with the chosen cell outlined; the still-to-go line; the evidence drawer beside the grid (below it at tablet and phone width) with the as-entered line, source and date, Counted / Not counted and the sentence; the test drawer's Link a result with the "Scores aren’t shown here" hint; and the full-width Edit target card (target fields, Units by area shaped like C5 with its helper text, Specific courses, Tests, Documents asked for with Name shortcuts, Notes, Save target / Delete target) all match. The differences already recorded under Noticed stand (S379: editable list rows with Remove; S380: the Counted heading only on area, total and course rows). At phone width the grid scrolls sideways inside its card, as the mockup's `overflow-x: auto` table does.
+- 1–2: nothing in Phase 29 reaches the network; the two search links are plain links the guardian opens in the browser, and Hearth fetches nothing (ADR-189).
+- 3: every `college.*` command is guardian-only (matrix `[A, D, D, D]`); a co-teacher gets the Record with no tab bar; no student screen or command reaches targets, links or Counts toward chips.
+- 4: no student surface changed in Phase 29.
+- 5–7: no schedule, program date or textbook content changed.
+- 9: targets, the helper, the gap view and Counts toward trace to R30 and R31.
+- 10: the college tables export with the household (`export::tests::addendum_2_tables_export_and_scope`).
+- 11–13: no AI touches targets; nothing goes to a model or an AI app.
+- 14: every cell is computed in `college::gaps` from stored rows and links, with its evidence and sentence.
+- 15: no plug-in content kind, Plugin API change or MCP exposure for the college commands.
+- 16: Hearth ships no college requirement (no pack, content kind, feed entry, feedwatch source or seed row: `ships_no_requirements`, `demo_has_no_college_rows`); every target needs a source address and a date checked, and a row without its own carries the target's (`target_needs_source_and_date`); the helper only says where to look.
+- 17: the balance changed only by the Counts toward chips in its drawer (guardians only); targets appear only on the College targets tab the guardian opens; amber is used only for a row the guardian entered as required; no years-left count, odds or advice.
+- 18: the gap view sums the guardian's credits as entered; tests are linked by name and date and a score is never read (`gaps_never_read_a_score`); no GPA, level or credit is computed.
 ```
 
 ## Noticed (not in the current step)
