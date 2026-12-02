@@ -1357,7 +1357,7 @@
     "totalRow": "Total academic units",
     "unitsRequired": "{row} required",
     "unitsRecommended": "{row} recommended",
-    "unitsRange": "Units are between 0 and 8.",
+    "unitsRange": "Units are between 0 and {max}, in steps of 0.5.",
     "sameSource": "Same source",
     "useTargetSource": "Use the target’s source",
     "rowSource": "{row} source address",

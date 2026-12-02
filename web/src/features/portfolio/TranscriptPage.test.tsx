@@ -728,6 +728,7 @@ const gapsFor = (targets: { id: string; name: string; checkedOn?: string }[]) =>
     targetId: x.id,
     name: x.name,
     checkedOn: x.checkedOn ?? '2026-11-30',
+    stale: false,
     cells: [],
     notes: null,
     stillToGo: [],

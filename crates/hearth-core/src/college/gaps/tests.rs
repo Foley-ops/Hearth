@@ -517,6 +517,18 @@ fn cells() {
             ..Default::default()
         },
         Case {
+            name: "the date checked is not stale at exactly 12 months",
+            checked_on: "2025-12-01",
+            check: |g| assert!(!g.stale, "a year to the day is not more than 12 months"),
+            ..Default::default()
+        },
+        Case {
+            name: "the date checked is stale a day past 12 months",
+            checked_on: "2025-11-30",
+            check: |g| assert!(g.stale, "12 months and a day"),
+            ..Default::default()
+        },
+        Case {
             name: "the date checked is fresh at 11 months",
             checked_on: "2026-01-01",
             check: |g| assert!(!g.stale, "11 months"),

@@ -683,7 +683,8 @@ async fn m0048_hs_record() {
 }
 
 /// S376: the college target tables (COLLEGE_PREP §6). A target needs a source address; an area
-/// row needs an area of the vocabulary; units stay within 0–8; kinds and policies are fixed; a
+/// row needs an area of the vocabulary; units stay within 0–8 (0–40 on the total row, ADR-191);
+/// kinds and policies are fixed; a
 /// link names exactly one course, line or result, once per requirement and kind; deleting a target
 /// takes its rows and links, and deleting a line, course or result takes the links to it.
 #[tokio::test]
@@ -754,12 +755,14 @@ async fn m0049_college_target() {
     row("rc", "course", None, None, Some("required")).execute(&pool).await.unwrap();
     row("rt", "test", None, None, Some("not_considered")).execute(&pool).await.unwrap();
     row("rd", "document", None, None, None).execute(&pool).await.unwrap();
-    row("r8", "total", None, Some(8.0), None).execute(&pool).await.unwrap();
+    row("r8", "total", None, Some(40.0), None).execute(&pool).await.unwrap();
     for (what, bad) in [
         ("an area row with no area", row("b1", "area", None, Some(1.0), None)),
         ("an unknown area", row("b2", "area", Some("history"), Some(1.0), None)),
         ("units above 8", row("b3", "area", Some("arts"), Some(8.5), None)),
         ("negative units", row("b4", "area", Some("arts"), Some(-0.5), None)),
+        ("a total above 40", row("b7", "total", None, Some(40.5), None)),
+        ("an area row at 16", row("b8", "area", Some("science"), Some(16.0), None)),
         ("an unknown kind", row("b5", "essay", None, None, None)),
         ("an unknown policy", row("b6", "test", None, None, Some("preferred"))),
     ] {

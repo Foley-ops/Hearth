@@ -85,6 +85,7 @@ pub fn register(r: &mut Registry) {
 mod tests {
     use serde_json::json;
 
+    use crate::registry::MinRole;
     use crate::testkit::Kit;
 
     /// Through the commands: the Kit's target lists with its three rows and two links; a save
@@ -140,5 +141,29 @@ mod tests {
         let k = Kit::with_config(|c| c.college.search_url = "https://search.example/?q=".into()).await;
         let listed = k.guardian("college.list", json!({ "studentId": k.eli })).await.unwrap();
         assert_eq!(listed["searchUrl"], "https://search.example/?q=");
+    }
+
+    /// COLLEGE_PREP §7.1: every `college.*` command is registered guardians only, so the registry
+    /// refuses co-teachers and students before the core's own guard is reached.
+    #[test]
+    fn every_college_command_is_registered_guardian_only() {
+        let r = crate::registry();
+        let mut names: Vec<&str> = r.names().into_iter().filter(|n| n.starts_with("college.")).collect();
+        names.sort_unstable();
+        assert_eq!(
+            names,
+            [
+                "college.courseLinks",
+                "college.delete",
+                "college.gaps",
+                "college.link",
+                "college.list",
+                "college.save",
+                "college.unlink"
+            ]
+        );
+        for name in names {
+            assert_eq!(r.get(name).unwrap().min_role, MinRole::Guardian, "{name}");
+        }
     }
 }

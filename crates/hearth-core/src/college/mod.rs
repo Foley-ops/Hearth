@@ -27,8 +27,10 @@ pub const KINDS: [&str; 5] = ["area", "total", "course", "test", "document"];
 pub const COURSE_POLICIES: [&str; 2] = ["required", "recommended"];
 /// A test row is required, optional or not considered.
 pub const TEST_POLICIES: [&str; 3] = ["required", "optional", "not_considered"];
-/// The units a C5 row can hold.
+/// The units an area row of C5 (the Lab science row too) can hold.
 pub const MAX_UNITS: f64 = 8.0;
+/// The units the "Total academic units" row can hold: a real C5 total is often 16–24 (ADR-191).
+pub const MAX_TOTAL_UNITS: f64 = 40.0;
 
 /// The refusal for a target without a source address or date checked (UI_SPEC_ADDENDUM_2 §4).
 pub const NEED_SOURCE: &str = "Add where you found this and when you checked it.";
@@ -256,11 +258,23 @@ fn check_date(date: &str, today: NaiveDate) -> CoreResult<()> {
     Ok(())
 }
 
-fn check_units(v: Option<f64>) -> CoreResult<()> {
+/// The most a row of `kind` can hold: 40 on the total row, 8 on an area or the Lab science row.
+fn max_units(kind: &str) -> f64 {
+    if kind == "total" { MAX_TOTAL_UNITS } else { MAX_UNITS }
+}
+
+/// Whether `u` is a whole number of half units (0, 0.5, 1, …), allowing for float rounding.
+fn is_half_step(u: f64) -> bool {
+    let twice = u * 2.0;
+    (twice - twice.round()).abs() < 1e-9
+}
+
+/// Empty, or 0 to `max` in steps of 0.5 (COLLEGE_PREP §4.2).
+fn check_units(v: Option<f64>, max: f64) -> CoreResult<()> {
     if let Some(u) = v
-        && !(u.is_finite() && (0.0..=MAX_UNITS).contains(&u))
+        && !(u.is_finite() && (0.0..=max).contains(&u) && is_half_step(u))
     {
-        return Err(CoreError::invalid("units", "Units are between 0 and 8."));
+        return Err(CoreError::invalid("units", format!("Units are between 0 and {max}, in steps of 0.5.")));
     }
     Ok(())
 }
@@ -271,8 +285,9 @@ fn is_empty_units_row(r: &RequirementInput) -> bool {
 }
 
 /// COLLEGE_PREP §4.2: a target needs a name, a source address and a date checked (not in the
-/// future); every row's kind, area and policy are known ones; units are 0–8; a course, test or
-/// document row has a name; a row's own source, when it has one, is a web address and a date.
+/// future); every row's kind, area and policy are known ones; units are 0–8 (0–40 on the total
+/// row) in steps of 0.5; a course, test or document row has a name; a row's own source, when it
+/// has one, is a web address and a date.
 pub fn validate(input: &SaveInput, today: NaiveDate) -> CoreResult<()> {
     let t = &input.target;
     if t.name.trim().is_empty() {
@@ -284,8 +299,8 @@ pub fn validate(input: &SaveInput, today: NaiveDate) -> CoreResult<()> {
         if !KINDS.contains(&r.kind.as_str()) {
             return Err(CoreError::invalid("kind", "Unknown kind of requirement"));
         }
-        check_units(r.required_units)?;
-        check_units(r.recommended_units)?;
+        check_units(r.required_units, max_units(&r.kind))?;
+        check_units(r.recommended_units, max_units(&r.kind))?;
         match r.kind.as_str() {
             "area" => {
                 let area = r.area.as_deref().unwrap_or_default();

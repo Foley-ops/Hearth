@@ -273,6 +273,9 @@ test("a stored row's own source shows open; going back to the target's sends non
   expect(test).not.toHaveProperty('checkedOn');
 });
 
+const AREA_RANGE = 'Units are between 0 and 8, in steps of 0.5.';
+const TOTAL_RANGE = 'Units are between 0 and 40, in steps of 0.5.';
+
 test('units above 8 are refused inline', async () => {
   const { calls } = setup();
   fillTarget();
@@ -280,25 +283,80 @@ test('units above 8 are refused inline', async () => {
   type('English required', '9');
   expect(english).toHaveAttribute('aria-invalid', 'true');
   const cell = english.closest('td')!;
-  expect(within(cell).getByText('Units are between 0 and 8.')).toBeInTheDocument();
+  expect(within(cell).getByText(AREA_RANGE)).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Save target' }));
   // Nothing is sent while a row holds more than 8.
   await new Promise((r) => setTimeout(r, 0));
   expect(saves(calls)).toEqual([]);
-  for (const bad of ['8.5', '-1', 'four']) {
+  for (const bad of ['8.5', '-1', 'four', '16']) {
     type('English required', bad);
     expect(english).toHaveAttribute('aria-invalid', 'true');
+    expect(within(cell).getByText(AREA_RANGE)).toBeInTheDocument();
   }
-  type('Total academic units recommended', '20');
-  expect(screen.getByLabelText('Total academic units recommended')).toHaveAttribute('aria-invalid', 'true');
-  type('Total academic units recommended', '');
+  // The Lab science row is an area row: 8 at most.
+  const lab = screen.getByLabelText('Lab science (of the science units) required');
+  type('Lab science (of the science units) required', '8.5');
+  expect(lab).toHaveAttribute('aria-invalid', 'true');
+  expect(within(lab.closest('td')!).getByText(AREA_RANGE)).toBeInTheDocument();
+  type('Lab science (of the science units) required', '');
   type('English required', '8');
   expect(english).not.toHaveAttribute('aria-invalid');
-  expect(within(cell).queryByText('Units are between 0 and 8.')).toBeNull();
+  expect(within(cell).queryByText(AREA_RANGE)).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Save target' }));
   await waitFor(() => expect(saves(calls)).toHaveLength(1));
   expect(lastSave(calls).requirements).toEqual([
     { kind: 'area', area: 'english', lab: false, requiredUnits: 8, recommendedUnits: null },
+  ]);
+});
+
+test('the total row takes 0 to 40 and says so', async () => {
+  const { calls } = setup();
+  fillTarget();
+  const label = 'Total academic units required';
+  const total = screen.getByLabelText(label);
+  const cell = total.closest('td')!;
+  type(label, '40.5');
+  expect(total).toHaveAttribute('aria-invalid', 'true');
+  expect(within(cell).getByText(TOTAL_RANGE)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Save target' }));
+  await new Promise((r) => setTimeout(r, 0));
+  expect(saves(calls)).toEqual([]);
+  for (const ok of ['16', '40']) {
+    type(label, ok);
+    expect(total).not.toHaveAttribute('aria-invalid');
+    expect(within(cell).queryByText(TOTAL_RANGE)).toBeNull();
+  }
+  type('Total academic units recommended', '23.5');
+  fireEvent.click(screen.getByRole('button', { name: 'Save target' }));
+  await waitFor(() => expect(saves(calls)).toHaveLength(1));
+  expect(lastSave(calls).requirements).toEqual([{ kind: 'total', requiredUnits: 40, recommendedUnits: 23.5 }]);
+});
+
+test('units are plain decimals in steps of 0.5', async () => {
+  const { calls } = setup();
+  fillTarget();
+  const english = screen.getByLabelText('English required');
+  // Not a half step, or not plain decimal digits: hex, exponent, signs, infinity.
+  for (const bad of ['2.3', '0.1', '3.75', '0x8', '1e0', '5e-1', '+4', '-0', 'Infinity', '4.5.0', '4,5', '4 5']) {
+    type('English required', bad);
+    expect(english, bad).toHaveAttribute('aria-invalid', 'true');
+    fireEvent.click(screen.getByRole('button', { name: 'Save target' }));
+    await new Promise((r) => setTimeout(r, 0));
+    expect(saves(calls), bad).toEqual([]);
+  }
+  for (const ok of ['0', '0.5', '.5', '3.0', '4.50', ' 2.5 ', '8']) {
+    type('English required', ok);
+    expect(english, ok).not.toHaveAttribute('aria-invalid');
+  }
+  // Spaces alone are an empty row, which is not saved.
+  type('English required', '   ');
+  expect(english).not.toHaveAttribute('aria-invalid');
+  type('Math required', '2.5');
+  type('Math recommended', '3.0');
+  fireEvent.click(screen.getByRole('button', { name: 'Save target' }));
+  await waitFor(() => expect(saves(calls)).toHaveLength(1));
+  expect(lastSave(calls).requirements).toEqual([
+    { kind: 'area', area: 'mathematics', lab: false, requiredUnits: 2.5, recommendedUnits: 3 },
   ]);
 });
 

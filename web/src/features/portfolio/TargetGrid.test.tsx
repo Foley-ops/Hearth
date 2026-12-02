@@ -2,7 +2,6 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, test, vi } from 'vitest';
 import { axeViolations } from '../../test/axe';
 import { mockApi, renderAt } from '../../test/render';
-import { todayIn } from '../../lib/time';
 import type { Requirement, TargetRecord } from './TargetForm';
 import { TargetGrid, type CollegeListing, type GapCell, type GapState, type TargetGaps } from './TargetGrid';
 
@@ -78,6 +77,7 @@ const gapsOf = (tg: TargetRecord, cells: GapCell[], over: Partial<TargetGaps> = 
   targetId: tg.id,
   name: tg.name,
   checkedOn: tg.checkedOn,
+  stale: false,
   cells,
   notes: null,
   stillToGo: [],
@@ -267,28 +267,18 @@ test('evidence shows the source link, date checked, counted and not-counted line
   expect(b).toHaveAttribute('aria-expanded', 'false');
 });
 
-/** `date` (YYYY-MM-DD) moved back `n` months, the day clamped to the month's last. */
-function monthsBefore(date: string, n: number) {
-  const [y, m, d] = date.split('-').map(Number);
-  const first = new Date(Date.UTC(y, m - 1 - n, 1));
-  const last = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 0)).getUTCDate();
-  first.setUTCDate(Math.min(d, last));
-  return first.toISOString().slice(0, 10);
-}
-
-test('stale note at 13 months, not at 11', async () => {
-  const today = todayIn(TZ);
-  const old = target({ id: 'old', name: 'Example College', checkedOn: monthsBefore(today, 13) });
-  const recent = target({ id: 'new', name: 'Sample State University', checkedOn: monthsBefore(today, 11) });
-  const exactly = target({ id: 'year', name: 'Third College', checkedOn: monthsBefore(today, 12) });
-  const row = (tg: TargetRecord) => gapsOf(tg, [cell({ requirementId: `r-${tg.id}`, label: 'English' })]);
-  setup([old, recent, exactly], [row(old), row(recent), row(exactly)]);
+test('the stale note follows the engine’s stale flag, not the date', async () => {
+  // The rule (more than 12 months; a year to the day is not stale) is the engine's, pinned in
+  // `college::gaps::tests::cells`; the grid shows the note exactly where `college.gaps` says stale.
+  const flagged = target({ id: 'flagged', name: 'Example College', checkedOn: '2026-11-30' });
+  const old = target({ id: 'old', name: 'Sample State University', checkedOn: '2019-01-01' });
+  const row = (tg: TargetRecord, stale: boolean) =>
+    gapsOf(tg, [cell({ requirementId: `r-${tg.id}`, label: 'English' })], { stale });
+  setup([flagged, old], [row(flagged, true), row(old, false)]);
   const STALE = 'Checked over a year ago. Colleges change requirements; check the source again.';
   const head = (name: string) => screen.getByRole('columnheader', { name: new RegExp(`^${name}`) });
   await waitFor(() => expect(head('Example College')).toHaveTextContent(STALE));
   expect(head('Sample State University')).not.toHaveTextContent(STALE);
-  // "More than 12 months": a year to the day is not stale yet.
-  expect(head('Third College')).not.toHaveTextContent(STALE);
   expect(screen.getAllByText(STALE)).toHaveLength(1);
 });
 

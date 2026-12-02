@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { AREAS } from '../../api/areas';
 import type { ApiError } from '../../api/call';
-import { useCommand, useHouseholdToday, useMutationCommand } from '../../api/hooks';
+import { useCommand, useMutationCommand } from '../../api/hooks';
 import { Button, useToast } from '../../components';
 import { CollegePrepBadge } from '../../components/CollegePrepBadge';
 import { CountsTowardChips, towardRows, type TowardRow } from '../../components/CountsToward';
@@ -71,6 +71,8 @@ export interface TargetGaps {
   targetId: string;
   name: string;
   checkedOn: string;
+  /** The engine's rule (COLLEGE_PREP §4.4): the date checked is more than 12 months before today. */
+  stale: boolean;
   cells: GapCell[];
   notes: GapCell | null;
   stillToGo: { requirementId: string; label: string; amount: number }[];
@@ -136,25 +138,6 @@ function units(x: number): string {
 /** "Nov 30, 2026". */
 function dateText(iso: string): string {
   return /^\d{4}-\d{2}-\d{2}/.test(iso) ? `${shortDate(iso.slice(0, 10))}, ${iso.slice(0, 4)}` : iso;
-}
-
-/** `date` (YYYY-MM-DD) moved back `n` months, the day clamped to the month's last. */
-function monthsBefore(date: string, n: number): string {
-  const [y, m, d] = date.split('-').map(Number);
-  const months = y * 12 + (m - 1) - n;
-  const yy = Math.floor(months / 12);
-  const mm = months - yy * 12;
-  const last = new Date(Date.UTC(yy, mm + 1, 0)).getUTCDate();
-  const pad = (x: number) => String(x).padStart(2, '0');
-  return `${yy}-${pad(mm + 1)}-${pad(Math.min(d, last))}`;
-}
-
-/**
- * The date checked is more than 12 months before today (COLLEGE_PREP §4.4): the engine's `stale`
- * rule, worked out here from today in the household's time zone.
- */
-export function isStale(checkedOn: string, today: string): boolean {
-  return /^\d{4}-\d{2}-\d{2}$/.test(today) && checkedOn < monthsBefore(today, 12);
 }
 
 /** The address as the column head and drawer show it: no scheme, no trailing slash. */
@@ -464,7 +447,6 @@ export function TargetGrid({
   onEdit: (target: TargetRecord) => void;
 }) {
   const headingId = useId();
-  const today = useHouseholdToday();
   const q = useCommand<{ targets: TargetGaps[] }>('college.gaps', { studentId });
   // The record's lines, for the College prep badge in the evidence (UI_SPEC_ADDENDUM_2 §5).
   const record = useCommand<{ entries: { id: string; collegePrep: boolean; courseId: string | null }[] }>(
@@ -484,6 +466,8 @@ export function TargetGrid({
   const [picked, setPicked] = useState<{ target: string; row: string } | null>(null);
   const close = useCallback(() => setPicked(null), []);
   const gaps = q.data?.targets ?? [];
+  // The stale note follows `college.gaps`' own flag; the web never works the rule out again.
+  const staleTargets = new Set(gaps.filter((g) => g.stale).map((g) => g.targetId));
   const targets = new Map(listing.targets.map((x) => [x.id, x]));
   const reqs = new Map(listing.targets.flatMap((x) => x.requirements.map((r) => [r.id, r] as const)));
   const groups = buildGroups(gaps, reqs);
@@ -545,7 +529,7 @@ export function TargetGrid({
                           {t('college.edit')}
                         </Button>
                       </span>
-                      {isStale(tg.checkedOn, today) && <span className="gap-stale">{t('college.stale')}</span>}
+                      {staleTargets.has(tg.id) && <span className="gap-stale">{t('college.stale')}</span>}
                     </th>
                   );
                 })}

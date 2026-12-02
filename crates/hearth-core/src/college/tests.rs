@@ -182,6 +182,54 @@ async fn target_needs_source_and_date() {
     assert!(matches!(r, Err(CoreError::Forbidden(_))), "{r:?}");
 }
 
+/// COLLEGE_PREP §4.2 and ADR-191: the Total academic units row holds 0–40 (a real C5 total is
+/// often 16–24), every other C5 row 0–8, all in steps of 0.5. The refusal names the row's maximum,
+/// and what is accepted is stored (the database takes it too).
+#[tokio::test]
+async fn units_limits_and_half_steps() {
+    let pool = open_in_memory().await.unwrap();
+    let w = week(&pool).await;
+    let total =
+        |units: f64| RequirementInput { kind: "total".into(), required_units: Some(units), ..Default::default() };
+    let lab = |units: f64| RequirementInput { lab: true, ..area("science", Some(units), None) };
+    let try_rows = |rows: Vec<RequirementInput>| {
+        let pool = pool.clone();
+        let actor = w.actor.clone();
+        let t = target(&w);
+        async move { save(&pool, &actor, SaveInput { target: t, requirements: rows }, today()).await }
+    };
+    for (what, row, max) in [
+        ("a total above 40", total(40.5), "40"),
+        ("a total of 41", total(41.0), "40"),
+        ("an area above 8", area("english", Some(8.5), None), "8"),
+        ("an area at 16", area("english", None, Some(16.0)), "8"),
+        ("the lab row above 8", lab(8.5), "8"),
+        ("an area not in half units", area("english", Some(2.3), None), "8"),
+        ("a total not in half units", total(16.25), "40"),
+        ("a recommended area not in half units", area("mathematics", None, Some(0.1)), "8"),
+    ] {
+        match try_rows(vec![row]).await {
+            Err(CoreError::Invalid { field, message }) => {
+                assert_eq!(field, "units", "{what}");
+                assert_eq!(message, format!("Units are between 0 and {max}, in steps of 0.5."), "{what}");
+            }
+            other => panic!("{what}: expected a refusal, got {other:?}"),
+        }
+    }
+    assert_eq!(count(&pool, "college_target").await, 0, "nothing refused is stored");
+    for (what, rows) in [
+        ("a total of 16", vec![total(16.0)]),
+        ("a total of 40", vec![total(40.0)]),
+        ("an area of 8 and a lab row of 8", vec![area("science", Some(8.0), Some(7.5)), lab(8.0)]),
+        ("half units", vec![area("english", Some(0.5), Some(3.5)), total(23.5)]),
+    ] {
+        let saved = try_rows(rows.clone()).await.unwrap_or_else(|e| panic!("{what}: {e:?}"));
+        let got: Vec<_> = saved.requirements.iter().map(|r| (r.required_units, r.recommended_units)).collect();
+        let want: Vec<_> = rows.iter().map(|r| (r.required_units, r.recommended_units)).collect();
+        assert_eq!(got, want, "{what}");
+    }
+}
+
 /// `college.save` replaces the rows: a row sent back with its id is updated in place and keeps its
 /// links, a row left out goes with its links, a new row is added, and the order is the order sent.
 #[tokio::test]
@@ -378,6 +426,38 @@ async fn link_only_the_childs_own_lines_courses_and_results() {
         assert!(matches!(r, Err(CoreError::Invalid { .. } | CoreError::NotFound(_))), "{what}: {r:?}");
     }
     assert_eq!(count(&pool, "college_link").await, 0, "nothing refused is linked");
+    // Two ids are refused by `one_id` itself, before any query (not by the table's CHECK later).
+    let one_id_refusal = |r: CoreResult<Link>| match r {
+        Err(CoreError::Invalid { field, message }) => {
+            assert_eq!(field, "link");
+            assert_eq!(message, "Link exactly one course, transcript line or result");
+        }
+        other => panic!("two ids: expected one_id's refusal, got {other:?}"),
+    };
+    one_id_refusal(
+        link(
+            &pool,
+            &w.actor,
+            LinkInput {
+                course_id: Some(eli_course.clone()),
+                transcript_entry_id: Some(eli_line.clone()),
+                ..link_to(&alg)
+            },
+        )
+        .await,
+    );
+    one_id_refusal(
+        link(
+            &pool,
+            &w.actor,
+            LinkInput {
+                transcript_entry_id: Some(eli_line.clone()),
+                external_result_id: Some(eli_result.clone()),
+                ..link_to(&math)
+            },
+        )
+        .await,
+    );
 
     // Eli's own line, an enrolled course and his result are linked.
     let l = link(&pool, &w.actor, LinkInput { transcript_entry_id: Some(eli_line.clone()), ..link_to(&math) })
@@ -399,8 +479,22 @@ async fn link_only_the_childs_own_lines_courses_and_results() {
     let r = unlink(&pool, &b, LinkInput { course_id: Some(eli_course.clone()), ..link_to(&alg) }).await;
     assert!(matches!(r, Err(CoreError::NotFound(_))), "{r:?}");
     assert_eq!(count(&pool, "college_link").await, 3);
-    // Unlink removes exactly the one named; it needs exactly one id too.
+    // Unlink removes exactly the one named; it needs exactly one id too, and two ids are refused
+    // by `one_id` without removing either link.
     assert!(unlink(&pool, &w.actor, link_to(&alg)).await.is_err());
+    let two = LinkInput {
+        course_id: Some(eli_course.clone()),
+        transcript_entry_id: Some(eli_line.clone()),
+        ..link_to(&math)
+    };
+    match unlink(&pool, &w.actor, two).await {
+        Err(CoreError::Invalid { field, message }) => {
+            assert_eq!(field, "link");
+            assert_eq!(message, "Link exactly one course, transcript line or result");
+        }
+        other => panic!("unlink with two ids: expected one_id's refusal, got {other:?}"),
+    }
+    assert_eq!(count(&pool, "college_link").await, 3, "unlink with two ids removes nothing");
     let n = unlink(&pool, &w.actor, LinkInput { course_id: Some(eli_course.clone()), ..link_to(&alg) }).await.unwrap();
     assert_eq!(n, 1);
     let left = list(&pool, &w.actor, &w.eli).await.unwrap().links;

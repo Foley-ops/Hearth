@@ -218,14 +218,14 @@ Buttons, each a plain external link the guardian clicks (`<a target="_blank" rel
 "Add a target" opens a form shaped like C5. Fields:
 
 - **Target:** college name (required), program or entry term (optional text, e.g. "Fall 2029"), **source address** (required; `http(s)://` URL), **date checked** (required; ISO date, not in the future, default today), Common Data Set year (optional text, e.g. "2025–26").
-- **Units by area** (the C5 table): one row per area in §2.1 order plus "Lab science (of the science units)" under Science and **Total academic units**. Two number columns, **Required** and **Recommended** (each empty or 0–8, step 0.5). Helper text: "If the college lists Social studies and History separately, add them together." A row with both columns empty is not saved.
+- **Units by area** (the C5 table): one row per area in §2.1 order plus "Lab science (of the science units)" under Science and **Total academic units**. Two number columns, **Required** and **Recommended** (each empty or 0–8, step 0.5; on the **Total academic units** row each empty or 0–40, step 0.5, since a real C5 total is often 16–24; ADR-191). Helper text: "If the college lists Social studies and History separately, add them together." A row with both columns empty is not saved.
 - **Specific courses:** rows of name (e.g. "Algebra II"), Required / Recommended, note.
 - **Tests:** rows of name (free text, e.g. "SAT or ACT"), policy Required / Optional / Not considered, note. No score field: score expectations go in the note.
 - **Documents asked for:** rows of name, each with a "Ready" checkbox the guardian ticks. Under the list, chips labelled "Name shortcuts" (Transcript, Course descriptions, School profile, Counselor letter, Portfolio, Reading list, Transcripts from outside courses, Diploma) only fill in a new row's name; they are typing aids, not a list of what colleges ask for.
 - **Notes:** free text (GPA minimums, deadlines, essays, interviews…).
 - Every requirement row has its own optional source address and date checked, defaulting to the target's (shown as "Same source" until changed).
 
-Validation (`college::validate`): a target without a source address or date checked is refused ("Add where you found this and when you checked it"); unknown area keys and policies are refused; units outside 0–8 are refused.
+Validation (`college::validate`): a target without a source address or date checked is refused ("Add where you found this and when you checked it"); unknown area keys and policies are refused; units outside 0–8 (0–40 on the Total academic units row), or not in steps of 0.5, are refused, and the refusal names the row's maximum.
 
 ### 4.3 Data the gap view reads
 
@@ -346,12 +346,15 @@ CREATE TABLE college_requirement (id TEXT PRIMARY KEY, household_id TEXT NOT NUL
   kind TEXT NOT NULL CHECK (kind IN ('area','total','course','test','document')),
   area TEXT CHECK (area IS NULL OR area IN (…same ten keys…)),
   lab INTEGER NOT NULL DEFAULT 0 CHECK (lab IN (0,1)), label TEXT NOT NULL DEFAULT '',
-  required_units REAL CHECK (required_units IS NULL OR (required_units >= 0 AND required_units <= 8)),
-  recommended_units REAL CHECK (recommended_units IS NULL OR (recommended_units >= 0 AND recommended_units <= 8)),
+  required_units REAL CHECK (required_units IS NULL OR (required_units >= 0 AND required_units <= 40)),
+  recommended_units REAL CHECK (recommended_units IS NULL OR (recommended_units >= 0 AND recommended_units <= 40)),
   policy TEXT CHECK (policy IS NULL OR policy IN ('required','recommended','optional','not_considered')),
   ready INTEGER NOT NULL DEFAULT 0 CHECK (ready IN (0,1)), note TEXT NOT NULL DEFAULT '',
   source_url TEXT, checked_on TEXT, position INTEGER NOT NULL DEFAULT 0,
-  CHECK (kind <> 'area' OR area IS NOT NULL));
+  CHECK (kind <> 'area' OR area IS NOT NULL),
+  -- Units are 0–40 on the Total academic units row and 0–8 on every other row (ADR-191).
+  CHECK (kind = 'total' OR ((required_units IS NULL OR required_units <= 8)
+                            AND (recommended_units IS NULL OR recommended_units <= 8))));
 CREATE TABLE college_link (id TEXT PRIMARY KEY, household_id TEXT NOT NULL REFERENCES household(id),
   requirement_id TEXT NOT NULL REFERENCES college_requirement(id) ON DELETE CASCADE,
   course_id TEXT REFERENCES course(id) ON DELETE CASCADE,

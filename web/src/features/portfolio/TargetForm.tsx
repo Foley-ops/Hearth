@@ -38,8 +38,10 @@ export interface TargetRecord {
   requirements: Requirement[];
 }
 
-/** The units a C5 row can hold (COLLEGE_PREP §4.2). */
+/** The units an area row of C5 (the Lab science row too) can hold (COLLEGE_PREP §4.2). */
 const MAX_UNITS = 8;
+/** The units the Total academic units row can hold (COLLEGE_PREP §4.2, ADR-191). */
+const MAX_TOTAL_UNITS = 40;
 const COURSE_POLICIES = ['required', 'recommended'] as const;
 const TEST_POLICIES = ['required', 'optional', 'not_considered'] as const;
 /** Typing aids for a document row's name; not a list of what colleges ask for (COLLEGE_PREP §4.2). */
@@ -139,14 +141,22 @@ function listRows(reqs: Requirement[], kind: ListKind): ListRow[] {
     }));
 }
 
-/** Empty is fine; otherwise a number from 0 to 8. */
-function unitsError(v: string): string | undefined {
-  if (v.trim() === '') return undefined;
-  const n = Number(v);
-  return Number.isFinite(n) && n >= 0 && n <= MAX_UNITS ? undefined : t('college.unitsRange');
+/** The most a row can hold: 40 on the total row, 8 on an area or the Lab science row. */
+const maxUnits = (kind: UnitsRow['kind']) => (kind === 'total' ? MAX_TOTAL_UNITS : MAX_UNITS);
+
+/** Plain decimal digits with an optional fraction ("4", "0.5", ".5", "3.0"): no sign, exponent or hex. */
+const PLAIN_DECIMAL = /^(\d+(\.\d+)?|\.\d+)$/;
+
+/** Empty is fine; otherwise a plain decimal from 0 to `max` in steps of 0.5. */
+function unitsError(v: string, max: number): string | undefined {
+  const s = v.trim();
+  if (s === '') return undefined;
+  const n = Number(s);
+  const halfStep = Math.abs(n * 2 - Math.round(n * 2)) < 1e-9;
+  return PLAIN_DECIMAL.test(s) && n <= max && halfStep ? undefined : t('college.unitsRange', { max });
 }
 
-const parseUnits = (v: string) => (v.trim() === '' ? null : Number(v));
+const parseUnits = (v: string) => (v.trim() === '' ? null : Number(v.trim()));
 
 /** A row's own source, or nothing when it is the target's ("Same source"). */
 function sentSource(src: RowSource, targetUrl: string, targetDate: string) {
@@ -207,9 +217,19 @@ function SourceCell({
 }
 
 /** A units input with its inline error. */
-function UnitsInput({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
+function UnitsInput({
+  label,
+  value,
+  max,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  max: number;
+  onChange: (v: string) => void;
+}) {
   const errId = useId();
-  const error = unitsError(value);
+  const error = unitsError(value, max);
   return (
     <>
       <input
@@ -295,7 +315,7 @@ export function TargetForm({
       setError(t('college.needSource'));
       return;
     }
-    if (rows.some((r) => unitsError(r.req) || unitsError(r.rec))) return;
+    if (rows.some((r) => unitsError(r.req, maxUnits(r.kind)) || unitsError(r.rec, maxUnits(r.kind)))) return;
     const src = (s: RowSource) => sentSource(s, sourceUrl, checkedOn);
     const requirements = [
       // A C5 row with both columns empty is not saved (COLLEGE_PREP §4.2).
@@ -475,6 +495,7 @@ export function TargetForm({
                     <UnitsInput
                       label={t('college.unitsRequired', { row: r.label })}
                       value={r.req}
+                      max={maxUnits(r.kind)}
                       onChange={(v) => setRow(r.key, { req: v })}
                     />
                   </td>
@@ -482,6 +503,7 @@ export function TargetForm({
                     <UnitsInput
                       label={t('college.unitsRecommended', { row: r.label })}
                       value={r.rec}
+                      max={maxUnits(r.kind)}
                       onChange={(v) => setRow(r.key, { rec: v })}
                     />
                   </td>
