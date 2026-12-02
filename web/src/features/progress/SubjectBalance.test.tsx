@@ -262,3 +262,40 @@ test('uses no warning colours', async () => {
   // The bar is the one neutral fill.
   expect(css).toMatch(/\.balance-fill \{[^}]*background: var\(--student-blue-border\)/);
 });
+
+test('shows the College prep badge on tagged courses in the table and the drawer', async () => {
+  const b = eliBalance();
+  const math = b.rows[0];
+  const algebra = { id: 'c-alg', title: 'Algebra I', subject: 'Mathematics', collegePrep: true };
+  math.courses = [algebra, { ...math.courses[0], collegePrep: false }];
+  math.evidence = [
+    ev({ kind: 'course', id: 'c-alg', title: 'Algebra I', courseId: 'c-alg', subject: 'Mathematics', enrolled: true }),
+    ...math.evidence,
+  ];
+  mock(b);
+  const { container } = renderAt(<SubjectBalance student={eli} />, '/progress');
+  const badges = (el: HTMLElement) =>
+    within(el)
+      .queryAllByText('College prep')
+      .filter((x) => x.classList.contains('college-prep-badge'));
+  const mathRow = (await screen.findByRole('button', { name: 'Show what counts for Math' })).closest('tr')!;
+  const coursesCell = within(mathRow).getAllByRole('cell')[1];
+  expect(coursesCell).toHaveTextContent(/^Algebra I College prep, Math 5$/);
+  expect(badges(coursesCell)).toHaveLength(1);
+  // Untagged courses carry no badge.
+  const english = screen.getByRole('button', { name: 'Show what counts for English' }).closest('tr')!;
+  expect(badges(english)).toHaveLength(0);
+  expect(badges(screen.getByRole('table'))).toHaveLength(1);
+
+  fireEvent.click(screen.getByRole('button', { name: 'Show what counts for Math' }));
+  const drawer = screen.getByRole('complementary', { name: `Math · ${YEAR}` });
+  const items = within(drawer).getAllByRole('listitem');
+  expect(items[0]).toHaveTextContent(/^Algebra I · subject Mathematics College prepenrolled$/);
+  expect(badges(items[0])).toHaveLength(1);
+  expect(items[1]).toHaveTextContent(/^Math 5 · subject Mathematicsenrolled$/);
+  expect(badges(items[1])).toHaveLength(0);
+  expect(badges(drawer)).toHaveLength(1);
+  // The badge only: no "Counts toward" chips before S381.
+  expect(within(drawer).queryByText(/Counts toward/)).toBeNull();
+  expect(await axeViolations(container)).toEqual([]);
+});

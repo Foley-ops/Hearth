@@ -33,6 +33,8 @@ pub struct CourseFact {
     pub area: Option<String>,
     /// The child is enrolled in the course now.
     pub enrolled: bool,
+    /// The course carries the college-prep tag (COLLEGE_PREP §4.5), shown as a badge only.
+    pub college_prep: bool,
 }
 
 /// A lesson the child finished, or an assignment the child first turned in, on a household date.
@@ -93,6 +95,8 @@ pub struct CourseRef {
     pub id: String,
     pub title: String,
     pub subject: Option<String>,
+    /// The course carries the college-prep tag: the table and the evidence drawer show the badge.
+    pub college_prep: bool,
 }
 
 /// What a piece of evidence is.
@@ -341,7 +345,12 @@ pub fn balance(input: &BalanceInput, year: &str) -> Balance {
             .evidence
             .iter()
             .filter(|e| e.kind == EvidenceKind::Course && acc.courses.contains(&e.id))
-            .map(|e| CourseRef { id: e.id.clone(), title: e.title.clone(), subject: e.subject.clone() })
+            .map(|e| CourseRef {
+                id: e.id.clone(),
+                title: e.title.clone(),
+                subject: e.subject.clone(),
+                college_prep: courses.get(e.id.as_str()).is_some_and(|c| c.college_prep),
+            })
             .collect();
         rows.push(AreaRow {
             area: key.to_string(),
@@ -373,7 +382,7 @@ pub fn parse_year(y: &str) -> CoreResult<(String, NaiveDate, NaiveDate)> {
 
 /// Portable SQL (ADR-178): `$N` placeholders only.
 const COURSES_SQL: &str =
-    "SELECT c.id, c.title, s.name, s.area FROM course c LEFT JOIN subject s ON s.id = c.subject_id
+    "SELECT c.id, c.title, s.name, s.area, c.college_prep FROM course c LEFT JOIN subject s ON s.id = c.subject_id
      WHERE c.household_id = $1";
 const ENROLLED_SQL: &str = "SELECT course_id FROM enrollment WHERE student_id = $1";
 const LESSONS_SQL: &str = "SELECT l.id, u.course_id, l.title, l.student_id, l.status, l.updated_at
@@ -409,13 +418,21 @@ pub async fn load(
 
     let enrolled: HashSet<String> =
         sqlx::query_scalar(ENROLLED_SQL).bind(student_id).fetch_all(pool).await?.into_iter().collect();
-    let courses: Vec<CourseFact> = sqlx::query_as::<_, (String, String, Option<String>, Option<String>)>(COURSES_SQL)
-        .bind(hid)
-        .fetch_all(pool)
-        .await?
-        .into_iter()
-        .map(|(id, title, subject, area)| CourseFact { enrolled: enrolled.contains(&id), id, title, subject, area })
-        .collect();
+    let courses: Vec<CourseFact> =
+        sqlx::query_as::<_, (String, String, Option<String>, Option<String>, bool)>(COURSES_SQL)
+            .bind(hid)
+            .fetch_all(pool)
+            .await?
+            .into_iter()
+            .map(|(id, title, subject, area, college_prep)| CourseFact {
+                enrolled: enrolled.contains(&id),
+                id,
+                title,
+                subject,
+                area,
+                college_prep,
+            })
+            .collect();
 
     // The child's lessons: their own, and a course's shared lessons when the child is enrolled.
     let lesson_rows = sqlx::query_as::<_, (String, String, String, Option<String>, String, String)>(LESSONS_SQL)

@@ -78,7 +78,7 @@ bare_param	1	crates/hearth-core/src/calendar/caldav.rs
 bare_param	10	crates/hearth-core/src/calendar/ics.rs
 bare_param	29	crates/hearth-core/src/calendar/sync.rs
 bare_param	31	crates/hearth-core/src/categories/mod.rs
-bare_param	3	crates/hearth-core/src/compliance/coverage.rs
+bare_param	2	crates/hearth-core/src/compliance/coverage.rs
 bare_param	1	crates/hearth-core/src/compliance/documents.rs
 bare_param	16	crates/hearth-core/src/compliance/evaluate.rs
 bare_param	3	crates/hearth-core/src/compliance/packs.rs

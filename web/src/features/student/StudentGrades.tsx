@@ -1,6 +1,7 @@
 import { useCommand } from '../../api/hooks';
 import { attachmentUrl } from '../../api/call';
 import { Card, EmptyState } from '../../components';
+import { CollegePrepBadge } from '../../components/CollegePrepBadge';
 import { t } from '../../i18n';
 import { shortDate } from '../../lib/time';
 import { gradeText } from '../gradebook/GradebookPage';
@@ -11,7 +12,14 @@ function CourseGrades({ course, studentId }: { course: Course; studentId: string
   const gb = useCommand<Gradebook>('gradebook.course', { courseId: course.id, studentId });
   const graded = (gb.data?.rows ?? []).filter((r) => r.grade);
   return (
-    <Card title={course.title} actions={gb.data ? <strong>{gb.data.average.display}</strong> : null}>
+    <Card
+      title={
+        <>
+          {course.title} <CollegePrepBadge show={!!course.collegePrep} />
+        </>
+      }
+      actions={gb.data ? <strong>{gb.data.average.display}</strong> : null}
+    >
       {graded.length === 0 ? (
         <EmptyState>{t('sgrades.none')}</EmptyState>
       ) : (

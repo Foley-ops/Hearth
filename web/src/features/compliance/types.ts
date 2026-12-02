@@ -38,7 +38,11 @@ export interface ComplianceStatus {
 }
 
 export interface Coverage {
-  subjects: { subject: string; label: string; students: { studentId: string; coveredBy: string[] }[] }[];
+  subjects: {
+    subject: string;
+    label: string;
+    students: { studentId: string; coveredBy: string[]; collegePrep?: string[] }[];
+  }[];
   gaps: { subject: string; studentId: string }[];
 }
 

@@ -7,6 +7,21 @@ export interface Course {
   weights: Record<string, number>;
   textbookId: string | null;
   studentIds: string[];
+  /** The R31 college-prep tag (COLLEGE_PREP §4.5). */
+  collegePrep?: boolean;
+  /** standard, honors, ap, ib, college, other, or null (the guardian's choice). */
+  level?: string | null;
+}
+
+/** `course.get` (guardians only): the course row with the three record texts list rows never carry. */
+export interface CourseRecord {
+  id: string;
+  title: string;
+  collegePrep: boolean;
+  level: string | null;
+  description: string;
+  syllabus: string;
+  materials: string;
 }
 
 export interface Item {

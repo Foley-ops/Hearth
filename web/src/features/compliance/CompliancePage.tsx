@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import { Link } from 'react-router';
 import { useAiFeatures } from '../../api/ai';
 import { useCommand } from '../../api/hooks';
@@ -7,6 +7,7 @@ import { Card, EmptyState, Field, SelectField } from '../../components';
 import { AiAction } from '../../components/ai/AiAction';
 import { AiAnswer } from '../../components/ai/AiAnswer';
 import { AiPrivacyHint } from '../../components/ai/AiPrivacyHint';
+import { CollegePrepBadge } from '../../components/CollegePrepBadge';
 import { t } from '../../i18n';
 import './compliance.css';
 import type { ComplianceStatus, Coverage, Document, Requirement, Windows } from './types';
@@ -159,10 +160,25 @@ function RequirementCard({
               <tr key={sub.subject}>
                 <th scope="row">{sub.label}</th>
                 {students.map((s) => {
-                  const by = sub.students.find((x) => x.studentId === s.id)?.coveredBy ?? [];
+                  const cover = sub.students.find((x) => x.studentId === s.id);
+                  const by = cover?.coveredBy ?? [];
+                  const prep = cover?.collegePrep ?? [];
                   return (
                     <td key={s.id} className={by.length ? 'ok' : 'gap'}>
-                      {by.length ? by.join(', ') : t('compliance.notMapped')}
+                      {by.length
+                        ? by.map((title, i) => (
+                            <Fragment key={title}>
+                              {i > 0 && ', '}
+                              {title}
+                              {prep.includes(title) && (
+                                <>
+                                  {' '}
+                                  <CollegePrepBadge />
+                                </>
+                              )}
+                            </Fragment>
+                          ))
+                        : t('compliance.notMapped')}
                     </td>
                   );
                 })}

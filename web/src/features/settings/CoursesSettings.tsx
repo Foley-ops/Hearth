@@ -1,11 +1,22 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useState, type FormEvent } from 'react';
 import { AREAS, areaLabel } from '../../api/areas';
+import { attachmentUrl, call, upload, type ApiError } from '../../api/call';
 import { useCommand, useMutationCommand } from '../../api/hooks';
+import {
+  DESCRIPTION_MAX,
+  LEVELS,
+  MATERIALS_MAX,
+  SYLLABUS_MAX,
+  counterText,
+  levelLabel,
+  sizeText,
+} from '../../api/levels';
 import type { Student } from '../../api/types';
-import { Button, Card, Checkbox, Dialog, Field, SelectField } from '../../components';
+import { Button, Card, Checkbox, Dialog, Field, SelectField, TextAreaField, useToast } from '../../components';
+import { CollegePrepBadge } from '../../components/CollegePrepBadge';
 import { t } from '../../i18n';
 import { SCHEME_LABEL } from '../gradebook/GradebookPage';
-import type { Course } from '../gradebook/types';
+import type { Course, CourseRecord } from '../gradebook/types';
 
 interface Subject {
   id: string;
@@ -51,6 +62,11 @@ type Draft = {
   weights: [string, string][];
   textbookId: string;
   studentIds: string[];
+  level: string;
+  collegePrep: boolean;
+  description: string;
+  syllabus: string;
+  materials: string;
 };
 
 function draftOf(c: Course | null): Draft {
@@ -70,7 +86,79 @@ function draftOf(c: Course | null): Draft {
         ],
     textbookId: c?.textbookId ?? '',
     studentIds: c?.studentIds ?? [],
+    level: c?.level ?? '',
+    collegePrep: c?.collegePrep ?? false,
+    // The record texts are not in list rows; an existing course's come from `course.get`.
+    description: '',
+    syllabus: '',
+    materials: '',
   };
+}
+
+interface FileRow {
+  id: string;
+  mime: string;
+  bytes: number;
+  originalName: string | null;
+}
+
+/** A course's Files (COLLEGE_PREP §3.3): upload, list with name and size, remove. Guardians only. */
+function CourseFiles({ courseId }: { courseId: string }) {
+  const toast = useToast();
+  const files = useCommand<FileRow[]>('attachment.list', { ownerType: 'course', ownerId: courseId });
+  const fail = (err: unknown) => toast.show((err as ApiError).message, { tone: 'error' });
+  return (
+    <div className="course-files">
+      <span className="course-files-label">{t('courses.files')}</span>
+      {(files.data ?? []).map((f) => (
+        <div key={f.id} className="course-file">
+          <a href={attachmentUrl(f.id)} target="_blank" rel="noreferrer">
+            {f.originalName ?? f.mime}
+          </a>
+          <span className="muted small">
+            {sizeText(f.bytes)} ·{' '}
+            <Button
+              variant="link"
+              size="small"
+              aria-label={t('courses.removeFileNamed', { name: f.originalName ?? f.mime })}
+              onClick={async () => {
+                try {
+                  await call('attachment.delete', { id: f.id });
+                  await files.refetch();
+                } catch (err) {
+                  fail(err);
+                }
+              }}
+            >
+              {t('courses.removeFile')}
+            </Button>
+          </span>
+        </div>
+      ))}
+      <label className="btn btn-small course-file-add">
+        {t('courses.addFile')}
+        <input
+          className="visually-hidden"
+          type="file"
+          accept="image/*,application/pdf,text/plain"
+          onChange={async (e) => {
+            const input = e.target;
+            const f = input.files?.[0];
+            if (!f) return;
+            try {
+              await upload('course', courseId, f, f.name);
+              await files.refetch();
+            } catch (err) {
+              fail(err);
+            } finally {
+              input.value = '';
+            }
+          }}
+        />
+      </label>
+      <span className="muted small">{t('courses.wordAsPdf')}</span>
+    </div>
+  );
 }
 
 export function weightsSum(ws: [string, string][]): number {
@@ -83,7 +171,17 @@ export function CourseEditor({ course, onClose }: { course: Course | null; onClo
   const textbooks = useCommand<Textbook[]>('textbook.list', {}, { retry: false });
   const save = useMutationCommand(course ? 'course.update' : 'course.create', ['course.', 'gradebook.']);
   const createSubject = useMutationCommand<Subject>('subject.create', ['subject.']);
+  const record = useCommand<CourseRecord>('course.get', { id: course?.id }, { enabled: !!course });
   const [d, setD] = useState<Draft>(draftOf(course));
+  // An existing course's texts arrive with `course.get`; until then they are not sent, so a save
+  // never wipes them (absent fields keep their stored value).
+  const [textsLoaded, setTextsLoaded] = useState(!course);
+  useEffect(() => {
+    const r = record.data;
+    if (!r || textsLoaded) return;
+    setTextsLoaded(true);
+    setD((x) => ({ ...x, description: r.description, syllabus: r.syllabus, materials: r.materials }));
+  }, [record.data, textsLoaded]);
   const sum = weightsSum(d.weights);
   const weightError =
     d.gradingScheme === 'weighted' && Math.abs(sum - 100) > 0.001 ? t('courses.weightsSum', { sum }) : null;
@@ -108,6 +206,9 @@ export function CourseEditor({ course, onClose }: { course: Course | null; onClo
             : {},
         textbookId: d.textbookId || null,
         studentIds: d.studentIds,
+        level: d.level || null,
+        collegePrep: d.collegePrep,
+        ...(textsLoaded ? { description: d.description, syllabus: d.syllabus, materials: d.materials } : {}),
       },
       { onSuccess: onClose },
     );
@@ -234,6 +335,56 @@ export function CourseEditor({ course, onClose }: { course: Course | null; onClo
             ))}
           </div>
         </fieldset>
+        <div className="form-grid">
+          <SelectField
+            label={t('courses.level')}
+            value={d.level}
+            onChange={(e) => setD({ ...d, level: e.target.value })}
+          >
+            <option value="">{t('courses.levelNone')}</option>
+            {LEVELS.map((l) => (
+              <option key={l} value={l}>
+                {levelLabel(l)}
+              </option>
+            ))}
+          </SelectField>
+          <Checkbox
+            label={t('courses.collegePrep')}
+            checked={d.collegePrep}
+            onChange={(e) => setD({ ...d, collegePrep: e.target.checked })}
+          />
+        </div>
+        <details className="course-record">
+          <summary>{t('courses.record')}</summary>
+          <TextAreaField
+            label={t('courses.description')}
+            value={d.description}
+            maxLength={DESCRIPTION_MAX}
+            rows={4}
+            disabled={!textsLoaded}
+            hint={counterText(d.description, DESCRIPTION_MAX)}
+            onChange={(e) => setD({ ...d, description: e.target.value })}
+          />
+          <TextAreaField
+            label={t('courses.syllabus')}
+            value={d.syllabus}
+            maxLength={SYLLABUS_MAX}
+            rows={6}
+            disabled={!textsLoaded}
+            hint={counterText(d.syllabus, SYLLABUS_MAX)}
+            onChange={(e) => setD({ ...d, syllabus: e.target.value })}
+          />
+          <TextAreaField
+            label={t('courses.materials')}
+            value={d.materials}
+            maxLength={MATERIALS_MAX}
+            rows={4}
+            disabled={!textsLoaded}
+            hint={counterText(d.materials, MATERIALS_MAX)}
+            onChange={(e) => setD({ ...d, materials: e.target.value })}
+          />
+          {course && <CourseFiles courseId={course.id} />}
+        </details>
         {save.error && (
           <p className="error" role="alert">
             {save.error.message}
@@ -318,7 +469,9 @@ export function CoursesSettings() {
           {(courses.data ?? []).map((c) => (
             <div key={c.id} className="settings-row">
               <div className="who">
-                <strong>{c.title}</strong>
+                <span className="course-title-line">
+                  <strong>{c.title}</strong> <CollegePrepBadge show={!!c.collegePrep} />
+                </span>
                 <span className="muted small">{SCHEME_LABEL[c.gradingScheme]}</span>
               </div>
               <div className="actions">

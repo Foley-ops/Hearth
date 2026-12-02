@@ -5,6 +5,7 @@ import type { Student } from '../../api/types';
 import { useAiFeatures } from '../../api/ai';
 import { Button, Card, Field, Pill, ProgressBar, studentColors, type Tone } from '../../components';
 import { AiAction } from '../../components/ai/AiAction';
+import { CollegePrepBadge } from '../../components/CollegePrepBadge';
 import { useSession } from '../../app/session';
 import { t } from '../../i18n';
 import { shortDate } from '../../lib/time';
@@ -62,7 +63,9 @@ function CourseCard({
       onClick={onPick}
       style={{ borderColor: selected ? studentColors(color).solid : undefined }}
     >
-      <span className="name">{course.title}</span>
+      <span className="name">
+        {course.title} <CollegePrepBadge show={!!course.collegePrep} />
+      </span>
       <span className="avg">{gb.data?.average.display ?? '–'}</span>
       <span className="scheme">{SCHEME_LABEL[course.gradingScheme]}</span>
     </button>

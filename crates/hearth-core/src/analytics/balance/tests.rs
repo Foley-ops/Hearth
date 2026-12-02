@@ -20,6 +20,7 @@ fn course(id: &str, title: &str, subject: Option<&str>, area: Option<&str>, enro
         subject: subject.map(Into::into),
         area: area.map(Into::into),
         enrolled,
+        college_prep: false,
     }
 }
 
@@ -88,7 +89,12 @@ fn counts_by_area_from_course_links() {
     assert_eq!(m.credits, 0.0);
     assert_eq!(
         m.courses,
-        vec![CourseRef { id: "math".into(), title: "Math 5".into(), subject: Some("Mathematics".into()) }]
+        vec![CourseRef {
+            id: "math".into(),
+            title: "Math 5".into(),
+            subject: Some("Mathematics".into()),
+            college_prep: false,
+        }]
     );
     assert_eq!(b.unlinked_minutes, 60, "the unlinked learning block is reported apart");
     // The evidence lists every counted thing: the course, then each kind newest first.
@@ -682,4 +688,59 @@ fn rows_keep_vocabulary_order_never_size() {
     let b = balance(&input, Y);
     let order: Vec<&str> = b.rows.iter().map(|r| r.area.as_str()).collect();
     assert_eq!(order, ["english", "mathematics", "science"]);
+}
+
+/// S370 (COLLEGE_PREP §4.5): each counted course carries its college-prep tag, read from the
+/// database, so the table and the evidence drawer can show the badge. The tag changes no number.
+#[tokio::test]
+async fn course_refs_carry_the_college_prep_tag() {
+    let pool = open_in_memory().await.unwrap();
+    let w = week(&pool).await;
+    let m = math_course(&pool, &w).await;
+    let math = courses::find(&pool, &w.actor.household_id, &m.course).await.unwrap();
+    let algebra = courses::create(
+        &pool,
+        &w.actor,
+        CourseInput {
+            title: "Algebra I".into(),
+            subject_id: math.row.subject_id.clone(),
+            grading_scheme: "points".into(),
+            student_ids: vec![w.eli.clone()],
+            college_prep: Some(true),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap()
+    .row
+    .id;
+    let b = load(&pool, &w.actor, &w.eli, Some(Y), now()).await.unwrap();
+    let r = row(&b, "mathematics").expect("both enrolled courses");
+    let tags: Vec<(&str, bool)> = r.courses.iter().map(|c| (c.title.as_str(), c.college_prep)).collect();
+    assert_eq!(tags, [("Algebra I", true), ("Math 5", false)]);
+    let json = serde_json::to_value(&r.courses).unwrap();
+    assert_eq!(json[0]["collegePrep"], serde_json::json!(true));
+    assert_eq!(json[1]["collegePrep"], serde_json::json!(false));
+    let (lessons, minutes) = (r.lessons_done, r.minutes);
+
+    // Untagging is read back too, and nothing else moves.
+    courses::update(
+        &pool,
+        &w.actor,
+        &algebra,
+        CourseInput {
+            title: "Algebra I".into(),
+            subject_id: math.row.subject_id.clone(),
+            grading_scheme: "points".into(),
+            student_ids: vec![w.eli.clone()],
+            college_prep: Some(false),
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    let b = load(&pool, &w.actor, &w.eli, Some(Y), now()).await.unwrap();
+    let r = row(&b, "mathematics").unwrap();
+    assert!(r.courses.iter().all(|c| !c.college_prep));
+    assert_eq!((r.lessons_done, r.minutes), (lessons, minutes));
 }

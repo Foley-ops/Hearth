@@ -13,6 +13,7 @@ import { useState } from 'react';
 import { useCommand, useMutationCommand } from '../../api/hooks';
 import type { Student } from '../../api/types';
 import { Button, Card, SelectField, studentColors } from '../../components';
+import { CollegePrepBadge } from '../../components/CollegePrepBadge';
 import { t } from '../../i18n';
 import type { Board, Course, LessonView } from '../gradebook/types';
 import './lessons.css';
@@ -28,10 +29,12 @@ function LessonCard({
   lesson,
   onMove,
   tint,
+  prep,
 }: {
   lesson: LessonView;
   onMove: (l: LessonView, s: Column) => void;
   tint: string;
+  prep: boolean;
 }) {
   const { setNodeRef, listeners, attributes, isDragging } = useDraggable({ id: lesson.id, data: { lesson } });
   const others = COLUMNS.filter((c) => c.status !== lesson.status);
@@ -49,7 +52,7 @@ function LessonCard({
     >
       <span className="title">{lesson.title}</span>
       <span className="muted small">
-        {lesson.courseTitle} · {lesson.unitTitle}
+        {lesson.courseTitle} <CollegePrepBadge show={prep} /> · {lesson.unitTitle}
       </span>
       <div className="row">
         {others.map((c) => (
@@ -74,11 +77,14 @@ function ColumnView({
   items,
   onMove,
   tint,
+  prep,
 }: {
   col: (typeof COLUMNS)[number];
   items: LessonView[];
   onMove: (l: LessonView, s: Column) => void;
   tint: string;
+  /** Ids of the college-prep courses. */
+  prep: Set<string>;
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: col.status, data: { status: col.status } });
   return (
@@ -92,7 +98,7 @@ function ColumnView({
         {col.label} <span className="muted">· {items.length}</span>
       </h2>
       {items.map((l) => (
-        <LessonCard key={l.id} lesson={l} onMove={onMove} tint={tint} />
+        <LessonCard key={l.id} lesson={l} onMove={onMove} tint={tint} prep={prep.has(l.courseId)} />
       ))}
     </section>
   );
@@ -123,6 +129,7 @@ export function LessonsPage() {
     if (l && status) move(l, status);
   };
   const tint = studentColors(student?.color ?? 'blue').tint;
+  const prep = new Set((courses.data ?? []).filter((c) => c.collegePrep).map((c) => c.id));
   return (
     <main className="page">
       <header className="page-header">
@@ -153,13 +160,21 @@ export function LessonsPage() {
               ))}
             </SelectField>
           </div>
+          <CollegePrepBadge show={!!courseId && prep.has(courseId)} />
         </div>
       </header>
       <Card as="div">
         <DndContext sensors={sensors} collisionDetection={pointerWithin} onDragEnd={onDragEnd}>
           <div className="lesson-board">
             {COLUMNS.map((c) => (
-              <ColumnView key={c.status} col={c} items={board.data?.[c.key] ?? []} onMove={move} tint={tint} />
+              <ColumnView
+                key={c.status}
+                col={c}
+                items={board.data?.[c.key] ?? []}
+                onMove={move}
+                tint={tint}
+                prep={prep}
+              />
             ))}
           </div>
         </DndContext>

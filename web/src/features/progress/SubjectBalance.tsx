@@ -1,11 +1,12 @@
 import { useQueries } from '@tanstack/react-query';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { call, type ApiError } from '../../api/call';
 import { AREAS, areaLabel } from '../../api/areas';
 import { useCommand } from '../../api/hooks';
 import type { Student } from '../../api/types';
 import { Button, SegmentedControl } from '../../components';
+import { CollegePrepBadge } from '../../components/CollegePrepBadge';
 import { t } from '../../i18n';
 import { shortDate } from '../../lib/time';
 import type { Balance, BalanceEvidence, BalanceRow } from './types';
@@ -76,10 +77,11 @@ function ruleText(row: BalanceRow, year: string, current: boolean): string {
   return `${t(key, { courses: list, area: row.label })} ${when}`;
 }
 
-type Group = { name: string; items: { key: string; what: string; when: string }[] };
+type Group = { name: string; items: { key: string; what: string; when: string; prep?: boolean }[] };
 
 function groups(row: BalanceRow): Group[] {
   const of = (k: BalanceEvidence['kind']) => row.evidence.filter((e) => e.kind === k);
+  const prep = new Set(row.courses.filter((c) => c.collegePrep).map((c) => c.id));
   const out: Group[] = [
     {
       name: t('balance.evCourses'),
@@ -87,6 +89,7 @@ function groups(row: BalanceRow): Group[] {
         key: e.id,
         what: e.subject ? t('balance.evCourse', { course: e.title, subject: e.subject }) : e.title,
         when: e.enrolled ? t('balance.enrolled') : '',
+        prep: prep.has(e.id),
       })),
     },
     {
@@ -152,7 +155,15 @@ function EvidenceDrawer({
           <ul>
             {g.items.map((i) => (
               <li key={i.key}>
-                <span>{i.what}</span>
+                <span>
+                  {i.what}
+                  {i.prep && (
+                    <>
+                      {' '}
+                      <CollegePrepBadge />
+                    </>
+                  )}
+                </span>
                 {i.when && <span className="muted">{i.when}</span>}
               </li>
             ))}
@@ -319,7 +330,20 @@ export function SubjectBalance({ student }: { student: Student }) {
                               <span>{barLabel(v, measure)}</span>
                             </div>
                           </td>
-                          <td>{r.courses.map((c) => c.title).join(', ')}</td>
+                          <td>
+                            {r.courses.map((c, i) => (
+                              <Fragment key={c.id}>
+                                {i > 0 && ', '}
+                                {c.title}
+                                {c.collegePrep && (
+                                  <>
+                                    {' '}
+                                    <CollegePrepBadge />
+                                  </>
+                                )}
+                              </Fragment>
+                            ))}
+                          </td>
                           <td className="num">{r.lessonsDone}</td>
                           <td className="num">{r.assignmentsDone}</td>
                           <td className="num">{hm(r.minutes)}</td>

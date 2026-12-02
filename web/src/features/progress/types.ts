@@ -155,6 +155,8 @@ export interface BalanceCourse {
   id: string;
   title: string;
   subject: string | null;
+  /** The course carries the college-prep tag (COLLEGE_PREP §4.5): badge only. */
+  collegePrep?: boolean;
 }
 
 export interface BalanceEvidence {

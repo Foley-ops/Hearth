@@ -15,6 +15,8 @@ pub struct StudentCover {
     pub student_id: String,
     /// Course titles that cover this subject; empty means a gap.
     pub covered_by: Vec<String>,
+    /// The titles in `covered_by` whose course carries the college-prep tag (COLLEGE_PREP §4.5).
+    pub college_prep: Vec<String>,
 }
 
 #[derive(Debug, Clone, Serialize, PartialEq)]
@@ -46,6 +48,11 @@ pub fn label(subject: &str) -> String {
     c.next().map(|f| f.to_uppercase().collect::<String>() + c.as_str()).unwrap_or_default()
 }
 
+/// Portable SQL (ADR-178): `$N` placeholders only.
+const COVER_ROWS_SQL: &str = "SELECT e.student_id, c.title, s.compliance_subjects_json, c.college_prep
+     FROM enrollment e JOIN course c ON c.id = e.course_id JOIN subject s ON s.id = c.subject_id
+     WHERE c.household_id = $1 ORDER BY c.title";
+
 pub async fn coverage(pool: &Pool, household_id: &str) -> CoreResult<Coverage> {
     let jurisdiction: String = sqlx::query_scalar("SELECT jurisdiction_id FROM household WHERE id=?")
         .bind(household_id)
@@ -68,31 +75,32 @@ pub async fn coverage(pool: &Pool, household_id: &str) -> CoreResult<Coverage> {
         }
     }
     let kids = students::list(pool, household_id, false).await?;
-    // (student, course title, compliance subjects json) for every enrollment with a mapped subject.
-    let rows: Vec<(String, String, String)> = sqlx::query_as(
-        "SELECT e.student_id, c.title, s.compliance_subjects_json FROM enrollment e
-         JOIN course c ON c.id = e.course_id JOIN subject s ON s.id = c.subject_id
-         WHERE c.household_id = ? ORDER BY c.title",
-    )
-    .bind(household_id)
-    .fetch_all(pool)
-    .await?;
+    // (student, course title, compliance subjects json, college prep) for every enrollment with a
+    // mapped subject.
+    let rows: Vec<(String, String, String, bool)> =
+        sqlx::query_as(COVER_ROWS_SQL).bind(household_id).fetch_all(pool).await?;
     let mut subjects = Vec::new();
     let mut gaps = Vec::new();
     for subject in &required {
         let mut per = Vec::new();
         for k in &kids {
-            let covered_by: BTreeSet<String> = rows
+            let covering: Vec<&(String, String, String, bool)> = rows
                 .iter()
-                .filter(|(sid, _, json)| {
+                .filter(|(sid, _, json, _)| {
                     sid == &k.id && serde_json::from_str::<Vec<String>>(json).unwrap_or_default().contains(subject)
                 })
-                .map(|(_, title, _)| title.clone())
                 .collect();
+            let covered_by: BTreeSet<String> = covering.iter().map(|(_, title, _, _)| title.clone()).collect();
+            let college_prep: BTreeSet<String> =
+                covering.iter().filter(|(_, _, _, prep)| *prep).map(|(_, title, _, _)| title.clone()).collect();
             if covered_by.is_empty() {
                 gaps.push(Gap { subject: subject.clone(), student_id: k.id.clone() });
             }
-            per.push(StudentCover { student_id: k.id.clone(), covered_by: covered_by.into_iter().collect() });
+            per.push(StudentCover {
+                student_id: k.id.clone(),
+                covered_by: covered_by.into_iter().collect(),
+                college_prep: college_prep.into_iter().collect(),
+            });
         }
         subjects.push(SubjectCoverage { subject: subject.clone(), label: label(subject), students: per });
     }
@@ -157,5 +165,52 @@ mod tests {
             citizenship.students.iter().find(|x| x.student_id == june).unwrap().covered_by,
             ["Read-aloud & history"]
         );
+        // Nothing is tagged, so no title is listed as college prep.
+        assert!(cov.subjects.iter().flat_map(|s| &s.students).all(|s| s.college_prep.is_empty()));
+    }
+
+    /// COLLEGE_PREP §4.5: a covering course with the college-prep tag is listed in `college_prep`;
+    /// `covered_by` still lists every covering course, tagged or not.
+    #[tokio::test]
+    async fn college_prep_titles() {
+        let pool = open_in_memory().await.unwrap();
+        let w = week(&pool).await;
+        sqlx::query("UPDATE household SET jurisdiction_id='US-TX'").execute(&pool).await.unwrap();
+        let math = courses::create_subject(
+            &pool,
+            &w.actor,
+            SubjectInput { name: "Mathematics".into(), compliance_subjects: vec!["mathematics".into()], area: None },
+        )
+        .await
+        .unwrap();
+        let course = |title: &str, prep: bool, who: Vec<String>| CourseInput {
+            title: title.into(),
+            subject_id: Some(math.id.clone()),
+            grading_scheme: "complete".into(),
+            student_ids: who,
+            college_prep: Some(prep),
+            ..Default::default()
+        };
+        let (eli, june) = (w.eli.clone(), w.june.clone());
+        for c in [
+            course("Math 5", false, vec![eli.clone()]),
+            course("Algebra I", true, vec![eli.clone()]),
+            course("Math 1", false, vec![june.clone()]),
+            // Tagged, but nobody is enrolled: it covers nothing.
+            course("Geometry", true, vec![]),
+        ] {
+            courses::create(&pool, &w.actor, c).await.unwrap();
+        }
+        let cov = coverage(&pool, &w.actor.household_id).await.unwrap();
+        let maths = cov.subjects.iter().find(|s| s.subject == "mathematics").unwrap();
+        let of = |s: &str| maths.students.iter().find(|x| x.student_id == s).unwrap().clone();
+        assert_eq!(of(&eli).covered_by, ["Algebra I", "Math 5"]);
+        assert_eq!(of(&eli).college_prep, ["Algebra I"]);
+        assert_eq!(of(&june).covered_by, ["Math 1"]);
+        assert!(of(&june).college_prep.is_empty());
+        assert!(!cov.gaps.iter().any(|g| g.subject == "mathematics"));
+        let json = serde_json::to_value(of(&eli)).unwrap();
+        assert_eq!(json["collegePrep"], serde_json::json!(["Algebra I"]));
+        assert_eq!(json["coveredBy"], serde_json::json!(["Algebra I", "Math 5"]));
     }
 }
