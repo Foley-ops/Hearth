@@ -329,18 +329,18 @@ pub async fn upsert(pool: &Pool, actor: &Actor, e: EntryInput) -> CoreResult<Ent
         return Err(CoreError::invalid("credits", "Credits are between 0 and 10"));
     }
     validate_record(&e)?;
-    let grade_label = e.grade_label.clone().or(student.grade_label.clone());
     let provider = e.provider.as_deref().map(str::trim).map(str::to_string);
     let id = match &e.id {
         Some(id) => {
-            // An absent record field keeps the stored value.
+            // An absent record field keeps the stored value. So does an absent grade label: the
+            // student's current label is never stamped on an existing line (COLLEGE_PREP §3).
             let stored = entry(pool, &actor.household_id, id).await?;
             if stored.student_id != e.student_id {
                 return Err(CoreError::not_found("transcript line"));
             }
             sqlx::query(UPDATE_ENTRY_SQL)
                 .bind(&year)
-                .bind(&grade_label)
+                .bind(e.grade_label.clone().or(stored.grade_label))
                 .bind(title)
                 .bind(e.final_grade.trim())
                 .bind(e.credits)
@@ -364,14 +364,15 @@ pub async fn upsert(pool: &Pool, actor: &Actor, e: EntryInput) -> CoreResult<Ent
             id.clone()
         }
         None => {
-            // An absent record field takes the column default.
+            // An absent record field takes the column default; an absent grade label, the
+            // student's.
             let id = new_id();
             sqlx::query(INSERT_ENTRY_SQL)
                 .bind(&id)
                 .bind(&actor.household_id)
                 .bind(&e.student_id)
                 .bind(&year)
-                .bind(&grade_label)
+                .bind(e.grade_label.clone().or(student.grade_label.clone()))
                 .bind(title)
                 .bind(e.final_grade.trim())
                 .bind(e.credits)
@@ -1725,6 +1726,46 @@ mod tests {
         assert!(text.contains("(2026–27 · 11th grade)"), "{text}");
         assert!(text.contains("(2024–25)"), "{text}");
         assert!(!text.contains("(2024–25 ·"), "no dangling separator: {text}");
+    }
+
+    /// COLLEGE_PREP §3: a line added while the student had no grade label keeps none when it is
+    /// edited later with no label sent (the inline grade, credits and tick edits, the drawer's
+    /// Save), even after the student is given one.
+    #[tokio::test]
+    async fn an_edit_never_stamps_the_current_grade_label_on_an_unlabelled_line() {
+        let pool = open_in_memory().await.unwrap();
+        let w = week(&pool).await;
+        let set_label = |label: Option<&'static str>| {
+            sqlx::query("UPDATE student SET grade_label=$1 WHERE id=$2").bind(label).bind(w.eli.clone()).execute(&pool)
+        };
+        set_label(None).await.unwrap();
+        let past = EntryInput { school_year: "2024–25".into(), ..line(&w, "English 9") };
+        let past = upsert(&pool, &w.actor, past).await.unwrap();
+        assert_eq!(past.grade_label, None);
+        set_label(Some("11th grade")).await.unwrap();
+        let edit = EntryInput {
+            id: Some(past.id.clone()),
+            school_year: "2024–25".into(),
+            grade_label: None,
+            final_grade: "A".into(),
+            ..line(&w, "English 9")
+        };
+        let edited = upsert(&pool, &w.actor, edit).await.unwrap();
+        assert_eq!(edited.final_grade, "A");
+        assert_eq!(edited.grade_label, None, "the stored label is kept");
+        // A label sent with the edit is still the guardian's to set.
+        let relabel = EntryInput {
+            id: Some(past.id.clone()),
+            school_year: "2024–25".into(),
+            grade_label: Some("9th grade".into()),
+            ..line(&w, "English 9")
+        };
+        assert_eq!(upsert(&pool, &w.actor, relabel).await.unwrap().grade_label.as_deref(), Some("9th grade"));
+        // A new line still takes the student's label.
+        assert_eq!(
+            upsert(&pool, &w.actor, line(&w, "Algebra II")).await.unwrap().grade_label.as_deref(),
+            Some("11th grade")
+        );
     }
 
     /// COLLEGE_PREP §3.6: "High-school courses only" leaves out unticked lines; it is on by default

@@ -411,13 +411,22 @@ test('a co-teacher sees the record read-only; a guardian can edit it', async () 
       ...(edits ? {} : { 'auth.status': coteacher }),
       'transcript.list': {
         currentYear: '2026–27',
-        entries: [e('g', '2025–26', 'Geometry', 'B+', 1.5, { countsForHs: true, syllabus: 'Proofs' })],
+        entries: [
+          // Science taken at a co-op, so the drawer also shows Provider and Lab science.
+          e('g', '2025–26', 'Chemistry', 'B+', 1.5, {
+            countsForHs: true,
+            syllabus: 'Proofs',
+            area: 'science',
+            whereTaken: 'coop',
+            provider: 'Hill Co-op',
+          }),
+        ],
         fileCounts: { g: 1 },
       },
       'attachment.list': [{ id: 'f', mime: 'application/pdf', bytes: 1, originalName: 'proofs.pdf' }],
     });
     const view = page();
-    const row = (await screen.findByRole('button', { name: 'Geometry' })).closest('tr')!;
+    const row = (await screen.findByRole('button', { name: 'Chemistry' })).closest('tr')!;
     await waitFor(() => expect(calls.some((c) => c.command === 'auth.status')).toBe(true));
     // The PDF and the record export are any adult's (matrix: transcript.pdf / .export A A D D).
     expect(screen.getByRole('button', { name: 'Build transcript PDF' })).toBeInTheDocument();
@@ -425,10 +434,10 @@ test('a co-teacher sees the record read-only; a guardian can edit it', async () 
     if (edits) {
       expect(await screen.findByRole('button', { name: 'Add a past course' })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Add this year’s courses (2026–27)' })).toBeInTheDocument();
-      expect(within(row).getByLabelText('Final grade for Geometry')).toHaveValue('B+');
-      expect(within(row).getByLabelText('Credits for Geometry')).toHaveValue(1.5);
-      expect(within(row).getByRole('checkbox', { name: 'Completed: Geometry' })).toBeEnabled();
-      expect(within(row).getByRole('checkbox', { name: 'Counts for high school: Geometry' })).toBeEnabled();
+      expect(within(row).getByLabelText('Final grade for Chemistry')).toHaveValue('B+');
+      expect(within(row).getByLabelText('Credits for Chemistry')).toHaveValue(1.5);
+      expect(within(row).getByRole('checkbox', { name: 'Completed: Chemistry' })).toBeEnabled();
+      expect(within(row).getByRole('checkbox', { name: 'Counts for high school: Chemistry' })).toBeEnabled();
     } else {
       expect(screen.queryByRole('button', { name: 'Add a past course' })).toBeNull();
       expect(screen.queryByRole('button', { name: /Add this year’s courses/ })).toBeNull();
@@ -439,13 +448,24 @@ test('a co-teacher sees the record read-only; a guardian can edit it', async () 
         .getAllByRole('cell')
         .map((c) => c.textContent);
       expect(cells.slice(3, 5)).toEqual(['B+', '1.5']);
-      expect(within(row).getByRole('checkbox', { name: 'Completed: Geometry' })).toBeDisabled();
-      expect(within(row).getByRole('checkbox', { name: 'Counts for high school: Geometry' })).toBeDisabled();
+      expect(within(row).getByRole('checkbox', { name: 'Completed: Chemistry' })).toBeDisabled();
+      expect(within(row).getByRole('checkbox', { name: 'Counts for high school: Chemistry' })).toBeDisabled();
     }
-    fireEvent.click(within(row).getByRole('button', { name: 'Geometry' }));
-    const drawer = screen.getByRole('complementary', { name: 'Geometry' });
+    fireEvent.click(within(row).getByRole('button', { name: 'Chemistry' }));
+    const drawer = screen.getByRole('complementary', { name: 'Chemistry' });
     const own = await within(drawer).findByRole('group', { name: 'Files' });
     expect(await within(own).findByRole('link', { name: 'proofs.pdf' })).toBeInTheDocument();
+    // Every field of the record: Area, Level, Where taken, Provider, Credits, Final grade, the four
+    // ticks (Completed, Counts for high school, College prep, Lab science), Description, Syllabus,
+    // Materials and Notes.
+    const controls = Array.from(drawer.querySelectorAll('input:not([type=file]), select, textarea'));
+    expect(controls).toHaveLength(14);
+    expect(within(drawer).getByLabelText('Provider')).toHaveValue('Hill Co-op');
+    expect(within(drawer).getByRole('checkbox', { name: 'Lab science' })).toBeInTheDocument();
+    for (const el of controls) {
+      if (edits) expect(el).toBeEnabled();
+      else expect(el).toBeDisabled();
+    }
     if (edits) {
       expect(within(drawer).getByRole('button', { name: 'Save' })).toBeInTheDocument();
       expect(within(drawer).getByRole('button', { name: 'Delete line' })).toBeInTheDocument();
