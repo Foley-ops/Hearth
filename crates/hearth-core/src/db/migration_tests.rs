@@ -774,6 +774,14 @@ async fn m0049_college_target() {
             .await
             .unwrap();
     assert_eq!((lab, ready, label.as_str(), note.as_str()), (0, 0, "", ""));
+    // Recommended units: 0–40 on the total row, 0–8 on an area row.
+    let rec = |v: f64, id: &'static str| {
+        sqlx::query("UPDATE college_requirement SET recommended_units=$1 WHERE id=$2").bind(v).bind(id)
+    };
+    rec(40.0, "r8").execute(&pool).await.expect("a recommended total of 40");
+    assert!(rec(40.5, "r8").execute(&pool).await.is_err(), "a recommended total above 40");
+    rec(8.0, "ra").execute(&pool).await.expect("a recommended area of 8");
+    assert!(rec(8.5, "ra").execute(&pool).await.is_err(), "a recommended area above 8");
     assert!(sqlx::query("UPDATE college_requirement SET lab=2 WHERE id='ra'").execute(&pool).await.is_err());
     assert!(sqlx::query("UPDATE college_requirement SET ready=2 WHERE id='rd'").execute(&pool).await.is_err());
 

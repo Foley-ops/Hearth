@@ -191,6 +191,8 @@ async fn units_limits_and_half_steps() {
     let w = week(&pool).await;
     let total =
         |units: f64| RequirementInput { kind: "total".into(), required_units: Some(units), ..Default::default() };
+    let total_rec =
+        |units: f64| RequirementInput { kind: "total".into(), recommended_units: Some(units), ..Default::default() };
     let lab = |units: f64| RequirementInput { lab: true, ..area("science", Some(units), None) };
     let try_rows = |rows: Vec<RequirementInput>| {
         let pool = pool.clone();
@@ -201,6 +203,7 @@ async fn units_limits_and_half_steps() {
     for (what, row, max) in [
         ("a total above 40", total(40.5), "40"),
         ("a total of 41", total(41.0), "40"),
+        ("a recommended total above 40", total_rec(40.5), "40"),
         ("an area above 8", area("english", Some(8.5), None), "8"),
         ("an area at 16", area("english", None, Some(16.0)), "8"),
         ("the lab row above 8", lab(8.5), "8"),
@@ -220,6 +223,12 @@ async fn units_limits_and_half_steps() {
     for (what, rows) in [
         ("a total of 16", vec![total(16.0)]),
         ("a total of 40", vec![total(40.0)]),
+        ("a recommended total of 16", vec![total_rec(16.0)]),
+        ("a recommended total of 40", vec![total_rec(40.0)]),
+        (
+            "a total of 16 required, 23.5 recommended",
+            vec![RequirementInput { recommended_units: Some(23.5), ..total(16.0) }],
+        ),
         ("an area of 8 and a lab row of 8", vec![area("science", Some(8.0), Some(7.5)), lab(8.0)]),
         ("half units", vec![area("english", Some(0.5), Some(3.5)), total(23.5)]),
     ] {

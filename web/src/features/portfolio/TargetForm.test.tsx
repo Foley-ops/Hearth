@@ -326,7 +326,19 @@ test('the total row takes 0 to 40 and says so', async () => {
     expect(total).not.toHaveAttribute('aria-invalid');
     expect(within(cell).queryByText(TOTAL_RANGE)).toBeNull();
   }
-  type('Total academic units recommended', '23.5');
+  // The Recommended column of the total row takes 0 to 40 too.
+  const recLabel = 'Total academic units recommended';
+  const rec = screen.getByLabelText(recLabel);
+  const recCell = rec.closest('td')!;
+  type(recLabel, '40.5');
+  expect(rec).toHaveAttribute('aria-invalid', 'true');
+  expect(within(recCell).getByText(TOTAL_RANGE)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Save target' }));
+  await new Promise((r) => setTimeout(r, 0));
+  expect(saves(calls)).toEqual([]);
+  type(recLabel, '23.5');
+  expect(rec).not.toHaveAttribute('aria-invalid');
+  expect(within(recCell).queryByText(TOTAL_RANGE)).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Save target' }));
   await waitFor(() => expect(saves(calls)).toHaveLength(1));
   expect(lastSave(calls).requirements).toEqual([{ kind: 'total', requiredUnits: 40, recommendedUnits: 23.5 }]);
