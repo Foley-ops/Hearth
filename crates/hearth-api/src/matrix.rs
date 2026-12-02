@@ -176,6 +176,20 @@ pub const ROWS: &[Row] = &[
         r#"{"ownerType":"submission","ownerId":"$ELI_SUBMISSION","name":"a.png","mime":"image/png","dataBase64":"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="}"#,
         [A, A, A, D],
     ),
+    // the high-school record's files (COLLEGE_PREP §3.3): guardians add and remove, adults list
+    ("attachment.list", r#"{"ownerType":"transcript_entry","ownerId":"$ELI_LINE"}"#, [A, A, D, D]),
+    ("attachment.list", r#"{"ownerType":"course","ownerId":"$COURSE"}"#, [A, A, D, D]),
+    ("attachment.delete", r#"{"id":"$ELI_LINE_FILE"}"#, [A, D, D, D]),
+    (
+        "attachment.upload",
+        r#"{"ownerType":"transcript_entry","ownerId":"$ELI_LINE","name":"a.png","mime":"image/png","dataBase64":"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="}"#,
+        [A, D, D, D],
+    ),
+    (
+        "attachment.upload",
+        r#"{"ownerType":"course","ownerId":"$COURSE","name":"a.png","mime":"image/png","dataBase64":"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="}"#,
+        [A, D, D, D],
+    ),
     ("comment.list", r#"{"targetType":"submission","targetId":"$ELI_SUBMISSION"}"#, [A, A, A, D]),
     ("comment.add", r#"{"targetType":"submission","targetId":"$ELI_SUBMISSION","body":"Nice"}"#, [A, A, A, D]),
     // compliance and program windows: guardian only
@@ -437,6 +451,8 @@ pub fn fill(k: &Kit, s: &str) -> Value {
         .replace("$ELI_ATTACHMENT", &k.eli_attachment)
         .replace("$ELI_CHECK", &k.eli_check)
         .replace("$ELI_ATTEMPT", &k.eli_attempt);
+    // `$ELI_LINE_FILE` before `$ELI_LINE`, and both before `$ELI`.
+    let s = s.replace("$ELI_LINE_FILE", &k.eli_line_file).replace("$ELI_LINE", &k.eli_line);
     serde_json::from_str(&s.replace("$ELI", &k.eli).replace("$JUNE", &k.june)).expect("matrix payload json")
 }
 

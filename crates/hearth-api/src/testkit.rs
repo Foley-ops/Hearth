@@ -9,6 +9,9 @@ use serde_json::Value;
 
 use crate::{App, Ctx, Registry};
 
+/// The syllabus text on the Kit's Math 5 (a guardian-only record text, COLLEGE_PREP §3.2).
+pub const MATH5_SYLLABUS: &str = "Kit syllabus for Math 5: ratios, rates and percent";
+
 pub struct Kit {
     pub app: Arc<App>,
     pub registry: Registry,
@@ -34,6 +37,9 @@ pub struct Kit {
     pub eli_submission: String,
     /// A photo on Eli's submission.
     pub eli_attachment: String,
+    /// Eli's high-school transcript line (Algebra I, a past course) and `tiny.pdf` attached to it.
+    pub eli_line: String,
+    pub eli_line_file: String,
     /// A narration check on Eli's reading entry.
     pub eli_check: String,
     /// An assessment attempt (fixture pack) assigned to Eli.
@@ -177,6 +183,7 @@ impl Kit {
                 title: "Math 5".into(),
                 grading_scheme: "points".into(),
                 student_ids: vec![eli.clone(), june.clone()],
+                syllabus: Some(MATH5_SYLLABUS.into()),
                 ..Default::default()
             },
         )
@@ -289,6 +296,37 @@ impl Kit {
         .await
         .unwrap()
         .id;
+        use hearth_core::grading::transcript;
+        let eli_line = transcript::upsert(
+            &app.pool,
+            &guardian,
+            transcript::EntryInput {
+                student_id: eli.clone(),
+                school_year: "2025–26".into(),
+                title: "Algebra I".into(),
+                final_grade: "A".into(),
+                credits: 1.0,
+                area: Some(Some("mathematics".into())),
+                counts_for_hs: Some(true),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap()
+        .id;
+        let eli_line_file = hearth_core::attachments::create(
+            &app.pool,
+            &app.blobs,
+            &guardian,
+            "transcript_entry",
+            &eli_line,
+            include_bytes!("../../../fixtures/uploads/tiny.pdf"),
+            Some("application/pdf"),
+            Some("algebra-syllabus.pdf"),
+        )
+        .await
+        .unwrap()
+        .id;
         let eli_check = hearth_core::books::checks::add(
             &app.pool,
             &guardian,
@@ -322,6 +360,8 @@ impl Kit {
             eli_tutor,
             june_tutor,
             eli_attachment,
+            eli_line,
+            eli_line_file,
             eli_check,
             eli_attempt,
             eli_submission,

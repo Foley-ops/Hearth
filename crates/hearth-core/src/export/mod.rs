@@ -374,6 +374,126 @@ mod tests {
         let _ = std::fs::remove_dir_all(dir);
     }
 
+    /// COLLEGE_PREP §6: the Addendum 2 tables (so far `transcript_meta`, and a transcript line with
+    /// a file) are in the household's export and only there, survive a round trip into a fresh
+    /// install, and go with the household when it is deleted. S376 and S383 add the target,
+    /// requirement, link and goal rows.
+    #[tokio::test]
+    async fn addendum_2_tables_export_and_scope() {
+        use crate::grading::transcript;
+        let pool = open_in_memory().await.unwrap();
+        let w = week(&pool).await;
+        let (_, b) = crate::testutil::guardian(&pool).await;
+        let b_kid = crate::students::create(
+            &pool,
+            &b,
+            crate::students::NewStudent {
+                display_name: "Wren".into(),
+                birthdate: "2012-04-01".into(),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap()
+        .id;
+        let dir = std::env::temp_dir().join(format!("hearth-export-a2-{}", crate::ids::new_id()));
+        let blobs = BlobStore::new(&dir.join("a"));
+        let pdf = include_bytes!("../../../../fixtures/uploads/tiny.pdf");
+        let png = include_bytes!("../../../../fixtures/uploads/tiny.png");
+        // Each household: a transcript_meta row, a high-school line and a file on it.
+        let mut seeded = vec![];
+        for (actor, student, gpa, bytes, mime) in
+            [(&w.actor, &w.eli, "3.71", &pdf[..], "application/pdf"), (&b, &b_kid, "3.20", &png[..], "image/png")]
+        {
+            sqlx::query(
+                "INSERT INTO transcript_meta (student_id, household_id, gpa, gpa_scale, grading_scale, updated_at)
+                 VALUES ($1, $2, $3, 'unweighted, 4.0 scale', 'A 90–100 · B 80–89', $4)",
+            )
+            .bind(student)
+            .bind(&actor.household_id)
+            .bind(gpa)
+            .bind(crate::time::now_iso())
+            .execute(&pool)
+            .await
+            .unwrap();
+            let line = transcript::upsert(
+                &pool,
+                actor,
+                transcript::EntryInput {
+                    student_id: student.clone(),
+                    school_year: "2025–26".into(),
+                    title: "Algebra I".into(),
+                    counts_for_hs: Some(true),
+                    syllabus: Some(format!("Syllabus of {gpa}")),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap()
+            .id;
+            let file = crate::attachments::create(
+                &pool,
+                &blobs,
+                actor,
+                "transcript_entry",
+                &line,
+                bytes,
+                Some(mime),
+                Some("syllabus"),
+            )
+            .await
+            .unwrap()
+            .id;
+            seeded.push((line, file));
+        }
+        let ((a_line, a_file), (b_line, b_file)) = (seeded[0].clone(), seeded[1].clone());
+        let ids = |rows: &Vec<Value>, key: &str| -> Vec<String> {
+            let mut v: Vec<String> = rows.iter().map(|r| r[key].as_str().unwrap_or_default().to_string()).collect();
+            v.sort();
+            v
+        };
+
+        // A's export holds exactly A's rows (and A's file, not B's).
+        let zip = export_zip(&pool, &blobs, &w.actor).await.unwrap();
+        let (export, files) = read_zip(&zip).unwrap();
+        let t = &export.tables;
+        assert_eq!(ids(&t["transcript_meta"], "student_id"), std::slice::from_ref(&w.eli));
+        assert_eq!(t["transcript_meta"][0]["gpa"], "3.71");
+        assert_eq!(ids(&t["transcript_entry"], "id"), std::slice::from_ref(&a_line));
+        assert_eq!(t["transcript_entry"][0]["syllabus"], "Syllabus of 3.71");
+        let line_files: Vec<Value> =
+            t["attachment"].iter().filter(|r| r["owner_type"] == "transcript_entry").cloned().collect();
+        assert_eq!(ids(&line_files, "id"), std::slice::from_ref(&a_file));
+        assert_eq!(line_files[0]["owner_id"], a_line.as_str());
+        let text = serde_json::to_string(&export).unwrap();
+        for b_mark in [&b_line, &b_file, &b_kid, &b.household_id] {
+            assert!(!text.contains(b_mark.as_str()), "A's export holds B's {b_mark}");
+        }
+        assert!(!text.contains("3.20"));
+        let names: Vec<&str> = files.iter().map(|(h, _)| h.as_str()).collect();
+        assert!(names.contains(&BlobStore::hash_of(pdf).as_str()));
+        assert!(!names.contains(&BlobStore::hash_of(png).as_str()), "B's file is not in A's export");
+
+        // A round trip into a fresh install keeps them.
+        let fresh = open_in_memory().await.unwrap();
+        let blobs2 = BlobStore::new(&dir.join("b"));
+        apply(&fresh, &blobs2, &zip).await.unwrap();
+        let back = snapshot(&fresh).await.unwrap();
+        for table in ["transcript_meta", "transcript_entry", "attachment"] {
+            assert_eq!(back.tables[table], export.tables[table], "{table} after the round trip");
+        }
+        assert_eq!(blobs2.get(&BlobStore::hash_of(pdf)).unwrap(), pdf);
+
+        // Deleting household A removes its rows; B's stay.
+        let name = crate::household::get(&pool, &w.actor.household_id).await.unwrap().name;
+        crate::privacy::delete_household(&pool, &blobs, &w.actor, &name, false).await.unwrap();
+        let left = snapshot(&pool).await.unwrap();
+        assert_eq!(ids(&left.tables["transcript_meta"], "student_id"), std::slice::from_ref(&b_kid));
+        assert_eq!(ids(&left.tables["transcript_entry"], "id"), std::slice::from_ref(&b_line));
+        assert_eq!(ids(&left.tables["attachment"], "id"), std::slice::from_ref(&b_file));
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
     /// S308: an imported connection keeps its name but its token is revoked.
     #[tokio::test]
     async fn imported_connections_are_revoked() {

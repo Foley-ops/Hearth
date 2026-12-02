@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, answer IDEA.md questions 1–10, IDEA_ADDENDUM.md questions 11–15 and IDEA_ADDENDUM_2.md questions 16–18.
 
-**Current step:** S369
+**Current step:** S370
 
 ## Starting point (S363)
 
@@ -24,8 +24,8 @@ _The v0.8.0 commit (`git rev-parse "v0.8.0^{commit}"`), the HEAD this plan start
 
 ### Phase 28 — The high-school record
 
-- [x] S368 · Record fields
-- [ ] S369 · Record files
+- [x] S368 · Record fields — 7346db7
+- [x] S369 · Record files
 - [ ] S370 · Course record fields and the College prep badge
 - [ ] S371 · Past courses and the course drawer
 - [ ] S372 · Credits by area and GPA
@@ -113,3 +113,4 @@ Phase 27 (S363–S366: subject areas, the balance engine, the Subject balance se
 - S366: the balance rows and drawer show no College prep badge and no "Counts toward" chips yet: `course.college_prep` arrives in S368, `CollegePrepBadge` in S370 and Counts toward in S381; `balance::CourseRef` will need the course's `collegePrep` then. The school-year select lists the current year and those of the five school years before it that have anything recorded (`progress.balance` per year; the engine has no list of years). The Lessons page has no control to add a lesson, so `e2e/balance.spec.ts` creates the Math 5 lesson with `unit.create` / `lesson.create` and marks it done on the Lessons page.
 - S368: `courses::get` now returns the `CourseRecord` (row plus description, syllabus and materials; guardians only) as COLLEGE_PREP §6 says, so the old household-scoped lookup that returns a list-row `Course` is `courses::find`; its callers were renamed, nothing else changed. On `transcript.upsert` and `course.update` a nullable record field (area, level, where taken) left out keeps the stored value and sent as `null` clears it (the same rule as `prefs`' `translateTo`). New flags are bound as integers so the `$N` statements also run on Postgres (`rewritten_statements_run_on_postgres` now writes a course, a filled line's copied fields, a past line and an edit with them). Porting the touched statements to `$N` lowered the `bare_param` baseline from 1554 to 1515.
 - S368: the provider name has no length limit in COLLEGE_PREP §3.1, so none is enforced; the web course dialog and transcript page don't send the new fields until S370 and S371 (absent fields keep their stored values meanwhile).
+- S369: opening a record file (`attachments::get`, which `GET /api/attachment/{id}` uses) follows listing: any adult of the household, never a student. Deleting a transcript line deletes its attachment rows in the same transaction and leaves the blobs (content-addressed, as for every attachment). The Kit's high-school line is a past course (`course_id` NULL, 2025–26, Mathematics, counts for high school, 1 credit) with `tiny.pdf`; the Math 5 syllabus text is `testkit::MATH5_SYLLABUS`, an isolation name marker. `export::tests::addendum_2_tables_export_and_scope` also checks that B's file is not in A's zip. Porting `transcript::delete` to `$N` lowered the `bare_param` baseline from 1515 to 1513.

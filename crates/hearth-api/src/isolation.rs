@@ -219,6 +219,7 @@ fn a_markers(k: &Kit) -> Vec<String> {
         k.book.clone(),
         k.eli_submission.clone(),
         k.eli_attachment.clone(),
+        k.eli_line.clone(),
         k.eli_check.clone(),
         k.eli_attempt.clone(),
         k.eli_block.clone(),
@@ -234,7 +235,8 @@ fn a_markers(k: &Kit) -> Vec<String> {
 }
 
 /// The markers that are names (the rest are ids that mark A's rows).
-const NAMES: [&str; 5] = ["\"Eli\"", "\"June\"", "Demo Homeschool", A_NAME, A_CAL_PASSWORD];
+const NAMES: [&str; 6] =
+    ["\"Eli\"", "\"June\"", "Demo Homeschool", A_NAME, A_CAL_PASSWORD, crate::testkit::MATH5_SYLLABUS];
 
 /// Runs the whole suite; returns readable violations.
 pub async fn run() -> Vec<String> {

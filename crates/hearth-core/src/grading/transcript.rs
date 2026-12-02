@@ -240,13 +240,22 @@ pub async fn upsert(pool: &Pool, actor: &Actor, e: EntryInput) -> CoreResult<Ent
     entry(pool, &actor.household_id, &id).await
 }
 
+/// Delete a line and its files' attachment rows (COLLEGE_PREP §3.3). The blobs stay: they are
+/// content-addressed and may be shared, as for every attachment.
 pub async fn delete(pool: &Pool, actor: &Actor, id: &str) -> CoreResult<()> {
     actor.require_guardian()?;
-    sqlx::query("DELETE FROM transcript_entry WHERE id=? AND household_id=?")
+    let mut tx = pool.begin().await?;
+    sqlx::query("DELETE FROM attachment WHERE owner_type='transcript_entry' AND owner_id=$1 AND household_id=$2")
         .bind(id)
         .bind(&actor.household_id)
-        .execute(pool)
+        .execute(&mut *tx)
         .await?;
+    sqlx::query("DELETE FROM transcript_entry WHERE id=$1 AND household_id=$2")
+        .bind(id)
+        .bind(&actor.household_id)
+        .execute(&mut *tx)
+        .await?;
+    tx.commit().await?;
     Ok(())
 }
 
@@ -804,5 +813,62 @@ mod tests {
         .unwrap();
         assert_eq!(again.credits, 1.5);
         assert_eq!(stored().await, 1.5);
+    }
+
+    /// COLLEGE_PREP §3.3: deleting a line deletes its files' attachment rows (and only those);
+    /// no orphaned rows are left.
+    #[tokio::test]
+    async fn delete_removes_the_lines_files() {
+        use crate::attachments;
+        use crate::blobs::BlobStore;
+        let pool = open_in_memory().await.unwrap();
+        let w = week(&pool).await;
+        let dir = std::env::temp_dir().join(format!("hearth-line-files-{}", new_id()));
+        let blobs = BlobStore::new(&dir);
+        let pdf = include_bytes!("../../../../fixtures/uploads/tiny.pdf");
+        let png = include_bytes!("../../../../fixtures/uploads/tiny.png");
+        let doomed = upsert(&pool, &w.actor, line(&w, "Algebra I")).await.unwrap().id;
+        let kept = upsert(&pool, &w.actor, line(&w, "Geometry")).await.unwrap().id;
+        let course = biology(&pool, &w).await;
+        let attach = |owner_type: &'static str, owner: String, bytes: &'static [u8], mime: &'static str| {
+            let (pool, blobs, actor) = (pool.clone(), &blobs, w.actor.clone());
+            async move {
+                attachments::create(&pool, blobs, &actor, owner_type, &owner, bytes, Some(mime), Some("f"))
+                    .await
+                    .unwrap()
+                    .id
+            }
+        };
+        attach("transcript_entry", doomed.clone(), pdf, "application/pdf").await;
+        attach("transcript_entry", doomed.clone(), png, "image/png").await;
+        let other_line_file = attach("transcript_entry", kept.clone(), pdf, "application/pdf").await;
+        let course_file = attach("course", course.clone(), pdf, "application/pdf").await;
+        let rows = |owner: String| {
+            let pool = pool.clone();
+            async move {
+                sqlx::query_scalar::<_, String>("SELECT id FROM attachment WHERE owner_id=$1 ORDER BY id")
+                    .bind(owner)
+                    .fetch_all(&pool)
+                    .await
+                    .unwrap()
+            }
+        };
+        assert_eq!(rows(doomed.clone()).await.len(), 2);
+
+        // Household B can't delete A's line or its files.
+        let (_, b) = crate::testutil::guardian(&pool).await;
+        delete(&pool, &b, &doomed).await.unwrap();
+        assert_eq!(rows(doomed.clone()).await.len(), 2, "another household's delete leaves the files");
+        assert_eq!(list(&pool, &w.actor, &w.eli).await.unwrap().len(), 2);
+
+        delete(&pool, &w.actor, &doomed).await.unwrap();
+        assert!(rows(doomed.clone()).await.is_empty(), "the line's attachment rows are gone");
+        let titles: Vec<String> = list(&pool, &w.actor, &w.eli).await.unwrap().into_iter().map(|l| l.title).collect();
+        assert_eq!(titles, ["Geometry"]);
+        // Other owners keep theirs; the shared blobs stay for them.
+        assert_eq!(rows(kept).await, [other_line_file]);
+        assert_eq!(rows(course).await, [course_file]);
+        assert_eq!(blobs.get(&BlobStore::hash_of(pdf)).unwrap(), pdf);
+        let _ = std::fs::remove_dir_all(dir);
     }
 }
