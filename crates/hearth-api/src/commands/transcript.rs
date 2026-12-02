@@ -64,17 +64,38 @@ async fn fill(ctx: Ctx, v: Value) -> CoreResult<Value> {
     ok(transcript::fill_from_gradebook(ctx.pool(), &actor, &r.student_id, &year).await?)
 }
 
-async fn pdf(ctx: Ctx, v: Value) -> CoreResult<Value> {
-    let actor = ctx.actor()?.clone();
-    let r: StudentReq = parse(v)?;
-    let day = today(&ctx, &actor.household_id).await?;
-    let bytes = transcript::pdf(ctx.pool(), &actor, &r.student_id, day).await?;
-    let s = hearth_core::students::get(ctx.pool(), &r.student_id).await?;
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct PdfReq {
+    student_id: String,
+    /// "High-school courses only"; absent = on when any line counts for high school.
+    hs_only: Option<bool>,
+}
+
+/// A PDF as the web client saves it: `<name>-<suffix>.pdf`.
+async fn pdf_file(ctx: &Ctx, student_id: &str, suffix: &str, bytes: Vec<u8>) -> CoreResult<Value> {
+    let s = hearth_core::students::get(ctx.pool(), student_id).await?;
     ok(serde_json::json!({
-        "fileName": format!("{}-transcript.pdf", s.display_name.to_lowercase().replace(' ', "-")),
+        "fileName": format!("{}-{suffix}.pdf", s.display_name.to_lowercase().replace(' ', "-")),
         "mime": "application/pdf",
         "dataBase64": base64::engine::general_purpose::STANDARD.encode(bytes),
     }))
+}
+
+async fn pdf(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let actor = ctx.actor()?.clone();
+    let r: PdfReq = parse(v)?;
+    let day = today(&ctx, &actor.household_id).await?;
+    let bytes = transcript::pdf_with(ctx.pool(), &actor, &r.student_id, day, r.hs_only).await?;
+    pdf_file(&ctx, &r.student_id, "transcript", bytes).await
+}
+
+async fn descriptions_pdf(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let actor = ctx.actor()?.clone();
+    let r: StudentReq = parse(v)?;
+    let day = today(&ctx, &actor.household_id).await?;
+    let bytes = transcript::descriptions_pdf(ctx.pool(), &actor, &r.student_id, day).await?;
+    pdf_file(&ctx, &r.student_id, "course-descriptions", bytes).await
 }
 
 pub fn register(r: &mut Registry) {
@@ -84,6 +105,7 @@ pub fn register(r: &mut Registry) {
     r.add("transcript.setMeta", MinRole::Guardian, set_meta);
     r.add("transcript.fill", MinRole::Guardian, fill);
     r.add("transcript.pdf", MinRole::Adult, pdf);
+    r.add("transcript.descriptionsPdf", MinRole::Adult, descriptions_pdf);
 }
 
 #[cfg(test)]
@@ -109,5 +131,33 @@ mod tests {
         for key in ["gpa", "gpaScale", "gradingScale"] {
             assert_eq!(after["meta"][key], typed[key], "{key}");
         }
+    }
+
+    fn pdf_bytes(v: &serde_json::Value) -> Vec<u8> {
+        use base64::Engine;
+        assert_eq!(v["mime"], "application/pdf");
+        base64::engine::general_purpose::STANDARD.decode(v["dataBase64"].as_str().unwrap()).unwrap()
+    }
+
+    /// `transcript.pdf` takes `hsOnly`; `transcript.descriptionsPdf` names its file
+    /// `<name>-course-descriptions.pdf` and describes the Kit's high-school line.
+    #[tokio::test]
+    async fn pdf_commands_take_hs_only_and_name_their_files() {
+        let k = Kit::new().await;
+        k.guardian(
+            "transcript.upsert",
+            json!({ "studentId": k.eli, "schoolYear": "2025–26", "title": "Unticked Spelling", "credits": 0.5 }),
+        )
+        .await
+        .unwrap();
+        let has = |v: &serde_json::Value, s: &str| String::from_utf8_lossy(&pdf_bytes(v)).contains(s);
+        let default = k.guardian("transcript.pdf", json!({ "studentId": k.eli })).await.unwrap();
+        assert!(!has(&default, "(Unticked Spelling)"), "on by default: the Kit has a high-school line");
+        let off = k.guardian("transcript.pdf", json!({ "studentId": k.eli, "hsOnly": false })).await.unwrap();
+        assert!(has(&off, "(Unticked Spelling)"));
+        let d = k.guardian("transcript.descriptionsPdf", json!({ "studentId": k.eli })).await.unwrap();
+        assert!(d["fileName"].as_str().unwrap().ends_with("-course-descriptions.pdf"), "{}", d["fileName"]);
+        assert!(has(&d, "(Course descriptions)"));
+        assert!(!has(&d, "(Unticked Spelling)"));
     }
 }

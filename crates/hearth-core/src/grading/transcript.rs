@@ -16,7 +16,7 @@ use crate::db::Pool;
 use crate::ids::new_id;
 use crate::pdf::{Doc, Font};
 use crate::time::now_iso;
-use crate::{CoreError, CoreResult, audit, courses, household, students};
+use crate::{CoreError, CoreResult, attachments, audit, courses, household, students};
 
 /// Where a course was taken (COLLEGE_PREP §3.1): Home, Co-op, Online, Dual enrollment, Other.
 pub const PLACES: [&str; 5] = ["home", "coop", "online", "dual_enrollment", "other"];
@@ -480,14 +480,57 @@ fn credits(x: f64) -> String {
     s.trim_end_matches('0').trim_end_matches('.').to_string()
 }
 
-pub async fn pdf(pool: &Pool, actor: &Actor, student_id: &str, today: NaiveDate) -> CoreResult<Vec<u8>> {
-    actor.require_adult()?;
-    let student = students::get_in(pool, actor, student_id).await?;
-    let hh = household::get(pool, &actor.household_id).await?;
-    let lines = list(pool, actor, student_id).await?;
-    let mut doc = Doc::new(&format!("{} · transcript", student.display_name));
-    doc.text(&hh.name, 11.0, Font::Regular);
-    doc.text("Transcript", 24.0, Font::Bold);
+/// "1 credit", "1.5 credits".
+fn credit_count(x: f64) -> String {
+    format!("{} credit{}", credits(x), if x == 1.0 { "" } else { "s" })
+}
+
+/// The printed label of a level key (COLLEGE_PREP §3.1).
+fn level_label(key: &str) -> &'static str {
+    match key {
+        "standard" => "Standard",
+        "honors" => "Honors",
+        "ap" => "AP",
+        "ib" => "IB",
+        "college" => "College",
+        _ => "Other",
+    }
+}
+
+/// The printed label of a place key (COLLEGE_PREP §3.1).
+fn place_label(key: &str) -> &'static str {
+    match key {
+        "home" => "Home",
+        "coop" => "Co-op",
+        "online" => "Online",
+        "dual_enrollment" => "Dual enrollment",
+        _ => "Other",
+    }
+}
+
+fn area_text(l: &Entry) -> String {
+    l.area.as_deref().and_then(crate::courses::areas::area_label).unwrap_or_default().to_string()
+}
+
+fn level_text(l: &Entry) -> String {
+    l.level.as_deref().map(level_label).unwrap_or_default().to_string()
+}
+
+/// Where a line was taken, with the provider's name for a line not taken at home; `sep` goes
+/// between the two.
+fn where_text(l: &Entry, sep: &str) -> String {
+    match l.where_taken.as_deref() {
+        None => String::new(),
+        Some("home") => place_label("home").to_string(),
+        Some(p) if l.provider.trim().is_empty() => place_label(p).to_string(),
+        Some(p) => format!("{}{sep}{}", place_label(p), l.provider.trim()),
+    }
+}
+
+/// The page header both PDFs share: household, document name, student, date prepared.
+fn pdf_header(doc: &mut Doc, household: &str, name: &str, student: &students::Student, today: NaiveDate) {
+    doc.text(household, 11.0, Font::Regular);
+    doc.text(name, 24.0, Font::Bold);
     doc.space(4.0);
     let mut who = vec![student.display_name.clone()];
     if !student.birthdate.is_empty() {
@@ -496,12 +539,40 @@ pub async fn pdf(pool: &Pool, actor: &Actor, student_id: &str, today: NaiveDate)
     doc.text(&who.join(" · "), 13.0, Font::Regular);
     doc.muted(&format!("Prepared {}", today.format("%b %-d, %Y")), 10.0);
     doc.rule();
+}
+
+/// The transcript PDF with "High-school courses only" at its default: on when any line counts for
+/// high school.
+pub async fn pdf(pool: &Pool, actor: &Actor, student_id: &str, today: NaiveDate) -> CoreResult<Vec<u8>> {
+    pdf_with(pool, actor, student_id, today, None).await
+}
+
+/// The transcript PDF (COLLEGE_PREP §3.6). `hs_only` leaves out lines not ticked "Counts for high
+/// school"; `None` turns it on when any line counts. Credits are the guardian's: the total adds
+/// only completed lines, in-progress credits print apart, and the GPA prints only as typed. The
+/// college-prep tag and "Counts toward" are planning aids and never printed.
+pub async fn pdf_with(
+    pool: &Pool,
+    actor: &Actor,
+    student_id: &str,
+    today: NaiveDate,
+    hs_only: Option<bool>,
+) -> CoreResult<Vec<u8>> {
+    actor.require_adult()?;
+    let student = students::get_in(pool, actor, student_id).await?;
+    let hh = household::get(pool, &actor.household_id).await?;
+    let all = list(pool, actor, student_id).await?;
+    let hs_only = hs_only.unwrap_or_else(|| all.iter().any(|l| l.counts_for_hs));
+    let lines: Vec<Entry> = all.into_iter().filter(|l| !hs_only || l.counts_for_hs).collect();
+    let meta = meta(pool, actor, student_id).await?;
+    let mut doc = Doc::new(&format!("{} · transcript", student.display_name));
+    pdf_header(&mut doc, &hh.name, "Transcript", &student, today);
     if lines.is_empty() {
         doc.muted("No courses on the transcript yet.", 11.0);
     }
     let mut years: Vec<&str> = lines.iter().map(|l| l.school_year.as_str()).collect();
     years.dedup();
-    let mut total = 0.0;
+    let (mut total, mut in_progress) = (0.0, 0.0);
     for y in years {
         let these: Vec<&Entry> = lines.iter().filter(|l| l.school_year == y).collect();
         let grade = these.iter().find_map(|l| l.grade_label.clone());
@@ -512,20 +583,122 @@ pub async fn pdf(pool: &Pool, actor: &Actor, student_id: &str, today: NaiveDate)
             },
             15.0,
         );
-        let rows: Vec<Vec<String>> =
-            these.iter().map(|l| vec![l.title.clone(), l.final_grade.clone(), credits(l.credits)]).collect();
-        doc.table(&["Course", "Final grade", "Credits"], &rows, &[300.0, 110.0, 94.0]);
-        let sum: f64 = these.iter().map(|l| l.credits).sum();
+        let rows: Vec<Vec<String>> = these
+            .iter()
+            .map(|l| {
+                vec![
+                    l.title.clone(),
+                    area_text(l),
+                    level_text(l),
+                    where_text(l, "\n"),
+                    l.final_grade.clone(),
+                    credits(l.credits),
+                    if l.completed { String::new() } else { "In progress".into() },
+                ]
+            })
+            .collect();
+        doc.table_wrapped(
+            &["Course", "Area", "Level", "Where", "Final grade", "Credits", "Status"],
+            &rows,
+            &[124.0, 76.0, 46.0, 107.0, 57.0, 40.0, 54.0],
+        );
+        let sum: f64 = these.iter().filter(|l| l.completed).map(|l| l.credits).sum();
         total += sum;
+        in_progress += these.iter().filter(|l| !l.completed).map(|l| l.credits).sum::<f64>();
         doc.muted(&format!("Credits this year: {}", credits(sum)), 10.0);
         doc.space(6.0);
     }
     doc.rule();
     doc.text(&format!("Total credits: {}", credits(total)), 12.0, Font::Bold);
+    if lines.iter().any(|l| !l.completed) {
+        doc.text(&format!("In progress: {}", credit_count(in_progress)), 11.0, Font::Regular);
+    }
+    let by_area = credits_by_area(&lines);
+    if !by_area.areas.is_empty() {
+        doc.heading("Credits by area", 13.0);
+        let rows: Vec<Vec<String>> = by_area
+            .areas
+            .iter()
+            .map(|a| {
+                let label = a.area.as_deref().and_then(crate::courses::areas::area_label).unwrap_or("No area");
+                vec![label.to_string(), credits(a.earned)]
+            })
+            .collect();
+        doc.table(&["Area", "Credits"], &rows, &[300.0, 94.0]);
+    }
+    if let Some(m) = &meta {
+        if !m.gpa.trim().is_empty() {
+            let gpa = if m.gpa_scale.trim().is_empty() {
+                format!("GPA: {}, as reported by the home educator", m.gpa)
+            } else {
+                format!("GPA: {} ({}), as reported by the home educator", m.gpa, m.gpa_scale)
+            };
+            doc.text(&gpa, 11.0, Font::Regular);
+        }
+        if !m.grading_scale.trim().is_empty() {
+            doc.text(&format!("Grading scale: {}", m.grading_scale), 11.0, Font::Regular);
+        }
+    }
     doc.space(36.0);
     doc.text("Guardian signature ______________________________     Date ____________", 11.0, Font::Regular);
     doc.space(8.0);
     doc.muted("Prepared by the parent or guardian as the student's home educator.", 9.0);
+    Ok(doc.finish())
+}
+
+/// The course-descriptions PDF (COLLEGE_PREP §3.7): one section per line ticked "Counts for high
+/// school", by year, with its facts, the guardian's description, materials and syllabus as plain
+/// paragraphs, and the names of its files and its course's. A line with none of the three texts
+/// prints "No description entered."
+pub async fn descriptions_pdf(pool: &Pool, actor: &Actor, student_id: &str, today: NaiveDate) -> CoreResult<Vec<u8>> {
+    actor.require_adult()?;
+    let student = students::get_in(pool, actor, student_id).await?;
+    let hh = household::get(pool, &actor.household_id).await?;
+    let lines: Vec<Entry> = list(pool, actor, student_id).await?.into_iter().filter(|l| l.counts_for_hs).collect();
+    let mut doc = Doc::new(&format!("{} · course descriptions", student.display_name));
+    pdf_header(&mut doc, &hh.name, "Course descriptions", &student, today);
+    if lines.is_empty() {
+        doc.muted("No high-school courses on the transcript yet.", 11.0);
+    }
+    let mut years: Vec<&str> = lines.iter().map(|l| l.school_year.as_str()).collect();
+    years.dedup();
+    for y in years {
+        doc.heading(y, 15.0);
+        for l in lines.iter().filter(|l| l.school_year == y) {
+            doc.heading(&l.title, 13.0);
+            let facts: Vec<String> =
+                [l.school_year.clone(), area_text(l), level_text(l), where_text(l, ", "), credit_count(l.credits)]
+                    .into_iter()
+                    .filter(|f| !f.is_empty())
+                    .collect();
+            doc.muted(&facts.join(" · "), 10.0);
+            doc.space(4.0);
+            let texts = [("Description", &l.description), ("Materials", &l.materials), ("Syllabus", &l.syllabus)];
+            if texts.iter().all(|(_, t)| t.trim().is_empty()) {
+                doc.muted("No description entered.", 10.5);
+            }
+            for (label, text) in texts.iter().filter(|(_, t)| !t.trim().is_empty()) {
+                doc.text(label, 11.0, Font::Bold);
+                doc.text(text, 10.5, Font::Regular);
+                doc.space(4.0);
+            }
+            let mut files = attachments::list(pool, actor, "transcript_entry", &l.id).await?;
+            if let Some(c) = &l.course_id {
+                files.extend(attachments::list(pool, actor, "course", c).await?);
+            }
+            if !files.is_empty() {
+                doc.text("Files", 11.0, Font::Bold);
+                for f in files {
+                    doc.text(
+                        &format!("• {}", f.original_name.as_deref().unwrap_or("Unnamed file")),
+                        10.5,
+                        Font::Regular,
+                    );
+                }
+            }
+            doc.space(8.0);
+        }
+    }
     Ok(doc.finish())
 }
 
@@ -575,6 +748,7 @@ mod tests {
                 title: line.title.clone(),
                 final_grade: "A".into(),
                 credits: 1.0,
+                completed: Some(true),
                 ..Default::default()
             },
         )
@@ -1188,5 +1362,341 @@ mod tests {
         assert!(meta(&pool, &b, &w.eli).await.is_err());
         assert!(set_meta(&pool, &b, again()).await.is_err());
         assert_eq!(meta(&pool, &w.actor, &w.eli).await.unwrap().unwrap().gpa, " 3.50 weighted ");
+    }
+
+    fn day() -> NaiveDate {
+        NaiveDate::from_ymd_opt(2026, 11, 12).unwrap()
+    }
+
+    /// The strings a PDF shows, one `(…)` per shown string, in order. The content streams are
+    /// uncompressed; a string with a byte outside ASCII is written in hex (`<…> Tj`), decoded here
+    /// from WinAnsi.
+    fn pdf_text(bytes: &[u8]) -> String {
+        assert!(bytes.starts_with(b"%PDF"));
+        let raw = String::from_utf8_lossy(bytes);
+        let win_ansi = |b: u8| match b {
+            0x96 => '–',
+            0x97 => '—',
+            0x95 => '•',
+            0x91 => '‘',
+            0x92 => '’',
+            0x93 => '“',
+            0x94 => '”',
+            0x85 => '…',
+            _ => b as char,
+        };
+        let mut out = vec![];
+        for l in raw.lines().filter_map(|l| l.strip_suffix(" Tj")) {
+            let shown = match l.strip_prefix('<').and_then(|h| h.strip_suffix('>')) {
+                Some(hex) => (0..hex.len())
+                    .step_by(2)
+                    .map(|i| win_ansi(u8::from_str_radix(&hex[i..i + 2], 16).unwrap()))
+                    .collect::<String>(),
+                None => l
+                    .strip_prefix('(')
+                    .and_then(|s| s.strip_suffix(')'))
+                    .unwrap_or(l)
+                    .replace("\\(", "(")
+                    .replace("\\)", ")"),
+            };
+            out.push(format!("({shown})"));
+        }
+        out.join("\n")
+    }
+
+    /// COLLEGE_PREP §3.6: each year's table has Area, Level, Where (with the provider) and Status;
+    /// the credits-by-area table and the GPA as the guardian typed it follow the years.
+    #[tokio::test]
+    async fn pdf_v2_shows_area_level_place_and_guardian_gpa() {
+        let pool = open_in_memory().await.unwrap();
+        let w = week(&pool).await;
+        let hs = |title: &str| EntryInput { counts_for_hs: Some(true), credits: 1.0, ..line(&w, title) };
+        upsert(
+            &pool,
+            &w.actor,
+            EntryInput {
+                area: Some(Some("social_studies".into())),
+                level: Some(Some("college".into())),
+                where_taken: Some(Some("dual_enrollment".into())),
+                provider: Some("Lone Star College".into()),
+                final_grade: "A".into(),
+                ..hs("U.S. History")
+            },
+        )
+        .await
+        .unwrap();
+        upsert(
+            &pool,
+            &w.actor,
+            EntryInput {
+                area: Some(Some("science".into())),
+                level: Some(Some("honors".into())),
+                where_taken: Some(Some("home".into())),
+                provider: Some("Not printed for home".into()),
+                is_lab: Some(true),
+                final_grade: "B+".into(),
+                ..hs("Biology")
+            },
+        )
+        .await
+        .unwrap();
+        let before = pdf_text(&pdf(&pool, &w.actor, &w.eli, day()).await.unwrap());
+        assert!(!before.contains("GPA"), "no GPA before the guardian enters one");
+        let typed = MetaInput {
+            student_id: w.eli.clone(),
+            meta: Meta {
+                gpa: "3.71".into(),
+                gpa_scale: "unweighted, 4.0 scale".into(),
+                grading_scale: "A 90-100, B 80-89".into(),
+            },
+        };
+        set_meta(&pool, &w.actor, typed).await.unwrap();
+        let text = pdf_text(&pdf(&pool, &w.actor, &w.eli, day()).await.unwrap());
+        for s in [
+            "(Course)",
+            "(Area)",
+            "(Level)",
+            "(Where)",
+            "(Final grade)",
+            "(Credits)",
+            "(Status)",
+            "(U.S. History)",
+            "(Social studies &)",
+            "(history)",
+            "(College)",
+            "(Dual enrollment)",
+            "(Lone Star College)",
+            "(Science)",
+            "(Honors)",
+            "(Home)",
+            "(Credits by area)",
+            "(Total credits: 2)",
+            "(GPA: 3.71 (unweighted, 4.0 scale), as reported by the home educator)",
+            "(Grading scale: A 90-100, B 80-89)",
+            "(Prepared by the parent or guardian as the student's home educator.)",
+            "(Guardian signature",
+        ] {
+            assert!(text.contains(s), "missing {s}");
+        }
+        assert!(!text.contains("Not printed for home"), "a home line prints no provider");
+        assert!(!text.contains("(In progress"), "every line is completed");
+        // The credits-by-area table comes after the years and before the GPA.
+        let at = |s: &str| text.find(s).unwrap();
+        assert!(at("(Total credits: 2)") < at("(Credits by area)"));
+        assert!(at("(Credits by area)") < at("(GPA: 3.71"));
+        // A GPA with no scale prints without the brackets; an empty one prints nothing.
+        let bare = Meta { gpa: "3.9".into(), ..Meta::default() };
+        set_meta(&pool, &w.actor, MetaInput { student_id: w.eli.clone(), meta: bare }).await.unwrap();
+        let text = pdf_text(&pdf(&pool, &w.actor, &w.eli, day()).await.unwrap());
+        assert!(text.contains("(GPA: 3.9, as reported by the home educator)"));
+        assert!(!text.contains("Grading scale"));
+        set_meta(&pool, &w.actor, MetaInput { student_id: w.eli.clone(), meta: Meta::default() }).await.unwrap();
+        assert!(!pdf_text(&pdf(&pool, &w.actor, &w.eli, day()).await.unwrap()).contains("GPA"));
+    }
+
+    /// COLLEGE_PREP §3.6: "High-school courses only" leaves out unticked lines; it is on by default
+    /// when any line counts for high school and off when none does.
+    #[tokio::test]
+    async fn pdf_hs_only_leaves_out_unticked_lines() {
+        let pool = open_in_memory().await.unwrap();
+        let w = week(&pool).await;
+        upsert(&pool, &w.actor, EntryInput { credits: 0.5, ..line(&w, "Life Science") }).await.unwrap();
+        let none_ticked = pdf_text(&pdf(&pool, &w.actor, &w.eli, day()).await.unwrap());
+        assert!(none_ticked.contains("(Life Science)"), "off by default when no line counts for high school");
+        upsert(&pool, &w.actor, EntryInput { credits: 1.0, counts_for_hs: Some(true), ..line(&w, "Algebra I") })
+            .await
+            .unwrap();
+        for (hs_only, life_science) in [(None, false), (Some(true), false), (Some(false), true)] {
+            let text = pdf_text(&pdf_with(&pool, &w.actor, &w.eli, day(), hs_only).await.unwrap());
+            assert!(text.contains("(Algebra I)"), "{hs_only:?}");
+            assert_eq!(text.contains("(Life Science)"), life_science, "{hs_only:?}");
+            let total = if life_science { "(Total credits: 1.5)" } else { "(Total credits: 1)" };
+            assert!(text.contains(total), "{hs_only:?}: the total is of the printed lines");
+        }
+        // A student is refused whatever the option.
+        let eli = Actor { role: crate::auth::Role::Student, student_id: Some(w.eli.clone()), ..w.actor.clone() };
+        assert!(pdf_with(&pool, &eli, &w.eli, day(), Some(false)).await.is_err());
+    }
+
+    /// COLLEGE_PREP §3.6: "Total credits" adds only completed lines; in-progress credits print on
+    /// their own line and never join the total; the course title is unchanged and "In progress"
+    /// is its own Status cell.
+    #[tokio::test]
+    async fn pdf_totals_count_only_completed_lines() {
+        let pool = open_in_memory().await.unwrap();
+        let w = week(&pool).await;
+        let hs = |title: &str, completed: bool, credits: f64| EntryInput {
+            counts_for_hs: Some(true),
+            completed: Some(completed),
+            credits,
+            ..line(&w, title)
+        };
+        upsert(&pool, &w.actor, hs("Algebra I", true, 1.0)).await.unwrap();
+        upsert(&pool, &w.actor, hs("Geometry", false, 1.0)).await.unwrap();
+        let text = pdf_text(&pdf(&pool, &w.actor, &w.eli, day()).await.unwrap());
+        for s in
+            ["(Total credits: 1)", "(In progress: 1 credit)", "(Geometry)", "(In progress)", "(Credits this year: 1)"]
+        {
+            assert!(text.contains(s), "missing {s}");
+        }
+        assert!(!text.contains("Total credits: 2"), "in-progress credits never join the total");
+        assert!(!text.contains("Geometry (") && !text.contains("(Geometry ·"), "the title is unchanged");
+        assert_eq!(text.matches("(In progress)").count(), 1, "one in-progress line");
+        // The in-progress amount is the sum of every printed in-progress line.
+        upsert(&pool, &w.actor, hs("Chemistry", false, 0.5)).await.unwrap();
+        let text = pdf_text(&pdf(&pool, &w.actor, &w.eli, day()).await.unwrap());
+        assert!(text.contains("(Total credits: 1)"));
+        assert!(text.contains("(In progress: 1.5 credits)"));
+        assert_eq!(text.matches("(In progress)").count(), 2);
+        // With every line completed, no in-progress line at all.
+        let all = list(&pool, &w.actor, &w.eli).await.unwrap();
+        for l in all.iter().filter(|l| !l.completed) {
+            let done =
+                EntryInput { id: Some(l.id.clone()), completed: Some(true), ..hs(l.title.as_str(), true, l.credits) };
+            upsert(&pool, &w.actor, done).await.unwrap();
+        }
+        let text = pdf_text(&pdf(&pool, &w.actor, &w.eli, day()).await.unwrap());
+        assert!(text.contains("(Total credits: 2.5)"));
+        assert!(!text.contains("In progress"));
+    }
+
+    /// COLLEGE_PREP §3.6: the college-prep tag and "Counts toward" are planning aids and never
+    /// reach either PDF, even on a college-level dual-enrollment line from a tagged course.
+    #[tokio::test]
+    async fn pdf_never_prints_college_prep() {
+        let pool = open_in_memory().await.unwrap();
+        let w = week(&pool).await;
+        biology(&pool, &w).await;
+        let filled = fill_from_gradebook(&pool, &w.actor, &w.eli, Y).await.unwrap();
+        assert!(filled[0].college_prep);
+        let tick = EntryInput {
+            id: Some(filled[0].id.clone()),
+            counts_for_hs: Some(true),
+            credits: 1.0,
+            ..line(&w, "Biology")
+        };
+        upsert(&pool, &w.actor, tick).await.unwrap();
+        let past = EntryInput {
+            counts_for_hs: Some(true),
+            college_prep: Some(true),
+            level: Some(Some("college".into())),
+            where_taken: Some(Some("dual_enrollment".into())),
+            provider: Some("Lone Star College".into()),
+            credits: 1.0,
+            ..line(&w, "English Composition")
+        };
+        upsert(&pool, &w.actor, past).await.unwrap();
+        for hs_only in [None, Some(false)] {
+            let text = pdf_text(&pdf_with(&pool, &w.actor, &w.eli, day(), hs_only).await.unwrap());
+            assert!(text.contains("(Biology)") && text.contains("(English Composition)") && text.contains("(College)"));
+            let lower = text.to_lowercase();
+            assert!(!lower.contains("college prep") && !lower.contains("college-prep"), "{hs_only:?}");
+            assert!(!lower.contains("counts toward"), "{hs_only:?}");
+        }
+        let text = pdf_text(&descriptions_pdf(&pool, &w.actor, &w.eli, day()).await.unwrap()).to_lowercase();
+        assert!(text.contains("(biology)"));
+        assert!(!text.contains("college prep") && !text.contains("college-prep") && !text.contains("counts toward"));
+    }
+
+    /// COLLEGE_PREP §3.7: one section per high-school line with its title, facts, description,
+    /// materials, syllabus and file names (its own and its course's); "No description entered."
+    /// for a line with none of the three texts; unticked lines are left out.
+    #[tokio::test]
+    async fn descriptions_pdf_has_each_high_school_course() {
+        use crate::blobs::BlobStore;
+        let pool = open_in_memory().await.unwrap();
+        let w = week(&pool).await;
+        let dir = std::env::temp_dir().join(format!("hearth-descriptions-{}", new_id()));
+        let blobs = BlobStore::new(&dir);
+        let tiny = include_bytes!("../../../../fixtures/uploads/tiny.pdf");
+        let course = biology(&pool, &w).await;
+        let filled = fill_from_gradebook(&pool, &w.actor, &w.eli, Y).await.unwrap();
+        let bio = upsert(
+            &pool,
+            &w.actor,
+            EntryInput {
+                id: Some(filled[0].id.clone()),
+                counts_for_hs: Some(true),
+                is_lab: Some(true),
+                credits: 1.0,
+                ..line(&w, "Biology")
+            },
+        )
+        .await
+        .unwrap();
+        let history = upsert(
+            &pool,
+            &w.actor,
+            EntryInput {
+                school_year: "2025–26".into(),
+                counts_for_hs: Some(true),
+                area: Some(Some("social_studies".into())),
+                where_taken: Some(Some("coop".into())),
+                provider: Some("Hill Country Co-op".into()),
+                credits: 0.5,
+                description: Some("Texas history from the missions to statehood.".into()),
+                syllabus: Some("Week 1: the missions\nWeek 2: the republic".into()),
+                ..line(&w, "Texas History")
+            },
+        )
+        .await
+        .unwrap();
+        upsert(&pool, &w.actor, EntryInput { counts_for_hs: Some(true), credits: 1.0, ..line(&w, "Algebra I") })
+            .await
+            .unwrap();
+        upsert(
+            &pool,
+            &w.actor,
+            EntryInput { description: Some("Left out: not high school.".into()), ..line(&w, "Life Science") },
+        )
+        .await
+        .unwrap();
+        for (owner_type, owner, name) in [
+            ("transcript_entry", &history.id, "map-project.pdf"),
+            ("transcript_entry", &bio.id, "lab-report.pdf"),
+            ("course", &course, "course-syllabus.pdf"),
+        ] {
+            attachments::create(&pool, &blobs, &w.actor, owner_type, owner, tiny, Some("application/pdf"), Some(name))
+                .await
+                .unwrap();
+        }
+        let text = pdf_text(&descriptions_pdf(&pool, &w.actor, &w.eli, day()).await.unwrap());
+        for s in [
+            "(Course descriptions)",
+            "(Texas History)",
+            "(Texas history from the missions to statehood.)",
+            "(Week 1: the missions)",
+            "(Week 2: the republic)",
+            "(2025–26 · Social studies & history · Co-op, Hill Country Co-op · 0.5 credits)",
+            "(Biology)",
+            "(Cells, genetics and ecology.)",
+            "(Unit 1: cells)",
+            "(Miller & Levine Biology)",
+            "(Microscope)",
+            "(2026–27 · Science · Honors · 1 credit)",
+            "(2026–27 · 1 credit)",
+            "(Algebra I)",
+            "(No description entered.)",
+            "(• map-project.pdf)",
+            "(• lab-report.pdf)",
+            "(• course-syllabus.pdf)",
+        ] {
+            assert!(text.contains(s), "missing {s}");
+        }
+        assert_eq!(text.matches("(No description entered.)").count(), 1, "only Algebra I has no text");
+        assert!(!text.contains("Life Science") && !text.contains("Left out"), "unticked lines are left out");
+        // By year: 2025–26 before 2026–27.
+        assert!(text.find("(Texas History)").unwrap() < text.find("(Biology)").unwrap());
+        // Any adult; never a student or household B.
+        let co = Actor { role: crate::auth::Role::Coteacher, ..w.actor.clone() };
+        assert!(descriptions_pdf(&pool, &co, &w.eli, day()).await.is_ok());
+        let eli = Actor { role: crate::auth::Role::Student, student_id: Some(w.eli.clone()), ..w.actor.clone() };
+        assert!(descriptions_pdf(&pool, &eli, &w.eli, day()).await.is_err());
+        let (_, b) = crate::testutil::guardian(&pool).await;
+        assert!(descriptions_pdf(&pool, &b, &w.eli, day()).await.is_err());
+        // With no high-school line there is nothing to describe.
+        let june = pdf_text(&descriptions_pdf(&pool, &w.actor, &w.june, day()).await.unwrap());
+        assert!(june.contains("(No high-school courses on the transcript yet.)"));
+        let _ = std::fs::remove_dir_all(dir);
     }
 }

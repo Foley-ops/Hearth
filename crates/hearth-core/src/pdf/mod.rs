@@ -109,6 +109,16 @@ pub fn wrap(text: &str, size: f32, font: Font, width: f32) -> Vec<String> {
     lines
 }
 
+/// `text` cut short with an ellipsis until it is no wider than `width`.
+fn clip(text: &str, size: f32, font: Font, width: f32) -> String {
+    let mut t = text.to_string();
+    while text_width(&t, size, font) > width && t.chars().count() > 1 {
+        t.pop();
+        t = format!("{}…", t.trim_end_matches('…'));
+    }
+    t
+}
+
 /// A decoded image ready to place: raw samples or a JPEG passed through.
 struct Image {
     data: Vec<u8>,
@@ -317,12 +327,7 @@ impl Doc {
             doc.ensure(row_h);
             let mut x = MARGIN;
             for (cell, w) in cells.iter().zip(widths) {
-                let mut t = cell.clone();
-                while text_width(&t, size, font) > w - 6.0 && t.chars().count() > 1 {
-                    t.pop();
-                    t = format!("{}…", t.trim_end_matches('…'));
-                }
-                doc.line_at(x, &t, size, font, 0.0);
+                doc.line_at(x, &clip(cell, size, font, w - 6.0), size, font, 0.0);
                 x += w;
             }
             doc.y -= row_h;
@@ -332,6 +337,42 @@ impl Doc {
         self.y += 6.0;
         for r in rows {
             draw_row(self, r.clone(), Font::Regular);
+        }
+        self.space(6.0);
+    }
+
+    /// A table whose cells wrap onto more lines instead of being cut short (only a single word too
+    /// long for its column is cut). Each row is as tall as its tallest cell and stays on one page.
+    pub fn table_wrapped(&mut self, headers: &[&str], rows: &[Vec<String>], widths: &[f32]) {
+        let size = 9.5;
+        let row_h = 15.0;
+        let leading = 12.0;
+        let draw_row = |doc: &mut Doc, cells: &[String], font: Font| {
+            let lines: Vec<Vec<String>> = cells
+                .iter()
+                .zip(widths)
+                .map(|(cell, w)| wrap(cell, size, font, w - 6.0).iter().map(|l| clip(l, size, font, w - 6.0)).collect())
+                .collect();
+            let n = lines.iter().map(Vec::len).max().unwrap_or(1).max(1);
+            let h = row_h + (n - 1) as f32 * leading;
+            doc.ensure(h);
+            let top = doc.y;
+            let mut x = MARGIN;
+            for (cell, w) in lines.iter().zip(widths) {
+                for (i, l) in cell.iter().enumerate() {
+                    doc.y = top - i as f32 * leading;
+                    doc.line_at(x, l, size, font, 0.0);
+                }
+                x += w;
+            }
+            doc.y = top - h;
+        };
+        let head: Vec<String> = headers.iter().map(|h| h.to_string()).collect();
+        draw_row(self, &head, Font::Bold);
+        self.rule();
+        self.y += 6.0;
+        for r in rows {
+            draw_row(self, r, Font::Regular);
         }
         self.space(6.0);
     }
@@ -447,5 +488,18 @@ mod tests {
         assert!(wrap("aaa bbb ccc", 10.0, Font::Regular, 30.0).len() > 1);
         assert_eq!(encode("a–b’c✓"), b"a\x96b\x92c?");
         assert_eq!(unprintable("√2 is not ? — and π, √ again\n\t"), ['√', 'π']);
+    }
+
+    /// A wrapped table keeps every word of a long cell, on as many lines as it needs.
+    #[test]
+    fn wrapped_table_keeps_whole_cells() {
+        let mut d = Doc::new("Wrapped");
+        let long = "Introduction to Chemistry with Laboratory".to_string();
+        d.table_wrapped(&["Course", "Status"], &[vec![long, "In progress".into()]], &[80.0, 60.0]);
+        let text = String::from_utf8_lossy(&d.finish()).to_string();
+        for s in ["(Introduction to)", "(Chemistry with)", "(Laboratory)", "(In progress)"] {
+            assert!(text.contains(s), "missing {s}");
+        }
+        assert!(!text.contains('…'));
     }
 }
