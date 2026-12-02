@@ -31,6 +31,7 @@ import { AiAction } from '../../components/ai/AiAction';
 import { CollegePrepBadge } from '../../components/CollegePrepBadge';
 import { AddFileInput, RecordFiles } from '../../components/RecordFiles';
 import { FindRequirements } from './FindRequirements';
+import { TargetForm, type TargetRecord } from './TargetForm';
 import { t } from '../../i18n';
 import { saveFile, type FilePayload } from '../../lib/download';
 import './portfolio.css';
@@ -747,7 +748,7 @@ function GpaCard({
 
 /** What `college.list` returns that this tab reads (COLLEGE_PREP §4, §7.1). */
 interface CollegeListing {
-  targets: { id: string; name: string }[];
+  targets: TargetRecord[];
   /** Config `college.search_url`; empty hides the helper's search links. */
   searchUrl: string;
 }
@@ -755,17 +756,50 @@ interface CollegeListing {
 /**
  * The College targets tab (UI_SPEC_ADDENDUM_2 §4, `CollegeTargets.dc.html`), guardians only. With no
  * target yet it shows only the helper, open, and **Add a target**; the helper is collapsed once a
- * target exists.
+ * target exists. **Add a target** and a target's **Edit** open the target form in place of the
+ * targets card, with the helper collapsed.
  */
 function TargetsTab({ studentId, name }: { studentId: string; name: string }) {
   const q = useCommand<CollegeListing>('college.list', { studentId });
+  // The target being edited, 'new' for Add a target, null for none.
+  const [editing, setEditing] = useState<TargetRecord | 'new' | null>(null);
   if (!q.data) return null;
   const none = q.data.targets.length === 0;
-  const add = <Button variant="primary">{t('college.addTarget')}</Button>;
+  const add = (
+    <Button variant="primary" onClick={() => setEditing('new')}>
+      {t('college.addTarget')}
+    </Button>
+  );
   return (
     <div className="targets-tab">
-      <FindRequirements key={studentId} searchUrl={q.data.searchUrl} defaultOpen={none} />
-      {none ? <div>{add}</div> : <Card title={t('college.targetsTitle', { name })} actions={add} />}
+      <FindRequirements
+        key={`${studentId}-${editing ? 'form' : 'grid'}`}
+        searchUrl={q.data.searchUrl}
+        defaultOpen={none && !editing}
+      />
+      {editing ? (
+        <TargetForm
+          key={editing === 'new' ? 'new' : editing.id}
+          studentId={studentId}
+          target={editing === 'new' ? undefined : editing}
+          onDone={() => setEditing(null)}
+        />
+      ) : none ? (
+        <div>{add}</div>
+      ) : (
+        <Card title={t('college.targetsTitle', { name })} actions={add}>
+          <ul className="target-names">
+            {q.data.targets.map((tg) => (
+              <li key={tg.id}>
+                <span>{tg.name}</span>
+                <Button size="small" onClick={() => setEditing(tg)}>
+                  {t('college.edit')} <span className="visually-hidden">{tg.name}</span>
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
     </div>
   );
 }

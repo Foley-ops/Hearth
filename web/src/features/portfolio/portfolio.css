@@ -277,3 +277,185 @@
 .targets-tab {
   gap: 18px;
 }
+
+/* Add / Edit target (CollegeTargets.dc.html, panel = form). */
+.target-form {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+.target-form h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 700;
+}
+.target-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+}
+.target-units {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.target-units .small {
+  line-height: 1.5;
+}
+.target-units .units-scroll {
+  overflow-x: auto;
+}
+.units-table {
+  width: 100%;
+  min-width: 520px;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.units-table thead th {
+  text-align: left;
+  color: var(--color-muted);
+  font-size: 12px;
+  font-weight: 600;
+  padding: 6px 8px;
+}
+.units-table thead th:first-child {
+  padding-left: 0;
+}
+.units-table thead th:nth-child(2),
+.units-table thead th:nth-child(3) {
+  width: 120px;
+}
+.units-table tbody tr {
+  border-top: 1px solid var(--color-divider);
+}
+.units-table tbody th {
+  text-align: left;
+  font-weight: 600;
+  padding: 6px 8px 6px 0;
+}
+.units-table tbody th.units-sub {
+  padding-left: 16px;
+}
+.units-table td {
+  padding: 6px 8px;
+  vertical-align: top;
+}
+.units-input,
+.target-item input:not([type='checkbox']),
+.target-item select,
+.row-source input {
+  height: 36px;
+  padding: 0 8px;
+  border-radius: 8px;
+  border: 1px solid var(--color-border-input);
+  font: inherit;
+  font-size: 14px;
+  background: var(--color-surface);
+  color: var(--color-ink);
+  min-width: 0;
+}
+.units-input {
+  width: 90px;
+}
+.units-input[aria-invalid='true'] {
+  border-color: var(--status-danger-fg);
+}
+.units-error {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--status-danger-fg);
+}
+.same-source {
+  font-size: 12px;
+}
+.row-source {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+}
+.target-lists {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 14px;
+}
+.target-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 14px;
+  border-radius: 12px;
+  background: var(--color-surface-subtle);
+  min-width: 0;
+}
+.target-item {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  font-size: 13px;
+}
+.target-item > input:first-child {
+  flex: 1 1 100%;
+  font-weight: 600;
+}
+.target-item > input:not(:first-child) {
+  flex: 1 1 120px;
+}
+.target-item-foot {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px;
+}
+.name-shortcuts {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.shortcut-chip {
+  min-height: 30px;
+  padding: 0 10px;
+  border-radius: 999px;
+  border: 1px solid var(--color-border);
+  background: var(--color-surface);
+  font: inherit;
+  font-size: 12px;
+  color: var(--color-ink-strong);
+  cursor: pointer;
+}
+.target-add {
+  align-self: flex-start;
+  border-style: dashed;
+  border-color: var(--student-blue-border);
+  color: var(--color-primary-ink);
+}
+.target-error {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--status-danger-bg);
+  color: var(--status-danger-fg);
+  font-size: 14px;
+  font-weight: 600;
+}
+.target-names {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.target-names li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-weight: 600;
+}

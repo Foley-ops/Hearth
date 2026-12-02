@@ -812,3 +812,34 @@ test('once a target exists the helper starts collapsed and the targets card has 
   expect(screen.queryByLabelText('College name')).toBeNull();
   expect(screen.getByRole('button', { name: 'Add a target' })).toBeInTheDocument();
 });
+
+test('Add a target and Edit open the target form in place of the card; Cancel goes back', async () => {
+  const target = {
+    id: 't1',
+    studentId: 'eli',
+    name: 'Sample State University',
+    entryTerm: '',
+    sourceUrl: 'https://admissions.example.edu',
+    checkedOn: '2026-11-30',
+    cdsYear: '',
+    notes: '',
+    position: 0,
+    updatedAt: '2026-11-30T12:00:00Z',
+    requirements: [],
+  };
+  signedInGuardian({ 'transcript.list': oneLine, 'college.list': { ...noTargets, targets: [target] } });
+  page('/transcript/eli?tab=targets');
+  expect(await screen.findByRole('heading', { name: 'Eli’s targets' })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Add a target' }));
+  const form = screen.getByRole('region', { name: 'Add a target' });
+  expect(within(form).getByLabelText('College name *')).toHaveValue('');
+  expect(screen.queryByRole('heading', { name: 'Eli’s targets' })).toBeNull();
+  // The helper stays, collapsed.
+  expect(screen.getByRole('button', { name: 'Show' })).toHaveAttribute('aria-expanded', 'false');
+  fireEvent.click(within(form).getByRole('button', { name: 'Cancel' }));
+  expect(await screen.findByRole('heading', { name: 'Eli’s targets' })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Edit Sample State University' }));
+  const edit = screen.getByRole('region', { name: 'Edit target · Sample State University' });
+  expect(within(edit).getByLabelText('College name *')).toHaveValue('Sample State University');
+  expect(within(edit).getByLabelText('Source address *')).toHaveValue('https://admissions.example.edu');
+});
