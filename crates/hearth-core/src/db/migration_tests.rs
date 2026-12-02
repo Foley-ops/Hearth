@@ -848,3 +848,79 @@ async fn m0049_college_target() {
     let course: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM course").fetch_one(&pool).await.unwrap();
     assert_eq!(course, 1, "the course itself stays");
 }
+
+/// S383: a child's own goals (COLLEGE_PREP §5, §6). No goal is made up for an existing student;
+/// one row per student with a household, both texts empty by default; the student and household
+/// must exist; a second row for the same child is refused and the upsert replaces the texts.
+#[tokio::test]
+async fn m0050_student_goal() {
+    let pool = unmigrated().await;
+    migrate_to(&pool, 49).await;
+    let tables = || {
+        sqlx::query_scalar::<_, String>("SELECT name FROM sqlite_master WHERE type='table' AND name=$1")
+            .bind("student_goal")
+            .fetch_all(&pool)
+    };
+    assert!(tables().await.unwrap().is_empty(), "before 0050");
+    household(&pool).await;
+    sqlx::query(
+        "INSERT INTO student (id,household_id,display_name,birthdate,grade_label,color,created_at,updated_at) VALUES ('s','h','Eli','2015-09-01','5th grade','blue',$1,$1)",
+    )
+    .bind(NOW)
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    super::migrate(&pool).await.unwrap();
+
+    assert_eq!(tables().await.unwrap(), ["student_goal"]);
+    let cols: Vec<String> = sqlx::query_scalar("SELECT name FROM pragma_table_info($1)")
+        .bind("student_goal")
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+    assert_eq!(cols, ["student_id", "household_id", "colleges", "after_school", "updated_at"]);
+    let count = || sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM student_goal").fetch_one(&pool);
+    assert_eq!(count().await.unwrap(), 0, "no goal is made up for an existing student");
+
+    let insert = |student: &'static str, household: &'static str| {
+        sqlx::query("INSERT INTO student_goal (student_id,household_id,updated_at) VALUES ($1,$2,$3)")
+            .bind(student)
+            .bind(household)
+            .bind(NOW)
+    };
+    assert!(insert("nobody", "h").execute(&pool).await.is_err(), "the student must exist");
+    assert!(insert("s", "nowhere").execute(&pool).await.is_err(), "the household must exist");
+    insert("s", "h").execute(&pool).await.unwrap();
+    let texts: (String, String) =
+        sqlx::query_as("SELECT colleges, after_school FROM student_goal WHERE student_id='s'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(texts, (String::new(), String::new()), "both texts empty by default");
+    assert!(insert("s", "h").execute(&pool).await.is_err(), "one row per student");
+    assert!(
+        sqlx::query("INSERT INTO student_goal (student_id,household_id) VALUES ('s','h')")
+            .execute(&pool)
+            .await
+            .is_err(),
+        "updated_at is required"
+    );
+
+    // The module's upsert replaces the row.
+    for text in ["Somewhere with a robotics team", "Not sure yet"] {
+        sqlx::query(crate::goals::SET_SQL)
+            .bind("s")
+            .bind("h")
+            .bind(text)
+            .bind("A trade")
+            .bind(NOW)
+            .execute(&pool)
+            .await
+            .unwrap();
+    }
+    assert_eq!(count().await.unwrap(), 1);
+    let colleges: String =
+        sqlx::query_scalar("SELECT colleges FROM student_goal WHERE student_id='s'").fetch_one(&pool).await.unwrap();
+    assert_eq!(colleges, "Not sure yet");
+}

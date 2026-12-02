@@ -1685,9 +1685,65 @@ mod tests {
     }
 
     async fn as_app(k: &Kit, actor: &Actor, scope: Scope, command: &str) -> CoreResult<Value> {
+        as_app_with(k, actor, scope, command, json!({})).await
+    }
+
+    async fn as_app_with(k: &Kit, actor: &Actor, scope: Scope, command: &str, payload: Value) -> CoreResult<Value> {
         let mut ctx = Ctx::new(k.app.clone(), Some(actor.clone()), None);
         ctx.mcp = Some(caller(actor, scope));
-        k.registry.call(ctx, command, json!({})).await
+        k.registry.call(ctx, command, payload).await
+    }
+
+    /// COLLEGE_PREP §7.2: a connected AI app never receives a child's goals, a course's syllabus or
+    /// a college target. The Kit has all three for Eli; his progress, gradebook and summary (the
+    /// tools and resource that read his courses and record) hold none of their text.
+    #[tokio::test]
+    async fn addendum_2_text_never_reaches_an_ai_app() {
+        use crate::testkit::{
+            ELI_GOAL_AFTER_SCHOOL, ELI_GOAL_COLLEGES, KIT_TARGET_NAME, KIT_TARGET_SOURCE, MATH5_SYLLABUS,
+        };
+        let k = Kit::new().await;
+        // The Kit really holds them (so an empty scan can't pass by accident).
+        let goal = k.as_student(&k.eli, "goals.mine", json!({})).await.unwrap();
+        assert_eq!(goal["goal"]["afterSchool"], ELI_GOAL_AFTER_SCHOOL);
+        let course = k.guardian("course.get", json!({ "id": k.course })).await.unwrap();
+        assert_eq!(course["syllabus"], MATH5_SYLLABUS);
+        let targets = k.guardian("college.list", json!({ "studentId": k.eli })).await.unwrap();
+        assert_eq!(targets["targets"][0]["name"], KIT_TARGET_NAME);
+
+        let calls = [
+            ("mcp.tool.getProgress", json!({ "studentId": k.eli, "range": "year" })),
+            ("mcp.tool.getProgress", json!({ "studentId": k.eli })),
+            ("mcp.tool.getGradebook", json!({ "studentId": k.eli })),
+            ("mcp.tool.getGradebook", json!({ "studentId": k.eli, "courseId": k.course })),
+            ("mcp.resource.studentSummary", json!({ "id": k.eli })),
+        ];
+        let never = [
+            ELI_GOAL_COLLEGES,
+            ELI_GOAL_AFTER_SCHOOL,
+            MATH5_SYLLABUS,
+            KIT_TARGET_NAME,
+            KIT_TARGET_SOURCE,
+            k.eli_target.as_str(),
+        ];
+        for (command, payload) in calls {
+            let out = as_app_with(&k, &k.guardian, Scope::Read, command, payload.clone())
+                .await
+                .unwrap_or_else(|e| panic!("{command} {payload}: {e:?}"))
+                .to_string();
+            // The answer is about Eli (a real answer, not an empty one).
+            assert!(out.contains("Math 5") || out.contains("Eli"), "{command}: {out}");
+            for text in never {
+                assert!(!out.contains(text), "{command} {payload} sent {text} to an app: {out}");
+            }
+        }
+        // No goals.* or college.* command is reachable from an app.
+        for (command, _) in k.registry.exposed() {
+            assert!(!command.starts_with("goals.") && !command.starts_with("college."), "{command}");
+        }
+        for command in ["goals.get", "goals.mine", "college.list", "course.get"] {
+            assert!(forbidden(&as_app(&k, &k.guardian, Scope::Admin, command).await), "{command} from an app");
+        }
     }
 
     fn forbidden(r: &CoreResult<Value>) -> bool {

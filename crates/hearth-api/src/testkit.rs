@@ -12,6 +12,15 @@ use crate::{App, Ctx, Registry};
 /// The syllabus text on the Kit's Math 5 (a guardian-only record text, COLLEGE_PREP §3.2).
 pub const MATH5_SYLLABUS: &str = "Kit syllabus for Math 5: ratios, rates and percent";
 
+/// Eli's own goals (COLLEGE_PREP §5), saved by Eli: student-written text that only he and the
+/// guardian may read.
+pub const ELI_GOAL_COLLEGES: &str = "Kit goal: a college with a robotics team";
+pub const ELI_GOAL_AFTER_SCHOOL: &str = "Kit goal: fix cars like Grandpa";
+
+/// The Kit's college target for Eli: its name and where the guardian found it.
+pub const KIT_TARGET_NAME: &str = "Sample State University";
+pub const KIT_TARGET_SOURCE: &str = "https://admissions.example.edu/homeschool";
+
 pub struct Kit {
     pub app: Arc<App>,
     pub registry: Registry,
@@ -120,9 +129,9 @@ async fn kit_target(
         SaveInput {
             target: TargetInput {
                 student_id: eli.into(),
-                name: "Sample State University".into(),
+                name: KIT_TARGET_NAME.into(),
                 entry_term: "Fall 2033".into(),
-                source_url: "https://admissions.example.edu/homeschool".into(),
+                source_url: KIT_TARGET_SOURCE.into(),
                 checked_on: hearth_core::time::format_date(today),
                 ..Default::default()
             },
@@ -386,6 +395,23 @@ impl Kit {
         .unwrap()
         .id;
         let (eli_target, eli_req) = kit_target(&app.pool, &guardian, &eli, &eli_line, &course).await;
+        // Eli's goals, saved by Eli himself (S383).
+        let eli_user = student_users.iter().find(|(s, _)| s == &eli).map(|(_, u)| u.clone()).unwrap();
+        hearth_core::goals::set_mine(
+            &app.pool,
+            &Actor {
+                user_id: eli_user,
+                role: Role::Student,
+                household_id: h.id.clone(),
+                student_id: Some(eli.clone()),
+            },
+            hearth_core::goals::GoalInput {
+                colleges: ELI_GOAL_COLLEGES.into(),
+                after_school: ELI_GOAL_AFTER_SCHOOL.into(),
+            },
+        )
+        .await
+        .unwrap();
         let eli_check = hearth_core::books::checks::add(
             &app.pool,
             &guardian,

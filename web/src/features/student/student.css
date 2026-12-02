@@ -885,3 +885,100 @@ fieldset.choices label {
   min-height: 44px;
   min-width: 44px;
 }
+
+/* About me (StudentGoals mockup, UI_SPEC_ADDENDUM_2 §6). */
+.about-me {
+  width: 100%;
+  max-width: 860px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.about-me h1 {
+  font-size: 30px;
+}
+.about-goals {
+  padding: 24px;
+  border-radius: 16px;
+  gap: 18px;
+}
+.about-goals-head {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.about-goals-head h2 {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: 22px;
+  font-weight: 600;
+}
+.about-goals-head p {
+  margin: 0;
+  font-size: 15px;
+  line-height: 1.5;
+  color: #3c4556;
+}
+.about-goals .field label {
+  font-size: 16px;
+}
+.about-goals .field textarea {
+  font-size: 16px;
+  line-height: 1.5;
+  padding: 12px 14px;
+  border-radius: 10px;
+}
+.about-goals .field .hint {
+  align-self: flex-end;
+  font-size: 12px;
+  color: #545d6e;
+}
+.about-goals-save {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+.about-goals-save .btn {
+  min-height: 48px;
+  padding: 0 22px;
+  font-size: 16px;
+}
+.about-goals-saved {
+  font-size: 14px;
+  color: #1c5432;
+}
+.about-goals-foot {
+  margin: 0;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: #f4f5f7;
+  font-size: 14px;
+  color: #3c4556;
+}
+/* The younger layout: its avatar is the way here, and the page uses the younger type scale. */
+.young-avatar {
+  display: inline-flex;
+  border-radius: 50%;
+  min-width: 56px;
+  min-height: 56px;
+}
+.young-head a.young-btn {
+  text-decoration: none;
+}
+.student-app.young .about-me h1 {
+  font-size: 32px;
+}
+.student-app.young .about-goals-head h2 {
+  font-size: 24px;
+}
+.student-app.young .about-goals-head p,
+.student-app.young .about-goals .field label,
+.student-app.young .about-goals .field textarea {
+  font-size: 20px;
+}
+.student-app.young .about-goals-save .btn {
+  min-height: 56px;
+  font-size: 18px;
+}

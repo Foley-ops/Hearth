@@ -2005,7 +2005,8 @@ mod tests {
     /// and `files/…`; the JSON has the format and every line; the CSV has every §3.1 column and a
     /// syllabus with a comma, a quote and a line break comes back unchanged; each file's bytes are
     /// the upload's; awkward titles and repeated names give safe, distinct paths. The college
-    /// targets, their rows and links are not part of the record: none of their text is inside.
+    /// targets, their rows and links and the child's own goals are not part of the record: none of
+    /// their text is inside.
     #[tokio::test]
     async fn record_export_zip() {
         use crate::blobs::BlobStore;
@@ -2122,6 +2123,15 @@ mod tests {
             college_marks.push(crate::college::link(&pool, &w.actor, l).await.unwrap().id);
         }
         college_marks.extend(target.requirements.iter().map(|r| r.id.clone()));
+        // Eli's own goals (S383) are his, read by the guardian only: never in the record.
+        let eli =
+            crate::auth::Actor { role: crate::auth::Role::Student, student_id: Some(w.eli.clone()), ..w.actor.clone() };
+        let goal = crate::goals::GoalInput {
+            colleges: "Quokka Polytechnic hopes".into(),
+            after_school: "Wombat apprenticeship plans".into(),
+        };
+        crate::goals::set_mine(&pool, &eli, goal).await.unwrap();
+        college_marks.extend(["Quokka".into(), "Wombat".into()]);
         let bytes = export_zip(&pool, &blobs, &w.actor, &w.eli, day(), Some(true)).await.unwrap();
         let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
         for i in 0..zip.len() {

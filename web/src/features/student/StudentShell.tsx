@@ -59,6 +59,7 @@ export const STUDENT_TABS: { to: string; key: string; phone?: boolean }[] = [
   { to: '/student/progress', key: 'portal.progress' },
   { to: '/student/grades', key: 'portal.grades' },
   { to: '/student/portfolio', key: 'portal.portfolio' },
+  { to: '/student/me', key: 'portal.aboutMe' },
 ];
 
 export function SignOut({ label, className }: { label: string; className?: string }) {

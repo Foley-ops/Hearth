@@ -105,7 +105,12 @@
     "pinSaved": "{name}'s PIN is saved.",
     "signinLinkTitle": "Student sign-in link",
     "signinLinkBody": "Open this link once on each tablet or computer your children use. It shows only your children; keep it within your family.",
-    "signinLinkRotate": "Make a new link"
+    "signinLinkRotate": "Make a new link",
+    "goalsTitle": "Goals, in {name}’s words",
+    "goalsColleges": "Colleges",
+    "goalsAfter": "After school",
+    "goalsWritten": "Written {date} · only {name} can change this",
+    "goalsNone": "{name} hasn’t written any goals yet."
   },
   "terms": {
     "addTerm": "Add a term",
@@ -716,7 +721,25 @@
     "readItAloud": "I read it to my parent",
     "part": "Part {n}",
     "backToWork": "Back to my work",
-    "progress": "My progress"
+    "progress": "My progress",
+    "aboutMe": "About me"
+  },
+  "aboutMe": {
+    "title": "About me",
+    "goals": "My goals",
+    "intro": "There’s no wrong answer, and you can change it any time.",
+    "colleges": "Colleges I’m hoping for",
+    "collegesPlaceholder": "Any you’re thinking about. It’s fine to leave this empty.",
+    "after": "After school, I’d like to…",
+    "afterPlaceholder": "Anything: college, a trade, the military, a job, an apprenticeship, travel, something else.",
+    "count": "{n} / 1,000",
+    "save": "Save",
+    "savedJustNow": "Saved just now",
+    "savedMinute": "Saved 1 minute ago",
+    "savedMinutes": "Saved {n} minutes ago",
+    "savedOn": "Saved {date}",
+    "footer": "Your parent can read this. Nobody else sees it.",
+    "back": "Back to my day"
   },
   "student": {
     "dueToday": "due today",

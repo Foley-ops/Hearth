@@ -114,13 +114,22 @@ for (const [label, viewport] of Object.entries(VIEWPORTS)) {
     await signOut(page);
 
     await signInStudent(page, server, 'Eli', '1111');
-    for (const r of ['/student/today', '/student/work', '/student/books', '/student/grades', '/student/portfolio']) {
+    for (const r of [
+      '/student/today',
+      '/student/work',
+      '/student/books',
+      '/student/grades',
+      '/student/portfolio',
+      '/student/me',
+    ]) {
       await page.goto(`${server.url}${r}`);
       await scan(page, `${label} Eli ${r}`, found);
     }
     await signOut(page);
     await signInStudent(page, server, 'June', '2222');
     await scan(page, `${label} June /student/today`, found);
+    await page.goto(`${server.url}/student/me`);
+    await scan(page, `${label} June /student/me`, found);
     await signOut(page);
 
     // S355: the easier-to-read display, for the guardian and for both children, in a real browser

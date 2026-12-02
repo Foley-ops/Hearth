@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useId, useState, type FormEvent } from 'react';
 import type { ApiError } from '../../api/call';
 import { useCommand, useMutationCommand } from '../../api/hooks';
 import type { Student } from '../../api/types';
@@ -8,6 +8,7 @@ import { t } from '../../i18n';
 import { useSession } from '../../app/session';
 import { StudentProgressOptions } from './StudentProgressOptions';
 import { StudentReadingOptions } from '../a11y/AccessibilitySettings';
+import type { Goal } from '../student/AboutMe';
 
 const PALETTE = ['blue', 'amber', 'plum', 'teal'];
 
@@ -192,7 +193,56 @@ export function StudentSignInLink() {
   );
 }
 
+/**
+ * "Goals, in <name>'s words" (UI_SPEC_ADDENDUM_2 §7): what the child wrote on About me, read-only.
+ * Only the child can change it, so there is no edit control here.
+ */
+export function StudentGoals({ student, timezone }: { student: Student; timezone?: string }) {
+  const headId = useId();
+  const got = useCommand<{ goal: Goal | null }>('goals.get', { studentId: student.id });
+  if (!got.isSuccess) return null;
+  const g = got.data.goal;
+  const name = student.displayName;
+  const wrote = !!g && (g.colleges.trim() !== '' || g.afterSchool.trim() !== '');
+  return (
+    <section className="student-goals" aria-labelledby={headId}>
+      <h3 id={headId}>{t('students.goalsTitle', { name })}</h3>
+      {wrote && g ? (
+        <>
+          {g.colleges.trim() !== '' && (
+            <div className="goal">
+              <span>{t('students.goalsColleges')}</span>
+              <q>{g.colleges}</q>
+            </div>
+          )}
+          {g.afterSchool.trim() !== '' && (
+            <div className="goal">
+              <span>{t('students.goalsAfter')}</span>
+              <q>{g.afterSchool}</q>
+            </div>
+          )}
+          <span className="written">
+            {t('students.goalsWritten', {
+              name,
+              date: new Date(g.updatedAt).toLocaleDateString('en-US', {
+                month: 'short',
+                day: 'numeric',
+                year: 'numeric',
+                timeZone: timezone,
+              }),
+            })}
+          </span>
+        </>
+      ) : (
+        <p className="none">{t('students.goalsNone', { name })}</p>
+      )}
+    </section>
+  );
+}
+
 export function StudentsSettings() {
+  const me = useSession().data?.me;
+  const isGuardian = me?.role === 'guardian';
   const list = useCommand<Student[]>('student.list', {});
   const create = useMutationCommand<Student>('student.create', ['student.', 'auth.']);
   const update = useMutationCommand<Student>('student.update', ['student.', 'auth.']);
@@ -240,6 +290,7 @@ export function StudentsSettings() {
                   {t('common.edit')}
                 </Button>
               </div>
+              {isGuardian && <StudentGoals student={s} timezone={me?.household?.timezone} />}
             </div>
           ))}
         </div>

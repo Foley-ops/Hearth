@@ -1,7 +1,7 @@
-import { fireEvent, screen, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { expect, test } from 'vitest';
 import { axeViolations } from '../../test/axe';
-import { fixtures, mockApi, renderAt } from '../../test/render';
+import { fixtures, mockApi, renderAt, signedInGuardian } from '../../test/render';
 import { ageFrom, StudentsSettings } from './StudentsSettings';
 
 test('ageFrom handles birthdays', () => {
@@ -87,4 +87,64 @@ test('each child’s display and Hear it button (S355)', async () => {
     { studentId: 'june', showReadAloud: false },
   ]);
   expect(await axeViolations(container)).toEqual([]);
+});
+
+test('shows goals read-only', async () => {
+  const goals: Record<string, unknown> = {
+    eli: {
+      goal: {
+        studentId: 'eli',
+        colleges: 'Somewhere with a good robotics team. Not sure yet!',
+        afterSchool: 'Build robots, or fix cars like Grandpa.',
+        updatedAt: '2026-11-28T18:00:00Z',
+      },
+    },
+    june: { goal: null },
+  };
+  const calls = signedInGuardian({ 'goals.get': (p: { studentId: string }) => goals[p.studentId] });
+  const { container } = renderAt(<StudentsSettings />);
+  const eli = await screen.findByRole('region', { name: 'Goals, in Eli’s words' });
+  expect(within(eli).getByText('Colleges')).toBeInTheDocument();
+  expect(within(eli).getByText('Somewhere with a good robotics team. Not sure yet!').tagName).toBe('Q');
+  expect(within(eli).getByText('After school')).toBeInTheDocument();
+  expect(within(eli).getByText('Build robots, or fix cars like Grandpa.').tagName).toBe('Q');
+  expect(within(eli).getByText('Written Nov 28, 2026 · only Eli can change this')).toBeInTheDocument();
+  const june = await screen.findByRole('region', { name: 'Goals, in June’s words' });
+  expect(within(june).getByText('June hasn’t written any goals yet.')).toBeInTheDocument();
+  // Read-only: no field, button or link inside either block, and the guardian never writes goals.
+  for (const block of [eli, june]) {
+    expect(within(block).queryAllByRole('textbox')).toEqual([]);
+    expect(within(block).queryAllByRole('button')).toEqual([]);
+    expect(within(block).queryAllByRole('link')).toEqual([]);
+  }
+  expect(calls.filter((c) => c.command.startsWith('goals.')).map((c) => c.command)).toEqual(
+    expect.arrayContaining(['goals.get']),
+  );
+  expect(calls.some((c) => c.command === 'goals.setMine' || c.command === 'goals.mine')).toBe(false);
+  expect(calls.filter((c) => c.command === 'goals.get').map((c) => c.payload)).toEqual(
+    expect.arrayContaining([{ studentId: 'eli' }, { studentId: 'june' }]),
+  );
+  expect(await axeViolations(container)).toEqual([]);
+});
+
+test('goals stay hidden from a co-teacher (goals.get is the guardian’s)', async () => {
+  // Same household, signed in as a co-teacher.
+  const calls = mockApi({
+    'auth.status': {
+      setupNeeded: false,
+      signedIn: true,
+      me: { ...fixtures.me, role: 'coteacher', user: { ...fixtures.me.user, role: 'coteacher' } },
+      studentTiles: [],
+      householdName: 'Demo Homeschool',
+    },
+    'student.list': fixtures.students,
+    'goals.get': { goal: null },
+  });
+  renderAt(<StudentsSettings />);
+  expect(await screen.findByText('Eli')).toBeInTheDocument();
+  // Once the session has answered, still no goals block and no goals call.
+  await waitFor(() => expect(calls.some((c) => c.command === 'auth.status')).toBe(true));
+  await new Promise((r) => setTimeout(r, 50));
+  expect(screen.queryByText(/Goals, in/)).toBeNull();
+  expect(calls.some((c) => c.command.startsWith('goals.'))).toBe(false);
 });

@@ -482,6 +482,19 @@ mod tests {
             .unwrap()
             .id;
             college.push((target.target.id, req, link));
+            // The child's own goals, saved by the child (S383).
+            let kid = crate::auth::Actor {
+                role: crate::auth::Role::Student,
+                student_id: Some(student.clone()),
+                ..actor.clone()
+            };
+            crate::goals::set_mine(
+                &pool,
+                &kid,
+                crate::goals::GoalInput { colleges: format!("Goal college of {gpa}"), after_school: "A trade".into() },
+            )
+            .await
+            .unwrap();
             seeded.push((line, file));
         }
         let ((a_target, a_req, a_link), (b_target, b_req, b_link)) = (college[0].clone(), college[1].clone());
@@ -509,6 +522,9 @@ mod tests {
         assert_eq!(ids(&t["college_requirement"], "id"), std::slice::from_ref(&a_req));
         assert_eq!(ids(&t["college_link"], "id"), std::slice::from_ref(&a_link));
         assert_eq!(t["college_link"][0]["transcript_entry_id"], a_line.as_str());
+        assert_eq!(ids(&t["student_goal"], "student_id"), std::slice::from_ref(&w.eli));
+        assert_eq!(t["student_goal"][0]["colleges"], "Goal college of 3.71");
+        assert_eq!(t["student_goal"][0]["household_id"], w.actor.household_id.as_str());
         let text = serde_json::to_string(&export).unwrap();
         for b_mark in [&b_line, &b_file, &b_kid, &b.household_id, &b_target, &b_req, &b_link] {
             assert!(!text.contains(b_mark.as_str()), "A's export holds B's {b_mark}");
@@ -530,6 +546,7 @@ mod tests {
             "college_target",
             "college_requirement",
             "college_link",
+            "student_goal",
         ] {
             assert_eq!(back.tables[table], export.tables[table], "{table} after the round trip");
         }
@@ -545,6 +562,7 @@ mod tests {
         assert_eq!(ids(&left.tables["college_target"], "id"), std::slice::from_ref(&b_target));
         assert_eq!(ids(&left.tables["college_requirement"], "id"), std::slice::from_ref(&b_req));
         assert_eq!(ids(&left.tables["college_link"], "id"), std::slice::from_ref(&b_link));
+        assert_eq!(ids(&left.tables["student_goal"], "student_id"), std::slice::from_ref(&b_kid));
         let _ = std::fs::remove_dir_all(dir);
     }
 

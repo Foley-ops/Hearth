@@ -378,3 +378,45 @@
 .course-record[open] > summary {
   margin-bottom: 8px;
 }
+/* A child's own goals, read-only (UI_SPEC_ADDENDUM_2 §7, StudentGoals mockup `view = guardian`). */
+.student-goals {
+  flex-basis: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  border-radius: 10px;
+  background: var(--color-surface);
+}
+.student-goals h3 {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-muted);
+}
+.student-goals .goal {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.student-goals .goal span {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-ink-strong);
+}
+.student-goals q {
+  font-size: 14px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.student-goals .written {
+  font-size: 12px;
+  color: var(--color-muted);
+}
+.student-goals .none {
+  margin: 0;
+  font-size: 14px;
+}

@@ -1000,6 +1000,23 @@ const D: &str = "after";
                 assert_eq!(n, want, "college_link {kind}");
             }
         }
+        // S383: a child's goals, saved twice, are one row holding the second save.
+        for text in ["Somewhere with a robotics team", "Not sure yet"] {
+            let n = sqlx::query(pg(crate::goals::SET_SQL))
+                .bind("s1")
+                .bind("h1")
+                .bind(text)
+                .bind("A trade")
+                .bind(now)
+                .execute(&pool)
+                .await
+                .unwrap()
+                .rows_affected();
+            assert_eq!(n, 1, "student_goal upsert");
+        }
+        let goal: (String, String, String, String) =
+            sqlx::query_as(pg(crate::goals::GET_SQL)).bind("s1").bind("h1").fetch_one(&pool).await.unwrap();
+        assert_eq!((goal.1.as_str(), goal.2.as_str()), ("Not sure yet", "A trade"));
         sqlx::raw_sql("DROP SCHEMA hearth_dialect CASCADE").execute(&pool).await.unwrap();
     }
 }

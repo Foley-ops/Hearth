@@ -237,8 +237,16 @@ fn a_markers(k: &Kit) -> Vec<String> {
 }
 
 /// The markers that are names (the rest are ids that mark A's rows).
-const NAMES: [&str; 6] =
-    ["\"Eli\"", "\"June\"", "Demo Homeschool", A_NAME, A_CAL_PASSWORD, crate::testkit::MATH5_SYLLABUS];
+const NAMES: [&str; 8] = [
+    "\"Eli\"",
+    "\"June\"",
+    "Demo Homeschool",
+    A_NAME,
+    A_CAL_PASSWORD,
+    crate::testkit::MATH5_SYLLABUS,
+    crate::testkit::ELI_GOAL_COLLEGES,
+    crate::testkit::ELI_GOAL_AFTER_SCHOOL,
+];
 
 /// Runs the whole suite; returns readable violations.
 pub async fn run() -> Vec<String> {

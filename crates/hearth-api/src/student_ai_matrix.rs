@@ -343,6 +343,8 @@ impl StudentAi {
             k.eli_submission.clone(),
             k.eli_attempt.clone(),
             k.student_actor(&k.eli).user_id,
+            crate::testkit::ELI_GOAL_COLLEGES.into(),
+            crate::testkit::ELI_GOAL_AFTER_SCHOOL.into(),
         ]
     }
 
@@ -569,6 +571,7 @@ async fn june_uses_everything(s: &StudentAi) -> Vec<(String, Result<Value, Strin
         ("speech.speak", json!({ "text": "The cat sat." })),
         ("tutor.session", json!({ "id": k.june_tutor })),
         ("helper.flag", json!({ "sessionId": k.june_tutor, "turn": 2 })),
+        ("goals.mine", json!({})),
     ];
     let mut got = vec![];
     for (cmd, payload) in calls {
@@ -601,6 +604,7 @@ const GUARDED: &[&str] = &[
     "note.",
     "progress.",
     "college.",
+    "goals.get",
     "speech.status",
     "speech.configure",
     "speech.model.",
@@ -843,6 +847,7 @@ mod tests {
             "transcript.setMeta",
             "college.list",
             "college.link",
+            "goals.get",
         ] {
             assert!(names.contains(&must), "{must} is swept");
         }
@@ -978,6 +983,11 @@ mod tests {
         assert_eq!(keys, [&json!("word_help"), &json!("dictation")]);
         let r = s.call(&s.june(), "tutor.status", json!({ "assignmentId": s.a.k.eli_assignment })).await;
         assert!(matches!(r, Err(CoreError::Forbidden(_))), "{r:?}");
+        // Goals (S383): June's About me is empty though Eli wrote his; Eli reads his own.
+        let hers = s.call(&s.june(), "goals.mine", json!({})).await.unwrap();
+        assert_eq!(hers, json!({ "goal": null }));
+        let his = s.call(&s.eli(), "goals.mine", json!({})).await.unwrap();
+        assert_eq!(his["goal"]["colleges"], crate::testkit::ELI_GOAL_COLLEGES);
     }
 
     /// (4) and (5): no student helper makes a draft, and every model call and speech call a

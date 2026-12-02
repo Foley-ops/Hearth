@@ -316,6 +316,9 @@ CREATE TABLE student (
   simplified_mode INTEGER NOT NULL DEFAULT 0, can_see_grades INTEGER NOT NULL DEFAULT 1,
   can_self_mark INTEGER NOT NULL DEFAULT 1, archived INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL, updated_at TEXT NOT NULL, previously_enrolled INTEGER NOT NULL DEFAULT 0, homeschool_start TEXT);
+CREATE TABLE student_goal (student_id TEXT PRIMARY KEY REFERENCES student(id),
+  household_id TEXT NOT NULL REFERENCES household(id), colleges TEXT NOT NULL DEFAULT '',
+  after_school TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL);
 CREATE TABLE study (id TEXT PRIMARY KEY, pack_id TEXT NOT NULL, title TEXT NOT NULL, authors TEXT NOT NULL,
   venue TEXT, year INTEGER, evidence_label TEXT NOT NULL, design TEXT, categories_json TEXT NOT NULL,
   summary TEXT NOT NULL, url TEXT, doi TEXT, source_pack_id TEXT, household_id TEXT REFERENCES household(id));

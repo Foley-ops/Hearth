@@ -133,6 +133,8 @@ test('younger student: big tiles, steps read aloud, I did it turns the work in',
   const { container } = renderRoutes(routes, '/student/today');
   expect(await screen.findByText('Hi, June!')).toBeInTheDocument();
   expect(container.querySelector('[data-layout="young"]')).not.toBeNull();
+  // The header avatar is the way to About me (UI_SPEC_ADDENDUM_2 §6).
+  expect(screen.getByRole('link', { name: 'About me' })).toHaveAttribute('href', '/student/me');
   expect(await screen.findByText(/1 of 3 done today/)).toBeInTheDocument();
   expect(await screen.findByText('Do practice pages 34 to 37')).toBeInTheDocument();
   expect(screen.getByText('Math 1')).toBeInTheDocument();

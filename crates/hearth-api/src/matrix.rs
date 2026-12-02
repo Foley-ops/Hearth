@@ -298,6 +298,11 @@ pub const ROWS: &[Row] = &[
     ("college.link", r#"{"requirementId":"$ELI_REQ","transcriptEntryId":"$ELI_LINE"}"#, [A, D, D, D]),
     ("college.unlink", r#"{"requirementId":"$ELI_REQ","transcriptEntryId":"$ELI_LINE"}"#, [A, D, D, D]),
     ("college.courseLinks", "{}", [A, D, D, D]),
+    // A child's own goals (S383, COLLEGE_PREP §5, §7.1): each student her own row; adults are
+    // refused; the guardian reads them, read-only.
+    ("goals.mine", "{}", [D, D, A, A]),
+    ("goals.setMine", r#"{"colleges":"Matrix college","afterSchool":"Matrix plan"}"#, [D, D, A, A]),
+    ("goals.get", r#"{"studentId":"$ELI"}"#, [A, D, D, D]),
     ("progress.flags", r#"{"studentId":"$ELI"}"#, [A, D, D, D]),
     ("progress.dismissFlag", r#"{"id":"missing"}"#, [A, D, D, D]),
     ("progress.snoozeFlag", r#"{"id":"missing"}"#, [A, D, D, D]),
@@ -551,6 +556,7 @@ mod tests {
             ("auth.me", "{}"),
             ("assessment.attempts", "{}"),
             ("assessment.attempts", r#"{"studentId":"$ELI"}"#),
+            ("goals.mine", "{}"),
         ];
         for (cmd, payload) in calls {
             let out = k.as_actor(&june, cmd, fill(&k, payload)).await.unwrap().to_string();
@@ -562,6 +568,24 @@ mod tests {
         let eli = k.student_actor(&k.eli);
         let mine = k.as_actor(&eli, "textbook.list", serde_json::json!({})).await.unwrap().to_string();
         assert!(mine.contains(k.eli_textbook.as_str()));
+        // Goals (S383): `goals.mine` as June never shows Eli's text, before or after she saves hers.
+        let goal_text = [crate::testkit::ELI_GOAL_COLLEGES, crate::testkit::ELI_GOAL_AFTER_SCHOOL];
+        let hers = k.as_actor(&june, "goals.mine", serde_json::json!({})).await.unwrap();
+        assert_eq!(hers, serde_json::json!({ "goal": null }), "June hasn't written any");
+        k.as_actor(&june, "goals.setMine", serde_json::json!({ "colleges": "", "afterSchool": "Be a vet" }))
+            .await
+            .unwrap();
+        let hers = k.as_actor(&june, "goals.mine", serde_json::json!({})).await.unwrap();
+        assert_eq!(hers["goal"]["afterSchool"], "Be a vet");
+        for out in
+            [hers.to_string(), k.as_actor(&june, "goals.setMine", serde_json::json!({})).await.unwrap().to_string()]
+        {
+            assert!(goal_text.iter().all(|t| !out.contains(t)), "goals as June leaked Eli's text: {out}");
+            assert!(!out.contains(k.eli.as_str()), "goals as June leaked Eli's id: {out}");
+        }
+        // Eli's own text is there for him (so the check above isn't empty).
+        let his = k.as_actor(&eli, "goals.mine", serde_json::json!({})).await.unwrap().to_string();
+        assert!(goal_text.iter().all(|t| his.contains(t)), "{his}");
     }
 
     #[tokio::test]

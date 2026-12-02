@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { Link } from 'react-router';
 import { call, type ApiError } from '../../api/call';
 import { useCommand } from '../../api/hooks';
 import { Avatar, useToast } from '../../components';
@@ -123,7 +124,9 @@ export function YoungToday() {
   return (
     <div className="young-page">
       <header className="young-head">
-        <Avatar name={student.displayName} color={student.color} size={56} />
+        <Link to="/student/me" className="young-avatar" aria-label={t('aboutMe.title')}>
+          <Avatar name={student.displayName} color={student.color} size={56} />
+        </Link>
         <div className="who">
           <span className="young-hi">{t('young.hi', { name: student.displayName })}</span>
           <span className="young-sub">{t('young.doneOf', { day: weekday, done: doneCount, total: list.length })}</span>

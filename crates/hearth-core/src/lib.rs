@@ -24,6 +24,7 @@ pub mod drafts;
 pub mod egress;
 pub mod error;
 pub mod export;
+pub mod goals;
 pub mod grading;
 pub mod household;
 pub mod ids;
