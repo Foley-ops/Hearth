@@ -1,12 +1,35 @@
-import { useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
-import { call, type ApiError } from '../../api/call';
+import { AREAS, areaLabel } from '../../api/areas';
+import { call, upload, type ApiError } from '../../api/call';
 import { useCommand, useMutationCommand } from '../../api/hooks';
+import {
+  DESCRIPTION_MAX,
+  LEVELS,
+  MATERIALS_MAX,
+  SYLLABUS_MAX,
+  counterText,
+  levelLabel,
+  sizeText,
+} from '../../api/levels';
 import type { Student } from '../../api/types';
-import { Button, Card, EmptyState, Field, useToast } from '../../components';
+import {
+  Button,
+  Card,
+  Checkbox,
+  Dialog,
+  EmptyState,
+  Field,
+  SelectField,
+  TextAreaField,
+  useToast,
+} from '../../components';
 import { AiAction } from '../../components/ai/AiAction';
+import { CollegePrepBadge } from '../../components/CollegePrepBadge';
+import { AddFileInput, RecordFiles } from '../../components/RecordFiles';
 import { t } from '../../i18n';
 import { saveFile, type FilePayload } from '../../lib/download';
+import './portfolio.css';
 
 export interface TranscriptEntry {
   id: string;
@@ -18,63 +41,508 @@ export interface TranscriptEntry {
   finalGrade: string;
   credits: number;
   notes: string;
+  area: string | null;
+  level: string | null;
+  whereTaken: string | null;
+  provider: string;
+  countsForHs: boolean;
+  completed: boolean;
+  collegePrep: boolean;
+  isLab: boolean;
+  description: string;
+  syllabus: string;
+  materials: string;
 }
 
 interface Listing {
   currentYear: string;
   entries: TranscriptEntry[];
+  /** Files each line's Files list shows (its own and its course's); lines with none are absent. */
+  fileCounts?: Record<string, number>;
 }
 
-function EntryRow({ e, onSaved }: { e: TranscriptEntry; onSaved: () => void }) {
+/** Where a course was taken (COLLEGE_PREP §3.1). */
+const PLACES = ['home', 'coop', 'online', 'dual_enrollment', 'other'] as const;
+
+type Filter = 'all' | 'hs' | 'prep';
+const FILTERS: Filter[] = ['all', 'hs', 'prep'];
+
+function shows(f: Filter, e: TranscriptEntry): boolean {
+  return f === 'all' || (f === 'hs' && e.countsForHs) || (f === 'prep' && e.collegePrep);
+}
+
+function credits(n: number): string {
+  return n === 1 ? t('transcript.credit', { n }) : t('transcript.creditsN', { n });
+}
+
+/** "Science · lab", "Math" or "—". */
+function areaText(e: TranscriptEntry): string {
+  if (!e.area) return '—';
+  const label = areaLabel(e.area);
+  return e.area === 'science' && e.isLab ? t('transcript.labArea', { area: label }) : label;
+}
+
+/** "Co-op · Riverside Co-op", "Home" or "—". */
+function whereText(e: TranscriptEntry): string {
+  if (!e.whereTaken) return '—';
+  const label = t(`transcript.place_${e.whereTaken}`);
+  return e.whereTaken !== 'home' && e.provider ? `${label} · ${e.provider}` : label;
+}
+
+/** The small "Syllabus · 2 files" markers after a title. */
+function marks(e: TranscriptEntry, files: number): string {
+  const out: string[] = [];
+  if (e.syllabus.trim()) out.push(t('transcript.markSyllabus'));
+  if (files === 1) out.push(t('transcript.markFile'));
+  else if (files > 1) out.push(t('transcript.markFiles', { n: files }));
+  return out.join(' · ');
+}
+
+/** The year card's summary: high-school credits earned and in progress, as entered. */
+function yearSum(lines: TranscriptEntry[]): string {
+  const hs = lines.filter((l) => l.countsForHs);
+  const earned = hs.filter((l) => l.completed).reduce((a, l) => a + l.credits, 0);
+  const prog = hs.filter((l) => !l.completed).reduce((a, l) => a + l.credits, 0);
+  const parts: string[] = [];
+  if (earned) parts.push(t('transcript.earned', { credits: credits(earned) }));
+  if (prog) parts.push(t('transcript.inProgress', { credits: credits(prog) }));
+  return parts.length ? t('transcript.yearSum', { parts: parts.join(' · ') }) : t('transcript.yearNoHs');
+}
+
+/** The editable fields of a line, shared by the course drawer and "Add a past course". */
+interface LineDraft {
+  area: string;
+  level: string;
+  whereTaken: string;
+  provider: string;
+  credits: string;
+  finalGrade: string;
+  completed: boolean;
+  countsForHs: boolean;
+  collegePrep: boolean;
+  isLab: boolean;
+  description: string;
+  syllabus: string;
+  materials: string;
+  notes: string;
+}
+
+function draftOf(e: TranscriptEntry | null): LineDraft {
+  return {
+    area: e?.area ?? '',
+    level: e?.level ?? '',
+    whereTaken: e?.whereTaken ?? '',
+    provider: e?.provider ?? '',
+    credits: String(e?.credits ?? 0),
+    finalGrade: e?.finalGrade ?? '',
+    // A past course is completed by default (UI_SPEC_ADDENDUM_2 §3).
+    completed: e?.completed ?? true,
+    countsForHs: e?.countsForHs ?? false,
+    collegePrep: e?.collegePrep ?? false,
+    isLab: e?.isLab ?? false,
+    description: e?.description ?? '',
+    syllabus: e?.syllabus ?? '',
+    materials: e?.materials ?? '',
+    notes: e?.notes ?? '',
+  };
+}
+
+/** The `transcript.upsert` fields of a draft. */
+function payloadOf(d: LineDraft) {
+  return {
+    area: d.area || null,
+    level: d.level || null,
+    whereTaken: d.whereTaken || null,
+    provider: d.whereTaken && d.whereTaken !== 'home' ? d.provider : '',
+    credits: Number(d.credits || 0),
+    finalGrade: d.finalGrade,
+    completed: d.completed,
+    countsForHs: d.countsForHs,
+    collegePrep: d.collegePrep,
+    isLab: d.area === 'science' && d.isLab,
+    description: d.description,
+    syllabus: d.syllabus,
+    materials: d.materials,
+    notes: d.notes,
+  };
+}
+
+function LineFields({ d, set, files }: { d: LineDraft; set: (d: LineDraft) => void; files: ReactNode }) {
+  return (
+    <>
+      <div className="line-grid">
+        <SelectField label={t('transcript.area')} value={d.area} onChange={(e) => set({ ...d, area: e.target.value })}>
+          <option value="">{t('courses.noArea')}</option>
+          {AREAS.map((a) => (
+            <option key={a} value={a}>
+              {areaLabel(a)}
+            </option>
+          ))}
+        </SelectField>
+        <SelectField
+          label={t('transcript.level')}
+          value={d.level}
+          onChange={(e) => set({ ...d, level: e.target.value })}
+        >
+          <option value="">{t('courses.levelNone')}</option>
+          {LEVELS.map((l) => (
+            <option key={l} value={l}>
+              {levelLabel(l)}
+            </option>
+          ))}
+        </SelectField>
+        <SelectField
+          label={t('transcript.whereTaken')}
+          value={d.whereTaken}
+          onChange={(e) => set({ ...d, whereTaken: e.target.value })}
+        >
+          <option value="">{t('transcript.placeNone')}</option>
+          {PLACES.map((p) => (
+            <option key={p} value={p}>
+              {t(`transcript.place_${p}`)}
+            </option>
+          ))}
+        </SelectField>
+        {d.whereTaken && d.whereTaken !== 'home' && (
+          <Field
+            label={t('transcript.provider')}
+            value={d.provider}
+            onChange={(e) => set({ ...d, provider: e.target.value })}
+          />
+        )}
+        <Field
+          label={t('transcript.credits')}
+          type="number"
+          min={0}
+          max={10}
+          step={0.25}
+          value={d.credits}
+          onChange={(e) => set({ ...d, credits: e.target.value })}
+        />
+        <Field
+          label={t('transcript.finalGrade')}
+          value={d.finalGrade}
+          onChange={(e) => set({ ...d, finalGrade: e.target.value })}
+        />
+      </div>
+      <div className="line-checks">
+        <Checkbox
+          label={t('transcript.completed')}
+          checked={d.completed}
+          onChange={(e) => set({ ...d, completed: e.target.checked })}
+        />
+        <Checkbox
+          label={t('transcript.countsForHs')}
+          checked={d.countsForHs}
+          onChange={(e) => set({ ...d, countsForHs: e.target.checked })}
+        />
+        <Checkbox
+          label={t('transcript.collegePrep')}
+          checked={d.collegePrep}
+          onChange={(e) => set({ ...d, collegePrep: e.target.checked })}
+        />
+        {d.area === 'science' && (
+          <Checkbox
+            label={t('transcript.isLab')}
+            checked={d.isLab}
+            onChange={(e) => set({ ...d, isLab: e.target.checked })}
+          />
+        )}
+      </div>
+      <TextAreaField
+        label={t('courses.description')}
+        value={d.description}
+        maxLength={DESCRIPTION_MAX}
+        rows={4}
+        hint={counterText(d.description, DESCRIPTION_MAX)}
+        onChange={(e) => set({ ...d, description: e.target.value })}
+      />
+      <TextAreaField
+        label={t('courses.syllabus')}
+        value={d.syllabus}
+        maxLength={SYLLABUS_MAX}
+        rows={5}
+        hint={counterText(d.syllabus, SYLLABUS_MAX)}
+        onChange={(e) => set({ ...d, syllabus: e.target.value })}
+      />
+      <TextAreaField
+        label={t('courses.materials')}
+        value={d.materials}
+        maxLength={MATERIALS_MAX}
+        rows={3}
+        hint={counterText(d.materials, MATERIALS_MAX)}
+        onChange={(e) => set({ ...d, materials: e.target.value })}
+      />
+      {files}
+      <TextAreaField
+        label={t('transcript.notes')}
+        value={d.notes}
+        rows={2}
+        onChange={(e) => set({ ...d, notes: e.target.value })}
+      />
+    </>
+  );
+}
+
+function EntryRow({
+  e,
+  files,
+  open,
+  onOpen,
+  onSaved,
+}: {
+  e: TranscriptEntry;
+  files: number;
+  open: boolean;
+  onOpen: () => void;
+  onSaved: () => void;
+}) {
   const toast = useToast();
   const [grade, setGrade] = useState(e.finalGrade);
-  const [credits, setCredits] = useState(String(e.credits));
-  const save = async () => {
-    if (grade === e.finalGrade && Number(credits) === e.credits) return;
+  const [creditText, setCreditText] = useState(String(e.credits));
+  const save = async (change: Partial<TranscriptEntry>) => {
     try {
-      await call('transcript.upsert', { ...e, finalGrade: grade, credits: Number(credits) });
+      await call('transcript.upsert', { ...e, ...change });
       onSaved();
     } catch (err) {
       toast.show((err as ApiError).message, { tone: 'error' });
     }
   };
-  const remove = useMutationCommand('transcript.delete', ['transcript.']);
+  const saveInline = () => {
+    if (grade === e.finalGrade && Number(creditText) === e.credits) return;
+    void save({ finalGrade: grade, credits: Number(creditText) });
+  };
+  const m = marks(e, files);
   return (
-    <tr>
-      <th scope="row">{e.title}</th>
+    <tr className={open ? 'line-open' : undefined}>
+      <th scope="row">
+        <div className="line-title">
+          <button type="button" className="line-link" aria-expanded={open} onClick={onOpen}>
+            {e.title}
+          </button>
+          <CollegePrepBadge show={e.collegePrep} />
+          {m && <span className="line-marks">{m}</span>}
+        </div>
+      </th>
+      <td>{areaText(e)}</td>
+      <td>{e.level ? levelLabel(e.level) : '—'}</td>
+      <td>{whereText(e)}</td>
       <td>
         <input
           aria-label={t('transcript.gradeFor', { course: e.title })}
           value={grade}
           onChange={(x) => setGrade(x.target.value)}
-          onBlur={() => void save()}
+          onBlur={saveInline}
           size={6}
         />
       </td>
-      <td>
+      <td className="num">
         <input
           aria-label={t('transcript.creditsFor', { course: e.title })}
           type="number"
           min={0}
           max={10}
           step={0.25}
-          value={credits}
-          onChange={(x) => setCredits(x.target.value)}
-          onBlur={() => void save()}
+          value={creditText}
+          onChange={(x) => setCreditText(x.target.value)}
+          onBlur={saveInline}
           style={{ width: 72 }}
         />
       </td>
-      <td>
-        <Button size="small" onClick={() => remove.mutate({ id: e.id })}>
-          {t('transcript.remove')}
-          <span className="visually-hidden">{`: ${e.title} ${e.schoolYear}`}</span>
-        </Button>
+      <td className="tick">
+        <input
+          type="checkbox"
+          aria-label={t('transcript.completedFor', { course: e.title })}
+          checked={e.completed}
+          onChange={(x) => void save({ completed: x.target.checked })}
+        />
+      </td>
+      <td className="tick">
+        <input
+          type="checkbox"
+          aria-label={t('transcript.highSchoolFor', { course: e.title })}
+          checked={e.countsForHs}
+          onChange={(x) => void save({ countsForHs: x.target.checked })}
+        />
       </td>
     </tr>
   );
 }
 
-/** `/transcript/:studentId`: courses, final grades and credits by school year, and the PDF. */
+/** The course drawer: every field of one line, its files and the course's, Save and Delete line. */
+function CourseDrawer({ e, onClose, onChanged }: { e: TranscriptEntry; onClose: () => void; onChanged: () => void }) {
+  const toast = useToast();
+  const [d, setD] = useState<LineDraft>(() => draftOf(e));
+  const [busy, setBusy] = useState(false);
+  const closeRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    closeRef.current?.focus();
+    const onKey = (k: KeyboardEvent) => {
+      if (k.key === 'Escape') onClose();
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, [onClose]);
+  const fail = (err: unknown) => toast.show((err as ApiError).message, { tone: 'error' });
+  const save = async (ev: FormEvent) => {
+    ev.preventDefault();
+    setBusy(true);
+    try {
+      await call('transcript.upsert', { ...e, ...payloadOf(d) });
+      onChanged();
+    } catch (err) {
+      fail(err);
+    } finally {
+      setBusy(false);
+    }
+  };
+  const remove = async () => {
+    setBusy(true);
+    try {
+      await call('transcript.delete', { id: e.id });
+      onClose();
+      onChanged();
+    } catch (err) {
+      fail(err);
+      setBusy(false);
+    }
+  };
+  return (
+    <aside className="card line-drawer" aria-labelledby="line-drawer-h">
+      <div className="line-drawer-head">
+        <div className="titles">
+          <h2 id="line-drawer-h">{e.title}</h2>
+          <span className="muted small">
+            {e.courseId
+              ? t('transcript.gradebookLine', { year: e.schoolYear })
+              : t('transcript.pastLine', { year: e.schoolYear })}
+          </span>
+        </div>
+        <button ref={closeRef} type="button" className="btn btn-small" aria-label={t('common.close')} onClick={onClose}>
+          ×
+        </button>
+      </div>
+      <form className="line-form" onSubmit={save}>
+        <LineFields
+          d={d}
+          set={setD}
+          files={
+            <>
+              <RecordFiles ownerType="transcript_entry" ownerId={e.id} />
+              {e.courseId && (
+                <RecordFiles ownerType="course" ownerId={e.courseId} label={t('transcript.fromCourse')} readOnly />
+              )}
+            </>
+          }
+        />
+        <div className="row wrap">
+          <Button type="submit" variant="primary" disabled={busy}>
+            {t('transcript.save')}
+          </Button>
+          <Button className="line-delete" disabled={busy} onClick={() => void remove()}>
+            {t('transcript.deleteLine')}
+          </Button>
+        </div>
+      </form>
+    </aside>
+  );
+}
+
+/** "Add a past course": the drawer's fields, a free School year, Completed ticked; files go up after the save. */
+function PastCourseDialog({
+  studentId,
+  currentYear,
+  onClose,
+  onAdded,
+}: {
+  studentId: string;
+  currentYear: string;
+  onClose: () => void;
+  onAdded: () => void;
+}) {
+  const [title, setTitle] = useState('');
+  const [schoolYear, setSchoolYear] = useState('');
+  const [d, setD] = useState<LineDraft>(() => draftOf(null));
+  const [pending, setPending] = useState<File[]>([]);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const submit = async (ev: FormEvent) => {
+    ev.preventDefault();
+    setBusy(true);
+    setError(null);
+    try {
+      const line = await call<TranscriptEntry>('transcript.upsert', {
+        studentId,
+        courseId: null,
+        schoolYear,
+        title,
+        ...payloadOf(d),
+      });
+      for (const f of pending) await upload('transcript_entry', line.id, f, f.name);
+      onAdded();
+      onClose();
+    } catch (err) {
+      setError((err as ApiError).message);
+      setBusy(false);
+    }
+  };
+  return (
+    <Dialog open title={t('transcript.addPast')} onClose={onClose}>
+      <form className="line-form" onSubmit={submit}>
+        <div className="line-grid">
+          <Field label={t('transcript.course')} value={title} required onChange={(e) => setTitle(e.target.value)} />
+          <Field
+            label={t('transcript.schoolYear')}
+            value={schoolYear}
+            required
+            placeholder={currentYear}
+            hint={t('transcript.schoolYearHint')}
+            onChange={(e) => setSchoolYear(e.target.value)}
+          />
+        </div>
+        <LineFields
+          d={d}
+          set={setD}
+          files={
+            <div className="record-files" role="group" aria-label={t('courses.files')}>
+              <span className="record-files-label">{t('courses.files')}</span>
+              {pending.map((f, i) => (
+                <div key={`${f.name}-${i}`} className="record-file">
+                  <span>{f.name}</span>
+                  <span className="muted small">
+                    {sizeText(f.size)} ·{' '}
+                    <Button
+                      variant="link"
+                      size="small"
+                      aria-label={t('courses.removeFileNamed', { name: f.name })}
+                      onClick={() => setPending(pending.filter((_, j) => j !== i))}
+                    >
+                      {t('courses.removeFile')}
+                    </Button>
+                  </span>
+                </div>
+              ))}
+              <AddFileInput onFile={(f) => setPending((p) => [...p, f])} />
+            </div>
+          }
+        />
+        {error && (
+          <p className="error" role="alert">
+            {error}
+          </p>
+        )}
+        <div className="dialog-actions">
+          <Button onClick={onClose}>{t('common.cancel')}</Button>
+          <Button type="submit" variant="primary" disabled={busy}>
+            {t('transcript.add')}
+          </Button>
+        </div>
+      </form>
+    </Dialog>
+  );
+}
+
+/** `/transcript/:studentId`: the high-school record by school year, the course drawer and the PDF. */
 export function TranscriptPage() {
   const { studentId = '' } = useParams();
   const toast = useToast();
@@ -83,26 +551,20 @@ export function TranscriptPage() {
   const q = useCommand<Listing>('transcript.list', { studentId });
   const fill = useMutationCommand('transcript.fill', ['transcript.']);
   const [building, setBuilding] = useState(false);
+  const [filter, setFilter] = useState<Filter>('all');
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
   const entries = q.data?.entries ?? [];
-  const years = [...new Set(entries.map((e) => e.schoolYear))];
-  const add = async (ev: FormEvent<HTMLFormElement>) => {
-    ev.preventDefault();
-    const form = ev.currentTarget;
-    const f = new FormData(form);
-    try {
-      await call('transcript.upsert', {
-        studentId,
-        schoolYear: f.get('schoolYear'),
-        title: f.get('title'),
-        finalGrade: f.get('finalGrade'),
-        credits: Number(f.get('credits') || 0),
-      });
-      form.reset();
-      await q.refetch();
-    } catch (err) {
-      toast.show((err as ApiError).message, { tone: 'error' });
-    }
-  };
+  const fileCounts = q.data?.fileCounts ?? {};
+  const shown = entries.filter((e) => shows(filter, e));
+  // Newest school year first.
+  const years = [...new Set(shown.map((e) => e.schoolYear))].sort().reverse();
+  const open = entries.find((e) => e.id === openId) ?? null;
+  const latestLabel = [...entries].reverse().find((e) => e.gradeLabel)?.gradeLabel ?? null;
+  const refetch = q.refetch;
+  const changed = useCallback(() => void refetch(), [refetch]);
+  const closeDrawer = useCallback(() => setOpenId(null), []);
+  const closeAdd = useCallback(() => setAdding(false), []);
   const build = async () => {
     setBuilding(true);
     try {
@@ -118,14 +580,12 @@ export function TranscriptPage() {
       <header className="page-header">
         <div className="titles">
           <span className="eyebrow">
-            <Link to={`/portfolio/${studentId}`}>{t('transcript.eyebrow')}</Link>
+            <Link to={`/portfolio/${studentId}`}>{t('transcript.eyebrow')}</Link> › {t('transcript.crumb')}
           </span>
           <h1>{t('transcript.title', { name: student?.displayName ?? '' })}</h1>
+          {latestLabel && <span className="small">{latestLabel}</span>}
         </div>
         <div className="row">
-          <Button onClick={() => fill.mutate({ studentId })}>
-            {t('transcript.fill', { year: q.data?.currentYear ?? '' })}
-          </Button>
           <Button variant="primary" disabled={building} onClick={() => void build()}>
             {building ? t('portfolio.building') : t('transcript.buildPdf')}
           </Button>
@@ -141,44 +601,91 @@ export function TranscriptPage() {
         </div>
       </header>
       <p className="muted small">{t('transcript.body')}</p>
+      <div className="row wrap transcript-tools">
+        <div role="group" aria-label={t('transcript.show')} className="row wrap">
+          {FILTERS.map((f) => (
+            <button
+              key={f}
+              type="button"
+              className="pill-toggle filter-pill"
+              aria-pressed={filter === f}
+              onClick={() => setFilter(f)}
+            >
+              {t(`transcript.filter_${f}`)}
+            </button>
+          ))}
+        </div>
+        <div className="row wrap">
+          <Button onClick={() => fill.mutate({ studentId })}>
+            {t('transcript.fill', { year: q.data?.currentYear ?? '' })}
+          </Button>
+          <Button onClick={() => setAdding(true)}>{t('transcript.addPast')}</Button>
+        </div>
+      </div>
       {q.data && entries.length === 0 && <EmptyState>{t('transcript.none')}</EmptyState>}
-      {years.map((y) => {
-        const these = entries.filter((e) => e.schoolYear === y);
-        const total = these.reduce((n, e) => n + e.credits, 0);
-        return (
-          <Card key={y} title={these[0]?.gradeLabel ? `${y} · ${these[0].gradeLabel}` : y}>
-            <div className="table-wrap" tabIndex={0} role="region" aria-label={t('transcript.yearTable', { year: y })}>
-              <table>
-                <thead>
-                  <tr>
-                    <th scope="col">{t('transcript.course')}</th>
-                    <th scope="col">{t('transcript.finalGrade')}</th>
-                    <th scope="col">{t('transcript.credits')}</th>
-                    <th scope="col">
-                      <span className="visually-hidden">{t('assessments.actions')}</span>
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {these.map((e) => (
-                    <EntryRow key={`${e.id}-${e.finalGrade}-${e.credits}`} e={e} onSaved={() => void q.refetch()} />
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            <p className="small muted">{t('transcript.yearTotal', { credits: total })}</p>
-          </Card>
-        );
-      })}
-      <Card title={t('transcript.addTitle')}>
-        <form className="row wrap" onSubmit={add}>
-          <Field label={t('transcript.schoolYear')} name="schoolYear" defaultValue={q.data?.currentYear} required />
-          <Field label={t('transcript.course')} name="title" required />
-          <Field label={t('transcript.finalGrade')} name="finalGrade" />
-          <Field label={t('transcript.credits')} name="credits" type="number" min={0} max={10} step={0.25} />
-          <Button type="submit">{t('transcript.add')}</Button>
-        </form>
-      </Card>
+      {q.data && entries.length > 0 && shown.length === 0 && <EmptyState>{t('transcript.noneShown')}</EmptyState>}
+      <div className="transcript-layout">
+        <div className="transcript-years">
+          {years.map((y) => {
+            const these = shown.filter((e) => e.schoolYear === y);
+            const all = entries.filter((e) => e.schoolYear === y);
+            const label = all.find((e) => e.gradeLabel)?.gradeLabel;
+            return (
+              <Card key={y} title={label ? `${y} · ${label}` : y}>
+                <p className="small muted year-sum">{yearSum(all)}</p>
+                <div
+                  className="table-wrap"
+                  tabIndex={0}
+                  role="region"
+                  aria-label={t('transcript.yearTable', { year: y })}
+                >
+                  <table className="record-table">
+                    <thead>
+                      <tr>
+                        <th scope="col">{t('transcript.course')}</th>
+                        <th scope="col">{t('transcript.area')}</th>
+                        <th scope="col">{t('transcript.level')}</th>
+                        <th scope="col">{t('transcript.where')}</th>
+                        <th scope="col">{t('transcript.finalGrade')}</th>
+                        <th scope="col" className="num">
+                          {t('transcript.credits')}
+                        </th>
+                        <th scope="col" className="tick">
+                          {t('transcript.completed')}
+                        </th>
+                        <th scope="col" className="tick">
+                          {t('transcript.highSchool')}
+                        </th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {these.map((e) => (
+                        <EntryRow
+                          key={`${e.id}-${e.finalGrade}-${e.credits}`}
+                          e={e}
+                          files={fileCounts[e.id] ?? 0}
+                          open={e.id === openId}
+                          onOpen={() => setOpenId(e.id)}
+                          onSaved={changed}
+                        />
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </Card>
+            );
+          })}
+        </div>
+        {open && <CourseDrawer key={open.id} e={open} onClose={closeDrawer} onChanged={changed} />}
+      </div>
+      {adding && (
+        <PastCourseDialog
+          studentId={studentId}
+          currentYear={q.data?.currentYear ?? ''}
+          onClose={closeAdd}
+          onAdded={changed}
+        />
+      )}
     </main>
   );
 }

@@ -594,3 +594,29 @@ table.table td {
   white-space: nowrap;
   vertical-align: middle;
 }
+
+/* A record's Files (a course's or a transcript line's): name, size, remove, add. */
+.record-files {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin-top: 8px;
+}
+.record-files-label {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-text2);
+}
+.record-file {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--color-surface-subtle);
+  font-size: 13px;
+  flex-wrap: wrap;
+}
+.record-file-add {
+  align-self: flex-start;
+}

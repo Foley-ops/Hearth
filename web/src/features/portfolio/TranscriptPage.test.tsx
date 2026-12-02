@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, test, vi } from 'vitest';
 import { axeViolations } from '../../test/axe';
 import { renderRoutes, signedInGuardian } from '../../test/render';
@@ -6,7 +6,14 @@ import { TranscriptPage, type TranscriptEntry } from './TranscriptPage';
 
 afterEach(() => vi.restoreAllMocks());
 
-const e = (id: string, schoolYear: string, title: string, finalGrade: string, credits: number): TranscriptEntry => ({
+const e = (
+  id: string,
+  schoolYear: string,
+  title: string,
+  finalGrade: string,
+  credits: number,
+  more: Partial<TranscriptEntry> = {},
+): TranscriptEntry => ({
   id,
   studentId: 'eli',
   courseId: null,
@@ -16,13 +23,38 @@ const e = (id: string, schoolYear: string, title: string, finalGrade: string, cr
   finalGrade,
   credits,
   notes: '',
+  area: null,
+  level: null,
+  whereTaken: null,
+  provider: '',
+  countsForHs: false,
+  completed: true,
+  collegePrep: false,
+  isLab: false,
+  description: '',
+  syllabus: '',
+  materials: '',
+  ...more,
 });
+
+const page = (path = '/transcript/eli') =>
+  renderRoutes([{ path: '/transcript/:studentId', element: <TranscriptPage /> }], path);
+
+/** Uploads go over `attachment.upload` in the desktop transport (the browser posts the same fields). */
+function asDesktop() {
+  const w = window as unknown as { __TAURI_INTERNALS__?: unknown };
+  w.__TAURI_INTERNALS__ = {};
+  return () => delete w.__TAURI_INTERNALS__;
+}
 
 test('years, edits, fill and Build PDF', async () => {
   const calls = signedInGuardian({
     'transcript.list': {
       currentYear: '2026–27',
-      entries: [e('a', '2025–26', 'Life Science', 'B+', 0.5), e('b', '2026–27', 'Prealgebra', '92%', 0)],
+      entries: [
+        e('a', '2025–26', 'Life Science', 'B+', 0.5, { countsForHs: true }),
+        e('b', '2026–27', 'Prealgebra', '92%', 0, { completed: false }),
+      ],
     },
     'transcript.upsert': e('b', '2026–27', 'Prealgebra', 'A', 1),
     'transcript.fill': [],
@@ -31,13 +63,13 @@ test('years, edits, fill and Build PDF', async () => {
   vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:x');
   vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
   vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
-  const { container } = renderRoutes(
-    [{ path: '/transcript/:studentId', element: <TranscriptPage /> }],
-    '/transcript/eli',
-  );
+  const { container } = page();
   expect(await screen.findByRole('heading', { name: 'Eli’s transcript' })).toBeInTheDocument();
-  expect(screen.getByRole('heading', { name: '2025–26 · Grade 5' })).toBeInTheDocument();
-  expect(screen.getByText('Credits this year: 0.5')).toBeInTheDocument();
+  // Newest school year first.
+  const years = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
+  expect(years).toEqual(['2026–27 · Grade 5', '2025–26 · Grade 5']);
+  expect(screen.getByText('High school: 0.5 credits earned')).toBeInTheDocument();
+  expect(screen.getByText('No high-school credits')).toBeInTheDocument();
   const grade = screen.getByLabelText('Final grade for Prealgebra');
   fireEvent.change(grade, { target: { value: 'A' } });
   fireEvent.blur(grade);
@@ -52,6 +84,274 @@ test('years, edits, fill and Build PDF', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Build transcript PDF' }));
   await waitFor(() => expect(calls).toContainEqual({ command: 'transcript.pdf', payload: { studentId: 'eli' } }));
   expect(await axeViolations(container)).toEqual([]);
+});
+
+test('keeps the title {name}’s transcript', async () => {
+  signedInGuardian({ 'transcript.list': { currentYear: '2026–27', entries: [] } });
+  const view = page();
+  expect(await screen.findByRole('heading', { level: 1, name: 'Eli’s transcript' })).toBeInTheDocument();
+  expect(screen.getByText(/›\s*Transcript/)).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Portfolio' })).toHaveAttribute('href', '/portfolio/eli');
+  view.unmount();
+  signedInGuardian({ 'transcript.list': { currentYear: '2026–27', entries: [] } });
+  page('/transcript/june');
+  expect(await screen.findByRole('heading', { level: 1, name: 'June’s transcript' })).toBeInTheDocument();
+  expect(screen.queryByRole('heading', { name: /record/i })).toBeNull();
+});
+
+test('shows area, level, where, badges and markers per line', async () => {
+  signedInGuardian({
+    'transcript.list': {
+      currentYear: '2026–27',
+      entries: [
+        e('c', '2025–26', 'Chemistry', 'B+', 1, {
+          area: 'science',
+          isLab: true,
+          level: 'standard',
+          whereTaken: 'coop',
+          provider: 'Riverside Co-op',
+          countsForHs: true,
+          collegePrep: true,
+          syllabus: 'Weeks 1–4',
+        }),
+        e('u', '2025–26', 'US History', '', 1, { area: 'social_studies', whereTaken: 'home', completed: false }),
+      ],
+      fileCounts: { c: 2 },
+    },
+  });
+  page();
+  const row = (await screen.findByRole('button', { name: 'Chemistry' })).closest('tr')!;
+  const cells = within(row)
+    .getAllByRole('cell')
+    .map((c) => c.textContent);
+  expect(cells.slice(0, 3)).toEqual(['Science · lab', 'Standard', 'Co-op · Riverside Co-op']);
+  expect(within(row).getByText('College prep')).toBeInTheDocument();
+  expect(within(row).getByText('Syllabus · 2 files')).toBeInTheDocument();
+  expect(within(row).getByRole('checkbox', { name: 'Completed: Chemistry' })).toBeChecked();
+  expect(within(row).getByRole('checkbox', { name: 'Counts for high school: Chemistry' })).toBeChecked();
+  const us = screen.getByRole('button', { name: 'US History' }).closest('tr')!;
+  expect(within(us).queryByText('College prep')).toBeNull();
+  expect(
+    within(us)
+      .getAllByRole('cell')
+      .map((c) => c.textContent)
+      .slice(0, 3),
+  ).toEqual(['Social studies & history', '—', 'Home']);
+  expect(within(us).getByRole('checkbox', { name: 'Completed: US History' })).not.toBeChecked();
+});
+
+test('filters High school and College prep', async () => {
+  signedInGuardian({
+    'transcript.list': {
+      currentYear: '2026–27',
+      entries: [
+        e('a', '2025–26', 'Algebra I', 'A', 1, { countsForHs: true, collegePrep: true }),
+        e('b', '2025–26', 'English 9', 'A', 1, { countsForHs: true }),
+        e('c', '2024–25', 'Life Science', 'A', 0),
+      ],
+    },
+  });
+  page();
+  await screen.findByRole('button', { name: 'Algebra I' });
+  const titles = () =>
+    ['Algebra I', 'English 9', 'Life Science'].filter((n) => screen.queryByRole('button', { name: n }));
+  expect(titles()).toEqual(['Algebra I', 'English 9', 'Life Science']);
+  const filters = screen.getByRole('group', { name: 'Show' });
+  expect(within(filters).getByRole('button', { name: 'All' })).toHaveAttribute('aria-pressed', 'true');
+  fireEvent.click(within(filters).getByRole('button', { name: 'High school' }));
+  expect(within(filters).getByRole('button', { name: 'High school' })).toHaveAttribute('aria-pressed', 'true');
+  expect(titles()).toEqual(['Algebra I', 'English 9']);
+  // A year with no shown line has no card.
+  expect(screen.queryByRole('heading', { name: /2024–25/ })).toBeNull();
+  fireEvent.click(within(filters).getByRole('button', { name: 'College prep' }));
+  expect(titles()).toEqual(['Algebra I']);
+  fireEvent.click(within(filters).getByRole('button', { name: 'All' }));
+  expect(titles()).toEqual(['Algebra I', 'English 9', 'Life Science']);
+});
+
+test('the Completed tick saves', async () => {
+  const calls = signedInGuardian({
+    'transcript.list': {
+      currentYear: '2026–27',
+      entries: [e('a', '2026–27', 'Algebra II', 'B+', 1, { countsForHs: true, syllabus: 'Units 1–9' })],
+    },
+    'transcript.upsert': (p: TranscriptEntry) => p,
+  });
+  page();
+  const tick = await screen.findByRole('checkbox', { name: 'Completed: Algebra II' });
+  expect(tick).toBeChecked();
+  fireEvent.click(tick);
+  await waitFor(() =>
+    expect(calls.find((c) => c.command === 'transcript.upsert')?.payload).toMatchObject({
+      id: 'a',
+      completed: false,
+      countsForHs: true,
+      syllabus: 'Units 1–9',
+      finalGrade: 'B+',
+      credits: 1,
+    }),
+  );
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Counts for high school: Algebra II' }));
+  await waitFor(() =>
+    expect(calls.filter((c) => c.command === 'transcript.upsert')[1]?.payload).toMatchObject({
+      id: 'a',
+      countsForHs: false,
+    }),
+  );
+});
+
+test('adds a past course with a syllabus and a file', async () => {
+  const done = asDesktop();
+  try {
+    const calls = signedInGuardian({
+      'transcript.list': { currentYear: '2026–27', entries: [] },
+      'transcript.upsert': (p: Partial<TranscriptEntry>) => ({ ...e('new1', '2024–25', 'Chemistry', '', 0), ...p }),
+      'attachment.upload': (p: { name: string }) => ({
+        id: 'f1',
+        mime: 'application/pdf',
+        bytes: 8,
+        originalName: p.name,
+      }),
+    });
+    const { container } = page();
+    fireEvent.click(await screen.findByRole('button', { name: 'Add a past course' }));
+    const dialog = screen.getByRole('dialog', { name: 'Add a past course' });
+    // Completed is ticked by default.
+    expect(within(dialog).getByRole('checkbox', { name: 'Completed' })).toBeChecked();
+    // Lab science shows only for Science.
+    expect(within(dialog).queryByRole('checkbox', { name: 'Lab science' })).toBeNull();
+    fireEvent.change(within(dialog).getByLabelText('Course'), { target: { value: 'Chemistry' } });
+    fireEvent.change(within(dialog).getByLabelText('School year'), { target: { value: '2024–25' } });
+    fireEvent.change(within(dialog).getByLabelText('Area'), { target: { value: 'science' } });
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Lab science' }));
+    fireEvent.click(within(dialog).getByRole('checkbox', { name: 'Counts for high school' }));
+    fireEvent.change(within(dialog).getByLabelText('Where taken'), { target: { value: 'coop' } });
+    fireEvent.change(within(dialog).getByLabelText('Provider'), { target: { value: 'Riverside Co-op' } });
+    fireEvent.change(within(dialog).getByLabelText('Credits'), { target: { value: '1' } });
+    fireEvent.change(within(dialog).getByLabelText('Syllabus'), { target: { value: 'Weeks 1–4: matter' } });
+    fireEvent.change(within(dialog).getByLabelText('Add a file (PDF, image or text)'), {
+      target: { files: [new File(['%PDF-1.4'], 'lab-reports.pdf', { type: 'application/pdf' })] },
+    });
+    expect(await within(dialog).findByText('lab-reports.pdf')).toBeInTheDocument();
+    expect(calls.some((c) => c.command === 'attachment.upload')).toBe(false);
+    expect(await axeViolations(container.ownerDocument.body)).toEqual([]);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Add to transcript' }));
+    await waitFor(() => expect(calls.some((c) => c.command === 'attachment.upload')).toBe(true));
+    const upsertAt = calls.findIndex((c) => c.command === 'transcript.upsert');
+    const uploadAt = calls.findIndex((c) => c.command === 'attachment.upload');
+    expect(upsertAt).toBeGreaterThan(-1);
+    expect(upsertAt).toBeLessThan(uploadAt);
+    const sent = calls[upsertAt].payload;
+    expect(sent).toMatchObject({
+      studentId: 'eli',
+      courseId: null,
+      schoolYear: '2024–25',
+      title: 'Chemistry',
+      area: 'science',
+      isLab: true,
+      whereTaken: 'coop',
+      provider: 'Riverside Co-op',
+      credits: 1,
+      completed: true,
+      countsForHs: true,
+      collegePrep: false,
+      syllabus: 'Weeks 1–4: matter',
+    });
+    expect(sent.id).toBeUndefined();
+    expect(calls[uploadAt].payload).toMatchObject({
+      ownerType: 'transcript_entry',
+      ownerId: 'new1',
+      name: 'lab-reports.pdf',
+      dataBase64: btoa('%PDF-1.4'),
+    });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  } finally {
+    done();
+  }
+});
+
+test('the drawer lists course files under From the course', async () => {
+  const calls = signedInGuardian({
+    'transcript.list': {
+      currentYear: '2026–27',
+      entries: [
+        e('m', '2026–27', 'Math 5', '', 0, {
+          courseId: 'math5',
+          completed: false,
+          description: 'Fractions and decimals.',
+        }),
+      ],
+      fileCounts: { m: 2 },
+    },
+    'attachment.list': (p: { ownerType: string; ownerId: string }) =>
+      p.ownerType === 'course' && p.ownerId === 'math5'
+        ? [{ id: 'cf', mime: 'application/pdf', bytes: 2048, originalName: 'math5-syllabus.pdf' }]
+        : p.ownerType === 'transcript_entry' && p.ownerId === 'm'
+          ? [{ id: 'lf', mime: 'application/pdf', bytes: 512, originalName: 'final-exam.pdf' }]
+          : [],
+  });
+  const { container } = page();
+  fireEvent.click(await screen.findByRole('button', { name: 'Math 5' }));
+  const drawer = screen.getByRole('complementary', { name: 'Math 5' });
+  expect(within(drawer).getByText('2026–27 · added from the gradebook')).toBeInTheDocument();
+  expect(within(drawer).getByLabelText('Description')).toHaveValue('Fractions and decimals.');
+  const fromCourse = await within(drawer).findByRole('group', { name: 'From the course' });
+  expect(within(fromCourse).getByRole('link', { name: 'math5-syllabus.pdf' })).toHaveAttribute(
+    'href',
+    '/api/attachment/cf',
+  );
+  expect(within(fromCourse).queryByRole('button', { name: /Remove/ })).toBeNull();
+  const own = within(drawer).getByRole('group', { name: 'Files' });
+  expect(await within(own).findByRole('link', { name: 'final-exam.pdf' })).toBeInTheDocument();
+  expect(within(own).queryByRole('link', { name: 'math5-syllabus.pdf' })).toBeNull();
+  expect(within(fromCourse).queryByRole('link', { name: 'final-exam.pdf' })).toBeNull();
+  expect(calls.filter((c) => c.command === 'attachment.list').map((c) => c.payload)).toEqual(
+    expect.arrayContaining([
+      { ownerType: 'transcript_entry', ownerId: 'm' },
+      { ownerType: 'course', ownerId: 'math5' },
+    ]),
+  );
+  expect(await axeViolations(container)).toEqual([]);
+  fireEvent.keyDown(document, { key: 'Escape' });
+  expect(screen.queryByRole('complementary', { name: 'Math 5' })).toBeNull();
+});
+
+test('a past line shows no From the course; the drawer saves and deletes the line', async () => {
+  const calls = signedInGuardian({
+    'transcript.list': {
+      currentYear: '2026–27',
+      entries: [e('p', '2024–25', 'Geometry', 'B+', 1, { countsForHs: true, syllabus: 'Proofs' })],
+    },
+    'attachment.list': (p: { ownerType: string }) =>
+      p.ownerType === 'course' ? [{ id: 'x', mime: 'application/pdf', bytes: 1, originalName: 'nope.pdf' }] : [],
+    'transcript.upsert': (p: TranscriptEntry) => p,
+    'transcript.delete': { ok: true },
+  });
+  page();
+  fireEvent.click(await screen.findByRole('button', { name: 'Geometry' }));
+  const drawer = screen.getByRole('complementary', { name: 'Geometry' });
+  expect(within(drawer).getByText('2024–25 · past course, entered by you')).toBeInTheDocument();
+  expect(within(drawer).queryByRole('group', { name: 'From the course' })).toBeNull();
+  expect(calls.some((c) => c.command === 'attachment.list' && c.payload.ownerType === 'course')).toBe(false);
+  fireEvent.change(within(drawer).getByLabelText('Level'), { target: { value: 'honors' } });
+  fireEvent.change(within(drawer).getByLabelText('Materials and booklist'), { target: { value: 'Compass' } });
+  fireEvent.click(within(drawer).getByRole('checkbox', { name: 'College prep' }));
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Save' }));
+  await waitFor(() =>
+    expect(calls.find((c) => c.command === 'transcript.upsert')?.payload).toMatchObject({
+      id: 'p',
+      level: 'honors',
+      materials: 'Compass',
+      collegePrep: true,
+      syllabus: 'Proofs',
+      countsForHs: true,
+      credits: 1,
+      finalGrade: 'B+',
+    }),
+  );
+  fireEvent.click(within(drawer).getByRole('button', { name: 'Delete line' }));
+  await waitFor(() => expect(calls).toContainEqual({ command: 'transcript.delete', payload: { id: 'p' } }));
+  await waitFor(() => expect(screen.queryByRole('complementary', { name: 'Geometry' })).toBeNull());
 });
 
 test('course descriptions (AI): hidden when off; when on, it asks for this student and school year', async () => {
@@ -70,7 +370,7 @@ test('course descriptions (AI): hidden when off; when on, it asks for this stude
         error: null,
       },
     });
-    const view = renderRoutes([{ path: '/transcript/:studentId', element: <TranscriptPage /> }], '/transcript/eli');
+    const view = page();
     expect(await screen.findByRole('heading', { name: 'Eli’s transcript' })).toBeInTheDocument();
     await waitFor(() => expect(calls.some((c) => c.command === 'ai.features')).toBe(true));
     if (why === 'off') {

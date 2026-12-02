@@ -37,6 +37,7 @@ async fn list(ctx: Ctx, v: Value) -> CoreResult<Value> {
     ok(serde_json::json!({
         "currentYear": year,
         "entries": transcript::list(ctx.pool(), &actor, &r.student_id).await?,
+        "fileCounts": transcript::file_counts(ctx.pool(), &actor, &r.student_id).await?,
     }))
 }
 

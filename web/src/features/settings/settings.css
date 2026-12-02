@@ -378,27 +378,3 @@
 .course-record[open] > summary {
   margin-bottom: 8px;
 }
-.course-files {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  margin-top: 8px;
-}
-.course-files-label {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--color-text2);
-}
-.course-file {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-  padding: 8px 10px;
-  border-radius: 8px;
-  background: var(--color-surface-subtle);
-  font-size: 13px;
-  flex-wrap: wrap;
-}
-.course-file-add {
-  align-self: flex-start;
-}

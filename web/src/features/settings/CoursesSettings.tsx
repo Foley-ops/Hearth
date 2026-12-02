@@ -1,19 +1,12 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { AREAS, areaLabel } from '../../api/areas';
-import { attachmentUrl, call, upload, type ApiError } from '../../api/call';
+
 import { useCommand, useMutationCommand } from '../../api/hooks';
-import {
-  DESCRIPTION_MAX,
-  LEVELS,
-  MATERIALS_MAX,
-  SYLLABUS_MAX,
-  counterText,
-  levelLabel,
-  sizeText,
-} from '../../api/levels';
+import { DESCRIPTION_MAX, LEVELS, MATERIALS_MAX, SYLLABUS_MAX, counterText, levelLabel } from '../../api/levels';
 import type { Student } from '../../api/types';
-import { Button, Card, Checkbox, Dialog, Field, SelectField, TextAreaField, useToast } from '../../components';
+import { Button, Card, Checkbox, Dialog, Field, SelectField, TextAreaField } from '../../components';
 import { CollegePrepBadge } from '../../components/CollegePrepBadge';
+import { RecordFiles } from '../../components/RecordFiles';
 import { t } from '../../i18n';
 import { SCHEME_LABEL } from '../gradebook/GradebookPage';
 import type { Course, CourseRecord } from '../gradebook/types';
@@ -93,72 +86,6 @@ function draftOf(c: Course | null): Draft {
     syllabus: '',
     materials: '',
   };
-}
-
-interface FileRow {
-  id: string;
-  mime: string;
-  bytes: number;
-  originalName: string | null;
-}
-
-/** A course's Files (COLLEGE_PREP §3.3): upload, list with name and size, remove. Guardians only. */
-function CourseFiles({ courseId }: { courseId: string }) {
-  const toast = useToast();
-  const files = useCommand<FileRow[]>('attachment.list', { ownerType: 'course', ownerId: courseId });
-  const fail = (err: unknown) => toast.show((err as ApiError).message, { tone: 'error' });
-  return (
-    <div className="course-files">
-      <span className="course-files-label">{t('courses.files')}</span>
-      {(files.data ?? []).map((f) => (
-        <div key={f.id} className="course-file">
-          <a href={attachmentUrl(f.id)} target="_blank" rel="noreferrer">
-            {f.originalName ?? f.mime}
-          </a>
-          <span className="muted small">
-            {sizeText(f.bytes)} ·{' '}
-            <Button
-              variant="link"
-              size="small"
-              aria-label={t('courses.removeFileNamed', { name: f.originalName ?? f.mime })}
-              onClick={async () => {
-                try {
-                  await call('attachment.delete', { id: f.id });
-                  await files.refetch();
-                } catch (err) {
-                  fail(err);
-                }
-              }}
-            >
-              {t('courses.removeFile')}
-            </Button>
-          </span>
-        </div>
-      ))}
-      <label className="btn btn-small course-file-add">
-        {t('courses.addFile')}
-        <input
-          className="visually-hidden"
-          type="file"
-          accept="image/*,application/pdf,text/plain"
-          onChange={async (e) => {
-            const input = e.target;
-            const f = input.files?.[0];
-            if (!f) return;
-            try {
-              await upload('course', courseId, f, f.name);
-              await files.refetch();
-            } catch (err) {
-              fail(err);
-            } finally {
-              input.value = '';
-            }
-          }}
-        />
-      </label>
-      <span className="muted small">{t('courses.wordAsPdf')}</span>
-    </div>
-  );
 }
 
 export function weightsSum(ws: [string, string][]): number {
@@ -383,7 +310,7 @@ export function CourseEditor({ course, onClose }: { course: Course | null; onClo
             hint={counterText(d.materials, MATERIALS_MAX)}
             onChange={(e) => setD({ ...d, materials: e.target.value })}
           />
-          {course && <CourseFiles courseId={course.id} />}
+          {course && <RecordFiles ownerType="course" ownerId={course.id} />}
         </details>
         {save.error && (
           <p className="error" role="alert">

@@ -25,3 +25,136 @@
   border-color: var(--color-ink);
   font-weight: 700;
 }
+
+/* Transcript, Record tab (Transcript.dc.html). */
+.transcript-tools {
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 4px;
+}
+.filter-pill {
+  min-height: 40px;
+  padding: 0 14px;
+  font-weight: 600;
+}
+.filter-pill[aria-pressed='true'] {
+  background: var(--color-ink);
+  border-color: var(--color-ink);
+  color: var(--color-on-primary);
+}
+.transcript-layout {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: flex-start;
+}
+.transcript-years {
+  flex: 999 1 600px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.year-sum {
+  margin: 0 0 4px;
+}
+.record-table {
+  width: 100%;
+  min-width: 720px;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.record-table th,
+.record-table td {
+  text-align: left;
+  padding: 8px;
+  vertical-align: middle;
+}
+.record-table thead th {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-text2);
+}
+.record-table tbody tr {
+  border-top: 1px solid var(--color-border);
+}
+.record-table tbody th {
+  font-weight: 500;
+}
+.record-table .num {
+  text-align: right;
+}
+.record-table .tick {
+  text-align: center;
+}
+.record-table .tick input {
+  width: 18px;
+  height: 18px;
+}
+.record-table tr.line-open {
+  background: var(--color-surface-subtle);
+}
+.line-title {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  align-items: center;
+}
+.line-link {
+  border: none;
+  background: transparent;
+  padding: 0;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-primary-ink);
+  cursor: pointer;
+  text-align: left;
+  min-height: 28px;
+}
+.line-marks {
+  font-size: 11px;
+  color: var(--color-text2);
+}
+.line-drawer {
+  flex: 1 1 360px;
+  max-width: 440px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.line-drawer-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 8px;
+}
+.line-drawer-head h2 {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: 19px;
+  font-weight: 600;
+}
+.line-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.line-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+  gap: 8px;
+}
+.line-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+}
+.line-delete {
+  color: var(--status-danger-fg);
+}
+@media (max-width: 720px) {
+  .line-drawer {
+    max-width: none;
+  }
+}

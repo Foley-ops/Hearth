@@ -151,6 +151,28 @@ pub async fn list(pool: &Pool, actor: &Actor, student_id: &str) -> CoreResult<Ve
     Ok(sqlx::query_as(LIST_SQL).bind(student_id).fetch_all(pool).await?)
 }
 
+const FILE_COUNTS_SQL: &str = "SELECT t.id, COUNT(a.id) FROM transcript_entry t
+     JOIN attachment a ON a.household_id = t.household_id
+      AND ((a.owner_type = 'transcript_entry' AND a.owner_id = t.id)
+        OR (a.owner_type = 'course' AND a.owner_id = t.course_id))
+     WHERE t.student_id = $1 AND t.household_id = $2
+     GROUP BY t.id";
+
+/// The number of files each of a student's lines shows in its Files list: its own and, through
+/// its course, the course's (COLLEGE_PREP §3.3). Lines with no files are left out. For the
+/// record's "2 files" markers; any adult, like listing the files.
+pub async fn file_counts(
+    pool: &Pool,
+    actor: &Actor,
+    student_id: &str,
+) -> CoreResult<std::collections::BTreeMap<String, i64>> {
+    actor.require_adult()?;
+    students::get_in(pool, actor, student_id).await?;
+    let rows: Vec<(String, i64)> =
+        sqlx::query_as(FILE_COUNTS_SQL).bind(student_id).bind(&actor.household_id).fetch_all(pool).await?;
+    Ok(rows.into_iter().collect())
+}
+
 async fn entry(pool: &Pool, household_id: &str, id: &str) -> CoreResult<Entry> {
     sqlx::query_as(ENTRY_SQL)
         .bind(id)
@@ -869,6 +891,44 @@ mod tests {
         assert_eq!(rows(kept).await, [other_line_file]);
         assert_eq!(rows(course).await, [course_file]);
         assert_eq!(blobs.get(&BlobStore::hash_of(pdf)).unwrap(), pdf);
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// The record's file markers count what a line's Files list shows: its own files and its
+    /// course's, never another line's; any adult of the household, never a student or household B.
+    #[tokio::test]
+    async fn file_counts_cover_the_line_and_its_course() {
+        use crate::attachments;
+        use crate::blobs::BlobStore;
+        let pool = open_in_memory().await.unwrap();
+        let w = week(&pool).await;
+        let dir = std::env::temp_dir().join(format!("hearth-line-counts-{}", new_id()));
+        let blobs = BlobStore::new(&dir);
+        let pdf = include_bytes!("../../../../fixtures/uploads/tiny.pdf");
+        let past = upsert(&pool, &w.actor, line(&w, "Algebra I")).await.unwrap().id;
+        let bare = upsert(&pool, &w.actor, line(&w, "Geometry")).await.unwrap().id;
+        let course = biology(&pool, &w).await;
+        let filled = fill_from_gradebook(&pool, &w.actor, &w.eli, Y).await.unwrap();
+        let bio_line = filled.iter().find(|l| l.course_id.as_deref() == Some(course.as_str())).unwrap().id.clone();
+        for (owner_type, owner) in [
+            ("transcript_entry", &past),
+            ("transcript_entry", &past),
+            ("course", &course),
+            ("transcript_entry", &bio_line),
+        ] {
+            attachments::create(&pool, &blobs, &w.actor, owner_type, owner, pdf, Some("application/pdf"), Some("f"))
+                .await
+                .unwrap();
+        }
+        let counts = file_counts(&pool, &w.actor, &w.eli).await.unwrap();
+        assert_eq!(counts.get(&past), Some(&2));
+        assert_eq!(counts.get(&bio_line), Some(&2), "its own file and the course's");
+        assert_eq!(counts.get(&bare), None, "a line with no files is left out");
+        assert!(file_counts(&pool, &w.actor, &w.june).await.unwrap().is_empty());
+        let eli = Actor { role: crate::auth::Role::Student, student_id: Some(w.eli.clone()), ..w.actor.clone() };
+        assert!(file_counts(&pool, &eli, &w.eli).await.is_err());
+        let (_, b) = crate::testutil::guardian(&pool).await;
+        assert!(file_counts(&pool, &b, &w.eli).await.is_err());
         let _ = std::fs::remove_dir_all(dir);
     }
 }
