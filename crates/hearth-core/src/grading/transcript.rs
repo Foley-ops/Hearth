@@ -397,16 +397,22 @@ pub async fn upsert(pool: &Pool, actor: &Actor, e: EntryInput) -> CoreResult<Ent
     entry(pool, &actor.household_id, &id).await
 }
 
-/// Delete a line and its files' attachment rows (COLLEGE_PREP §3.3). The blobs stay: they are
-/// content-addressed and may be shared, as for every attachment.
+/// Delete a line and its files' attachment rows (COLLEGE_PREP §3.3), each audited as
+/// `attachments::delete` audits it. The blobs stay: they are content-addressed and may be shared,
+/// as for every attachment.
 pub async fn delete(pool: &Pool, actor: &Actor, id: &str) -> CoreResult<()> {
     actor.require_guardian()?;
     let mut tx = pool.begin().await?;
-    sqlx::query("DELETE FROM attachment WHERE owner_type='transcript_entry' AND owner_id=$1 AND household_id=$2")
-        .bind(id)
-        .bind(&actor.household_id)
-        .execute(&mut *tx)
-        .await?;
+    let files: Vec<String> = sqlx::query_scalar(
+        "DELETE FROM attachment WHERE owner_type='transcript_entry' AND owner_id=$1 AND household_id=$2 RETURNING id",
+    )
+    .bind(id)
+    .bind(&actor.household_id)
+    .fetch_all(&mut *tx)
+    .await?;
+    for file in &files {
+        audit::record_with(&mut *tx, Some(actor), "attachment.delete", file, serde_json::json!({})).await?;
+    }
     sqlx::query("DELETE FROM transcript_entry WHERE id=$1 AND household_id=$2")
         .bind(id)
         .bind(&actor.household_id)
@@ -575,7 +581,8 @@ pub async fn pdf_with(
     let (mut total, mut in_progress) = (0.0, 0.0);
     for y in years {
         let these: Vec<&Entry> = lines.iter().filter(|l| l.school_year == y).collect();
-        let grade = these.iter().find_map(|l| l.grade_label.clone());
+        // An empty label (a past course added with none) leaves the year alone, with no " · ".
+        let grade = these.iter().find_map(|l| l.grade_label.clone().filter(|g| !g.trim().is_empty()));
         doc.heading(
             &match grade {
                 Some(g) => format!("{y} · {g}"),
@@ -1321,8 +1328,8 @@ mod tests {
         assert_eq!(stored().await, 1.5);
     }
 
-    /// COLLEGE_PREP §3.3: deleting a line deletes its files' attachment rows (and only those);
-    /// no orphaned rows are left.
+    /// COLLEGE_PREP §3.3: deleting a line deletes its files' attachment rows (and only those), each
+    /// with the `attachment.delete` audit row `attachments::delete` writes; no orphaned rows are left.
     #[tokio::test]
     async fn delete_removes_the_lines_files() {
         use crate::attachments;
@@ -1345,8 +1352,11 @@ mod tests {
                     .id
             }
         };
-        attach("transcript_entry", doomed.clone(), pdf, "application/pdf").await;
-        attach("transcript_entry", doomed.clone(), png, "image/png").await;
+        let mut doomed_files = [
+            attach("transcript_entry", doomed.clone(), pdf, "application/pdf").await,
+            attach("transcript_entry", doomed.clone(), png, "image/png").await,
+        ];
+        doomed_files.sort();
         let other_line_file = attach("transcript_entry", kept.clone(), pdf, "application/pdf").await;
         let course_file = attach("course", course.clone(), pdf, "application/pdf").await;
         let rows = |owner: String| {
@@ -1360,15 +1370,31 @@ mod tests {
             }
         };
         assert_eq!(rows(doomed.clone()).await.len(), 2);
+        let audited = || {
+            let pool = pool.clone();
+            async move {
+                sqlx::query_as::<_, (String, Option<String>, String)>(
+                    "SELECT target, user_id, detail_json FROM audit_log WHERE action='attachment.delete' ORDER BY target",
+                )
+                .fetch_all(&pool)
+                .await
+                .unwrap()
+            }
+        };
 
         // Household B can't delete A's line or its files.
         let (_, b) = crate::testutil::guardian(&pool).await;
         delete(&pool, &b, &doomed).await.unwrap();
         assert_eq!(rows(doomed.clone()).await.len(), 2, "another household's delete leaves the files");
+        assert!(audited().await.is_empty(), "and audits no file");
         assert_eq!(list(&pool, &w.actor, &w.eli).await.unwrap().len(), 2);
 
         delete(&pool, &w.actor, &doomed).await.unwrap();
         assert!(rows(doomed.clone()).await.is_empty(), "the line's attachment rows are gone");
+        // One `attachment.delete` row per file, as `attachments::delete` writes it.
+        let want: Vec<_> =
+            doomed_files.iter().map(|f| (f.clone(), Some(w.actor.user_id.clone()), "{}".to_string())).collect();
+        assert_eq!(audited().await, want);
         let titles: Vec<String> = list(&pool, &w.actor, &w.eli).await.unwrap().into_iter().map(|l| l.title).collect();
         assert_eq!(titles, ["Geometry"]);
         // Other owners keep theirs; the shared blobs stay for them.
@@ -1667,6 +1693,38 @@ mod tests {
         assert!(!text.contains("Grading scale"));
         set_meta(&pool, &w.actor, MetaInput { student_id: w.eli.clone(), meta: Meta::default() }).await.unwrap();
         assert!(!pdf_text(&pdf(&pool, &w.actor, &w.eli, day()).await.unwrap()).contains("GPA"));
+    }
+
+    /// COLLEGE_PREP §3: grade labels are the guardian's entry. A line sent with no label (the
+    /// current year) still takes the student's; a past course sent with an empty one keeps it empty
+    /// through edits, and the PDF heads its year with the year alone.
+    #[tokio::test]
+    async fn a_past_line_never_takes_the_current_grade_label() {
+        let pool = open_in_memory().await.unwrap();
+        let w = week(&pool).await;
+        sqlx::query("UPDATE student SET grade_label='11th grade' WHERE id=$1")
+            .bind(&w.eli)
+            .execute(&pool)
+            .await
+            .unwrap();
+        let current = upsert(&pool, &w.actor, line(&w, "Algebra II")).await.unwrap();
+        assert_eq!(current.grade_label.as_deref(), Some("11th grade"), "the current year is unchanged");
+        let past =
+            EntryInput { school_year: "2024–25".into(), grade_label: Some(String::new()), ..line(&w, "English 9") };
+        let past = upsert(&pool, &w.actor, past).await.unwrap();
+        assert_eq!(past.grade_label.as_deref(), Some(""));
+        let edit = EntryInput {
+            id: Some(past.id.clone()),
+            school_year: "2024–25".into(),
+            grade_label: past.grade_label.clone(),
+            final_grade: "A".into(),
+            ..line(&w, "English 9")
+        };
+        assert_eq!(upsert(&pool, &w.actor, edit).await.unwrap().grade_label.as_deref(), Some(""));
+        let text = pdf_text(&pdf(&pool, &w.actor, &w.eli, day()).await.unwrap());
+        assert!(text.contains("(2026–27 · 11th grade)"), "{text}");
+        assert!(text.contains("(2024–25)"), "{text}");
+        assert!(!text.contains("(2024–25 ·"), "no dangling separator: {text}");
     }
 
     /// COLLEGE_PREP §3.6: "High-school courses only" leaves out unticked lines; it is on by default
@@ -2078,6 +2136,37 @@ mod tests {
         assert!(export_zip(&pool, &blobs, &eli, &w.eli, day(), None).await.is_err());
         let (_, b) = crate::testutil::guardian(&pool).await;
         assert!(export_zip(&pool, &blobs, &b, &w.eli, day(), None).await.is_err());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// The record's documents are any adult's (matrix: `transcript.pdf`, `.descriptionsPdf` and
+    /// `.export` A A D D). Each refuses a student by its own guard, before reading anything: with
+    /// the pool closed, a student (the line's own or a sibling) gets Forbidden, not a database error.
+    #[tokio::test]
+    async fn record_documents_refuse_a_student_first() {
+        use crate::auth::Role;
+        use crate::blobs::BlobStore;
+        let pool = open_in_memory().await.unwrap();
+        let w = week(&pool).await;
+        let dir = std::env::temp_dir().join(format!("hearth-record-guard-{}", new_id()));
+        let blobs = BlobStore::new(&dir);
+        upsert(&pool, &w.actor, EntryInput { counts_for_hs: Some(true), credits: 1.0, ..line(&w, "Algebra I") })
+            .await
+            .unwrap();
+        let co = Actor { role: Role::Coteacher, ..w.actor.clone() };
+        assert!(export_zip(&pool, &blobs, &co, &w.eli, day(), None).await.is_ok());
+        assert!(pdf_with(&pool, &co, &w.eli, day(), None).await.is_ok());
+        assert!(descriptions_pdf(&pool, &co, &w.eli, day()).await.is_ok());
+        pool.close().await;
+        for (who, id) in [("own", &w.eli), ("sibling", &w.june)] {
+            let s = Actor { role: Role::Student, student_id: Some(id.clone()), ..w.actor.clone() };
+            let export = export_zip(&pool, &blobs, &s, &w.eli, day(), None).await;
+            assert!(matches!(export, Err(CoreError::Forbidden(_))), "export, {who}: {export:?}");
+            let transcript = pdf_with(&pool, &s, &w.eli, day(), None).await;
+            assert!(matches!(transcript, Err(CoreError::Forbidden(_))), "pdf, {who}: {transcript:?}");
+            let descriptions = descriptions_pdf(&pool, &s, &w.eli, day()).await;
+            assert!(matches!(descriptions, Err(CoreError::Forbidden(_))), "descriptions, {who}: {descriptions:?}");
+        }
         let _ = std::fs::remove_dir_all(dir);
     }
 

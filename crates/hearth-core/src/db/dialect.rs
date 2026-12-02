@@ -104,7 +104,7 @@ pub const CONSTRUCTS: &[Construct] = &[
         sql_only: true,
         skip: &[],
         postgres: "$n, numbered as SQLite numbers them (largest so far + 1); db::dialect::to_postgres_placeholders",
-        baseline: 1512,
+        baseline: 1510,
     },
     Construct {
         key: "json_fn",

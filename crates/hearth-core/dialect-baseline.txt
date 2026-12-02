@@ -82,7 +82,7 @@ bare_param	2	crates/hearth-core/src/compliance/coverage.rs
 bare_param	1	crates/hearth-core/src/compliance/documents.rs
 bare_param	16	crates/hearth-core/src/compliance/evaluate.rs
 bare_param	3	crates/hearth-core/src/compliance/packs.rs
-bare_param	9	crates/hearth-core/src/courses/mod.rs
+bare_param	7	crates/hearth-core/src/courses/mod.rs
 bare_param	42	crates/hearth-core/src/drafts/mod.rs
 bare_param	2	crates/hearth-core/src/export/mod.rs
 bare_param	20	crates/hearth-core/src/grading/rubrics.rs

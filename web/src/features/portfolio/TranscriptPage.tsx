@@ -195,11 +195,27 @@ function payloadOf(d: LineDraft) {
   };
 }
 
-function LineFields({ d, set, files }: { d: LineDraft; set: (d: LineDraft) => void; files: ReactNode }) {
+/** A line's fields; `disabled` shows them read-only (a co-teacher, UI_SPEC_ADDENDUM_2 §3). */
+function LineFields({
+  d,
+  set,
+  files,
+  disabled = false,
+}: {
+  d: LineDraft;
+  set: (d: LineDraft) => void;
+  files: ReactNode;
+  disabled?: boolean;
+}) {
   return (
     <>
       <div className="line-grid">
-        <SelectField label={t('transcript.area')} value={d.area} onChange={(e) => set({ ...d, area: e.target.value })}>
+        <SelectField
+          label={t('transcript.area')}
+          value={d.area}
+          disabled={disabled}
+          onChange={(e) => set({ ...d, area: e.target.value })}
+        >
           <option value="">{t('courses.noArea')}</option>
           {AREAS.map((a) => (
             <option key={a} value={a}>
@@ -210,6 +226,7 @@ function LineFields({ d, set, files }: { d: LineDraft; set: (d: LineDraft) => vo
         <SelectField
           label={t('transcript.level')}
           value={d.level}
+          disabled={disabled}
           onChange={(e) => set({ ...d, level: e.target.value })}
         >
           <option value="">{t('courses.levelNone')}</option>
@@ -222,6 +239,7 @@ function LineFields({ d, set, files }: { d: LineDraft; set: (d: LineDraft) => vo
         <SelectField
           label={t('transcript.whereTaken')}
           value={d.whereTaken}
+          disabled={disabled}
           onChange={(e) => set({ ...d, whereTaken: e.target.value })}
         >
           <option value="">{t('transcript.placeNone')}</option>
@@ -235,6 +253,7 @@ function LineFields({ d, set, files }: { d: LineDraft; set: (d: LineDraft) => vo
           <Field
             label={t('transcript.provider')}
             value={d.provider}
+            disabled={disabled}
             onChange={(e) => set({ ...d, provider: e.target.value })}
           />
         )}
@@ -245,11 +264,13 @@ function LineFields({ d, set, files }: { d: LineDraft; set: (d: LineDraft) => vo
           max={10}
           step={0.25}
           value={d.credits}
+          disabled={disabled}
           onChange={(e) => set({ ...d, credits: e.target.value })}
         />
         <Field
           label={t('transcript.finalGrade')}
           value={d.finalGrade}
+          disabled={disabled}
           onChange={(e) => set({ ...d, finalGrade: e.target.value })}
         />
       </div>
@@ -257,22 +278,26 @@ function LineFields({ d, set, files }: { d: LineDraft; set: (d: LineDraft) => vo
         <Checkbox
           label={t('transcript.completed')}
           checked={d.completed}
+          disabled={disabled}
           onChange={(e) => set({ ...d, completed: e.target.checked })}
         />
         <Checkbox
           label={t('transcript.countsForHs')}
           checked={d.countsForHs}
+          disabled={disabled}
           onChange={(e) => set({ ...d, countsForHs: e.target.checked })}
         />
         <Checkbox
           label={t('transcript.collegePrep')}
           checked={d.collegePrep}
+          disabled={disabled}
           onChange={(e) => set({ ...d, collegePrep: e.target.checked })}
         />
         {d.area === 'science' && (
           <Checkbox
             label={t('transcript.isLab')}
             checked={d.isLab}
+            disabled={disabled}
             onChange={(e) => set({ ...d, isLab: e.target.checked })}
           />
         )}
@@ -280,6 +305,7 @@ function LineFields({ d, set, files }: { d: LineDraft; set: (d: LineDraft) => vo
       <TextAreaField
         label={t('courses.description')}
         value={d.description}
+        disabled={disabled}
         maxLength={DESCRIPTION_MAX}
         rows={4}
         hint={counterText(d.description, DESCRIPTION_MAX)}
@@ -288,6 +314,7 @@ function LineFields({ d, set, files }: { d: LineDraft; set: (d: LineDraft) => vo
       <TextAreaField
         label={t('courses.syllabus')}
         value={d.syllabus}
+        disabled={disabled}
         maxLength={SYLLABUS_MAX}
         rows={5}
         hint={counterText(d.syllabus, SYLLABUS_MAX)}
@@ -296,6 +323,7 @@ function LineFields({ d, set, files }: { d: LineDraft; set: (d: LineDraft) => vo
       <TextAreaField
         label={t('courses.materials')}
         value={d.materials}
+        disabled={disabled}
         maxLength={MATERIALS_MAX}
         rows={3}
         hint={counterText(d.materials, MATERIALS_MAX)}
@@ -305,6 +333,7 @@ function LineFields({ d, set, files }: { d: LineDraft; set: (d: LineDraft) => vo
       <TextAreaField
         label={t('transcript.notes')}
         value={d.notes}
+        disabled={disabled}
         rows={2}
         onChange={(e) => set({ ...d, notes: e.target.value })}
       />
@@ -316,12 +345,15 @@ function EntryRow({
   e,
   files,
   open,
+  editable,
   onOpen,
   onSaved,
 }: {
   e: TranscriptEntry;
   files: number;
   open: boolean;
+  /** Guardians edit inline; a co-teacher sees the values as text and the ticks read-only. */
+  editable: boolean;
   onOpen: () => void;
   onSaved: () => void;
 }) {
@@ -356,32 +388,41 @@ function EntryRow({
       <td>{e.level ? levelLabel(e.level) : '—'}</td>
       <td>{whereText(e)}</td>
       <td>
-        <input
-          aria-label={t('transcript.gradeFor', { course: e.title })}
-          value={grade}
-          onChange={(x) => setGrade(x.target.value)}
-          onBlur={saveInline}
-          size={6}
-        />
+        {editable ? (
+          <input
+            aria-label={t('transcript.gradeFor', { course: e.title })}
+            value={grade}
+            onChange={(x) => setGrade(x.target.value)}
+            onBlur={saveInline}
+            size={6}
+          />
+        ) : (
+          e.finalGrade || '—'
+        )}
       </td>
       <td className="num">
-        <input
-          aria-label={t('transcript.creditsFor', { course: e.title })}
-          type="number"
-          min={0}
-          max={10}
-          step={0.25}
-          value={creditText}
-          onChange={(x) => setCreditText(x.target.value)}
-          onBlur={saveInline}
-          style={{ width: 72 }}
-        />
+        {editable ? (
+          <input
+            aria-label={t('transcript.creditsFor', { course: e.title })}
+            type="number"
+            min={0}
+            max={10}
+            step={0.25}
+            value={creditText}
+            onChange={(x) => setCreditText(x.target.value)}
+            onBlur={saveInline}
+            style={{ width: 72 }}
+          />
+        ) : (
+          num(e.credits)
+        )}
       </td>
       <td className="tick">
         <input
           type="checkbox"
           aria-label={t('transcript.completedFor', { course: e.title })}
           checked={e.completed}
+          disabled={!editable}
           onChange={(x) => void save({ completed: x.target.checked })}
         />
       </td>
@@ -390,6 +431,7 @@ function EntryRow({
           type="checkbox"
           aria-label={t('transcript.highSchoolFor', { course: e.title })}
           checked={e.countsForHs}
+          disabled={!editable}
           onChange={(x) => void save({ countsForHs: x.target.checked })}
         />
       </td>
@@ -397,8 +439,19 @@ function EntryRow({
   );
 }
 
-/** The course drawer: every field of one line, its files and the course's, Save and Delete line. */
-function CourseDrawer({ e, onClose, onChanged }: { e: TranscriptEntry; onClose: () => void; onChanged: () => void }) {
+/** The course drawer: every field of one line, its files and the course's, Save and Delete line;
+ * read-only, with no Save, Delete or file upload, unless `editable` (guardians). */
+function CourseDrawer({
+  e,
+  editable,
+  onClose,
+  onChanged,
+}: {
+  e: TranscriptEntry;
+  editable: boolean;
+  onClose: () => void;
+  onChanged: () => void;
+}) {
   const toast = useToast();
   const [d, setD] = useState<LineDraft>(() => draftOf(e));
   const [busy, setBusy] = useState(false);
@@ -454,37 +507,55 @@ function CourseDrawer({ e, onClose, onChanged }: { e: TranscriptEntry; onClose: 
         <LineFields
           d={d}
           set={setD}
+          disabled={!editable}
           files={
             <>
-              <RecordFiles ownerType="transcript_entry" ownerId={e.id} />
+              <RecordFiles ownerType="transcript_entry" ownerId={e.id} readOnly={!editable} />
               {e.courseId && (
                 <RecordFiles ownerType="course" ownerId={e.courseId} label={t('transcript.fromCourse')} readOnly />
               )}
             </>
           }
         />
-        <div className="row wrap">
-          <Button type="submit" variant="primary" disabled={busy}>
-            {t('transcript.save')}
-          </Button>
-          <Button className="line-delete" disabled={busy} onClick={() => void remove()}>
-            {t('transcript.deleteLine')}
-          </Button>
-        </div>
+        {editable && (
+          <div className="row wrap">
+            <Button type="submit" variant="primary" disabled={busy}>
+              {t('transcript.save')}
+            </Button>
+            <Button className="line-delete" disabled={busy} onClick={() => void remove()}>
+              {t('transcript.deleteLine')}
+            </Button>
+          </div>
+        )}
       </form>
     </aside>
   );
+}
+
+/**
+ * The grade label of a line added by "Add a past course". Grade labels are the guardian's entry
+ * and Hearth derives none (COLLEGE_PREP §3), so a past year never takes the student's current
+ * label (which `transcript.upsert` gives a line sent without one): it takes the label of a line
+ * of that year already on the record, or none. The current year keeps the server's default.
+ */
+function pastGradeLabel(entries: TranscriptEntry[], schoolYear: string, currentYear: string) {
+  // The server stores "2024-25" as "2024–25".
+  const year = schoolYear.trim().replace(/-/g, '–');
+  if (year === currentYear) return {};
+  return { gradeLabel: entries.find((x) => x.schoolYear === year && x.gradeLabel)?.gradeLabel ?? '' };
 }
 
 /** "Add a past course": the drawer's fields, a free School year, Completed ticked; files go up after the save. */
 function PastCourseDialog({
   studentId,
   currentYear,
+  entries,
   onClose,
   onAdded,
 }: {
   studentId: string;
   currentYear: string;
+  entries: TranscriptEntry[];
   onClose: () => void;
   onAdded: () => void;
 }) {
@@ -504,6 +575,7 @@ function PastCourseDialog({
         courseId: null,
         schoolYear,
         title,
+        ...pastGradeLabel(entries, schoolYear, currentYear),
         ...payloadOf(d),
       });
       for (const f of pending) await upload('transcript_entry', line.id, f, f.name);
@@ -775,12 +847,14 @@ export function TranscriptPage() {
             </button>
           ))}
         </div>
-        <div className="row wrap">
-          <Button onClick={() => fill.mutate({ studentId })}>
-            {t('transcript.fill', { year: q.data?.currentYear ?? '' })}
-          </Button>
-          <Button onClick={() => setAdding(true)}>{t('transcript.addPast')}</Button>
-        </div>
+        {guardian && (
+          <div className="row wrap">
+            <Button onClick={() => fill.mutate({ studentId })}>
+              {t('transcript.fill', { year: q.data?.currentYear ?? '' })}
+            </Button>
+            <Button onClick={() => setAdding(true)}>{t('transcript.addPast')}</Button>
+          </div>
+        )}
       </div>
       {q.data && entries.length === 0 && <EmptyState>{t('transcript.none')}</EmptyState>}
       {q.data && entries.length > 0 && shown.length === 0 && <EmptyState>{t('transcript.noneShown')}</EmptyState>}
@@ -828,6 +902,7 @@ export function TranscriptPage() {
                           e={e}
                           files={fileCounts[e.id] ?? 0}
                           open={e.id === openId}
+                          editable={guardian}
                           onOpen={() => setOpenId(e.id)}
                           onSaved={changed}
                         />
@@ -839,12 +914,13 @@ export function TranscriptPage() {
             );
           })}
         </div>
-        {open && <CourseDrawer key={open.id} e={open} onClose={closeDrawer} onChanged={changed} />}
+        {open && <CourseDrawer key={open.id} e={open} editable={guardian} onClose={closeDrawer} onChanged={changed} />}
       </div>
-      {adding && (
+      {guardian && adding && (
         <PastCourseDialog
           studentId={studentId}
           currentYear={q.data?.currentYear ?? ''}
+          entries={entries}
           onClose={closeAdd}
           onAdded={changed}
         />

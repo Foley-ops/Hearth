@@ -10,6 +10,18 @@ use crate::time::now_iso;
 
 /// Write one audit row. `actor` is `None` for system actions (first-run setup, feed sync).
 pub async fn record(pool: &Pool, actor: Option<&Actor>, action: &str, target: &str, detail: Value) -> CoreResult<()> {
+    record_with(pool, actor, action, target, detail).await
+}
+
+/// `record` on a given executor, such as a transaction, so the row commits (or not) with the
+/// change it records.
+pub async fn record_with<'e>(
+    ex: impl sqlx::SqliteExecutor<'e>,
+    actor: Option<&Actor>,
+    action: &str,
+    target: &str,
+    detail: Value,
+) -> CoreResult<()> {
     sqlx::query(
         "INSERT INTO audit_log (id, at, user_id, household_id, action, target, detail_json) VALUES (?,?,?,?,?,?,?)",
     )
@@ -20,7 +32,7 @@ pub async fn record(pool: &Pool, actor: Option<&Actor>, action: &str, target: &s
     .bind(action)
     .bind(target)
     .bind(detail.to_string())
-    .execute(pool)
+    .execute(ex)
     .await?;
     Ok(())
 }

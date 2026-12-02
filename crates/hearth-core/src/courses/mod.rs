@@ -348,7 +348,7 @@ pub async fn get(pool: &Pool, actor: &Actor, id: &str) -> CoreResult<CourseRecor
 /// A course of the household as list rows carry it: the row, its weights and enrollments, no
 /// record texts.
 pub async fn find(pool: &Pool, household_id: &str, id: &str) -> CoreResult<Course> {
-    let row: CourseRow = sqlx::query_as("SELECT * FROM course WHERE id=? AND household_id=?")
+    let row: CourseRow = sqlx::query_as("SELECT * FROM course WHERE id=$1 AND household_id=$2")
         .bind(id)
         .bind(household_id)
         .fetch_optional(pool)

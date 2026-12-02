@@ -350,6 +350,8 @@ test('adds a past course with a syllabus and a file', async () => {
       syllabus: 'Weeks 1–4: matter',
     });
     expect(sent.id).toBeUndefined();
+    // A past year with no line on the record carries no grade label, never the current one.
+    expect(sent.gradeLabel).toBe('');
     expect(calls[uploadAt].payload).toMatchObject({
       ownerType: 'transcript_entry',
       ownerId: 'new1',
@@ -359,6 +361,110 @@ test('adds a past course with a syllabus and a file', async () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   } finally {
     done();
+  }
+});
+
+test('a past course takes the grade label of its year on the record, never the current one', async () => {
+  const calls = signedInGuardian({
+    'transcript.list': {
+      currentYear: '2026–27',
+      entries: [
+        e('n', '2026–27', 'Algebra II', '', 1, { gradeLabel: '11th grade', completed: false }),
+        e('o', '2024–25', 'English 9', 'A', 1, { gradeLabel: '9th grade' }),
+        e('p', '2023–24', 'Life Science', 'A', 0.5, { gradeLabel: '' }),
+      ],
+    },
+    'transcript.upsert': (p: Partial<TranscriptEntry>) => ({ ...e('new', '2024–25', 'X', '', 0), ...p }),
+  });
+  page();
+  // A year whose lines carry no label is headed by the year alone, with no dangling " · ".
+  expect(await screen.findByRole('heading', { level: 2, name: '2023–24' })).toBeInTheDocument();
+  expect(screen.getByRole('heading', { level: 2, name: '2024–25 · 9th grade' })).toBeInTheDocument();
+  const add = async (year: string) => {
+    fireEvent.click(screen.getByRole('button', { name: 'Add a past course' }));
+    const dialog = screen.getByRole('dialog', { name: 'Add a past course' });
+    fireEvent.change(within(dialog).getByLabelText('Course'), { target: { value: `Course ${year}` } });
+    fireEvent.change(within(dialog).getByLabelText('School year'), { target: { value: year } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Add to transcript' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    return calls.filter((c) => c.command === 'transcript.upsert').at(-1)!.payload;
+  };
+  // Typed with a hyphen, as the server stores it with a dash.
+  expect(await add('2024-25')).toMatchObject({ schoolYear: '2024-25', gradeLabel: '9th grade' });
+  expect(await add('2022–23')).toMatchObject({ schoolYear: '2022–23', gradeLabel: '' });
+  expect(await add('2023–24')).toMatchObject({ schoolYear: '2023–24', gradeLabel: '' });
+  // The current year is unchanged: the server gives it the student's grade label.
+  expect(await add('2026–27')).not.toHaveProperty('gradeLabel');
+});
+
+test('a co-teacher sees the record read-only; a guardian can edit it', async () => {
+  const coteacher = {
+    setupNeeded: false,
+    signedIn: true,
+    me: { ...fixtures.me, role: 'coteacher', user: { ...fixtures.me.user, role: 'coteacher' } },
+    studentTiles: [],
+    householdName: 'Demo Homeschool',
+  };
+  for (const role of ['coteacher', 'guardian'] as const) {
+    const edits = role === 'guardian';
+    const calls = signedInGuardian({
+      ...(edits ? {} : { 'auth.status': coteacher }),
+      'transcript.list': {
+        currentYear: '2026–27',
+        entries: [e('g', '2025–26', 'Geometry', 'B+', 1.5, { countsForHs: true, syllabus: 'Proofs' })],
+        fileCounts: { g: 1 },
+      },
+      'attachment.list': [{ id: 'f', mime: 'application/pdf', bytes: 1, originalName: 'proofs.pdf' }],
+    });
+    const view = page();
+    const row = (await screen.findByRole('button', { name: 'Geometry' })).closest('tr')!;
+    await waitFor(() => expect(calls.some((c) => c.command === 'auth.status')).toBe(true));
+    // The PDF and the record export are any adult's (matrix: transcript.pdf / .export A A D D).
+    expect(screen.getByRole('button', { name: 'Build transcript PDF' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Export record' })).toBeInTheDocument();
+    if (edits) {
+      expect(await screen.findByRole('button', { name: 'Add a past course' })).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Add this year’s courses (2026–27)' })).toBeInTheDocument();
+      expect(within(row).getByLabelText('Final grade for Geometry')).toHaveValue('B+');
+      expect(within(row).getByLabelText('Credits for Geometry')).toHaveValue(1.5);
+      expect(within(row).getByRole('checkbox', { name: 'Completed: Geometry' })).toBeEnabled();
+      expect(within(row).getByRole('checkbox', { name: 'Counts for high school: Geometry' })).toBeEnabled();
+    } else {
+      expect(screen.queryByRole('button', { name: 'Add a past course' })).toBeNull();
+      expect(screen.queryByRole('button', { name: /Add this year’s courses/ })).toBeNull();
+      // Values as text, the ticks read-only.
+      expect(within(row).queryByRole('textbox')).toBeNull();
+      expect(within(row).queryByRole('spinbutton')).toBeNull();
+      const cells = within(row)
+        .getAllByRole('cell')
+        .map((c) => c.textContent);
+      expect(cells.slice(3, 5)).toEqual(['B+', '1.5']);
+      expect(within(row).getByRole('checkbox', { name: 'Completed: Geometry' })).toBeDisabled();
+      expect(within(row).getByRole('checkbox', { name: 'Counts for high school: Geometry' })).toBeDisabled();
+    }
+    fireEvent.click(within(row).getByRole('button', { name: 'Geometry' }));
+    const drawer = screen.getByRole('complementary', { name: 'Geometry' });
+    const own = await within(drawer).findByRole('group', { name: 'Files' });
+    expect(await within(own).findByRole('link', { name: 'proofs.pdf' })).toBeInTheDocument();
+    if (edits) {
+      expect(within(drawer).getByRole('button', { name: 'Save' })).toBeInTheDocument();
+      expect(within(drawer).getByRole('button', { name: 'Delete line' })).toBeInTheDocument();
+      expect(within(own).getByLabelText('Add a file (PDF, image or text)')).toBeInTheDocument();
+      expect(within(own).getByRole('button', { name: 'Remove proofs.pdf' })).toBeInTheDocument();
+      expect(within(drawer).getByLabelText('Syllabus')).toBeEnabled();
+    } else {
+      expect(within(drawer).queryByRole('button', { name: 'Save' })).toBeNull();
+      expect(within(drawer).queryByRole('button', { name: 'Delete line' })).toBeNull();
+      expect(within(own).queryByLabelText('Add a file (PDF, image or text)')).toBeNull();
+      expect(within(own).queryByRole('button', { name: /Remove/ })).toBeNull();
+      expect(within(drawer).getByLabelText('Syllabus')).toHaveValue('Proofs');
+      expect(within(drawer).getByLabelText('Syllabus')).toBeDisabled();
+      expect(within(drawer).getByLabelText('Credits')).toBeDisabled();
+      expect(within(drawer).getByRole('checkbox', { name: 'Completed' })).toBeDisabled();
+      expect(calls.some((c) => /^transcript\.(upsert|fill|delete)$/.test(c.command))).toBe(false);
+      expect(await axeViolations(view.container)).toEqual([]);
+    }
+    view.unmount();
   }
 });
 
@@ -492,11 +598,12 @@ test('shows credits by area and the GPA note', async () => {
         areas: [
           { area: 'english', earned: 2, inProgress: 1, labEarned: null, labInProgress: null },
           { area: 'mathematics', earned: 2, inProgress: 0, labEarned: null, labInProgress: null },
-          { area: 'science', earned: 2, inProgress: 1, labEarned: 2, labInProgress: 1 },
+          // The lab part differs from the area's totals, so each figure is shown from its own field.
+          { area: 'science', earned: 3, inProgress: 1.5, labEarned: 1, labInProgress: 0.5 },
           { area: null, earned: 0.5, inProgress: 0, labEarned: null, labInProgress: null },
         ],
-        totalEarned: 6.5,
-        totalInProgress: 2,
+        totalEarned: 7.5,
+        totalInProgress: 2.5,
         notHighSchool: 3,
       },
       meta: null,
@@ -512,11 +619,11 @@ test('shows credits by area and the GPA note', async () => {
   expect(rows).toEqual([
     'English2 +1 in progress',
     'Math2',
-    'Science2 +1 in progress · of which lab 2 +1 in progress',
+    'Science3 +1.5 in progress · of which lab 1 +0.5 in progress',
     'No area0.5',
   ]);
-  expect(within(card).getByText('Total: 6.5 earned')).toBeInTheDocument();
-  expect(within(card).getByText('+ 2 in progress')).toBeInTheDocument();
+  expect(within(card).getByText('Total: 7.5 earned')).toBeInTheDocument();
+  expect(within(card).getByText('+ 2.5 in progress')).toBeInTheDocument();
   expect(within(card).getByText('3 lines aren’t marked as high school and aren’t counted.')).toBeInTheDocument();
   expect(card.querySelector('progress, meter, [role="progressbar"], [role="meter"]')).toBeNull();
   expect(within(card).queryByText(/target|required|short/i)).toBeNull();
