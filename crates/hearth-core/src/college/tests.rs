@@ -465,6 +465,107 @@ async fn link_twice_is_one_link() {
     }
 }
 
+/// `college.courseLinks` (COLLEGE_PREP §4.5): each link from a row to a course, with the target's
+/// child, the target's name and the row's name; a line or result link is not a course link; an
+/// unlinked course is gone; another household's links never show; a co-teacher is refused.
+#[tokio::test]
+async fn course_links_list() {
+    let pool = open_in_memory().await.unwrap();
+    let w = week(&pool).await;
+    let eli_target = save(
+        &pool,
+        &w.actor,
+        SaveInput {
+            target: target(&w),
+            requirements: vec![
+                area("mathematics", Some(4.0), None),
+                RequirementInput { lab: true, ..area("science", Some(2.0), None) },
+                named("course", "Algebra II", Some("required")),
+                named("test", "SAT or ACT", Some("required")),
+            ],
+        },
+        today(),
+    )
+    .await
+    .unwrap();
+    let june_target = save(
+        &pool,
+        &w.actor,
+        SaveInput {
+            target: TargetInput { student_id: w.june.clone(), name: "Example College".into(), ..target(&w) },
+            requirements: vec![named("course", "Algebra II", Some("recommended"))],
+        },
+        today(),
+    )
+    .await
+    .unwrap();
+    let (math, lab, alg_row, test_row) = (
+        eli_target.requirements[0].id.clone(),
+        eli_target.requirements[1].id.clone(),
+        eli_target.requirements[2].id.clone(),
+        eli_target.requirements[3].id.clone(),
+    );
+    let june_row = june_target.requirements[0].id.clone();
+    let algebra = course(&pool, &w, "Algebra II", vec![w.eli.clone(), w.june.clone()]).await;
+    let chem = course(&pool, &w, "Chemistry", vec![w.eli.clone()]).await;
+    let math5 = course(&pool, &w, "Math 5", vec![w.eli.clone()]).await;
+    let eli_line = line(&pool, &w, &w.eli, "Geometry").await;
+    let sat = result(&pool, &w, &w.eli, "SAT", Some(1400.0)).await;
+    for input in [
+        LinkInput { course_id: Some(algebra.clone()), ..link_to(&alg_row) },
+        LinkInput { course_id: Some(algebra.clone()), ..link_to(&math) },
+        LinkInput { course_id: Some(algebra.clone()), ..link_to(&june_row) },
+        LinkInput { course_id: Some(chem.clone()), ..link_to(&lab) },
+        LinkInput { course_id: Some(math5.clone()), ..link_to(&math) },
+        // Not course links: never in the list.
+        LinkInput { transcript_entry_id: Some(eli_line.clone()), ..link_to(&math) },
+        LinkInput { external_result_id: Some(sat.clone()), ..link_to(&test_row) },
+    ] {
+        link(&pool, &w.actor, input).await.unwrap();
+    }
+    // Math 5 is unlinked again: it is gone from the list.
+    let removed =
+        unlink(&pool, &w.actor, LinkInput { course_id: Some(math5.clone()), ..link_to(&math) }).await.unwrap();
+    assert_eq!(removed, 1);
+    let got = course_links(&pool, &w.actor).await.unwrap();
+    let as_tuples: Vec<(&str, &str, &str, &str, &str)> = got
+        .iter()
+        .map(|l| {
+            (l.course_id.as_str(), l.student_id.as_str(), l.requirement_id.as_str(), l.target.as_str(), l.row.as_str())
+        })
+        .collect();
+    let mut want = vec![
+        (algebra.as_str(), w.eli.as_str(), math.as_str(), "Sample State University", "Math"),
+        (algebra.as_str(), w.eli.as_str(), alg_row.as_str(), "Sample State University", "Algebra II"),
+        (algebra.as_str(), w.june.as_str(), june_row.as_str(), "Example College", "Algebra II"),
+        (chem.as_str(), w.eli.as_str(), lab.as_str(), "Sample State University", "Lab science"),
+    ];
+    let mut sorted = as_tuples.clone();
+    sorted.sort();
+    want.sort();
+    assert_eq!(sorted, want, "each course link with its child, target and row");
+    assert!(got.iter().all(|l| l.course_id != math5), "an unlinked course is gone");
+    // The JSON carries the chip's fields and nothing of the line or the result.
+    let v = serde_json::to_value(&got).unwrap();
+    let keys: Vec<String> = v[0].as_object().unwrap().keys().cloned().collect();
+    assert_eq!(keys.len(), 5, "{keys:?}");
+    for k in ["courseId", "studentId", "requirementId", "target", "row"] {
+        assert!(keys.iter().any(|x| x == k), "{k} in {keys:?}");
+    }
+    let text = v.to_string();
+    assert!(!text.contains(&eli_line) && !text.contains(&sat) && !text.contains("1400"));
+    // Another household sees none of them; a co-teacher is refused.
+    let (_, other) = crate::testutil::guardian(&pool).await;
+    assert_eq!(course_links(&pool, &other).await.unwrap(), vec![]);
+    let co = Actor { role: Role::Coteacher, ..w.actor.clone() };
+    assert!(matches!(course_links(&pool, &co).await, Err(CoreError::Forbidden(_))));
+    // Deleting the target takes its links with it.
+    delete(&pool, &w.actor, &june_target.target.id).await.unwrap();
+    let after = course_links(&pool, &w.actor).await.unwrap();
+    assert_eq!(after.len(), 3);
+    assert!(after.iter().all(|l| l.student_id == w.eli));
+}
+
 /// The targets see a result as its id, test name and date: `college.list` carries no score, no
 /// percentile and none of their numbers, even for a linked result.
 #[tokio::test]

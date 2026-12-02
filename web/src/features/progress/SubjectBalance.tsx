@@ -7,6 +7,7 @@ import { useCommand } from '../../api/hooks';
 import type { Student } from '../../api/types';
 import { Button, SegmentedControl } from '../../components';
 import { CollegePrepBadge } from '../../components/CollegePrepBadge';
+import { CountsTowardChips, linksOf, useCourseLinks, type CourseLink } from '../../components/CountsToward';
 import { t } from '../../i18n';
 import { shortDate } from '../../lib/time';
 import type { Balance, BalanceEvidence, BalanceRow } from './types';
@@ -77,9 +78,13 @@ function ruleText(row: BalanceRow, year: string, current: boolean): string {
   return `${t(key, { courses: list, area: row.label })} ${when}`;
 }
 
-type Group = { name: string; items: { key: string; what: string; when: string; prep?: boolean }[] };
+type Group = {
+  name: string;
+  items: { key: string; what: string; when: string; prep?: boolean; toward?: CourseLink[] }[];
+};
 
-function groups(row: BalanceRow): Group[] {
+/** `towardOf` gives a course's "Counts toward" links for this child (guardians; else none). */
+function groups(row: BalanceRow, towardOf: (courseId: string) => CourseLink[]): Group[] {
   const of = (k: BalanceEvidence['kind']) => row.evidence.filter((e) => e.kind === k);
   const prep = new Set(row.courses.filter((c) => c.collegePrep).map((c) => c.id));
   const out: Group[] = [
@@ -90,6 +95,7 @@ function groups(row: BalanceRow): Group[] {
         what: e.subject ? t('balance.evCourse', { course: e.title, subject: e.subject }) : e.title,
         when: e.enrolled ? t('balance.enrolled') : '',
         prep: prep.has(e.id),
+        toward: towardOf(e.id),
       })),
     },
     {
@@ -124,11 +130,13 @@ function EvidenceDrawer({
   row,
   year,
   current,
+  towardOf,
   onClose,
 }: {
   row: BalanceRow;
   year: string;
   current: boolean;
+  towardOf: (courseId: string) => CourseLink[];
   onClose: () => void;
 }) {
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -149,7 +157,7 @@ function EvidenceDrawer({
         </button>
       </div>
       <p className="balance-rule">{ruleText(row, year, current)}</p>
-      {groups(row).map((g) => (
+      {groups(row, towardOf).map((g) => (
         <div key={g.name} className="balance-group">
           <span className="balance-group-name">{g.name}</span>
           <ul>
@@ -161,6 +169,12 @@ function EvidenceDrawer({
                     <>
                       {' '}
                       <CollegePrepBadge />
+                    </>
+                  )}
+                  {!!i.toward?.length && (
+                    <>
+                      {' '}
+                      <CountsTowardChips links={i.toward} />
                     </>
                   )}
                 </span>
@@ -204,6 +218,9 @@ export function SubjectBalance({ student }: { student: Student }) {
   const [open, setOpen] = useState<string | null>(null);
   const [help, setHelp] = useState(false);
   const rowButtons = useRef(new Map<string, HTMLButtonElement>());
+  // The drawer's "Counts toward" chips on courses (guardians only; nothing is fetched otherwise).
+  const courseLinks = useCourseLinks();
+  const towardOf = (courseId: string) => linksOf(courseLinks, courseId, student.id);
 
   const current = useCommand<Balance>('progress.balance', { studentId: student.id });
   const currentYear = current.data?.schoolYear ?? null;
@@ -377,7 +394,9 @@ export function SubjectBalance({ student }: { student: Student }) {
           </>
         )}
       </section>
-      {openRow && <EvidenceDrawer row={openRow} year={shownYear} current={isCurrent} onClose={onClose} />}
+      {openRow && (
+        <EvidenceDrawer row={openRow} year={shownYear} current={isCurrent} towardOf={towardOf} onClose={onClose} />
+      )}
     </div>
   );
 }

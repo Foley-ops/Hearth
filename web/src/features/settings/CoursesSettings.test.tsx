@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { expect, test } from 'vitest';
 import { axeViolations } from '../../test/axe';
-import { fixtures, mockApi, renderAt } from '../../test/render';
+import { fixtures, mockApi, renderAt, signedInGuardian } from '../../test/render';
 import { CoursesSettings } from './CoursesSettings';
 
 test('creates a weighted course; weights must add to 100', async () => {
@@ -324,4 +324,102 @@ test('a new course has no Files until it is saved', async () => {
   const dialog = screen.getByRole('dialog', { name: 'New course' });
   expect(within(dialog).getByLabelText('Description')).toBeEnabled();
   expect(within(dialog).queryByLabelText('Add a file (PDF, image or text)')).toBeNull();
+});
+
+/** Eli's target: a Science area row, a Lab science row and a "Chemistry" course row; a test row can't link. */
+const ELI_TARGET = {
+  id: 't1',
+  studentId: 'eli',
+  name: 'Sample State University',
+  requirements: [
+    { id: 'r-sci', kind: 'area', area: 'science', lab: false, label: '' },
+    { id: 'r-lab', kind: 'area', area: 'science', lab: true, label: '' },
+    { id: 'r-chem', kind: 'course', area: null, lab: false, label: 'Chemistry' },
+    { id: 'r-test', kind: 'test', area: null, lab: false, label: 'SAT or ACT' },
+  ],
+};
+
+test('the course dialog links a course', async () => {
+  const chem = { ...CHEM, studentIds: ['eli', 'june'] };
+  const calls = signedInGuardian({
+    'course.list': [chem],
+    'course.get': { ...CHEM_RECORD, studentIds: ['eli', 'june'] },
+    'subject.list': [{ id: 'sci', name: 'Science' }],
+    'textbook.list': [],
+    'attachment.list': [],
+    'college.courseLinks': [
+      {
+        courseId: 'chem',
+        studentId: 'eli',
+        requirementId: 'r-lab',
+        target: 'Sample State University',
+        row: 'Lab science',
+      },
+    ],
+    'college.list': (p: { studentId: string }) =>
+      p.studentId === 'eli'
+        ? {
+            targets: [ELI_TARGET],
+            links: [
+              { id: 'l1', requirementId: 'r-lab', courseId: 'chem', transcriptEntryId: null, externalResultId: null },
+            ],
+            results: [],
+            searchUrl: '',
+          }
+        : { targets: [], links: [], results: [], searchUrl: '' },
+    'college.link': { id: 'l2', requirementId: 'r-chem', courseId: 'chem' },
+    'college.unlink': { ok: true, removed: 1 },
+  });
+  const { container } = renderAt(<CoursesSettings />);
+  // The course row carries its chip.
+  const row = (await screen.findByText('Chemistry')).closest('.settings-row') as HTMLElement;
+  expect(await within(row).findByText('Counts toward: Sample State University · Lab science')).toHaveClass(
+    'counts-toward-chip',
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Edit Chemistry' }));
+  const dialog = screen.getByRole('dialog', { name: 'Edit Chemistry' });
+  // The target rows of the enrolled children, "<child> · <target> · <row>"; the linked one is a chip.
+  const select = await within(dialog).findByLabelText('Counts toward');
+  await waitFor(() => expect(calls).toContainEqual({ command: 'college.list', payload: { studentId: 'june' } }));
+  expect(
+    within(select)
+      .getAllByRole('option')
+      .map((o) => o.textContent),
+  ).toEqual([
+    'Add a requirement…',
+    'Eli · Sample State University · Science',
+    'Eli · Sample State University · Chemistry',
+  ]);
+  expect(within(dialog).getByText('Eli · Sample State University · Lab science')).toBeInTheDocument();
+  fireEvent.change(select, { target: { value: 'r-chem' } });
+  await waitFor(() =>
+    expect(calls).toContainEqual({ command: 'college.link', payload: { requirementId: 'r-chem', courseId: 'chem' } }),
+  );
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Remove Eli · Sample State University · Lab science' }));
+  await waitFor(() =>
+    expect(calls).toContainEqual({ command: 'college.unlink', payload: { requirementId: 'r-lab', courseId: 'chem' } }),
+  );
+  expect(await axeViolations(container)).toEqual([]);
+});
+
+test('a course whose children have no target, and a new course, show no Counts toward', async () => {
+  const calls = signedInGuardian({
+    'course.list': [CHEM],
+    'course.get': CHEM_RECORD,
+    'subject.list': [{ id: 'sci', name: 'Science' }],
+    'textbook.list': [],
+    'attachment.list': [],
+    'college.courseLinks': [],
+    'college.list': { targets: [], links: [], results: [], searchUrl: '' },
+  });
+  renderAt(<CoursesSettings />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit Chemistry' }));
+  const dialog = screen.getByRole('dialog', { name: 'Edit Chemistry' });
+  expect(await within(dialog).findByText('Lab notebook', { exact: false, selector: 'textarea' })).toBeTruthy();
+  await waitFor(() => expect(calls).toContainEqual({ command: 'college.list', payload: { studentId: 'eli' } }));
+  await new Promise((r) => setTimeout(r, 30));
+  expect(within(dialog).queryByLabelText('Counts toward')).toBeNull();
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+  fireEvent.click(screen.getByRole('button', { name: 'New course' }));
+  expect(within(screen.getByRole('dialog', { name: 'New course' })).queryByLabelText('Counts toward')).toBeNull();
 });

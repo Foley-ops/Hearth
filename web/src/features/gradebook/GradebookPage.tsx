@@ -6,6 +6,7 @@ import { useAiFeatures } from '../../api/ai';
 import { Button, Card, Field, Pill, ProgressBar, studentColors, type Tone } from '../../components';
 import { AiAction } from '../../components/ai/AiAction';
 import { CollegePrepBadge } from '../../components/CollegePrepBadge';
+import { CountsTowardChips, linksOf, useCourseLinks, type CourseLink } from '../../components/CountsToward';
 import { useSession } from '../../app/session';
 import { t } from '../../i18n';
 import { shortDate } from '../../lib/time';
@@ -46,12 +47,15 @@ function CourseCard({
   studentId,
   selected,
   color,
+  toward,
   onPick,
 }: {
   course: Course;
   studentId: string;
   selected: boolean;
   color: string;
+  /** The course's "Counts toward" links for this child (guardians only; else none). */
+  toward: CourseLink[];
   onPick: () => void;
 }) {
   const gb = useCommand<Gradebook>('gradebook.course', { courseId: course.id, studentId });
@@ -64,7 +68,7 @@ function CourseCard({
       style={{ borderColor: selected ? studentColors(color).solid : undefined }}
     >
       <span className="name">
-        {course.title} <CollegePrepBadge show={!!course.collegePrep} />
+        {course.title} <CollegePrepBadge show={!!course.collegePrep} /> <CountsTowardChips links={toward} />
       </span>
       <span className="avg">{gb.data?.average.display ?? '–'}</span>
       <span className="scheme">{SCHEME_LABEL[course.gradingScheme]}</span>
@@ -252,6 +256,7 @@ export function GradebookPage() {
   const sc = studentColors(student?.color ?? 'blue');
   const guardian = useSession().data?.me?.role === 'guardian';
   const rubrics = useCommand<Rubric[]>('rubric.list', {}, { enabled: guardian });
+  const courseLinks = useCourseLinks();
   const [writingRubric, setWritingRubric] = useState(false);
 
   return (
@@ -312,6 +317,7 @@ export function GradebookPage() {
               studentId={student.id}
               selected={c.id === course?.id}
               color={student.color}
+              toward={linksOf(courseLinks, c.id, student.id)}
               onPick={() => setCourseId(c.id)}
             />
           ))}

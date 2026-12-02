@@ -747,7 +747,8 @@ test('the College targets tab shows for guardians only', async () => {
   expect(screen.queryByRole('heading', { name: 'Find a college’s requirements' })).toBeNull();
   expect(co.filter((c) => c.command.startsWith('college.'))).toEqual([]);
   view.unmount();
-  // A guardian: Record (selected by default) · College targets; no college.* call until the tab opens.
+  // A guardian: Record (selected by default) · College targets. The Record reads `college.list` for its
+  // "Counts toward" chips (COLLEGE_PREP §4.5); the gap view (`college.gaps`) waits for the tab.
   const calls = signedInGuardian({ 'transcript.list': oneLine, 'college.list': noTargets });
   const { container } = page();
   const tablist = await screen.findByRole('tablist', { name: 'Record sections' });
@@ -758,7 +759,8 @@ test('the College targets tab shows for guardians only', async () => {
   ).toEqual(['Record', 'College targets']);
   expect(within(tablist).getByRole('tab', { name: 'Record' })).toHaveAttribute('aria-selected', 'true');
   expect(await screen.findByRole('button', { name: 'Algebra I' })).toBeInTheDocument();
-  expect(calls.filter((c) => c.command.startsWith('college.'))).toEqual([]);
+  await waitFor(() => expect(calls).toContainEqual({ command: 'college.list', payload: { studentId: 'eli' } }));
+  expect(calls.filter((c) => c.command.startsWith('college.') && c.command !== 'college.list')).toEqual([]);
   fireEvent.click(within(tablist).getByRole('tab', { name: 'College targets' }));
   expect(await screen.findByRole('heading', { name: 'Find a college’s requirements' })).toBeInTheDocument();
   expect(screen.getByRole('tab', { name: 'College targets' })).toHaveAttribute('aria-selected', 'true');
@@ -863,4 +865,121 @@ test('Add a target and Edit open the target form in place of the card; Cancel go
   const edit = screen.getByRole('region', { name: 'Edit target · Sample State University' });
   expect(within(edit).getByLabelText('College name *')).toHaveValue('Sample State University');
   expect(within(edit).getByLabelText('Source address *')).toHaveValue('https://admissions.example.edu');
+});
+
+/** A target of Eli's with an area, a lab, a course, a test and a total row (only the first three link). */
+const towardTarget = {
+  id: 't1',
+  studentId: 'eli',
+  name: 'Sample State University',
+  entryTerm: '',
+  sourceUrl: 'https://admissions.example.edu',
+  checkedOn: '2026-11-30',
+  cdsYear: '',
+  notes: '',
+  position: 0,
+  updatedAt: '2026-11-30T12:00:00Z',
+  requirements: [
+    ['r-math', 'area', 'mathematics', false, ''],
+    ['r-lab', 'area', 'science', true, ''],
+    ['r-alg', 'course', null, false, 'Algebra II'],
+    ['r-test', 'test', null, false, 'SAT or ACT'],
+    ['r-total', 'total', null, false, ''],
+  ].map(([id, kind, area, lab, label], position) => ({
+    id,
+    targetId: 't1',
+    kind,
+    area,
+    lab,
+    label,
+    requiredUnits: kind === 'area' || kind === 'total' ? 2 : null,
+    recommendedUnits: null,
+    policy: kind === 'course' || kind === 'test' ? 'required' : null,
+    ready: false,
+    note: '',
+    sourceUrl: null,
+    checkedOn: null,
+    position,
+  })),
+};
+
+test('the drawer links a line', async () => {
+  const calls = signedInGuardian({
+    'transcript.list': {
+      currentYear: '2026–27',
+      entries: [
+        e('alg', '2026–27', 'Algebra II', '', 1, { courseId: 'c-alg', countsForHs: true, completed: false }),
+        e('chem', '2025–26', 'Chemistry', 'B+', 1, { countsForHs: true, area: 'science', isLab: true }),
+      ],
+      creditsByArea: { areas: [], totalEarned: 1, totalInProgress: 1, notHighSchool: 0 },
+      meta: null,
+    },
+    'college.list': {
+      ...noTargets,
+      targets: [towardTarget],
+      links: [
+        { id: 'l1', requirementId: 'r-alg', courseId: 'c-alg', transcriptEntryId: null, externalResultId: null },
+        { id: 'l2', requirementId: 'r-lab', courseId: null, transcriptEntryId: 'chem', externalResultId: null },
+      ],
+    },
+    'attachment.list': [],
+    'college.link': { id: 'l3', requirementId: 'r-math', transcriptEntryId: 'alg' },
+    'college.unlink': { ok: true, removed: 1 },
+  });
+  const { container } = page();
+  // The record lines carry their chips: through the course for Algebra II, the line's own for Chemistry.
+  const algRow = (await screen.findByRole('button', { name: 'Algebra II' })).closest('tr') as HTMLElement;
+  expect(await within(algRow).findByText('Counts toward: Sample State University · Algebra II')).toHaveClass(
+    'counts-toward-chip',
+  );
+  const chemRow = screen.getByRole('button', { name: 'Chemistry' }).closest('tr') as HTMLElement;
+  expect(within(chemRow).getByText('Counts toward: Sample State University · Lab science')).toBeInTheDocument();
+  // The Algebra II drawer: the course's link is a fixed chip; the select offers the area and course rows.
+  fireEvent.click(screen.getByRole('button', { name: 'Algebra II' }));
+  const drawer = screen.getByRole('complementary', { name: 'Algebra II' });
+  expect(within(drawer).getByText('Sample State University · Algebra II · through the course')).toBeInTheDocument();
+  const select = within(drawer).getByLabelText('Counts toward');
+  expect(
+    within(select)
+      .getAllByRole('option')
+      .map((o) => o.textContent),
+  ).toEqual([
+    'Add a requirement…',
+    'Sample State University · Math',
+    'Sample State University · Lab science',
+    'Sample State University · Algebra II',
+  ]);
+  fireEvent.change(select, { target: { value: 'r-math' } });
+  await waitFor(() =>
+    expect(calls).toContainEqual({
+      command: 'college.link',
+      payload: { requirementId: 'r-math', transcriptEntryId: 'alg' },
+    }),
+  );
+  expect(await axeViolations(container)).toEqual([]);
+  // Chemistry's own link is a chosen row: × unlinks the line.
+  fireEvent.click(screen.getByRole('button', { name: 'Chemistry' }));
+  const chem = screen.getByRole('complementary', { name: 'Chemistry' });
+  expect(within(chem).queryByText(/through the course/)).toBeNull();
+  fireEvent.click(within(chem).getByRole('button', { name: 'Remove Sample State University · Lab science' }));
+  await waitFor(() =>
+    expect(calls).toContainEqual({
+      command: 'college.unlink',
+      payload: { requirementId: 'r-lab', transcriptEntryId: 'chem' },
+    }),
+  );
+});
+
+test('with no target the drawer has no Counts toward', async () => {
+  signedInGuardian({
+    'transcript.list': oneLine,
+    'college.list': noTargets,
+    'attachment.list': [],
+  });
+  page();
+  fireEvent.click(await screen.findByRole('button', { name: 'Algebra I' }));
+  const drawer = screen.getByRole('complementary', { name: 'Algebra I' });
+  expect(within(drawer).getByRole('button', { name: 'Save' })).toBeInTheDocument();
+  expect(within(drawer).queryByLabelText('Counts toward')).toBeNull();
+  expect(screen.queryByText(/Counts toward/)).toBeNull();
 });

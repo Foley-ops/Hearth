@@ -270,11 +270,17 @@ fn so_far(earned: f64, in_progress: f64, of: f64) -> String {
 }
 
 fn row_label(r: &Requirement) -> String {
-    match r.kind.as_str() {
-        "area" if r.lab => "Lab science".into(),
-        "area" => area_label(r.area.as_deref().unwrap_or_default()).unwrap_or("Other").into(),
+    label_of(&r.kind, r.area.as_deref(), r.lab, &r.label)
+}
+
+/// A requirement row's name as the grid and the "Counts toward" chips show it: the area's label,
+/// "Lab science", "Total academic units", or the course, test or document name as typed.
+pub(crate) fn label_of(kind: &str, area: Option<&str>, lab: bool, label: &str) -> String {
+    match kind {
+        "area" if lab => "Lab science".into(),
+        "area" => area_label(area.unwrap_or_default()).unwrap_or("Other").into(),
         "total" => "Total academic units".into(),
-        _ => r.label.clone(),
+        _ => label.to_string(),
     }
 }
 

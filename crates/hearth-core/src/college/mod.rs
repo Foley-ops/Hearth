@@ -606,6 +606,56 @@ pub async fn unlink(pool: &Pool, actor: &Actor, input: LinkInput) -> CoreResult<
     Ok(n)
 }
 
+/// The household's links to courses, with the row and its target, for the "Counts toward" chips.
+const COURSE_LINKS_SQL: &str =
+    "SELECT l.course_id, t.student_id, l.requirement_id, t.name AS target, r.kind, r.area, r.lab, r.label
+     FROM college_link l JOIN college_requirement r ON r.id=l.requirement_id JOIN college_target t ON t.id=r.target_id
+     WHERE l.household_id=$1 AND t.household_id=$1 AND l.course_id IS NOT NULL
+     ORDER BY l.course_id, t.student_id, t.position, r.position, l.id";
+
+#[derive(sqlx::FromRow)]
+struct CourseLinkRow {
+    course_id: String,
+    student_id: String,
+    requirement_id: String,
+    target: String,
+    kind: String,
+    area: Option<String>,
+    lab: bool,
+    label: String,
+}
+
+/// One "Counts toward" link from a requirement row to a course (COLLEGE_PREP §4.5): the course, the
+/// target's child, the row, and the chip's words ("<target> · <row>").
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct CourseLink {
+    pub course_id: String,
+    pub student_id: String,
+    pub requirement_id: String,
+    /// The target's college name.
+    pub target: String,
+    /// The row's name: the area's label, "Lab science" or the course name as typed.
+    pub row: String,
+}
+
+/// `college.courseLinks`: every link from a requirement row to a course in the household, with its
+/// child, target and row, for the chips on course lists (guardians only).
+pub async fn course_links(pool: &Pool, actor: &Actor) -> CoreResult<Vec<CourseLink>> {
+    actor.require_guardian()?;
+    let rows: Vec<CourseLinkRow> = sqlx::query_as(COURSE_LINKS_SQL).bind(&actor.household_id).fetch_all(pool).await?;
+    Ok(rows
+        .into_iter()
+        .map(|r| CourseLink {
+            row: gaps::label_of(&r.kind, r.area.as_deref(), r.lab, &r.label),
+            course_id: r.course_id,
+            student_id: r.student_id,
+            requirement_id: r.requirement_id,
+            target: r.target,
+        })
+        .collect())
+}
+
 /// The child's transcript lines as the gap view reads them (COLLEGE_PREP §4.3).
 const GAP_LINES_SQL: &str = "SELECT id, title, school_year, area, credits, completed, is_lab, course_id, counts_for_hs
      FROM transcript_entry WHERE student_id=$1 AND household_id=$2 ORDER BY school_year, title, id";

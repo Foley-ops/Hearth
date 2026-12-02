@@ -1,11 +1,21 @@
+import { useQueries } from '@tanstack/react-query';
 import { useEffect, useState, type FormEvent } from 'react';
 import { AREAS, areaLabel } from '../../api/areas';
 
+import { call, type ApiError } from '../../api/call';
 import { useCommand, useMutationCommand } from '../../api/hooks';
+import { useSession } from '../../app/session';
 import { DESCRIPTION_MAX, LEVELS, MATERIALS_MAX, SYLLABUS_MAX, counterText, levelLabel } from '../../api/levels';
 import type { Student } from '../../api/types';
-import { Button, Card, Checkbox, Dialog, Field, SelectField, TextAreaField } from '../../components';
+import { Button, Card, Checkbox, Dialog, Field, SelectField, TextAreaField, useToast } from '../../components';
 import { CollegePrepBadge } from '../../components/CollegePrepBadge';
+import {
+  CountsTowardChips,
+  CountsTowardSelect,
+  linksOf,
+  towardRows,
+  useCourseLinks,
+} from '../../components/CountsToward';
 import { RecordFiles } from '../../components/RecordFiles';
 import { t } from '../../i18n';
 import { SCHEME_LABEL } from '../gradebook/GradebookPage';
@@ -88,6 +98,52 @@ function draftOf(c: Course | null): Draft {
   };
 }
 
+/** What `college.list` returns, as far as the course dialog reads it. */
+interface CollegeListing {
+  targets: {
+    name: string;
+    studentId: string;
+    requirements: { id: string; kind: string; area: string | null; lab: boolean; label: string }[];
+  }[];
+  links: { requirementId: string; courseId: string | null }[];
+}
+
+/**
+ * The course dialog's **Counts toward** (COLLEGE_PREP §4.5, UI_SPEC_ADDENDUM_2 §1): the target rows of
+ * the children enrolled in the course, "<child> · <target> · <row>". Shown only when one of them has a
+ * target; each choice links or unlinks the course at once. Guardians only.
+ */
+function CourseTowardField({ course, students }: { course: Course; students: Student[] }) {
+  const toast = useToast();
+  const kids = course.studentIds;
+  const lists = useQueries({
+    queries: kids.map((studentId) => ({
+      queryKey: ['college.list', { studentId }],
+      queryFn: () => call<CollegeListing>('college.list', { studentId }),
+    })),
+  });
+  const link = useMutationCommand('college.link', ['college.']);
+  const unlink = useMutationCommand('college.unlink', ['college.']);
+  const fail = (err: unknown) => toast.show((err as ApiError).message, { tone: 'error' });
+  const loaded = lists.flatMap((q) => (q.data ? [q.data] : []));
+  const rows = loaded.flatMap((l) => towardRows(l.targets));
+  if (rows.length === 0) return null;
+  const name = (id: string) => students.find((s) => s.id === id)?.displayName ?? '';
+  const selected = loaded.flatMap((l) => l.links.filter((x) => x.courseId === course.id).map((x) => x.requirementId));
+  return (
+    <CountsTowardSelect
+      options={rows.map((r) => ({
+        requirementId: r.requirementId,
+        label: t('college.towardChild', { child: name(r.studentId), target: r.target, row: r.row }),
+      }))}
+      selected={selected}
+      disabled={link.isPending || unlink.isPending}
+      onAdd={(requirementId) => link.mutate({ requirementId, courseId: course.id }, { onError: fail })}
+      onRemove={(requirementId) => unlink.mutate({ requirementId, courseId: course.id }, { onError: fail })}
+    />
+  );
+}
+
 export function weightsSum(ws: [string, string][]): number {
   return ws.reduce((a, [, v]) => a + (Number(v) || 0), 0);
 }
@@ -99,6 +155,7 @@ export function CourseEditor({ course, onClose }: { course: Course | null; onClo
   const save = useMutationCommand(course ? 'course.update' : 'course.create', ['course.', 'gradebook.']);
   const createSubject = useMutationCommand<Subject>('subject.create', ['subject.']);
   const record = useCommand<CourseRecord>('course.get', { id: course?.id }, { enabled: !!course });
+  const guardian = useSession().data?.me?.role === 'guardian';
   const [d, setD] = useState<Draft>(draftOf(course));
   // An existing course's texts arrive with `course.get`; until then they are not sent, so a save
   // never wipes them (absent fields keep their stored value).
@@ -281,6 +338,7 @@ export function CourseEditor({ course, onClose }: { course: Course | null; onClo
             onChange={(e) => setD({ ...d, collegePrep: e.target.checked })}
           />
         </div>
+        {guardian && course && <CourseTowardField course={course} students={students.data ?? []} />}
         <details className="course-record">
           <summary>{t('courses.record')}</summary>
           <TextAreaField
@@ -380,6 +438,7 @@ function SubjectsCard() {
 
 export function CoursesSettings() {
   const courses = useCommand<Course[]>('course.list', {});
+  const links = useCourseLinks();
   const [editing, setEditing] = useState<Course | 'new' | null>(null);
   return (
     <>
@@ -397,7 +456,8 @@ export function CoursesSettings() {
             <div key={c.id} className="settings-row">
               <div className="who">
                 <span className="course-title-line">
-                  <strong>{c.title}</strong> <CollegePrepBadge show={!!c.collegePrep} />
+                  <strong>{c.title}</strong> <CollegePrepBadge show={!!c.collegePrep} />{' '}
+                  <CountsTowardChips links={linksOf(links, c.id)} />
                 </span>
                 <span className="muted small">{SCHEME_LABEL[c.gradingScheme]}</span>
               </div>

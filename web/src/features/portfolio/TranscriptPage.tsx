@@ -29,6 +29,7 @@ import {
 } from '../../components';
 import { AiAction } from '../../components/ai/AiAction';
 import { CollegePrepBadge } from '../../components/CollegePrepBadge';
+import { CountsTowardChips, CountsTowardSelect, towardRows, type TowardRow } from '../../components/CountsToward';
 import { AddFileInput, RecordFiles } from '../../components/RecordFiles';
 import { FindRequirements } from './FindRequirements';
 import { TargetForm, type TargetRecord } from './TargetForm';
@@ -140,6 +141,51 @@ function yearSum(lines: TranscriptEntry[]): string {
   if (earned) parts.push(t('transcript.earned', { credits: credits(earned) }));
   if (prog) parts.push(t('transcript.inProgress', { credits: credits(prog) }));
   return parts.length ? t('transcript.yearSum', { parts: parts.join(' · ') }) : t('transcript.yearNoHs');
+}
+
+/** A line's "Counts toward" links (COLLEGE_PREP §4.5): its own, and those through its course. */
+interface LineToward {
+  own: TowardRow[];
+  course: TowardRow[];
+}
+
+/** The line's links from `college.list`, each with its row's target and name. */
+function towardOf(e: TranscriptEntry, college: CollegeListing | undefined): LineToward {
+  if (!college) return { own: [], course: [] };
+  const rows = new Map(towardRows(college.targets).map((r) => [r.requirementId, r]));
+  const pick = (want: (l: CollegeListing['links'][number]) => boolean) =>
+    college.links.filter(want).flatMap((l) => rows.get(l.requirementId) ?? []);
+  return {
+    own: pick((l) => l.transcriptEntryId === e.id),
+    course: e.courseId ? pick((l) => l.courseId === e.courseId) : [],
+  };
+}
+
+/** The record line's chips: the line's own links and its course's. */
+function chipsOf(e: TranscriptEntry, college: CollegeListing | undefined): TowardRow[] {
+  const { own, course } = towardOf(e, college);
+  return [...own, ...course];
+}
+
+const rowText = (r: TowardRow) => t('college.towardRow', { target: r.target, row: r.row });
+
+/** The course drawer's **Counts toward**: the child's target rows; links through the course are fixed. */
+function LineTowardField({ e, college }: { e: TranscriptEntry; college: CollegeListing }) {
+  const toast = useToast();
+  const link = useMutationCommand('college.link', ['college.']);
+  const unlink = useMutationCommand('college.unlink', ['college.']);
+  const fail = (err: unknown) => toast.show((err as ApiError).message, { tone: 'error' });
+  const toward = towardOf(e, college);
+  return (
+    <CountsTowardSelect
+      options={towardRows(college.targets).map((r) => ({ requirementId: r.requirementId, label: rowText(r) }))}
+      selected={toward.own.map((r) => r.requirementId)}
+      fixed={toward.course.map((r) => ({ requirementId: r.requirementId, label: rowText(r) }))}
+      disabled={link.isPending || unlink.isPending}
+      onAdd={(requirementId) => link.mutate({ requirementId, transcriptEntryId: e.id }, { onError: fail })}
+      onRemove={(requirementId) => unlink.mutate({ requirementId, transcriptEntryId: e.id }, { onError: fail })}
+    />
+  );
 }
 
 /** The editable fields of a line, shared by the course drawer and "Add a past course". */
@@ -351,12 +397,15 @@ function EntryRow({
   files,
   open,
   editable,
+  toward,
   onOpen,
   onSaved,
 }: {
   e: TranscriptEntry;
   files: number;
   open: boolean;
+  /** The line's "Counts toward" rows, its own and through its course (guardians only; else none). */
+  toward: TowardRow[];
   /** Guardians edit inline; a co-teacher sees the values as text and the ticks read-only. */
   editable: boolean;
   onOpen: () => void;
@@ -386,6 +435,7 @@ function EntryRow({
             {e.title}
           </button>
           <CollegePrepBadge show={e.collegePrep} />
+          <CountsTowardChips links={toward} />
           {m && <span className="line-marks">{m}</span>}
         </div>
       </th>
@@ -449,11 +499,14 @@ function EntryRow({
 function CourseDrawer({
   e,
   editable,
+  college,
   onClose,
   onChanged,
 }: {
   e: TranscriptEntry;
   editable: boolean;
+  /** The child's targets and links (guardians); **Counts toward** shows when there is a target. */
+  college?: CollegeListing;
   onClose: () => void;
   onChanged: () => void;
 }) {
@@ -519,6 +572,7 @@ function CourseDrawer({
               {e.courseId && (
                 <RecordFiles ownerType="course" ownerId={e.courseId} label={t('transcript.fromCourse')} readOnly />
               )}
+              {editable && college && college.targets.length > 0 && <LineTowardField e={e} college={college} />}
             </>
           }
         />
@@ -799,6 +853,9 @@ export function TranscriptPage() {
   const students = useCommand<Student[]>('student.list', {});
   const student = students.data?.find((s) => s.id === studentId);
   const q = useCommand<Listing>('transcript.list', { studentId });
+  // The record's "Counts toward" chips and the drawer's field come from `college.list` (guardians only).
+  const college = useCommand<CollegeListing>('college.list', { studentId }, { enabled: guardian && !!studentId });
+  const collegeData = guardian ? college.data : undefined;
   const fill = useMutationCommand('transcript.fill', ['transcript.']);
   const [building, setBuilding] = useState(false);
   const [exporting, setExporting] = useState(false);
@@ -925,6 +982,7 @@ export function TranscriptPage() {
                           files={fileCounts[e.id] ?? 0}
                           open={e.id === openId}
                           editable={guardian}
+                          toward={chipsOf(e, collegeData)}
                           onOpen={() => setOpenId(e.id)}
                           onSaved={changed}
                         />
@@ -936,7 +994,16 @@ export function TranscriptPage() {
             );
           })}
         </div>
-        {open && <CourseDrawer key={open.id} e={open} editable={guardian} onClose={closeDrawer} onChanged={changed} />}
+        {open && (
+          <CourseDrawer
+            key={open.id}
+            e={open}
+            editable={guardian}
+            college={collegeData}
+            onClose={closeDrawer}
+            onChanged={changed}
+          />
+        )}
       </div>
       {guardian && adding && (
         <PastCourseDialog

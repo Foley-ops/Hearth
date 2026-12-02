@@ -295,7 +295,39 @@ test('shows the College prep badge on tagged courses in the table and the drawer
   expect(items[1]).toHaveTextContent(/^Math 5 · subject Mathematicsenrolled$/);
   expect(badges(items[1])).toHaveLength(0);
   expect(badges(drawer)).toHaveLength(1);
-  // The badge only: no "Counts toward" chips before S381.
+  // No course is linked to a target here (no `college.courseLinks` answer): no "Counts toward" chips.
   expect(within(drawer).queryByText(/Counts toward/)).toBeNull();
+  expect(await axeViolations(container)).toEqual([]);
+});
+
+test('the drawer shows Counts toward chips on its courses for a guardian; the table carries the badge only', async () => {
+  const b = eliBalance();
+  const math = b.rows[0];
+  math.courses = [{ id: 'c-alg', title: 'Algebra I', subject: 'Mathematics', collegePrep: true }, ...math.courses];
+  math.evidence = [
+    ev({ kind: 'course', id: 'c-alg', title: 'Algebra I', courseId: 'c-alg', subject: 'Mathematics', enrolled: true }),
+    ...math.evidence,
+  ];
+  const calls = signedInGuardian({
+    'progress.balance': (p: { schoolYear?: string }) => (p.schoolYear ? emptyBalance(p.schoolYear) : b),
+    'college.courseLinks': [
+      { courseId: 'c-alg', studentId: 'eli', requirementId: 'r1', target: 'Sample State University', row: 'Math' },
+      // June's link on the same course is not Eli's: not shown on his balance.
+      { courseId: 'c-alg', studentId: 'june', requirementId: 'r2', target: 'Example College', row: 'Math' },
+    ],
+  });
+  const { container } = renderAt(<SubjectBalance student={eli} />, '/progress');
+  const mathRow = (await screen.findByRole('button', { name: 'Show what counts for Math' })).closest('tr')!;
+  await waitFor(() => expect(calls).toContainEqual({ command: 'college.courseLinks', payload: {} }));
+  fireEvent.click(screen.getByRole('button', { name: 'Show what counts for Math' }));
+  const drawer = screen.getByRole('complementary', { name: `Math · ${YEAR}` });
+  const items = within(drawer).getAllByRole('listitem');
+  expect(await within(items[0]).findByText('Counts toward: Sample State University · Math')).toHaveClass(
+    'counts-toward-chip',
+  );
+  expect(within(drawer).queryByText(/Example College/)).toBeNull();
+  expect(within(items[1]).queryByText(/Counts toward/)).toBeNull();
+  // The table's Courses column is a comma-separated summary: the badge only.
+  expect(within(mathRow).queryByText(/Counts toward/)).toBeNull();
   expect(await axeViolations(container)).toEqual([]);
 });

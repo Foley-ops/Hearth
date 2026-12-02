@@ -297,6 +297,7 @@ pub const ROWS: &[Row] = &[
     ("college.gaps", r#"{"studentId":"$ELI"}"#, [A, D, D, D]),
     ("college.link", r#"{"requirementId":"$ELI_REQ","transcriptEntryId":"$ELI_LINE"}"#, [A, D, D, D]),
     ("college.unlink", r#"{"requirementId":"$ELI_REQ","transcriptEntryId":"$ELI_LINE"}"#, [A, D, D, D]),
+    ("college.courseLinks", "{}", [A, D, D, D]),
     ("progress.flags", r#"{"studentId":"$ELI"}"#, [A, D, D, D]),
     ("progress.dismissFlag", r#"{"id":"missing"}"#, [A, D, D, D]),
     ("progress.snoozeFlag", r#"{"id":"missing"}"#, [A, D, D, D]),

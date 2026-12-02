@@ -14,6 +14,7 @@ import { useCommand, useMutationCommand } from '../../api/hooks';
 import type { Student } from '../../api/types';
 import { Button, Card, SelectField, studentColors } from '../../components';
 import { CollegePrepBadge } from '../../components/CollegePrepBadge';
+import { CountsTowardChips, linksOf, useCourseLinks, type CourseLink } from '../../components/CountsToward';
 import { t } from '../../i18n';
 import type { Board, Course, LessonView } from '../gradebook/types';
 import './lessons.css';
@@ -30,11 +31,14 @@ function LessonCard({
   onMove,
   tint,
   prep,
+  toward,
 }: {
   lesson: LessonView;
   onMove: (l: LessonView, s: Column) => void;
   tint: string;
   prep: boolean;
+  /** The course's "Counts toward" links for this child (guardians only). */
+  toward: CourseLink[];
 }) {
   const { setNodeRef, listeners, attributes, isDragging } = useDraggable({ id: lesson.id, data: { lesson } });
   const others = COLUMNS.filter((c) => c.status !== lesson.status);
@@ -52,7 +56,7 @@ function LessonCard({
     >
       <span className="title">{lesson.title}</span>
       <span className="muted small">
-        {lesson.courseTitle} <CollegePrepBadge show={prep} /> · {lesson.unitTitle}
+        {lesson.courseTitle} <CollegePrepBadge show={prep} /> <CountsTowardChips links={toward} /> · {lesson.unitTitle}
       </span>
       <div className="row">
         {others.map((c) => (
@@ -78,6 +82,7 @@ function ColumnView({
   onMove,
   tint,
   prep,
+  towardOf,
 }: {
   col: (typeof COLUMNS)[number];
   items: LessonView[];
@@ -85,6 +90,8 @@ function ColumnView({
   tint: string;
   /** Ids of the college-prep courses. */
   prep: Set<string>;
+  /** A course's "Counts toward" links for this child. */
+  towardOf: (courseId: string) => CourseLink[];
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: col.status, data: { status: col.status } });
   return (
@@ -98,7 +105,14 @@ function ColumnView({
         {col.label} <span className="muted">· {items.length}</span>
       </h2>
       {items.map((l) => (
-        <LessonCard key={l.id} lesson={l} onMove={onMove} tint={tint} prep={prep.has(l.courseId)} />
+        <LessonCard
+          key={l.id}
+          lesson={l}
+          onMove={onMove}
+          tint={tint}
+          prep={prep.has(l.courseId)}
+          toward={towardOf(l.courseId)}
+        />
       ))}
     </section>
   );
@@ -130,6 +144,9 @@ export function LessonsPage() {
   };
   const tint = studentColors(student?.color ?? 'blue').tint;
   const prep = new Set((courses.data ?? []).filter((c) => c.collegePrep).map((c) => c.id));
+  // "Counts toward" chips for this child's courses (guardians only; nothing is fetched otherwise).
+  const courseLinks = useCourseLinks();
+  const towardOf = (id: string) => linksOf(courseLinks, id, student?.id);
   return (
     <main className="page">
       <header className="page-header">
@@ -161,6 +178,7 @@ export function LessonsPage() {
             </SelectField>
           </div>
           <CollegePrepBadge show={!!courseId && prep.has(courseId)} />
+          <CountsTowardChips links={courseId ? towardOf(courseId) : []} />
         </div>
       </header>
       <Card as="div">
@@ -174,6 +192,7 @@ export function LessonsPage() {
                 onMove={move}
                 tint={tint}
                 prep={prep}
+                towardOf={towardOf}
               />
             ))}
           </div>

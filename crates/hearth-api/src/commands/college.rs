@@ -1,6 +1,6 @@
 //! `college.*` (COLLEGE_PREP §4, §7.1): a child's college targets, their requirement rows and the
 //! "counts toward" links. Guardians only; no command here is reachable from a connected AI app.
-//! `college.courseLinks` comes in S381.
+//! `college.courseLinks` lists the links to courses for the chips on course lists.
 
 use hearth_core::CoreResult;
 use hearth_core::college;
@@ -65,6 +65,12 @@ async fn unlink(ctx: Ctx, v: Value) -> CoreResult<Value> {
     ok(serde_json::json!({ "ok": true, "removed": removed }))
 }
 
+/// "Counts toward" chips (COLLEGE_PREP §4.5): `[{courseId, studentId, requirementId, target, row}]`.
+async fn course_links(ctx: Ctx, _v: Value) -> CoreResult<Value> {
+    let actor = ctx.actor()?.clone();
+    ok(college::course_links(ctx.pool(), &actor).await?)
+}
+
 pub fn register(r: &mut Registry) {
     r.add("college.list", MinRole::Guardian, list);
     r.add("college.save", MinRole::Guardian, save);
@@ -72,6 +78,7 @@ pub fn register(r: &mut Registry) {
     r.add("college.gaps", MinRole::Guardian, gaps);
     r.add("college.link", MinRole::Guardian, link);
     r.add("college.unlink", MinRole::Guardian, unlink);
+    r.add("college.courseLinks", MinRole::Guardian, course_links);
 }
 
 #[cfg(test)]
@@ -109,7 +116,15 @@ mod tests {
         assert_eq!(out["removed"], 1);
         let linked = k.guardian("college.link", line).await.unwrap();
         assert_eq!(linked["transcriptEntryId"], k.eli_line.as_str());
+        // The Kit links Math 5 to the "Algebra I" course row: one chip for Eli.
+        let chips = k.guardian("college.courseLinks", json!({})).await.unwrap();
+        let chips = chips.as_array().unwrap();
+        assert_eq!(chips.len(), 1, "{chips:?}");
+        assert_eq!(chips[0]["studentId"], k.eli.as_str());
+        assert_eq!(chips[0]["target"], "Sample State University");
+        assert_eq!(chips[0]["row"], "Algebra I");
         k.guardian("college.delete", json!({ "id": k.eli_target })).await.unwrap();
+        assert_eq!(k.guardian("college.courseLinks", json!({})).await.unwrap(), json!([]));
         let after = k.guardian("college.list", json!({ "studentId": k.eli })).await.unwrap();
         assert_eq!(after["targets"], json!([]));
         assert_eq!(after["links"], json!([]));

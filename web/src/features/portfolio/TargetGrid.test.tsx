@@ -87,11 +87,15 @@ const gapsOf = (tg: TargetRecord, cells: GapCell[], over: Partial<TargetGaps> = 
 function setup(
   targets: TargetRecord[],
   gaps: TargetGaps[],
-  more: { results?: CollegeListing['results']; entries?: { id: string; collegePrep: boolean }[] } = {},
+  more: {
+    results?: CollegeListing['results'];
+    links?: CollegeListing['links'];
+    entries?: { id: string; collegePrep: boolean; courseId?: string | null }[];
+  } = {},
 ) {
   const listing: CollegeListing = {
     targets,
-    links: [],
+    links: more.links ?? [],
     results: more.results ?? [],
     searchUrl: 'https://duckduckgo.com/?q=',
   };
@@ -486,4 +490,62 @@ test('with no results the drawer says so', async () => {
   const drawer = screen.getByRole('complementary', { name: 'SAT or ACT' });
   expect(drawer).toHaveTextContent('No results recorded for Rowan yet.');
   expect(within(drawer).queryByLabelText('Link a result')).toBeNull();
+});
+
+test('counted lines in the evidence carry their Counts toward chips: the line’s and its course’s', async () => {
+  const tg = target({
+    requirements: [
+      req({ id: 'r-eng', area: 'english', requiredUnits: 4 }),
+      req({ id: 'r-lit', kind: 'course', label: 'British Literature', policy: 'recommended', position: 1 }),
+    ],
+  });
+  const english = cell({
+    requirementId: 'r-eng',
+    label: 'English',
+    state: 'in_progress',
+    text: '2 of 2 with 1 in progress',
+    evidence: {
+      sourceUrl: URL,
+      checkedOn: '2026-11-30',
+      counted: [
+        { lineId: 'l10', title: 'English 10', schoolYear: '2025–26', credits: 1, completed: true, via: 'line' },
+        { lineId: 'l11', title: 'English 11', schoolYear: '2026–27', credits: 1, completed: false, via: 'course' },
+        { lineId: 'l9', title: 'English 9', schoolYear: '2024–25', credits: 1, completed: true, via: 'matched' },
+      ],
+      notCounted: [],
+      results: [],
+      sentence: '2 earned + 1 in progress = 3 of 4 required.',
+    },
+  });
+  const link = (id: string, requirementId: string, over: Partial<CollegeListing['links'][number]>) => ({
+    id,
+    requirementId,
+    courseId: null,
+    transcriptEntryId: null,
+    externalResultId: null,
+    ...over,
+  });
+  const { container } = setup([tg], [gapsOf(tg, [english])], {
+    entries: [
+      { id: 'l10', collegePrep: false, courseId: null },
+      { id: 'l11', collegePrep: false, courseId: 'c-eng11' },
+      { id: 'l9', collegePrep: false, courseId: null },
+    ],
+    links: [
+      link('k1', 'r-eng', { transcriptEntryId: 'l10' }),
+      link('k2', 'r-eng', { courseId: 'c-eng11' }),
+      link('k3', 'r-lit', { courseId: 'c-eng11' }),
+    ],
+  });
+  fireEvent.click(await cellOf('English'));
+  const drawer = screen.getByRole('complementary', { name: 'English' });
+  const items = within(drawer).getAllByRole('listitem');
+  const chips = (li: HTMLElement) => Array.from(li.querySelectorAll('.counts-toward-chip')).map((c) => c.textContent);
+  expect(chips(items[0])).toEqual(['Counts toward: Sample State University · English']);
+  expect(chips(items[1])).toEqual([
+    'Counts toward: Sample State University · English',
+    'Counts toward: Sample State University · British Literature',
+  ]);
+  expect(chips(items[2])).toEqual([]);
+  expect(await axeViolations(container)).toEqual([]);
 });

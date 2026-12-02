@@ -1431,7 +1431,14 @@
     "ev_linkResult": "Link a result",
     "ev_chooseResult": "Choose a result…",
     "ev_resultsHint": "{name}’s results, by test name and date. Scores aren’t shown here.",
-    "gridLabel": "Requirements by target"
+    "gridLabel": "Requirements by target",
+    "countsToward": "Counts toward: {target} · {row}",
+    "towardLabel": "Counts toward",
+    "towardAdd": "Add a requirement…",
+    "towardRemove": "Remove {name}",
+    "throughCourse": "{name} · through the course",
+    "towardChild": "{child} · {target} · {row}",
+    "towardRow": "{target} · {row}"
   },
   "community": {
     "eyebrow": "Parents only",

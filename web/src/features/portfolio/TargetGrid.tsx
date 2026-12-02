@@ -4,6 +4,7 @@ import type { ApiError } from '../../api/call';
 import { useCommand, useHouseholdToday, useMutationCommand } from '../../api/hooks';
 import { Button, useToast } from '../../components';
 import { CollegePrepBadge } from '../../components/CollegePrepBadge';
+import { CountsTowardChips, towardRows, type TowardRow } from '../../components/CountsToward';
 import { t } from '../../i18n';
 import { shortDate } from '../../lib/time';
 import type { Requirement, TargetRecord } from './TargetForm';
@@ -340,6 +341,7 @@ function EvidenceDrawer({
   req,
   results,
   prepLines,
+  towardOf,
   childName,
   onClose,
 }: {
@@ -348,6 +350,8 @@ function EvidenceDrawer({
   req: Requirement | undefined;
   results: ResultRef[];
   prepLines: Set<string>;
+  /** Each counted line's "Counts toward" rows, its own and through its course. */
+  towardOf: (lineId: string) => TowardRow[];
   childName: string;
   onClose: () => void;
 }) {
@@ -407,6 +411,12 @@ function EvidenceDrawer({
                         <CollegePrepBadge />
                       </>
                     )}
+                    {towardOf(c.lineId).length > 0 && (
+                      <>
+                        {' '}
+                        <CountsTowardChips links={towardOf(c.lineId)} />
+                      </>
+                    )}
                   </span>
                   <span className={c.completed ? 'ev-done' : 'ev-going'}>
                     {c.completed ? t('college.ev_completed') : t('college.ev_inProgress')}
@@ -457,8 +467,20 @@ export function TargetGrid({
   const today = useHouseholdToday();
   const q = useCommand<{ targets: TargetGaps[] }>('college.gaps', { studentId });
   // The record's lines, for the College prep badge in the evidence (UI_SPEC_ADDENDUM_2 §5).
-  const record = useCommand<{ entries: { id: string; collegePrep: boolean }[] }>('transcript.list', { studentId });
-  const prepLines = new Set((record.data?.entries ?? []).filter((e) => e.collegePrep).map((e) => e.id));
+  const record = useCommand<{ entries: { id: string; collegePrep: boolean; courseId: string | null }[] }>(
+    'transcript.list',
+    { studentId },
+  );
+  const entries = record.data?.entries ?? [];
+  const prepLines = new Set(entries.filter((e) => e.collegePrep).map((e) => e.id));
+  // "Counts toward" chips on counted lines (UI_SPEC_ADDENDUM_2 §5): the line's links and its course's.
+  const rowsById = new Map(towardRows(listing.targets).map((r) => [r.requirementId, r]));
+  const towardOf = (lineId: string): TowardRow[] => {
+    const courseId = entries.find((e) => e.id === lineId)?.courseId ?? null;
+    return listing.links
+      .filter((l) => l.transcriptEntryId === lineId || (!!courseId && l.courseId === courseId))
+      .flatMap((l) => rowsById.get(l.requirementId) ?? []);
+  };
   const [picked, setPicked] = useState<{ target: string; row: string } | null>(null);
   const close = useCallback(() => setPicked(null), []);
   const gaps = q.data?.targets ?? [];
@@ -595,6 +617,7 @@ export function TargetGrid({
           req={open.requirementId ? reqs.get(open.requirementId) : undefined}
           results={listing.results}
           prepLines={prepLines}
+          towardOf={towardOf}
           childName={name}
           onClose={close}
         />

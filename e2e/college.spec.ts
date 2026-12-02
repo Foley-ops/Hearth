@@ -1,7 +1,7 @@
 // S380: the College targets gap view. Rowan (created here, never in the demo seed) has three past
 // English lines and this year's Algebra II; a target asks for 4 English units, the course Algebra II
 // and "SAT or ACT". The grid shows the facts; linking the SAT result records the test, and the page
-// never shows its score.
+// never shows its score. S381: "Counts toward" links the Algebra II line, then the course instead.
 import { api, expect, signInDemo, test } from './fixtures';
 
 test.use({ demo: true });
@@ -116,4 +116,58 @@ test('college targets: the gap view and linking a result', async ({ page, server
   await expect(cell('SAT or ACT')).toHaveText('Recorded · SAT Oct 4, 2026');
   await expect(drawer.getByRole('button', { name: 'Unlink SAT · Oct 4, 2026' })).toBeVisible();
   await expect(page.locator('body')).not.toContainText('1400');
+
+  // S381 · Counts toward. Link the Algebra II line in its drawer → the course cell is in progress.
+  await page.getByRole('tab', { name: 'Record' }).click();
+  await page.getByRole('button', { name: 'Algebra II', exact: true }).click();
+  const line = page.getByRole('complementary', { name: 'Algebra II' });
+  const toward = line.getByLabel('Counts toward');
+  await expect(toward).toBeVisible();
+  const lineLinked = page.waitForResponse((r) => r.url().endsWith('/api/college.link') && r.ok());
+  await toward.selectOption({ label: 'Sample State University · Algebra II' });
+  await lineLinked;
+  await expect(line.getByRole('button', { name: 'Remove Sample State University · Algebra II' })).toBeVisible();
+  const lineRow = page.getByRole('row').filter({ has: page.getByRole('button', { name: 'Algebra II', exact: true }) });
+  await expect(lineRow).toContainText('Counts toward: Sample State University · Algebra II');
+  await page.getByRole('tab', { name: 'College targets' }).click();
+  await expect(cell('Algebra II')).toContainText('In progress');
+
+  // Unlink it, and link the Algebra II course in Settings → Courses instead.
+  await page.getByRole('tab', { name: 'Record' }).click();
+  await page.getByRole('button', { name: 'Algebra II', exact: true }).click();
+  const unlinked = page.waitForResponse((r) => r.url().endsWith('/api/college.unlink') && r.ok());
+  await line.getByRole('button', { name: 'Remove Sample State University · Algebra II' }).click();
+  await unlinked;
+  await expect(line.getByRole('button', { name: 'Remove Sample State University · Algebra II' })).toBeHidden();
+  await page.getByRole('tab', { name: 'College targets' }).click();
+  await expect(cell('Algebra II')).toHaveText('Not linked yet');
+
+  await page.goto(server.url + '/settings/courses');
+  await page.getByRole('button', { name: 'Edit Algebra II' }).click();
+  const editCourse = page.getByRole('dialog', { name: 'Edit Algebra II' });
+  const courseToward = editCourse.getByLabel('Counts toward');
+  await expect(courseToward).toBeVisible();
+  const courseLinked = page.waitForResponse((r) => r.url().endsWith('/api/college.link') && r.ok());
+  await courseToward.selectOption({ label: 'Rowan · Sample State University · Algebra II' });
+  await courseLinked;
+  await expect(
+    editCourse.getByRole('button', { name: 'Remove Rowan · Sample State University · Algebra II' }),
+  ).toBeVisible();
+  await editCourse.getByRole('button', { name: 'Cancel' }).click();
+  await expect(editCourse).toBeHidden();
+  await expect(page.getByText('Counts toward: Sample State University · Algebra II')).toBeVisible();
+
+  // The cell is in progress again, linked through the course.
+  await page.goto(`${server.url}/transcript/${rowan}?tab=targets`);
+  await expect(cell('Algebra II')).toContainText('In progress');
+  await cell('Algebra II').click();
+  const evidence = page.getByRole('complementary', { name: 'Algebra II' });
+  await expect(evidence).toContainText('linked by you, through the course');
+
+  // The Gradebook shows the chip next to the course.
+  await page.goto(server.url + '/gradebook');
+  await page.getByRole('button', { name: /^Rowan/ }).click();
+  await expect(page.getByRole('button', { name: /^Algebra II/ })).toContainText(
+    'Counts toward: Sample State University · Algebra II',
+  );
 });
