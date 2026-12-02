@@ -680,10 +680,15 @@ export function TranscriptPage() {
   const q = useCommand<Listing>('transcript.list', { studentId });
   const fill = useMutationCommand('transcript.fill', ['transcript.']);
   const [building, setBuilding] = useState(false);
+  const [exporting, setExporting] = useState(false);
+  // "High-school courses only", for the PDF and the record export: on by default when any line
+  // counts for high school, until the guardian changes it.
+  const [hsChoice, setHsChoice] = useState<boolean | null>(null);
   const [filter, setFilter] = useState<Filter>('all');
   const [openId, setOpenId] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
   const entries = q.data?.entries ?? [];
+  const hsOnly = hsChoice ?? entries.some((e) => e.countsForHs);
   const fileCounts = q.data?.fileCounts ?? {};
   const shown = entries.filter((e) => shows(filter, e));
   // Newest school year first.
@@ -697,11 +702,21 @@ export function TranscriptPage() {
   const build = async () => {
     setBuilding(true);
     try {
-      saveFile(await call<FilePayload>('transcript.pdf', { studentId }));
+      saveFile(await call<FilePayload>('transcript.pdf', { studentId, hsOnly }));
     } catch (err) {
       toast.show((err as ApiError).message, { tone: 'error' });
     } finally {
       setBuilding(false);
+    }
+  };
+  const exportRecord = async () => {
+    setExporting(true);
+    try {
+      saveFile(await call<FilePayload>('transcript.export', { studentId, hsOnly }));
+    } catch (err) {
+      toast.show((err as ApiError).message, { tone: 'error' });
+    } finally {
+      setExporting(false);
     }
   };
   return (
@@ -715,6 +730,10 @@ export function TranscriptPage() {
           {latestLabel && <span className="small">{latestLabel}</span>}
         </div>
         <div className="row">
+          <Checkbox label={t('transcript.hsOnly')} checked={hsOnly} onChange={(ev) => setHsChoice(ev.target.checked)} />
+          <Button disabled={exporting} onClick={() => void exportRecord()}>
+            {exporting ? t('transcript.exporting') : t('transcript.exportRecord')}
+          </Button>
           <Button variant="primary" disabled={building} onClick={() => void build()}>
             {building ? t('portfolio.building') : t('transcript.buildPdf')}
           </Button>

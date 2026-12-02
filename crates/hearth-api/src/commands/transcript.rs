@@ -74,10 +74,15 @@ struct PdfReq {
 
 /// A PDF as the web client saves it: `<name>-<suffix>.pdf`.
 async fn pdf_file(ctx: &Ctx, student_id: &str, suffix: &str, bytes: Vec<u8>) -> CoreResult<Value> {
+    file(ctx, student_id, &format!("{suffix}.pdf"), "application/pdf", bytes).await
+}
+
+/// A file as the web client saves it: `<name>-<suffix>`.
+async fn file(ctx: &Ctx, student_id: &str, suffix: &str, mime: &str, bytes: Vec<u8>) -> CoreResult<Value> {
     let s = hearth_core::students::get(ctx.pool(), student_id).await?;
     ok(serde_json::json!({
-        "fileName": format!("{}-{suffix}.pdf", s.display_name.to_lowercase().replace(' ', "-")),
-        "mime": "application/pdf",
+        "fileName": format!("{}-{suffix}", s.display_name.to_lowercase().replace(' ', "-")),
+        "mime": mime,
         "dataBase64": base64::engine::general_purpose::STANDARD.encode(bytes),
     }))
 }
@@ -98,6 +103,16 @@ async fn descriptions_pdf(ctx: Ctx, v: Value) -> CoreResult<Value> {
     pdf_file(&ctx, &r.student_id, "course-descriptions", bytes).await
 }
 
+/// `transcript.export`: the high-school record zip, `<name>-high-school-record.zip` (COLLEGE_PREP
+/// §3.7); `hsOnly` applies to its transcript PDF.
+async fn export(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let actor = ctx.actor()?.clone();
+    let r: PdfReq = parse(v)?;
+    let day = today(&ctx, &actor.household_id).await?;
+    let bytes = transcript::export_zip(ctx.pool(), &ctx.blobs()?, &actor, &r.student_id, day, r.hs_only).await?;
+    file(&ctx, &r.student_id, "high-school-record.zip", "application/zip", bytes).await
+}
+
 pub fn register(r: &mut Registry) {
     r.add("transcript.list", MinRole::Adult, list);
     r.add("transcript.upsert", MinRole::Guardian, upsert);
@@ -106,6 +121,7 @@ pub fn register(r: &mut Registry) {
     r.add("transcript.fill", MinRole::Guardian, fill);
     r.add("transcript.pdf", MinRole::Adult, pdf);
     r.add("transcript.descriptionsPdf", MinRole::Adult, descriptions_pdf);
+    r.add("transcript.export", MinRole::Adult, export);
 }
 
 #[cfg(test)]
@@ -159,5 +175,22 @@ mod tests {
         assert!(d["fileName"].as_str().unwrap().ends_with("-course-descriptions.pdf"), "{}", d["fileName"]);
         assert!(has(&d, "(Course descriptions)"));
         assert!(!has(&d, "(Unticked Spelling)"));
+    }
+
+    /// `transcript.export` returns `<name>-high-school-record.zip` holding the Kit line's file,
+    /// read through the household's blob store.
+    #[tokio::test]
+    async fn export_names_its_zip_and_carries_the_lines_file() {
+        use base64::Engine;
+        use std::io::Read;
+        let k = Kit::new().await;
+        let v = k.as_actor(&k.coteacher, "transcript.export", json!({ "studentId": k.eli })).await.unwrap();
+        assert_eq!(v["mime"], "application/zip");
+        assert!(v["fileName"].as_str().unwrap().ends_with("-high-school-record.zip"), "{}", v["fileName"]);
+        let bytes = base64::engine::general_purpose::STANDARD.decode(v["dataBase64"].as_str().unwrap()).unwrap();
+        let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
+        let mut out = vec![];
+        zip.by_name("files/2025–26 Algebra I/algebra-syllabus.pdf").unwrap().read_to_end(&mut out).unwrap();
+        assert_eq!(out, include_bytes!("../../../../fixtures/uploads/tiny.pdf"));
     }
 }

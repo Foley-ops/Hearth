@@ -233,6 +233,7 @@ pub const ROWS: &[Row] = &[
     ("transcript.fill", r#"{"studentId":"$ELI"}"#, [A, D, D, D]),
     ("transcript.pdf", r#"{"studentId":"$ELI"}"#, [A, A, D, D]),
     ("transcript.descriptionsPdf", r#"{"studentId":"$ELI"}"#, [A, A, D, D]),
+    ("transcript.export", r#"{"studentId":"$ELI"}"#, [A, A, D, D]),
     // calendar feeds
     ("calendar.icsUrl", r#"{"scope":"household"}"#, [A, D, D, D]),
     ("calendar.rotateIcsToken", r#"{"scope":"student","studentId":"$ELI"}"#, [A, D, D, D]),

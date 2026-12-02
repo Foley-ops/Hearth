@@ -89,8 +89,90 @@ test('years, edits, fill and Build PDF', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Add this year’s courses (2026–27)' }));
   await waitFor(() => expect(calls).toContainEqual({ command: 'transcript.fill', payload: { studentId: 'eli' } }));
   fireEvent.click(screen.getByRole('button', { name: 'Build transcript PDF' }));
-  await waitFor(() => expect(calls).toContainEqual({ command: 'transcript.pdf', payload: { studentId: 'eli' } }));
+  // "High-school courses only" is on by default here: Life Science counts for high school.
+  await waitFor(() =>
+    expect(calls).toContainEqual({ command: 'transcript.pdf', payload: { studentId: 'eli', hsOnly: true } }),
+  );
   expect(await axeViolations(container)).toEqual([]);
+});
+
+test('Export record and "High-school courses only" apply to both downloads', async () => {
+  const list = (countsForHs: boolean) => ({
+    currentYear: '2026–27',
+    entries: [e('a', '2025–26', 'Life Science', 'B+', 0.5, { countsForHs })],
+    creditsByArea: { areas: [], totalEarned: 0, totalInProgress: 0, notHighSchool: countsForHs ? 0 : 1 },
+    meta: null,
+  });
+  const zip = { fileName: 'eli-high-school-record.zip', mime: 'application/zip', dataBase64: 'UEsFBg==' };
+  const calls = signedInGuardian({
+    'transcript.list': list(false),
+    'transcript.export': zip,
+    'transcript.pdf': { fileName: 'eli-transcript.pdf', mime: 'application/pdf', dataBase64: 'JVBERg==' },
+  });
+  vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:x');
+  vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+  const saved: string[] = [];
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+    saved.push(this.download);
+  });
+  page();
+  await screen.findByRole('heading', { name: 'Eli’s transcript' });
+  // No line counts for high school: off by default.
+  const hs = screen.getByRole('checkbox', { name: 'High-school courses only' });
+  expect(hs).not.toBeChecked();
+  fireEvent.click(screen.getByRole('button', { name: 'Export record' }));
+  await waitFor(() =>
+    expect(calls).toContainEqual({ command: 'transcript.export', payload: { studentId: 'eli', hsOnly: false } }),
+  );
+  await waitFor(() => expect(saved).toContain('eli-high-school-record.zip'));
+  // Ticked, it goes with both the export and the transcript PDF.
+  fireEvent.click(hs);
+  expect(hs).toBeChecked();
+  fireEvent.click(screen.getByRole('button', { name: 'Export record' }));
+  await waitFor(() =>
+    expect(calls).toContainEqual({ command: 'transcript.export', payload: { studentId: 'eli', hsOnly: true } }),
+  );
+  fireEvent.click(screen.getByRole('button', { name: 'Build transcript PDF' }));
+  await waitFor(() =>
+    expect(calls).toContainEqual({ command: 'transcript.pdf', payload: { studentId: 'eli', hsOnly: true } }),
+  );
+  await waitFor(() => expect(saved).toContain('eli-transcript.pdf'));
+  // The buttons sit in the mockup's order: the checkbox, Export record, then Build transcript PDF.
+  const order = [
+    hs,
+    screen.getByRole('button', { name: 'Export record' }),
+    screen.getByRole('button', { name: 'Build transcript PDF' }),
+  ];
+  expect(order[0].compareDocumentPosition(order[1]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(order[1].compareDocumentPosition(order[2]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+});
+
+test('"High-school courses only" is on by default when a line counts for high school; a co-teacher can export', async () => {
+  const calls = signedInGuardian({
+    'auth.status': {
+      setupNeeded: false,
+      signedIn: true,
+      me: { ...fixtures.me, role: 'coteacher', user: { ...fixtures.me.user, role: 'coteacher' } },
+      studentTiles: [],
+      householdName: 'Demo Homeschool',
+    },
+    'transcript.list': {
+      currentYear: '2026–27',
+      entries: [e('a', '2025–26', 'Algebra I', 'A', 1, { countsForHs: true })],
+      creditsByArea: { areas: [], totalEarned: 1, totalInProgress: 0, notHighSchool: 0 },
+      meta: null,
+    },
+    'transcript.export': { fileName: 'eli-high-school-record.zip', mime: 'application/zip', dataBase64: 'UEsFBg==' },
+  });
+  vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:x');
+  vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+  vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+  page();
+  await waitFor(() => expect(screen.getByRole('checkbox', { name: 'High-school courses only' })).toBeChecked());
+  fireEvent.click(screen.getByRole('button', { name: 'Export record' }));
+  await waitFor(() =>
+    expect(calls).toContainEqual({ command: 'transcript.export', payload: { studentId: 'eli', hsOnly: true } }),
+  );
 });
 
 test('keeps the title {name}’s transcript', async () => {

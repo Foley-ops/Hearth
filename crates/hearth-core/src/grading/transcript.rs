@@ -702,6 +702,181 @@ pub async fn descriptions_pdf(pool: &Pool, actor: &Actor, student_id: &str, toda
     Ok(doc.finish())
 }
 
+/// The record's file format name, in `record.json`.
+pub const RECORD_FORMAT: &str = "hearth-hs-record/1";
+
+/// `record.csv`'s columns: the line's school year, title, final grade and credits, then every
+/// §3.1 column (COLLEGE_PREP §3.7), named as the database names them.
+pub const RECORD_CSV_COLUMNS: [&str; 15] = [
+    "school_year",
+    "title",
+    "final_grade",
+    "credits",
+    "area",
+    "level",
+    "where_taken",
+    "provider",
+    "counts_for_hs",
+    "completed",
+    "college_prep",
+    "is_lab",
+    "description",
+    "syllabus",
+    "materials",
+];
+
+/// One path segment of the record zip (COLLEGE_PREP §3.7): `/`, `\`, control characters and the
+/// characters Windows can't hold in a name become "-", `..` can't occur, a leading `.` becomes
+/// "_", trailing dots and spaces go, and an empty name is "Unnamed".
+fn zip_segment(s: &str) -> String {
+    let mapped: String =
+        s.chars()
+            .map(|c| {
+                if c.is_control() || matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|') {
+                    '-'
+                } else {
+                    c
+                }
+            })
+            .collect();
+    let mut out = mapped;
+    while out.contains("..") {
+        out = out.replace("..", ".");
+    }
+    let mut out = out.trim().trim_end_matches(['.', ' ']).to_string();
+    if out.starts_with('.') {
+        out.replace_range(0..1, "_");
+    }
+    if out.is_empty() { "Unnamed".into() } else { out }
+}
+
+/// `name`, or `name (2)`, `name (3)` … (before the extension when `ext`) so that no two names in
+/// `taken` match, ignoring case.
+fn unique_name(name: String, taken: &mut std::collections::HashSet<String>, ext: bool) -> String {
+    let (stem, suffix) = match name.rfind('.') {
+        Some(i) if ext && i > 0 => (name[..i].to_string(), name[i..].to_string()),
+        _ => (name.clone(), String::new()),
+    };
+    let mut candidate = name;
+    let mut n = 2;
+    while !taken.insert(candidate.to_lowercase()) {
+        candidate = format!("{stem} ({n}){suffix}");
+        n += 1;
+    }
+    candidate
+}
+
+/// A file's name in the zip when it was uploaded without one.
+fn unnamed_file(mime: &str) -> String {
+    let ext = match mime {
+        "application/pdf" => "pdf",
+        "image/jpeg" => "jpg",
+        "image/png" => "png",
+        "image/webp" => "webp",
+        "image/heic" => "heic",
+        "audio/webm" => "webm",
+        "audio/mp4" => "m4a",
+        "audio/mpeg" => "mp3",
+        "text/plain" => "txt",
+        _ => "bin",
+    };
+    format!("Unnamed file.{ext}")
+}
+
+/// `record.csv` (RFC 4180): one row per line, the columns of [`RECORD_CSV_COLUMNS`].
+fn record_csv(lines: &[Entry]) -> String {
+    let flag = |b: bool| if b { "1" } else { "0" }.to_string();
+    let mut out = RECORD_CSV_COLUMNS.join(",") + "\r\n";
+    for l in lines {
+        let row = [
+            l.school_year.clone(),
+            l.title.clone(),
+            l.final_grade.clone(),
+            credits(l.credits),
+            l.area.clone().unwrap_or_default(),
+            l.level.clone().unwrap_or_default(),
+            l.where_taken.clone().unwrap_or_default(),
+            l.provider.clone(),
+            flag(l.counts_for_hs),
+            flag(l.completed),
+            flag(l.college_prep),
+            flag(l.is_lab),
+            l.description.clone(),
+            l.syllabus.clone(),
+            l.materials.clone(),
+        ];
+        let cells: Vec<String> =
+            row.into_iter().map(|s| crate::export::csv::field(&serde_json::Value::String(s))).collect();
+        out.push_str(&cells.join(","));
+        out.push_str("\r\n");
+    }
+    out
+}
+
+/// The high-school record zip (COLLEGE_PREP §3.7), meant for a college: `transcript.pdf` (with
+/// "High-school courses only" as chosen), `course-descriptions.pdf`, `record.json`, `record.csv`
+/// and `files/<year> <title>/<original name>` for every file of each line and of its course. Paths
+/// are sanitized and a repeated name gets " (2)". Any adult of the household.
+pub async fn export_zip(
+    pool: &Pool,
+    blobs: &crate::blobs::BlobStore,
+    actor: &Actor,
+    student_id: &str,
+    today: NaiveDate,
+    hs_only: Option<bool>,
+) -> CoreResult<Vec<u8>> {
+    use std::io::Write;
+    use zip::write::SimpleFileOptions;
+    actor.require_adult()?;
+    let student = students::get_in(pool, actor, student_id).await?;
+    let lines = list(pool, actor, student_id).await?;
+    let transcript = pdf_with(pool, actor, student_id, today, hs_only).await?;
+    let descriptions = descriptions_pdf(pool, actor, student_id, today).await?;
+    let record = serde_json::json!({
+        "format": RECORD_FORMAT,
+        "student": {
+            "name": student.display_name,
+            "birthdate": student.birthdate,
+            "gradeLabel": student.grade_label,
+        },
+        "meta": meta(pool, actor, student_id).await?,
+        "lines": lines,
+        "creditsByArea": credits_by_area(&lines).areas,
+    });
+    let mut zip = zip::ZipWriter::new(std::io::Cursor::new(Vec::new()));
+    let opts = SimpleFileOptions::default().compression_method(zip::CompressionMethod::Deflated);
+    let json = serde_json::to_vec_pretty(&record).map_err(CoreError::internal)?;
+    let csv = record_csv(&lines);
+    for (name, bytes) in [
+        ("transcript.pdf", transcript.as_slice()),
+        ("course-descriptions.pdf", descriptions.as_slice()),
+        ("record.json", json.as_slice()),
+        ("record.csv", csv.as_bytes()),
+    ] {
+        zip.start_file(name, opts).map_err(CoreError::internal)?;
+        zip.write_all(bytes).map_err(CoreError::internal)?;
+    }
+    let mut folders = std::collections::HashSet::new();
+    for l in &lines {
+        let mut files = attachments::list(pool, actor, "transcript_entry", &l.id).await?;
+        if let Some(c) = &l.course_id {
+            files.extend(attachments::list(pool, actor, "course", c).await?);
+        }
+        if files.is_empty() {
+            continue;
+        }
+        let folder = unique_name(zip_segment(&format!("{} {}", l.school_year, l.title)), &mut folders, false);
+        let mut names = std::collections::HashSet::new();
+        for f in files {
+            let original = f.original_name.clone().unwrap_or_else(|| unnamed_file(&f.mime));
+            let name = unique_name(zip_segment(&original), &mut names, true);
+            zip.start_file(format!("files/{folder}/{name}"), opts).map_err(CoreError::internal)?;
+            zip.write_all(&blobs.get(&f.blob_hash)?).map_err(CoreError::internal)?;
+        }
+    }
+    Ok(zip.finish().map_err(CoreError::internal)?.into_inner())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1698,5 +1873,227 @@ mod tests {
         let june = pdf_text(&descriptions_pdf(&pool, &w.actor, &w.june, day()).await.unwrap());
         assert!(june.contains("(No high-school courses on the transcript yet.)"));
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// RFC 4180 rows: quoted fields may hold commas, doubled quotes and line breaks.
+    fn parse_csv(s: &str) -> Vec<Vec<String>> {
+        let (mut rows, mut row, mut field) = (vec![], vec![], String::new());
+        let mut chars = s.chars().peekable();
+        let mut quoted = false;
+        while let Some(c) = chars.next() {
+            match (quoted, c) {
+                (true, '"') if chars.peek() == Some(&'"') => {
+                    chars.next();
+                    field.push('"');
+                }
+                (true, '"') => quoted = false,
+                (true, c) => field.push(c),
+                (false, '"') => quoted = true,
+                (false, ',') => row.push(std::mem::take(&mut field)),
+                (false, '\r') if chars.peek() == Some(&'\n') => {
+                    chars.next();
+                    row.push(std::mem::take(&mut field));
+                    rows.push(std::mem::take(&mut row));
+                }
+                (false, c) => field.push(c),
+            }
+        }
+        assert!(field.is_empty() && row.is_empty(), "every row ends with CRLF");
+        rows
+    }
+
+    /// COLLEGE_PREP §3.7: the record zip holds exactly the two PDFs, `record.json`, `record.csv`
+    /// and `files/…`; the JSON has the format and every line; the CSV has every §3.1 column and a
+    /// syllabus with a comma, a quote and a line break comes back unchanged; each file's bytes are
+    /// the upload's; awkward titles and repeated names give safe, distinct paths.
+    #[tokio::test]
+    async fn record_export_zip() {
+        use crate::blobs::BlobStore;
+        use std::io::Read;
+        let pool = open_in_memory().await.unwrap();
+        let w = week(&pool).await;
+        let dir = std::env::temp_dir().join(format!("hearth-record-{}", new_id()));
+        let blobs = BlobStore::new(&dir);
+        let tiny = include_bytes!("../../../../fixtures/uploads/tiny.pdf");
+        let course = biology(&pool, &w).await;
+        let filled = fill_from_gradebook(&pool, &w.actor, &w.eli, Y).await.unwrap();
+        let bio = upsert(
+            &pool,
+            &w.actor,
+            EntryInput {
+                id: Some(filled[0].id.clone()),
+                counts_for_hs: Some(true),
+                credits: 1.0,
+                ..line(&w, "Biology")
+            },
+        )
+        .await
+        .unwrap();
+        let syllabus = "Week 1: \"the missions\", forts\nWeek 2: the republic, 1836";
+        let history = upsert(
+            &pool,
+            &w.actor,
+            EntryInput {
+                school_year: "2025–26".into(),
+                counts_for_hs: Some(true),
+                area: Some(Some("social_studies".into())),
+                where_taken: Some(Some("coop".into())),
+                provider: Some("Hill Country Co-op".into()),
+                level: Some(Some("honors".into())),
+                is_lab: Some(false),
+                college_prep: Some(true),
+                final_grade: "A".into(),
+                credits: 0.5,
+                description: Some("Texas, \"Lone Star\" history".into()),
+                syllabus: Some(syllabus.into()),
+                materials: Some("Atlas\nPrimary sources".into()),
+                ..line(&w, "Texas History")
+            },
+        )
+        .await
+        .unwrap();
+        let odd = |n: u32| EntryInput { counts_for_hs: Some(true), credits: f64::from(n), ..line(&w, "Bio/Chem ../x") };
+        let odd1 = upsert(&pool, &w.actor, odd(1)).await.unwrap();
+        let odd2 = upsert(&pool, &w.actor, odd(2)).await.unwrap();
+        let unticked = upsert(&pool, &w.actor, line(&w, "Life Science")).await.unwrap();
+        for (owner_type, owner, name) in [
+            ("transcript_entry", &history.id, "map.pdf"),
+            ("transcript_entry", &history.id, "../evil.pdf"),
+            ("transcript_entry", &odd1.id, "notes.pdf"),
+            ("transcript_entry", &odd1.id, "notes.pdf"),
+            ("transcript_entry", &odd2.id, "notes.pdf"),
+            ("transcript_entry", &bio.id, "lab.pdf"),
+            ("course", &course, "lab.pdf"),
+        ] {
+            attachments::create(&pool, &blobs, &w.actor, owner_type, owner, tiny, Some("application/pdf"), Some(name))
+                .await
+                .unwrap();
+        }
+        let bytes = export_zip(&pool, &blobs, &w.actor, &w.eli, day(), Some(true)).await.unwrap();
+        let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
+        let names: Vec<String> = zip.file_names().map(|n| n.unwrap().into_owned()).collect();
+        let mut top: Vec<&str> = names.iter().map(String::as_str).filter(|n| !n.starts_with("files/")).collect();
+        top.sort();
+        assert_eq!(top, ["course-descriptions.pdf", "record.csv", "record.json", "transcript.pdf"]);
+        let mut files: Vec<&str> = names.iter().map(String::as_str).filter(|n| n.starts_with("files/")).collect();
+        files.sort();
+        let mut want = vec![
+            "files/2025–26 Texas History/map.pdf",
+            "files/2025–26 Texas History/_-evil.pdf",
+            "files/2026–27 Bio-Chem .-x/notes.pdf",
+            "files/2026–27 Bio-Chem .-x/notes (2).pdf",
+            "files/2026–27 Bio-Chem .-x (2)/notes.pdf",
+            "files/2026–27 Biology/lab.pdf",
+            "files/2026–27 Biology/lab (2).pdf",
+        ];
+        want.sort();
+        assert_eq!(files, want, "every file of each line and of its course, at a safe, distinct path");
+        for n in &names {
+            let parts: Vec<&str> = n.split('/').collect();
+            assert!(!n.contains('\\') && !n.chars().any(char::is_control), "{n}");
+            assert!(parts.iter().all(|p| !p.is_empty() && !p.starts_with('.') && *p != ".."), "{n}");
+            assert!(!n.contains(".."), "{n}");
+        }
+        let mut read = |name: &str| {
+            let mut out = vec![];
+            zip.by_name(name).unwrap().read_to_end(&mut out).unwrap();
+            out
+        };
+        for f in &want {
+            assert_eq!(read(f), tiny, "{f} holds the uploaded bytes");
+        }
+        // transcript.pdf follows "High-school courses only"; the descriptions PDF is the high-school lines.
+        let transcript = pdf_text(&read("transcript.pdf"));
+        assert!(transcript.contains("(Transcript)") && transcript.contains("(Texas History)"));
+        assert!(!transcript.contains("Life Science"), "hsOnly as chosen");
+        let descriptions = pdf_text(&read("course-descriptions.pdf"));
+        assert!(descriptions.contains("(Course descriptions)") && descriptions.contains("(• map.pdf)"));
+        // record.json: the format, the student, every line and the credits by area.
+        let json: serde_json::Value = serde_json::from_slice(&read("record.json")).unwrap();
+        assert_eq!(json["format"], "hearth-hs-record/1");
+        assert_eq!(json["student"]["name"], "Eli");
+        let all = list(&pool, &w.actor, &w.eli).await.unwrap();
+        let ids: Vec<&str> = json["lines"].as_array().unwrap().iter().map(|l| l["id"].as_str().unwrap()).collect();
+        assert_eq!(ids.len(), all.len());
+        for l in &all {
+            assert!(ids.contains(&l.id.as_str()), "{} is in record.json", l.title);
+        }
+        assert!(ids.contains(&unticked.id.as_str()), "every line, with its counts-for-high-school flag");
+        let h = json["lines"].as_array().unwrap().iter().find(|l| l["id"] == history.id.as_str()).unwrap();
+        assert_eq!(h["syllabus"], syllabus);
+        assert_eq!(h["whereTaken"], "coop");
+        let areas = json["creditsByArea"].as_array().unwrap();
+        let social = areas.iter().find(|a| a["area"] == "social_studies").unwrap();
+        assert_eq!(social["earned"], 0.5);
+        // record.csv: every §3.1 column, one row per line, long texts round-trip.
+        let csv = String::from_utf8(read("record.csv")).unwrap();
+        let rows = parse_csv(&csv);
+        let header = &rows[0];
+        for col in [
+            "school_year",
+            "title",
+            "final_grade",
+            "credits",
+            "area",
+            "level",
+            "where_taken",
+            "provider",
+            "counts_for_hs",
+            "completed",
+            "college_prep",
+            "is_lab",
+            "description",
+            "syllabus",
+            "materials",
+        ] {
+            assert!(header.iter().any(|h| h == col), "CSV header has {col}");
+        }
+        assert_eq!(rows.len(), all.len() + 1, "one row per line");
+        let col = |name: &str| header.iter().position(|h| h == name).unwrap();
+        let row = rows.iter().find(|r| r[col("title")] == "Texas History").unwrap();
+        assert_eq!(row.len(), header.len());
+        assert_eq!(row[col("syllabus")], syllabus, "comma, quote and line break round-trip");
+        assert_eq!(row[col("description")], "Texas, \"Lone Star\" history");
+        assert_eq!(row[col("materials")], "Atlas\nPrimary sources");
+        for (c, v) in [
+            ("school_year", "2025–26"),
+            ("final_grade", "A"),
+            ("credits", "0.5"),
+            ("area", "social_studies"),
+            ("level", "honors"),
+            ("where_taken", "coop"),
+            ("provider", "Hill Country Co-op"),
+            ("counts_for_hs", "1"),
+            ("completed", "1"),
+            ("college_prep", "1"),
+            ("is_lab", "0"),
+        ] {
+            assert_eq!(row[col(c)], v, "{c}");
+        }
+        assert!(csv.contains("\"Week 1: \"\"the missions\"\", forts\nWeek 2: the republic, 1836\""), "quotes doubled");
+        // Any adult; never a student or household B.
+        let co = Actor { role: crate::auth::Role::Coteacher, ..w.actor.clone() };
+        assert!(export_zip(&pool, &blobs, &co, &w.eli, day(), None).await.is_ok());
+        let eli = Actor { role: crate::auth::Role::Student, student_id: Some(w.eli.clone()), ..w.actor.clone() };
+        assert!(export_zip(&pool, &blobs, &eli, &w.eli, day(), None).await.is_err());
+        let (_, b) = crate::testutil::guardian(&pool).await;
+        assert!(export_zip(&pool, &blobs, &b, &w.eli, day(), None).await.is_err());
+        let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn zip_segments_are_safe() {
+        assert_eq!(zip_segment("Bio/Chem ../x"), "Bio-Chem .-x");
+        assert_eq!(zip_segment("..\\..\\etc"), "_-.-etc");
+        assert_eq!(zip_segment(".hidden.pdf"), "_hidden.pdf");
+        assert_eq!(zip_segment("a\u{7}b\nc"), "a-b-c");
+        assert_eq!(zip_segment("Biology: cells?"), "Biology- cells-");
+        assert_eq!(zip_segment(" .. "), "Unnamed");
+        let mut taken = std::collections::HashSet::new();
+        assert_eq!(unique_name("notes.pdf".into(), &mut taken, true), "notes.pdf");
+        assert_eq!(unique_name("Notes.pdf".into(), &mut taken, true), "Notes (2).pdf");
+        assert_eq!(unique_name("notes.pdf".into(), &mut taken, true), "notes (3).pdf");
+        assert_eq!(unique_name("2026–27 A.B".into(), &mut taken, false), "2026–27 A.B");
+        assert_eq!(unique_name("2026–27 A.B".into(), &mut taken, false), "2026–27 A.B (2)");
     }
 }
