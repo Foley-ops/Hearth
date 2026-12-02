@@ -1,6 +1,8 @@
 //! Hearth desktop shell (Tauri 2). The core runs in-process; the UI talks to it over IPC.
 
 pub mod bridge;
+#[cfg(desktop)]
+pub mod external;
 pub mod household;
 pub mod kiosk;
 #[cfg(feature = "mdns")]
@@ -8,10 +10,10 @@ pub mod mdns;
 pub mod startup;
 
 #[cfg(desktop)]
-use tauri::menu::{Menu, MenuItem, Submenu};
-use tauri::{Emitter, Manager, WindowEvent};
+use tauri::WebviewUrl;
 #[cfg(desktop)]
-use tauri::{WebviewUrl, WebviewWindowBuilder};
+use tauri::menu::{Menu, MenuItem, Submenu};
+use tauri::{Emitter, Manager, WebviewWindowBuilder, WindowEvent};
 
 #[cfg(desktop)]
 const MENU_OPEN_STUDENT: &str = "open-student-window";
@@ -76,6 +78,21 @@ pub fn run() {
                 }
             });
             app.manage(state);
+            // The main window is built here, not from tauri.conf.json ("create": false), so a link the
+            // page opens in a new window (`target="_blank"`: the Compliance page's sources, the College
+            // targets search links) goes to the system browser instead of nowhere (S385).
+            let main = app
+                .config()
+                .app
+                .windows
+                .iter()
+                .find(|w| w.label == bridge::MAIN)
+                .cloned()
+                .ok_or("tauri.conf.json has no main window")?;
+            let builder = WebviewWindowBuilder::from_config(app, &main)?;
+            #[cfg(desktop)]
+            let builder = builder.on_new_window(|url, _| external::new_window(&url));
+            builder.build()?;
             // The app menu exists on desktop only (Tauri has no menu bar on Android or iOS).
             #[cfg(desktop)]
             {

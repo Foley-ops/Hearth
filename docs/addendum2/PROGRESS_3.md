@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, answer IDEA.md questions 1–10, IDEA_ADDENDUM.md questions 11–15 and IDEA_ADDENDUM_2.md questions 16–18.
 
-**Current step:** S385
+**Current step:** S386
 
 ## Starting point (S363)
 
@@ -46,8 +46,8 @@ _The v0.8.0 commit (`git rev-parse "v0.8.0^{commit}"`), the HEAD this plan start
 ### Phase 30 — A child's own goals and release
 
 - [x] S383 · My goals — 64d8df5
-- [x] S384 · Docs
-- [ ] S385 · Phase gate 30 and full check
+- [x] S384 · Docs — 3ca1f1b
+- [x] S385 · Phase gate 30 and full check
 - [ ] S386 · Release v0.9.0
 
 ## Phase gate log
@@ -185,6 +185,44 @@ Phase 29 (S376–S381: target tables and commands, the gap engine, the finding h
 - 18: the gap view sums the guardian's credits as entered; tests are linked by name and date and a score is never read (`gaps_never_read_a_score`); no GPA, level or credit is computed.
 ```
 
+```
+Gate: S385  Date: 2026-12-02
+1 offline ok: yes
+2 data local unless guardian enabled sync: yes
+3 students blocked from siblings/guardian data: yes
+4 every student feature works in browser + tablet, no phone: yes
+5 schedule changes by drag and drop, undoable: yes
+6 program dates from feed/pack with source + last checked: yes
+7 no textbook text or problems stored or shipped: yes
+8 screens match mockups: yes (after the desktop fix below)
+9 every feature traces to R1–R33 / non-negotiables: yes
+10 everything exportable: yes
+11 works with all AI off: yes
+12 every AI/plugin output goes through guardian approval: yes
+13 student data to cloud only where enabled, visible in AI log: yes
+14 charts/trends/flags computed in code, reproducible, with evidence: yes
+15 plug-ins only through the documented API and approved capabilities: yes
+16 every college requirement shown was entered by the household with source and date; Hearth ships none: yes
+17 subject balance informs without prescribing (no default targets, no sibling/norm comparison, no college assumption): yes
+18 credits, levels and GPA are only the guardian's entries; Hearth totals, never awards: yes
+Drift-guard tests (COLLEGE_PREP §7.3) passing: college::tests::ships_no_requirements; seed::tests::demo_has_no_college_rows; college::tests::target_needs_source_and_date; analytics::balance::tests::facts_only; web SubjectBalance.test.tsx "uses no warning colours"; web AboutMe.test.tsx "accepts any path and requires nothing"; grading::transcript::tests::credits_stay_the_guardians; grading::transcript::tests::gpa_is_stored_as_typed; college::tests::gaps_never_read_a_score (all of §7.3)
+Portable SQL (sqlite_only_sql_does_not_grow) and CI postgres job: green (sqlite_only_sql_does_not_grow passes; CI run 46986714476 for S384 3ca1f1b: postgres, check, docker and e2e on ubuntu, macOS and Windows all green; the S385 commit's run is checked before the step is reported done)
+Notes:
+The whole addendum (Phases 27–30, S363–S384: subject areas and balance, the high-school record, college targets, a child's own goals, the docs) checked against IDEA.md, IDEA_ADDENDUM.md and IDEA_ADDENDUM_2.md. `CHECK_E2E=1 scripts/check.sh` passes: Rust 1,418 passed, 1 ignored, 0 failed (fmt and clippy clean); web 112 files, 641 tests; Playwright 20 specs.
+- 8, browser: every new or changed screen compared with its mockup at 1440 px (desktop) and 820 px (tablet) in Chromium (a scratch Playwright spec, not committed: Eli's and June's About me, Settings → Students with Eli's goals and June's "hasn’t written any goals yet", Settings → Courses → Subjects with three areas, Progress → Subject balance and its drawer, Rowan's Record with three past English lines and Algebra II and a line's drawer, the College targets helper with a name typed, the target form, the grid and a test cell's drawer). About me (`StudentGoals.dc.html`, student view): H1, My goals card, the line above the fields, both labels, placeholders and counters, Save with "Saved just now" in green, the grey footer note; on a tablet the top bar wraps as the portal's does and the card fills the width; June's younger layout uses the larger type with Back to my day. Settings → Students (guardian view): "Goals, in Eli’s words" with Colleges and After school quoted and "Written Dec 2, 2026 · only Eli can change this", June's empty line, no edit control; the block sits inside the existing student row (UI_SPEC_ADDENDUM_2 §7: "Nothing else on the card changes"), white on the row's grey where the mockup's card is white with a grey block, so the block stays visible. The Phase 27–29 screens match as recorded at S367, S375 and S382; at 820 px the record's year tables scroll sideways inside their cards (the mockup's `min-width: 720px` table in `overflow-x: auto`) and the drawers wrap below the content (the mockup's `flex: 1 1 360px` aside).
+- 8, desktop app: a desktop build from this tree (`cargo build -p hearth-desktop --features tauri/custom-protocol`, demo seed in a scratch data folder) was driven over WebView2's DevTools port: Progress, Settings → Students, Eli's Record and the College targets helper at 1440 and 820 px render as in the browser (WebView2 is the same Chromium engine). **Drift fixed:** with `HEARTH_COLLEGE_SEARCH_URL` pointed at a local listener, clicking **Search the web** and **Find its Common Data Set** did nothing at all (no request, no window; Tauri drops a new-window request without a handler), so neither the search links nor the Compliance page's source links opened in the system browser as COLLEGE_PREP §4.1 says. Now the main window's `on_new_window` handler (`hearth-desktop/src/external.rs`, ADR-197) hands an outside `http(s)` address to the system's opener and denies the window; rerun, the listener received both searches from the system browser (a Chrome user agent, not WebView2's) and the app window stayed on the tab. `external::tests` pin which addresses go out (the search links and a Compliance source do; the app's own pages, `file:`, `javascript:`, `mailto:`, `data:` and `about:` don't) and that the address is one argument to the opener. macOS and Linux run the same handler but were not clicked by hand: logged in `docs/DEFERRED.md`.
+- 1–2: nothing in the addendum reaches the network; the search links are links the guardian clicks, opened by the system browser; Hearth fetches nothing (ADR-189).
+- 3: `goals.mine` / `goals.setMine` are keyed by the student's own session (matrix `[D, D, A, A]`), `goals.get` is guardian-only; `transcript.*`, `college.*` and `progress.balance` stay adults- or guardian-only as recorded at S367–S382; students never reach the community.
+- 4: About me works on a desktop browser and a tablet (`e2e/goals.spec.ts` at 1440 and 820); no student feature needs a phone (the phone tab bar is unchanged, as UI_SPEC_ADDENDUM_2 §6 says).
+- 5–7: no schedule, program date or textbook content changed in the addendum.
+- 9: R28 balance, R29 record, R30 targets, R31 College prep and Counts toward, R32 goals, R33 export; the desktop link fix serves COLLEGE_PREP §4.1.
+- 10: every Addendum 2 table exports with the household (`export::tests::addendum_2_tables_export_and_scope`); the record export is its own zip (S374).
+- 11–13: goals reach no AI feature, report, record export or AI app (`addendum_2_text_never_reaches_an_ai_app`); no new AI path.
+- 14: balance, credits by area and gaps are computed in code from stored rows, each with its evidence.
+- 15: Plugin API v1 and MCP are unchanged; no new command is exposed to plug-ins or AI apps.
+- 16–18: as at S382; About me asks nothing about college and requires nothing (`AboutMe.test.tsx` "accepts any path and requires nothing"); nothing computes a GPA, level or credit.
+```
+
 ## Noticed (not in the current step)
 
 - S364: Hearth has no separate new-subject dialog; a subject is created from the course dialog's "New subject…" option. The Area select (starting at "No area") sits there, beside "New subject name". The bare `?` placeholders ported to `$N` in `courses/mod.rs` lowered the `bare_param` baseline from 1564 to 1554.
@@ -207,3 +245,4 @@ Phase 29 (S376–S381: target tables and commands, the gap engine, the finding h
 - S381: `college.courseLinks` returns `{courseId, studentId, requirementId, target, row}` (the row id keys the chips and drops a row linked twice); `row` is the grid's row name (`gaps::label_of`: the area's label, "Lab science" or the course name as typed). Both **Counts toward** multi-selects (`web/src/components/CountsToward.tsx`) link or unlink as soon as a row is chosen or its × is pressed, like **Link a result**, not on the dialog's Save, and offer only area (with lab) and course rows, the rows `college.link` accepts for a course or a line. The course dialog shows the field only for a saved course, from its stored enrollment (`college.link` needs the child enrolled), reading `college.list` for each enrolled child; the record drawer shows it only when the child has a target. Settings → Courses shows every child's links on a course; the Gradebook, the Lessons cards (and beside the course select while that course is chosen) and the Subject balance drawer show the chosen child's; the record lines and the gap evidence's counted lines take theirs from `college.list` (the line's own links and its course's). The Record tab therefore calls `college.list` for a guardian, so `TranscriptPage.test.tsx` "the College targets tab shows for guardians only" now expects only `college.list`, never `college.gaps`, before the tab opens (co-teachers still make no `college.*` call). Counts toward chips on the Subject balance drawer (noted at S366 and S370) are done: `SubjectBalance.test.tsx` "the drawer shows Counts toward chips on its courses for a guardian; the table carries the badge only".
 - S383: `goals.mine`, `goals.setMine` and `goals.get` return `{goal}` (`studentId`, `colleges`, `afterSchool`, `updatedAt`), `goal` null until the child first saves. Both texts are stored exactly as typed (no trimming); 1,000 is counted in characters, not bytes (`goals::tests::limits_and_empty_ok`), and the web counts and cuts at 1,000 like the mockup's `slice(0, 1000)`. A student's row is keyed by her own session's student id, never by anything in the payload; the audit row (`goals.setMine`) names who saved, never the text. Settings → Students shows the block inside each student's row, for guardians only (a co-teacher sees no block and makes no `goals.*` call, as `goals.get` is guardian-only); a child who saved two empty texts reads "<Name> hasn’t written any goals yet.", and an empty one of the two is left out. The "Written … · only <Name> can change this" line is the mockup's (the spec says "Written Nov 28, 2026"), dated in the household's time zone. The copy uses the mockup's typographic apostrophes (’), as S378 did. The younger layout has no portal bar, so its About me page carries a **Back to my day** link (to `/student/today`); its avatar in the Today header is the link to About me. The phone tab bar is unchanged, so on a phone About me is reached by its address only. "Saved" reads "Saved just now", "Saved 1 minute ago", "Saved <n> minutes ago", then "Saved <Mon D>", and clears as soon as either text is changed (the mockup's `saved: ''`). The Kit's goal texts are `testkit::ELI_GOAL_COLLEGES` / `ELI_GOAL_AFTER_SCHOOL` (isolation name markers and `eli_markers`); the Kit's target name and source are `testkit::KIT_TARGET_NAME` / `KIT_TARGET_SOURCE`, which `addendum_2_text_never_reaches_an_ai_app` looks for. `db::dialect::tests::rewritten_statements_run_on_postgres` also saves a goal twice (one row, the second save).
 - S384: the narrower decisions COLLEGE_PREP §8 lists were not yet recorded, so they are ADR-192 (areas as labels mirroring CDS C5, never guessed), ADR-193 (record fields on the line, course defaults copied once, `Option` inputs, `completed`, Total credits earned only, `course.get`), ADR-194 (Counts toward through lines; the gap engine reads only ticked and linked lines, never a score), ADR-195 (`goals.*`, not `student.*`) and ADR-196 (`household_id` on every new table, `$N` placeholders); ADR-186 to ADR-189 already existed. USER_GUIDE §8's transcript paragraph now points to §14, and §6 says how a younger child and a phone reach About me. `docs_addendum_2` also checks that §14 covers each topic S384 lists, that the guide's sections run 1–15 in order, that each DEFERRED row has three cells and cites COLLEGE_PREP §8, and that DECISIONS.md records each narrower decision.
+- S385: the desktop app's main window is now built in `setup` from its `tauri.conf.json` entry (`"create": false`) so it can carry the `on_new_window` handler (ADR-197); every `target="_blank"` link and `window.open` to an outside web address in the desktop app now opens in the system browser, including the AI answer sources, Library resources and the calendar sign-in address (`CalendarSettings.tsx`), which also did nothing there before. Kiosk (student) windows have no handler, so a locked student window still opens nothing. The app's own addresses (attachments under `tauri.localhost`) are still refused in a new window, as before.
