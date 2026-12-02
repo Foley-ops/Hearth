@@ -19,10 +19,14 @@ struct IdReq {
     id: String,
 }
 
+/// The listing plus `searchUrl`, config `college.search_url` (COLLEGE_PREP §4.1): the web helper builds its
+/// search links from it; empty hides them. Hearth itself fetches nothing (ADR-189).
 async fn list(ctx: Ctx, v: Value) -> CoreResult<Value> {
     let actor = ctx.actor()?.clone();
     let r: StudentReq = parse(v)?;
-    ok(college::list(ctx.pool(), &actor, &r.student_id).await?)
+    let mut out = ok(college::list(ctx.pool(), &actor, &r.student_id).await?)?;
+    out["searchUrl"] = Value::String(ctx.app.config.college.search_url.clone());
+    Ok(out)
 }
 
 async fn save(ctx: Ctx, v: Value) -> CoreResult<Value> {
@@ -90,6 +94,7 @@ mod tests {
             targets[0]["requirements"].as_array().unwrap().iter().map(|r| r["kind"].as_str().unwrap()).collect();
         assert_eq!(kinds, ["area", "course", "test"]);
         assert_eq!(listed["links"].as_array().unwrap().len(), 2);
+        assert_eq!(listed["searchUrl"], "https://duckduckgo.com/?q=", "the default search address");
         let future = (chrono::Utc::now().date_naive() + chrono::Duration::days(3)).format("%Y-%m-%d").to_string();
         let r = k
             .guardian(
@@ -108,5 +113,17 @@ mod tests {
         let after = k.guardian("college.list", json!({ "studentId": k.eli })).await.unwrap();
         assert_eq!(after["targets"], json!([]));
         assert_eq!(after["links"], json!([]));
+    }
+
+    /// `college.list` carries config `college.search_url` as `searchUrl`, empty when the operator
+    /// emptied it (the web then shows no search links).
+    #[tokio::test]
+    async fn list_carries_the_configured_search_url() {
+        let k = Kit::with_config(|c| c.college.search_url = String::new()).await;
+        let listed = k.guardian("college.list", json!({ "studentId": k.eli })).await.unwrap();
+        assert_eq!(listed["searchUrl"], "");
+        let k = Kit::with_config(|c| c.college.search_url = "https://search.example/?q=".into()).await;
+        let listed = k.guardian("college.list", json!({ "studentId": k.eli })).await.unwrap();
+        assert_eq!(listed["searchUrl"], "https://search.example/?q=");
     }
 }

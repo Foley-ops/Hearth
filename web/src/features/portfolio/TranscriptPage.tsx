@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, useParams, useSearchParams } from 'react-router';
 import { useSession } from '../../app/session';
 import { AREAS, areaLabel } from '../../api/areas';
 import { call, upload, type ApiError } from '../../api/call';
@@ -22,12 +22,15 @@ import {
   EmptyState,
   Field,
   SelectField,
+  TabPanel,
+  Tabs,
   TextAreaField,
   useToast,
 } from '../../components';
 import { AiAction } from '../../components/ai/AiAction';
 import { CollegePrepBadge } from '../../components/CollegePrepBadge';
 import { AddFileInput, RecordFiles } from '../../components/RecordFiles';
+import { FindRequirements } from './FindRequirements';
 import { t } from '../../i18n';
 import { saveFile, type FilePayload } from '../../lib/download';
 import './portfolio.css';
@@ -742,11 +745,40 @@ function GpaCard({
   );
 }
 
+/** What `college.list` returns that this tab reads (COLLEGE_PREP §4, §7.1). */
+interface CollegeListing {
+  targets: { id: string; name: string }[];
+  /** Config `college.search_url`; empty hides the helper's search links. */
+  searchUrl: string;
+}
+
+/**
+ * The College targets tab (UI_SPEC_ADDENDUM_2 §4, `CollegeTargets.dc.html`), guardians only. With no
+ * target yet it shows only the helper, open, and **Add a target**; the helper is collapsed once a
+ * target exists.
+ */
+function TargetsTab({ studentId, name }: { studentId: string; name: string }) {
+  const q = useCommand<CollegeListing>('college.list', { studentId });
+  if (!q.data) return null;
+  const none = q.data.targets.length === 0;
+  const add = <Button variant="primary">{t('college.addTarget')}</Button>;
+  return (
+    <div className="targets-tab">
+      <FindRequirements key={studentId} searchUrl={q.data.searchUrl} defaultOpen={none} />
+      {none ? <div>{add}</div> : <Card title={t('college.targetsTitle', { name })} actions={add} />}
+    </div>
+  );
+}
+
 /** `/transcript/:studentId`: the high-school record by school year, the course drawer and the PDF. */
 export function TranscriptPage() {
   const { studentId = '' } = useParams();
   const toast = useToast();
   const guardian = useSession().data?.me?.role === 'guardian';
+  // Guardians have the Record and College targets tabs (`?tab=targets`); `college.*` is guardian-only,
+  // so a co-teacher sees the Record with no tab bar.
+  const [params, setParams] = useSearchParams();
+  const tab: 'record' | 'targets' = guardian && params.get('tab') === 'targets' ? 'targets' : 'record';
   const students = useCommand<Student[]>('student.list', {});
   const student = students.data?.find((s) => s.id === studentId);
   const q = useCommand<Listing>('transcript.list', { studentId });
@@ -791,35 +823,8 @@ export function TranscriptPage() {
       setExporting(false);
     }
   };
-  return (
-    <main className="page">
-      <header className="page-header">
-        <div className="titles">
-          <span className="eyebrow">
-            <Link to={`/portfolio/${studentId}`}>{t('transcript.eyebrow')}</Link> › {t('transcript.crumb')}
-          </span>
-          <h1>{t('transcript.title', { name: student?.displayName ?? '' })}</h1>
-          {latestLabel && <span className="small">{latestLabel}</span>}
-        </div>
-        <div className="row">
-          <Checkbox label={t('transcript.hsOnly')} checked={hsOnly} onChange={(ev) => setHsChoice(ev.target.checked)} />
-          <Button disabled={exporting} onClick={() => void exportRecord()}>
-            {exporting ? t('transcript.exporting') : t('transcript.exportRecord')}
-          </Button>
-          <Button variant="primary" disabled={building} onClick={() => void build()}>
-            {building ? t('portfolio.building') : t('transcript.buildPdf')}
-          </Button>
-          {studentId && q.data && (
-            <AiAction
-              key={`${studentId}:${q.data.currentYear}`}
-              feature="course_descriptions"
-              input={{ studentId, schoolYear: q.data.currentYear }}
-              label={t('transcript.descriptionsAI')}
-              size="normal"
-            />
-          )}
-        </div>
-      </header>
+  const record = (
+    <>
       <p className="muted small">{t('transcript.body')}</p>
       {q.data && (
         <div className="record-cards">
@@ -924,6 +929,63 @@ export function TranscriptPage() {
           onClose={closeAdd}
           onAdded={changed}
         />
+      )}
+    </>
+  );
+  return (
+    <main className="page transcript-page">
+      <header className="page-header">
+        <div className="titles">
+          <span className="eyebrow">
+            <Link to={`/portfolio/${studentId}`}>{t('transcript.eyebrow')}</Link> › {t('transcript.crumb')}
+          </span>
+          <h1>{t('transcript.title', { name: student?.displayName ?? '' })}</h1>
+          {latestLabel && <span className="small">{latestLabel}</span>}
+        </div>
+        {tab === 'record' && (
+          <div className="row">
+            <Checkbox
+              label={t('transcript.hsOnly')}
+              checked={hsOnly}
+              onChange={(ev) => setHsChoice(ev.target.checked)}
+            />
+            <Button disabled={exporting} onClick={() => void exportRecord()}>
+              {exporting ? t('transcript.exporting') : t('transcript.exportRecord')}
+            </Button>
+            <Button variant="primary" disabled={building} onClick={() => void build()}>
+              {building ? t('portfolio.building') : t('transcript.buildPdf')}
+            </Button>
+            {studentId && q.data && (
+              <AiAction
+                key={`${studentId}:${q.data.currentYear}`}
+                feature="course_descriptions"
+                input={{ studentId, schoolYear: q.data.currentYear }}
+                label={t('transcript.descriptionsAI')}
+                size="normal"
+              />
+            )}
+          </div>
+        )}
+      </header>
+      {guardian ? (
+        <>
+          <Tabs
+            className="tabs-underline"
+            idPrefix="transcript-tab"
+            label={t('transcript.sections')}
+            tabs={[
+              { value: 'record', label: t('transcript.tab_record') },
+              { value: 'targets', label: t('transcript.tab_targets') },
+            ]}
+            value={tab}
+            onChange={(v) => setParams(v === 'targets' ? { tab: 'targets' } : {})}
+          />
+          <TabPanel idPrefix="transcript-tab" value={tab}>
+            {tab === 'targets' ? <TargetsTab studentId={studentId} name={student?.displayName ?? ''} /> : record}
+          </TabPanel>
+        </>
+      ) : (
+        record
       )}
     </main>
   );

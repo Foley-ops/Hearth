@@ -1314,7 +1314,30 @@
     "gpa": "GPA",
     "gpaScale": "Scale",
     "gradingScale": "Grading scale",
-    "gpaNote": "Hearth prints these exactly as you type them. It doesn’t calculate a GPA."
+    "gpaNote": "Hearth prints these exactly as you type them. It doesn’t calculate a GPA.",
+    "sections": "Record sections",
+    "tab_record": "Record",
+    "tab_targets": "College targets"
+  },
+  "college": {
+    "findTitle": "Find a college’s requirements",
+    "show": "Show",
+    "hide": "Hide",
+    "collegeName": "College name",
+    "step1Lead": "Start on the college’s own admissions site.",
+    "step1Rest": "Look for its page for homeschooled applicants and its first-year course requirements. Note any extra documents it asks homeschoolers for.",
+    "step2Lead": "Find the college’s Common Data Set",
+    "step2Rest": "for the newest year. Section C5 is a table of high-school units required and recommended in each subject.",
+    "step3Lead": "Copy the units, any courses they name",
+    "step3Rest": "(like Algebra II), their test policy and the documents they ask for. Keep the page address and today’s date; requirements change, so check again before applying.",
+    "searchWeb": "Search the web",
+    "findCds": "Find its Common Data Set",
+    "copySearch": "Copy search text",
+    "copied": "Search text copied.",
+    "copyFailed": "Couldn’t copy the search text.",
+    "findFooter": "Search links open in your web browser; Hearth itself fetches nothing. Hearth doesn’t know any college’s requirements and doesn’t check them. Nothing here is admissions advice.",
+    "targetsTitle": "{name}’s targets",
+    "addTarget": "Add a target"
   },
   "community": {
     "eyebrow": "Parents only",

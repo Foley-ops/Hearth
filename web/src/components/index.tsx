@@ -137,12 +137,15 @@ export function Tabs<T extends string>({
   value,
   onChange,
   idPrefix = 'tab',
+  className,
 }: {
   label: string;
   tabs: { value: T; label: string }[];
   value: T;
   onChange: (v: T) => void;
   idPrefix?: string;
+  /** Extra classes, e.g. `tabs-underline` for a page's section tabs. */
+  className?: string;
 }) {
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   const onKey = (e: React.KeyboardEvent, i: number) => {
@@ -154,7 +157,7 @@ export function Tabs<T extends string>({
     refs.current[next]?.focus();
   };
   return (
-    <div className="tabs" role="tablist" aria-label={label}>
+    <div className={cx('tabs', className)} role="tablist" aria-label={label}>
       {tabs.map((t, i) => (
         <button
           key={t.value}

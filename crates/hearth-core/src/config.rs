@@ -22,6 +22,23 @@ pub struct Config {
     pub mcp: Mcp,
     pub speech: Speech,
     pub library: Library,
+    pub college: College,
+}
+
+/// `[college]`: the "Find a college's requirements" helper (COLLEGE_PREP §4.1, ADR-189). Hearth
+/// itself fetches nothing: the helper only builds links the guardian opens in the web browser.
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(default)]
+pub struct College {
+    /// The search address the URL-encoded search text is appended to. Empty hides both search
+    /// links.
+    pub search_url: String,
+}
+
+impl Default for College {
+    fn default() -> Self {
+        Self { search_url: "https://duckduckgo.com/?q=".into() }
+    }
 }
 
 /// `[library]`: the Library's networked part. Off by default (IDEA "Networked features are opt-in").
@@ -312,9 +329,25 @@ mod tests {
     }
 
     #[test]
+    fn college_search_url_default_and_empty() {
+        let none = Config::from_toml_with_env("", &|_| None).unwrap();
+        assert_eq!(none.college.search_url, "https://duckduckgo.com/?q=");
+        let empty = Config::from_toml_with_env("[college]\nsearch_url = \"\"\n", &|_| None).unwrap();
+        assert_eq!(empty.college.search_url, "", "an empty search_url stays empty (it hides the links)");
+        let other =
+            Config::from_toml_with_env("[college]\nsearch_url = \"https://search.example/?q=\"\n", &|_| None).unwrap();
+        assert_eq!(other.college.search_url, "https://search.example/?q=");
+        let env = |k: &str| (k == "HEARTH_COLLEGE_SEARCH_URL").then(String::new);
+        assert_eq!(Config::from_toml_with_env("", &env).unwrap().college.search_url, "");
+    }
+
+    #[test]
     fn example_file_parses_to_defaults() {
         let text = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../hearth.example.toml")).unwrap();
         let c = Config::from_toml_with_env(&text, &|_| None).unwrap();
         assert_eq!(c, Config::default());
+        // The example documents the [college] section with its default spelled out.
+        let doc: toml::Value = toml::from_str(&text).unwrap();
+        assert_eq!(doc["college"]["search_url"].as_str(), Some("https://duckduckgo.com/?q="));
     }
 }

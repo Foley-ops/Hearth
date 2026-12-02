@@ -219,3 +219,61 @@
 .gpa-row > .field:last-child {
   flex: 2 1 160px;
 }
+
+/* Transcript tabs: Record · College targets (Transcript.dc.html, CollegeTargets.dc.html). */
+.tabs.tabs-underline {
+  display: flex;
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  border-bottom: 1px solid var(--color-border);
+}
+.tabs.tabs-underline [role='tab'] {
+  min-height: 42px;
+  border-radius: 0;
+  border-bottom: 3px solid transparent;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--color-text2);
+}
+.tabs.tabs-underline [role='tab'][aria-selected='true'] {
+  border-bottom-color: var(--color-primary);
+  background: transparent;
+  font-weight: 700;
+  color: var(--color-primary-ink);
+}
+/* The tab panel keeps the page's spacing between its cards. */
+.transcript-page > [role='tabpanel'] {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+}
+
+/* "Find a college's requirements" (CollegeTargets.dc.html). */
+.find-reqs .find-name {
+  max-width: 420px;
+}
+.find-steps {
+  margin: 0;
+  padding-left: 22px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.find-footer {
+  margin: 0;
+  font-size: 12px;
+  line-height: 1.5;
+}
+.find-body,
+.targets-tab {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.targets-tab {
+  gap: 18px;
+}

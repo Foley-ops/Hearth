@@ -707,3 +707,108 @@ test('a stored GPA shows as typed and is read-only for a co-teacher', async () =
   fireEvent.blur(gpa);
   expect(calls.some((c) => c.command === 'transcript.setMeta')).toBe(false);
 });
+
+const coteacherStatus = {
+  setupNeeded: false,
+  signedIn: true,
+  me: { ...fixtures.me, role: 'coteacher', user: { ...fixtures.me.user, role: 'coteacher' } },
+  studentTiles: [],
+  householdName: 'Demo Homeschool',
+};
+const oneLine = {
+  currentYear: '2026–27',
+  entries: [e('a', '2025–26', 'Algebra I', 'A', 1, { countsForHs: true })],
+  creditsByArea: { areas: [], totalEarned: 1, totalInProgress: 0, notHighSchool: 0 },
+  meta: null,
+};
+const noTargets = { targets: [], links: [], results: [], searchUrl: 'https://duckduckgo.com/?q=' };
+
+test('the College targets tab shows for guardians only', async () => {
+  // A co-teacher: the Record with no tab bar, even at ?tab=targets, and no college.* call.
+  const co = signedInGuardian({ 'auth.status': coteacherStatus, 'transcript.list': oneLine });
+  const view = page('/transcript/eli?tab=targets');
+  expect(await screen.findByRole('button', { name: 'Algebra I' })).toBeInTheDocument();
+  await waitFor(() => expect(co.some((c) => c.command === 'auth.status')).toBe(true));
+  // Let the session settle so the role is known before asserting.
+  await new Promise((r) => setTimeout(r, 50));
+  expect(screen.queryByRole('tablist')).toBeNull();
+  expect(screen.queryByRole('tab', { name: 'College targets' })).toBeNull();
+  expect(screen.queryByRole('heading', { name: 'Find a college’s requirements' })).toBeNull();
+  expect(co.filter((c) => c.command.startsWith('college.'))).toEqual([]);
+  view.unmount();
+  // A guardian: Record (selected by default) · College targets; no college.* call until the tab opens.
+  const calls = signedInGuardian({ 'transcript.list': oneLine, 'college.list': noTargets });
+  const { container } = page();
+  const tablist = await screen.findByRole('tablist', { name: 'Record sections' });
+  expect(
+    within(tablist)
+      .getAllByRole('tab')
+      .map((x) => x.textContent),
+  ).toEqual(['Record', 'College targets']);
+  expect(within(tablist).getByRole('tab', { name: 'Record' })).toHaveAttribute('aria-selected', 'true');
+  expect(await screen.findByRole('button', { name: 'Algebra I' })).toBeInTheDocument();
+  expect(calls.filter((c) => c.command.startsWith('college.'))).toEqual([]);
+  fireEvent.click(within(tablist).getByRole('tab', { name: 'College targets' }));
+  expect(await screen.findByRole('heading', { name: 'Find a college’s requirements' })).toBeInTheDocument();
+  expect(screen.getByRole('tab', { name: 'College targets' })).toHaveAttribute('aria-selected', 'true');
+  expect(screen.queryByRole('button', { name: 'Algebra I' })).toBeNull();
+  expect(calls).toContainEqual({ command: 'college.list', payload: { studentId: 'eli' } });
+  expect(await axeViolations(container)).toEqual([]);
+  // Back to the Record.
+  fireEvent.click(screen.getByRole('tab', { name: 'Record' }));
+  expect(await screen.findByRole('button', { name: 'Algebra I' })).toBeInTheDocument();
+  expect(screen.queryByRole('heading', { name: 'Find a college’s requirements' })).toBeNull();
+});
+
+test('?tab=targets opens the tab', async () => {
+  const calls = signedInGuardian({ 'transcript.list': oneLine, 'college.list': noTargets });
+  const { router } = page('/transcript/eli?tab=targets');
+  expect(await screen.findByRole('heading', { name: 'Find a college’s requirements' })).toBeInTheDocument();
+  expect(screen.getByRole('tab', { name: 'College targets' })).toHaveAttribute('aria-selected', 'true');
+  expect(screen.getByRole('tab', { name: 'Record' })).toHaveAttribute('aria-selected', 'false');
+  expect(screen.getByRole('heading', { level: 1, name: 'Eli’s transcript' })).toBeInTheDocument();
+  expect(calls).toContainEqual({ command: 'college.list', payload: { studentId: 'eli' } });
+  // Choosing Record drops the parameter; choosing College targets puts it back.
+  fireEvent.click(screen.getByRole('tab', { name: 'Record' }));
+  await waitFor(() => expect(router.state.location.search).toBe(''));
+  fireEvent.click(screen.getByRole('tab', { name: 'College targets' }));
+  await waitFor(() => expect(router.state.location.search).toBe('?tab=targets'));
+});
+
+test('with no target the tab shows the helper and Add a target only', async () => {
+  signedInGuardian({ 'transcript.list': oneLine, 'college.list': noTargets });
+  page('/transcript/eli?tab=targets');
+  const panel = await screen.findByRole('tabpanel');
+  const helper = await within(panel).findByRole('region', { name: 'Find a college’s requirements' });
+  // The helper is open while there is no target.
+  expect(within(helper).getByLabelText('College name')).toBeInTheDocument();
+  expect(within(helper).getByRole('button', { name: 'Hide' })).toHaveAttribute('aria-expanded', 'true');
+  // Besides the helper, only Add a target: no grid, no targets card, no record content.
+  const outside = within(panel)
+    .getAllByRole('button')
+    .filter((b) => !helper.contains(b))
+    .map((b) => b.textContent);
+  expect(outside).toEqual(['Add a target']);
+  expect(
+    within(panel)
+      .getAllByRole('heading')
+      .map((h) => h.textContent),
+  ).toEqual(['Find a college’s requirements']);
+  expect(within(panel).queryByRole('table')).toBeNull();
+  expect(within(panel).queryByRole('link')).toBeNull();
+  // The record's header actions belong to the Record tab.
+  expect(screen.queryByRole('button', { name: 'Build transcript PDF' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Export record' })).toBeNull();
+});
+
+test('once a target exists the helper starts collapsed and the targets card has Add a target', async () => {
+  signedInGuardian({
+    'transcript.list': oneLine,
+    'college.list': { ...noTargets, targets: [{ id: 't1', name: 'Sample State University', requirements: [] }] },
+  });
+  page('/transcript/eli?tab=targets');
+  expect(await screen.findByRole('heading', { name: 'Eli’s targets' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Show' })).toHaveAttribute('aria-expanded', 'false');
+  expect(screen.queryByLabelText('College name')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Add a target' })).toBeInTheDocument();
+});

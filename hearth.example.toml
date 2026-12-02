@@ -51,3 +51,6 @@ allow_download = true     # guardians may download catalog models (always off on
 
 [library]
 link_check = false        # weekly HEAD/GET to each Library link so dead links are never shown as live; off = no requests ("Link not checked yet")
+
+[college]                 # "Find a college's requirements" on a child's College targets tab; Hearth itself fetches nothing
+search_url = "https://duckduckgo.com/?q=" # the college name is appended URL-encoded; the guardian's web browser opens the link; empty = no search links
