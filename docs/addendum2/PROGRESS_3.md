@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, answer IDEA.md questions 1–10, IDEA_ADDENDUM.md questions 11–15 and IDEA_ADDENDUM_2.md questions 16–18.
 
-**Current step:** S367
+**Current step:** S368
 
 ## Starting point (S363)
 
@@ -20,7 +20,7 @@ _The v0.8.0 commit (`git rev-parse "v0.8.0^{commit}"`), the HEAD this plan start
 - [x] S364 · Subject areas
 - [x] S365 · Subject balance engine
 - [x] S366 · Subject balance section
-- [ ] S367 · Phase gate 27
+- [x] S367 · Phase gate 27
 
 ### Phase 28 — The high-school record
 
@@ -66,6 +66,44 @@ Gate: S___  Date: ____
 Drift-guard tests (COLLEGE_PREP §7.3) passing: list
 Portable SQL (sqlite_only_sql_does_not_grow) and CI postgres job: green/red
 Notes:
+```
+
+```
+Gate: S367  Date: 2026-12-01
+1 offline ok: yes
+2 data local unless guardian enabled sync: yes
+3 students blocked from siblings/guardian data: yes
+4 every student feature works in browser + tablet, no phone: yes
+5 schedule changes by drag and drop, undoable: yes
+6 program dates from feed/pack with source + last checked: yes
+7 no textbook text or problems stored or shipped: yes
+8 screens match mockups: yes
+9 every feature traces to R1–R33 / non-negotiables: yes
+10 everything exportable: yes
+11 works with all AI off: yes
+12 every AI/plugin output goes through guardian approval: yes
+13 student data to cloud only where enabled, visible in AI log: yes
+14 charts/trends/flags computed in code, reproducible, with evidence: yes
+15 plug-ins only through the documented API and approved capabilities: yes
+16 every college requirement shown was entered by the household with source and date; Hearth ships none: yes
+17 subject balance informs without prescribing (no default targets, no sibling/norm comparison, no college assumption): yes
+18 credits, levels and GPA are only the guardian's entries; Hearth totals, never awards: yes
+Drift-guard tests (COLLEGE_PREP §7.3) passing: analytics::balance::tests::facts_only; web SubjectBalance.test.tsx "uses no warning colours" (the others in §7.3 arrive in S368–S383)
+Portable SQL (sqlite_only_sql_does_not_grow) and CI postgres job: green (sqlite_only_sql_does_not_grow passes; CI run 46773991772 for S366 bbf719a: postgres, check, docker and e2e on ubuntu, macOS and Windows all green)
+Notes:
+Phase 27 (S363–S366: subject areas, the balance engine, the Subject balance section) checked against IDEA.md, IDEA_ADDENDUM.md and IDEA_ADDENDUM_2.md. `CHECK_E2E=1 scripts/check.sh` passes: Rust 1,360 passed, 1 ignored, 0 failed (fmt and clippy clean); web 106 files, 558 tests; Playwright 17 specs. No drift found, nothing changed in code.
+- 1–2: nothing new reaches the network; `progress.balance` reads only the local database.
+- 3: `progress.balance` is guardian-only (matrix `[A, D, D, D]`, like `progress.summary`); `subject.list`/`subject.update` keep their rows. The section is only on the guardian `/progress` page, not the student's.
+- 4–7: no student surface, schedule, program date or textbook content changed.
+- 8: the section follows `SubjectBalance.dc.html` (headings, subtitle, year select, measure switch, columns, notes, "What counts here?" text word for word, drawer with groups and rule sentence, Esc closes); the College prep badge in the rows waits for S370 as planned (Noticed, S366). Settings → Courses has the Subjects card and note of UI_SPEC_ADDENDUM_2 §1.
+- 9: subject areas and balance trace to R28.
+- 10: `subject.area` exports with the subject table (export reads every column); the balance is computed, not stored.
+- 11–13: no AI action in the section; nothing goes to a model.
+- 14: every number is computed in `analytics::balance` from stored rows; the drawer lists every course, lesson, assignment, done occurrence and line counted, with the rule sentence.
+- 15: no plug-in or MCP path reaches areas or `progress.balance`; Plugin API v1 is unchanged.
+- 16: no college tables, packs, feed entries or seed rows exist; nothing college-related was built in Phase 27.
+- 17: rows are in vocabulary order; one neutral bar colour (`#9FB2EA` on `#EEF0F3`); `Balance` has no target, flag, severity, threshold or norm; the empty-areas line is grey text; no sibling view. The demo seed leaves every subject's area empty (never guessed).
+- 18: the balance only sums `transcript_entry.credits` as the guardian typed them; nothing awards or converts hours to credits.
 ```
 
 ## Noticed (not in the current step)
