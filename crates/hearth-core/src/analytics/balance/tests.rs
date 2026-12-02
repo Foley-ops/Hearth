@@ -607,3 +607,33 @@ async fn load_reads_the_database() {
     let (_, other) = crate::testutil::guardian(&pool).await;
     assert!(load(&pool, &other, &w.eli, Some(Y), now()).await.is_err(), "another household's child");
 }
+
+#[test]
+fn rows_keep_vocabulary_order_never_size() {
+    // Science has far more than English or Math, yet the rows stay English, Math, Science.
+    let input = BalanceInput {
+        current_year: Y.into(),
+        courses: vec![
+            course("sci", "Biology", Some("Science"), Some("science"), false),
+            math(),
+            course("eng", "Writing", Some("English"), Some("english"), false),
+        ],
+        lessons: vec![
+            done("s1", "sci", "2026-11-09"),
+            done("s2", "sci", "2026-11-10"),
+            done("s3", "sci", "2026-11-11"),
+            done("m1", "math", "2026-11-09"),
+            done("e1", "eng", "2026-11-09"),
+        ],
+        assignments: vec![],
+        blocks: vec![
+            block("sb", "Eli", true, "2026-11-10", 300, Some("sci")),
+            block("mb", "Eli", true, "2026-11-10", 30, Some("math")),
+            block("eb", "Eli", true, "2026-11-10", 10, Some("eng")),
+        ],
+        lines: vec![],
+    };
+    let b = balance(&input, Y);
+    let order: Vec<&str> = b.rows.iter().map(|r| r.area.as_str()).collect();
+    assert_eq!(order, ["english", "mathematics", "science"]);
+}

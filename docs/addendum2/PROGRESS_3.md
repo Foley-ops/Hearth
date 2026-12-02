@@ -16,11 +16,11 @@ _The v0.8.0 commit (`git rev-parse "v0.8.0^{commit}"`), the HEAD this plan start
 
 ### Phase 27 — Handoff and subject balance
 
-- [x] S363 · Confirm the starting point
-- [x] S364 · Subject areas
-- [x] S365 · Subject balance engine
-- [x] S366 · Subject balance section
-- [x] S367 · Phase gate 27
+- [x] S363 · Confirm the starting point — aed6371
+- [x] S364 · Subject areas — 80cc8dd
+- [x] S365 · Subject balance engine — 8821b72
+- [x] S366 · Subject balance section — bbf719a
+- [x] S367 · Phase gate 27 — 02ba325
 
 ### Phase 28 — The high-school record
 

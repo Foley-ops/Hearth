@@ -588,7 +588,7 @@ async fn m0047_subject_area() {
     assert_eq!(name, "Mathematics");
     assert_eq!(compliance, "[\"mathematics\"]");
     assert_eq!(area, None, "an existing subject gets no area, even one mapped to mathematics");
-    let set = |a: &'static str| sqlx::query("UPDATE subject SET area=? WHERE id='s'").bind(a);
+    let set = |a: &'static str| sqlx::query("UPDATE subject SET area=$1 WHERE id='s'").bind(a);
     for (key, _) in crate::courses::areas::AREAS {
         set(key).execute(&pool).await.unwrap();
     }
