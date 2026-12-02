@@ -1,6 +1,6 @@
 //! `college.*` (COLLEGE_PREP §4, §7.1): a child's college targets, their requirement rows and the
 //! "counts toward" links. Guardians only; no command here is reachable from a connected AI app.
-//! `college.gaps` comes in S377 and `college.courseLinks` in S381.
+//! `college.courseLinks` comes in S381.
 
 use hearth_core::CoreResult;
 use hearth_core::college;
@@ -41,6 +41,15 @@ async fn delete(ctx: Ctx, v: Value) -> CoreResult<Value> {
     ok(serde_json::json!({ "ok": true }))
 }
 
+async fn gaps(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let actor = ctx.actor()?.clone();
+    let r: StudentReq = parse(v)?;
+    // "Checked over a year ago" is counted from today in the household's time zone.
+    let hh = hearth_core::household::get(ctx.pool(), &actor.household_id).await?;
+    let today = hearth_core::time::today(hh.tz());
+    ok(college::gap_view(ctx.pool(), &actor, &r.student_id, today).await?)
+}
+
 async fn link(ctx: Ctx, v: Value) -> CoreResult<Value> {
     let actor = ctx.actor()?.clone();
     ok(college::link(ctx.pool(), &actor, parse(v)?).await?)
@@ -56,6 +65,7 @@ pub fn register(r: &mut Registry) {
     r.add("college.list", MinRole::Guardian, list);
     r.add("college.save", MinRole::Guardian, save);
     r.add("college.delete", MinRole::Guardian, delete);
+    r.add("college.gaps", MinRole::Guardian, gaps);
     r.add("college.link", MinRole::Guardian, link);
     r.add("college.unlink", MinRole::Guardian, unlink);
 }

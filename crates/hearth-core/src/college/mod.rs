@@ -6,6 +6,8 @@
 //! A link says a course, a transcript line or an external result counts toward a requirement row.
 //! Results are read as id, test name and date only: no score column is ever selected here.
 
+pub mod gaps;
+
 use std::collections::HashSet;
 
 use chrono::NaiveDate;
@@ -602,6 +604,33 @@ pub async fn unlink(pool: &Pool, actor: &Actor, input: LinkInput) -> CoreResult<
         audit::record(pool, Some(actor), "college.unlink", &input.requirement_id, serde_json::json!({})).await?;
     }
     Ok(n)
+}
+
+/// The child's transcript lines as the gap view reads them (COLLEGE_PREP §4.3).
+const GAP_LINES_SQL: &str = "SELECT id, title, school_year, area, credits, completed, is_lab, course_id, counts_for_hs
+     FROM transcript_entry WHERE student_id=$1 AND household_id=$2 ORDER BY school_year, title, id";
+/// The links on the child's targets, with a linked course's title.
+const GAP_LINKS_SQL: &str = "SELECT l.requirement_id, l.course_id, c.title AS course_title, l.transcript_entry_id,
+     l.external_result_id FROM college_link l JOIN college_requirement r ON r.id=l.requirement_id
+     JOIN college_target t ON t.id=r.target_id LEFT JOIN course c ON c.id=l.course_id
+     WHERE t.student_id=$1 AND t.household_id=$2 ORDER BY r.position, l.id";
+
+/// What `college.gaps` returns: the gap view of each of the child's targets, in order.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct GapView {
+    pub targets: Vec<gaps::TargetGaps>,
+}
+
+/// `college.gaps`: reads the child's lines, targets, links and results (id, test name and date;
+/// never a score) and runs [`gaps::gaps`] for each target.
+pub async fn gap_view(pool: &Pool, actor: &Actor, student_id: &str, today: NaiveDate) -> CoreResult<GapView> {
+    let listing = list(pool, actor, student_id).await?;
+    let hh = &actor.household_id;
+    let lines: Vec<gaps::LineFact> = sqlx::query_as(GAP_LINES_SQL).bind(student_id).bind(hh).fetch_all(pool).await?;
+    let links: Vec<gaps::LinkFact> = sqlx::query_as(GAP_LINKS_SQL).bind(student_id).bind(hh).fetch_all(pool).await?;
+    let targets = listing.targets.iter().map(|t| gaps::gaps(&lines, &links, &listing.results, t, today)).collect();
+    Ok(GapView { targets })
 }
 
 #[cfg(test)]

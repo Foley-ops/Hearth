@@ -294,6 +294,7 @@ pub const ROWS: &[Row] = &[
         [A, D, D, D],
     ),
     ("college.delete", r#"{"id":"$ELI_TARGET"}"#, [A, D, D, D]),
+    ("college.gaps", r#"{"studentId":"$ELI"}"#, [A, D, D, D]),
     ("college.link", r#"{"requirementId":"$ELI_REQ","transcriptEntryId":"$ELI_LINE"}"#, [A, D, D, D]),
     ("college.unlink", r#"{"requirementId":"$ELI_REQ","transcriptEntryId":"$ELI_LINE"}"#, [A, D, D, D]),
     ("progress.flags", r#"{"studentId":"$ELI"}"#, [A, D, D, D]),

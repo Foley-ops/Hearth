@@ -578,3 +578,71 @@ async fn ships_no_requirements() {
         ]
     );
 }
+
+/// Drift question 18 (COLLEGE_PREP §4.4, §7.3): the gap view never reads a score. Through
+/// `college.gaps`' own loader on the database, Eli's linked SAT with scale score 400 and then 1600
+/// gives the same output, which holds no score key and neither number; the queries select no
+/// score column.
+#[tokio::test]
+async fn gaps_never_read_a_score() {
+    let pool = open_in_memory().await.unwrap();
+    let w = week(&pool).await;
+    let saved = save(
+        &pool,
+        &w.actor,
+        SaveInput {
+            target: target(&w),
+            requirements: vec![area("english", Some(1.0), None), named("test", "SAT or ACT", Some("required"))],
+        },
+        today(),
+    )
+    .await
+    .unwrap();
+    let english = line(&pool, &w, &w.eli, "English 9").await;
+    link(&pool, &w.actor, LinkInput { transcript_entry_id: Some(english), ..link_to(&saved.requirements[0].id) })
+        .await
+        .unwrap();
+    let sat = result(&pool, &w, &w.eli, "SAT", Some(400.0)).await;
+    link(&pool, &w.actor, LinkInput { external_result_id: Some(sat.clone()), ..link_to(&saved.requirements[1].id) })
+        .await
+        .unwrap();
+    let low = serde_json::to_value(gap_view(&pool, &w.actor, &w.eli, today()).await.unwrap()).unwrap();
+    sqlx::query("UPDATE external_result SET scale_score=$1 WHERE id=$2")
+        .bind(1600.0)
+        .bind(&sat)
+        .execute(&pool)
+        .await
+        .unwrap();
+    let high = serde_json::to_value(gap_view(&pool, &w.actor, &w.eli, today()).await.unwrap()).unwrap();
+    assert_eq!(low, high, "the score changed and the gap view did not");
+    let test = &high["targets"][0]["cells"][1];
+    assert_eq!(test["state"], "recorded", "the linked result was read: {test}");
+    assert_eq!(test["text"], "Recorded · SAT Oct 3, 2026");
+    // The linked line (no credits entered yet) is read and counted.
+    assert_eq!(high["targets"][0]["cells"][0]["evidence"]["counted"][0]["title"], "English 9");
+    fn walk(v: &Value, key: &str, keys: &mut Vec<String>, values: &mut Vec<String>) {
+        match v {
+            Value::Object(m) => {
+                for (k, x) in m {
+                    keys.push(k.clone());
+                    walk(x, &k.to_lowercase(), keys, values);
+                }
+            }
+            Value::Array(a) => a.iter().for_each(|x| walk(x, key, keys, values)),
+            Value::String(s) if key.ends_with("id") => assert_eq!(s.len(), 26, "{key} is an id"),
+            other => values.push(other.to_string()),
+        }
+    }
+    let (mut keys, mut values) = (vec![], vec![]);
+    walk(&high, "", &mut keys, &mut values);
+    assert!(keys.iter().any(|k| k == "results"), "the walk saw the linked results");
+    for k in &keys {
+        assert!(k != "scaleScore" && !k.to_lowercase().contains("score"), "college.gaps carries {k}");
+    }
+    for v in &values {
+        assert!(!v.contains("400") && !v.contains("1600"), "a score in college.gaps: {v}");
+    }
+    for sql in [GAP_LINES_SQL, GAP_LINKS_SQL, RESULTS_SQL] {
+        assert!(!sql.contains("scale_score") && !sql.contains("percentile"), "{sql}");
+    }
+}
