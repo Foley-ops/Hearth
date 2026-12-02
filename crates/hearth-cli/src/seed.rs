@@ -174,6 +174,42 @@ mod tests {
             ]
         );
     }
+
+    /// Drift question 16 (COLLEGE_PREP §4.6, §7.3): the demo seed holds no college target, no
+    /// requirement row and no link; `college.list` is empty for both children.
+    #[tokio::test]
+    async fn demo_has_no_college_rows() {
+        let dir = std::env::temp_dir().join(format!("hearth-seed-college-{}", hearth_core::ids::new_id()));
+        let pool = hearth_core::db::open(&dir).await.unwrap();
+        let demo = seed_demo(&pool).await.unwrap();
+        let tables: Vec<String> = sqlx::query_scalar(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name LIKE 'college%' ORDER BY name",
+        )
+        .fetch_all(&pool)
+        .await
+        .unwrap();
+        assert_eq!(tables, ["college_link", "college_requirement", "college_target"]);
+        for t in &tables {
+            let n: i64 = sqlx::query_scalar(sqlx::AssertSqlSafe(format!("SELECT COUNT(*) FROM {t}")))
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+            assert_eq!(n, 0, "the demo seed has no {t} rows");
+        }
+        let mut config = hearth_core::config::Config::default();
+        config.storage.data_dir = dir.to_string_lossy().to_string();
+        let app = hearth_api::App::new(pool, config);
+        for kid in [&demo.eli, &demo.june] {
+            let ctx = hearth_api::Ctx::new(app.clone(), Some(demo.actor.clone()), None);
+            let listed = hearth_api::registry()
+                .call(ctx, "college.list", serde_json::json!({ "studentId": kid }))
+                .await
+                .unwrap();
+            assert_eq!(listed["targets"], serde_json::json!([]));
+            assert_eq!(listed["links"], serde_json::json!([]));
+        }
+        let _ = std::fs::remove_dir_all(dir);
+    }
 }
 
 #[cfg(test)]

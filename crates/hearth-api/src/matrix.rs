@@ -286,6 +286,16 @@ pub const ROWS: &[Row] = &[
     ("progress.summary", r#"{"studentId":"$ELI","range":"term"}"#, [A, D, D, D]),
     ("progress.metric", r#"{"studentId":"$ELI","metricKey":"A2"}"#, [A, D, D, D]),
     ("progress.balance", r#"{"studentId":"$ELI"}"#, [A, D, D, D]),
+    // College targets (S376, COLLEGE_PREP §7.1): guardians only.
+    ("college.list", r#"{"studentId":"$ELI"}"#, [A, D, D, D]),
+    (
+        "college.save",
+        r#"{"target":{"studentId":"$ELI","name":"Example College","sourceUrl":"https://example.edu/admissions","checkedOn":"2026-11-30"},"requirements":[{"kind":"area","area":"english","requiredUnits":4}]}"#,
+        [A, D, D, D],
+    ),
+    ("college.delete", r#"{"id":"$ELI_TARGET"}"#, [A, D, D, D]),
+    ("college.link", r#"{"requirementId":"$ELI_REQ","transcriptEntryId":"$ELI_LINE"}"#, [A, D, D, D]),
+    ("college.unlink", r#"{"requirementId":"$ELI_REQ","transcriptEntryId":"$ELI_LINE"}"#, [A, D, D, D]),
     ("progress.flags", r#"{"studentId":"$ELI"}"#, [A, D, D, D]),
     ("progress.dismissFlag", r#"{"id":"missing"}"#, [A, D, D, D]),
     ("progress.snoozeFlag", r#"{"id":"missing"}"#, [A, D, D, D]),
@@ -458,8 +468,9 @@ pub fn fill(k: &Kit, s: &str) -> Value {
         .replace("$ELI_ATTACHMENT", &k.eli_attachment)
         .replace("$ELI_CHECK", &k.eli_check)
         .replace("$ELI_ATTEMPT", &k.eli_attempt);
-    // `$ELI_LINE_FILE` before `$ELI_LINE`, and both before `$ELI`.
+    // `$ELI_LINE_FILE` before `$ELI_LINE`, and all of these before `$ELI`.
     let s = s.replace("$ELI_LINE_FILE", &k.eli_line_file).replace("$ELI_LINE", &k.eli_line);
+    let s = s.replace("$ELI_TARGET", &k.eli_target).replace("$ELI_REQ", &k.eli_req);
     serde_json::from_str(&s.replace("$ELI", &k.eli).replace("$JUNE", &k.june)).expect("matrix payload json")
 }
 

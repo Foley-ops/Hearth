@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, answer IDEA.md questions 1–10, IDEA_ADDENDUM.md questions 11–15 and IDEA_ADDENDUM_2.md questions 16–18.
 
-**Current step:** S376
+**Current step:** S377
 
 ## Starting point (S363)
 
@@ -31,11 +31,11 @@ _The v0.8.0 commit (`git rev-parse "v0.8.0^{commit}"`), the HEAD this plan start
 - [x] S372 · Credits by area and GPA — 9531098
 - [x] S373 · Transcript PDF v2 and the course-descriptions PDF — 5064650
 - [x] S374 · Record export — e9186a0
-- [x] S375 · Phase gate 28
+- [x] S375 · Phase gate 28 — b3d500e
 
 ### Phase 29 — College targets
 
-- [ ] S376 · Target tables and commands
+- [x] S376 · Target tables and commands
 - [ ] S377 · Gap engine
 - [ ] S378 · The finding helper and the College targets tab
 - [ ] S379 · Target form
@@ -160,3 +160,4 @@ Phase 28 (S368–S374: record fields, record files, course record fields and the
 - S373: the seven-column year table didn't fit the PDF writer's truncating `Doc::table` without cutting titles short, and §3.6 says a title is never changed, so `pdf::Doc` gained `table_wrapped` (cells wrap onto more lines; only one word too long for its column is cut) and the year tables use it. Where prints the place label with the provider's name under it for a non-home line ("Dual enrollment" / "Lone Star College", as the record's "Dual enrollment · …"); a home line prints "Home" and no provider. "Credits this year" now adds only that year's completed lines, like "Total credits". The credits-by-area table prints when a printed line counts for high school; the GPA line prints only when a GPA was typed ("GPA: 3.71 (unweighted, 4.0 scale), as reported by the home educator", without the brackets when no scale was typed) and "Grading scale" only when one was. `transcript::pdf` keeps its signature (hsOnly at its default, so `transcript_fills_edits_and_renders_by_year` changed only as the plan says); `transcript::pdf_with` takes `hs_only`. The course-descriptions PDF lists a line's facts on one line (school year · area · level · where, provider · credits), then each of Description, Materials and Syllabus that has text, then "Files" with the names of the line's files and its course's; with no high-school line it says "No high-school courses on the transcript yet." The web Record tab still calls `transcript.pdf` with no `hsOnly` (default) until the "High-school courses only" checkbox comes in S374; no button calls `transcript.descriptionsPdf` yet (S374's Export record bundles it).
 - S374: COLLEGE_PREP §3.7 applies "High-school courses only" to the zip's `transcript.pdf` only ("v2, hsOnly as chosen"), so `record.json`, `record.csv` and `files/` carry every line, each with its `countsForHs` flag; `course-descriptions.pdf` is the high-school lines, as in S373. The web sends the checkbox's value as `hsOnly` with both **Build transcript PDF** and **Export record** (on by default when any line counts for high school, as `transcript.pdf`'s default). `record.json`'s `student` is the name, birthdate and grade label; `creditsByArea` is the §3.5 area list. `record.csv` names its columns as the database does (`school_year`, `title`, `final_grade`, `credits`, then the §3.1 columns in table order), with 0/1 flags and credits as entered. Zip path segments also replace the characters Windows can't hold in a name (`: * ? " < > |`) and drop trailing dots and spaces, so the zip unpacks on Windows; two lines with the same year and title get folders "… (2)", and a file with no name is "Unnamed file.<ext>".
 - S375: a co-teacher saw the Record's inline Final grade and Credits inputs, the Completed / High school ticks, the drawer's Save and the Add buttons, though `transcript.upsert`, `transcript.fill` and `transcript.delete` are guardian-only (they answered with an error toast). Fixed in the Phase 28 follow-up: for a co-teacher the Record is read-only like the GPA card (S372): final grades and credits show as text, the ticks and the drawer's fields are disabled, and there is no Save, Delete line, file upload or remove, Add this year's courses or Add a past course; Build transcript PDF and Export record stay (`transcript.pdf` / `transcript.export` are Adult, matrix `[A, A, D, D]`). `TranscriptPage.test.tsx` "a co-teacher sees the record read-only; a guardian can edit it".
+- S376: `college::save` drops area and total rows whose Required and Recommended are both empty (COLLEGE_PREP §4.2 "is not saved"), refuses a kept row whose id belongs to another target or whose kind changes, and refuses moving a target to another child. A course row's policy is Required or Recommended and a test row's Required, Optional or Not considered (§4.2); other rows carry none. `college::link` also refuses a link that doesn't fit the row: a result only on a test row, a line or course only on an area or course row (the S380/S381 multi-selects should offer only those). `college.unlink` returns `{ok, removed}` and is a no-op for a link that isn't there. Each target and row is checked against today in the household's time zone (`college.save`). Two rows for the same area (or two totals) on one target are refused. `db::dialect::tests::rewritten_statements_run_on_postgres` now also writes a requirement row and links of each kind twice (one row each, ON CONFLICT DO NOTHING on the partial indexes). The Kit's target is "Sample State University" with the Math area row (`$ELI_REQ`, Eli's Algebra I line linked), an "Algebra I" course row (Math 5 linked) and an "SAT or ACT" test row.

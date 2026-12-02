@@ -9,6 +9,7 @@ pub mod books;
 pub mod builder;
 pub mod calendar;
 pub mod categories;
+pub mod college;
 pub mod community;
 pub mod compliance;
 pub mod courses;
@@ -51,6 +52,7 @@ pub fn register_all(r: &mut Registry) {
     tutor::register(r);
     helpers::register(r);
     categories::register(r);
+    college::register(r);
     community::register(r);
     compliance::register(r);
     schedule::register(r);

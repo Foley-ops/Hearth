@@ -2004,7 +2004,8 @@ mod tests {
     /// COLLEGE_PREP §3.7: the record zip holds exactly the two PDFs, `record.json`, `record.csv`
     /// and `files/…`; the JSON has the format and every line; the CSV has every §3.1 column and a
     /// syllabus with a comma, a quote and a line break comes back unchanged; each file's bytes are
-    /// the upload's; awkward titles and repeated names give safe, distinct paths.
+    /// the upload's; awkward titles and repeated names give safe, distinct paths. The college
+    /// targets, their rows and links are not part of the record: none of their text is inside.
     #[tokio::test]
     async fn record_export_zip() {
         use crate::blobs::BlobStore;
@@ -2068,8 +2069,72 @@ mod tests {
                 .await
                 .unwrap();
         }
+        // A college target with rows, and links from the history line and the Biology course.
+        let target = crate::college::save(
+            &pool,
+            &w.actor,
+            crate::college::SaveInput {
+                target: crate::college::TargetInput {
+                    student_id: w.eli.clone(),
+                    name: "Zircon State University".into(),
+                    entry_term: "Fall Quintember".into(),
+                    source_url: "https://admissions.zircon.example/homeschool".into(),
+                    checked_on: "2026-11-01".into(),
+                    cds_year: "CDS Zircon".into(),
+                    notes: "Zircon essay deadline".into(),
+                    ..Default::default()
+                },
+                requirements: vec![
+                    crate::college::RequirementInput {
+                        kind: "area".into(),
+                        area: Some("social_studies".into()),
+                        required_units: Some(3.0),
+                        note: "Zircon social studies note".into(),
+                        ..Default::default()
+                    },
+                    crate::college::RequirementInput {
+                        kind: "course".into(),
+                        label: "Zircon Biology".into(),
+                        policy: Some("required".into()),
+                        source_url: Some("https://catalog.zircon.example/c5".into()),
+                        ..Default::default()
+                    },
+                ],
+            },
+            day(),
+        )
+        .await
+        .unwrap();
+        let links = [
+            crate::college::LinkInput {
+                requirement_id: target.requirements[0].id.clone(),
+                transcript_entry_id: Some(history.id.clone()),
+                ..Default::default()
+            },
+            crate::college::LinkInput {
+                requirement_id: target.requirements[1].id.clone(),
+                course_id: Some(course.clone()),
+                ..Default::default()
+            },
+        ];
+        let mut college_marks = vec![target.target.id.clone(), "Zircon".into(), "Quintember".into()];
+        for l in links {
+            college_marks.push(crate::college::link(&pool, &w.actor, l).await.unwrap().id);
+        }
+        college_marks.extend(target.requirements.iter().map(|r| r.id.clone()));
         let bytes = export_zip(&pool, &blobs, &w.actor, &w.eli, day(), Some(true)).await.unwrap();
         let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
+        for i in 0..zip.len() {
+            let mut f = zip.by_index(i).unwrap();
+            let name = f.name().unwrap().into_owned();
+            let mut raw = vec![];
+            f.read_to_end(&mut raw).unwrap();
+            let text =
+                if raw.starts_with(b"%PDF") { pdf_text(&raw) } else { String::from_utf8_lossy(&raw).into_owned() };
+            for m in &college_marks {
+                assert!(!text.contains(m.as_str()) && !name.contains(m.as_str()), "{name} holds college data {m}");
+            }
+        }
         let names: Vec<String> = zip.file_names().map(|n| n.unwrap().into_owned()).collect();
         let mut top: Vec<&str> = names.iter().map(String::as_str).filter(|n| !n.starts_with("files/")).collect();
         top.sort();

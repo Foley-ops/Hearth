@@ -10,6 +10,10 @@ CREATE INDEX assignment_template_household ON assignment_template(household_id, 
 CREATE INDEX audit_log_household ON audit_log(household_id);
 CREATE UNIQUE INDEX block_lane_uq ON block_lane(block_id, IFNULL(student_id, ''));
 CREATE INDEX block_status_event_by_block ON block_status_event(block_id, at);
+CREATE UNIQUE INDEX college_link_course ON college_link(requirement_id, course_id) WHERE course_id IS NOT NULL;
+CREATE UNIQUE INDEX college_link_line ON college_link(requirement_id, transcript_entry_id) WHERE transcript_entry_id IS NOT NULL;
+CREATE UNIQUE INDEX college_link_result ON college_link(requirement_id, external_result_id) WHERE external_result_id IS NOT NULL;
+CREATE INDEX college_target_student ON college_target(student_id, position);
 CREATE INDEX consent_household ON consent(household_id, granted_at);
 CREATE INDEX course_source_pack ON course(source_pack_id);
 CREATE INDEX external_result_student ON external_result(student_id, taken_on);
@@ -128,6 +132,31 @@ CREATE TABLE calendar_link (id TEXT PRIMARY KEY, household_id TEXT NOT NULL REFE
 CREATE TABLE code_plugin (id TEXT PRIMARY KEY, household_id TEXT NOT NULL REFERENCES household(id),
   version TEXT NOT NULL, title TEXT NOT NULL, manifest_json TEXT NOT NULL, wasm_blob TEXT NOT NULL,
   granted_json TEXT NOT NULL DEFAULT '[]', enabled INTEGER NOT NULL DEFAULT 1, installed_at TEXT NOT NULL);
+CREATE TABLE college_link (id TEXT PRIMARY KEY, household_id TEXT NOT NULL REFERENCES household(id),
+  requirement_id TEXT NOT NULL REFERENCES college_requirement(id) ON DELETE CASCADE,
+  course_id TEXT REFERENCES course(id) ON DELETE CASCADE,
+  transcript_entry_id TEXT REFERENCES transcript_entry(id) ON DELETE CASCADE,
+  external_result_id TEXT REFERENCES external_result(id) ON DELETE CASCADE,
+  CHECK ((CASE WHEN course_id IS NULL THEN 0 ELSE 1 END)
+       + (CASE WHEN transcript_entry_id IS NULL THEN 0 ELSE 1 END)
+       + (CASE WHEN external_result_id IS NULL THEN 0 ELSE 1 END) = 1));
+CREATE TABLE college_requirement (id TEXT PRIMARY KEY, household_id TEXT NOT NULL REFERENCES household(id),
+  target_id TEXT NOT NULL REFERENCES college_target(id) ON DELETE CASCADE,
+  kind TEXT NOT NULL CHECK (kind IN ('area','total','course','test','document')),
+  area TEXT CHECK (area IS NULL OR area IN
+    ('english','mathematics','science','social_studies','world_language','computer_science','arts','pe_health','electives','other')),
+  lab INTEGER NOT NULL DEFAULT 0 CHECK (lab IN (0,1)), label TEXT NOT NULL DEFAULT '',
+  required_units REAL CHECK (required_units IS NULL OR (required_units >= 0 AND required_units <= 8)),
+  recommended_units REAL CHECK (recommended_units IS NULL OR (recommended_units >= 0 AND recommended_units <= 8)),
+  policy TEXT CHECK (policy IS NULL OR policy IN ('required','recommended','optional','not_considered')),
+  ready INTEGER NOT NULL DEFAULT 0 CHECK (ready IN (0,1)), note TEXT NOT NULL DEFAULT '',
+  source_url TEXT, checked_on TEXT, position INTEGER NOT NULL DEFAULT 0,
+  CHECK (kind <> 'area' OR area IS NOT NULL));
+CREATE TABLE college_target (id TEXT PRIMARY KEY, household_id TEXT NOT NULL REFERENCES household(id),
+  student_id TEXT NOT NULL REFERENCES student(id), name TEXT NOT NULL, entry_term TEXT NOT NULL DEFAULT '',
+  source_url TEXT NOT NULL CHECK (length(source_url) > 0), checked_on TEXT NOT NULL,
+  cds_year TEXT NOT NULL DEFAULT '', notes TEXT NOT NULL DEFAULT '', position INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL);
 CREATE TABLE comment (id TEXT PRIMARY KEY, target_type TEXT NOT NULL, target_id TEXT NOT NULL,
   anchor_json TEXT, author_id TEXT NOT NULL REFERENCES app_user(id), body TEXT NOT NULL, created_at TEXT NOT NULL);
 CREATE TABLE compliance_task (id TEXT PRIMARY KEY, household_id TEXT NOT NULL REFERENCES household(id),

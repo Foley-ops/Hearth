@@ -681,3 +681,159 @@ async fn m0048_hs_record() {
     }
     assert!(sqlx::query("UPDATE course SET college_prep=2 WHERE id='c'").execute(&pool).await.is_err());
 }
+
+/// S376: the college target tables (COLLEGE_PREP §6). A target needs a source address; an area
+/// row needs an area of the vocabulary; units stay within 0–8; kinds and policies are fixed; a
+/// link names exactly one course, line or result, once per requirement and kind; deleting a target
+/// takes its rows and links, and deleting a line, course or result takes the links to it.
+#[tokio::test]
+async fn m0049_college_target() {
+    let pool = unmigrated().await;
+    migrate_to(&pool, 48).await;
+    let tables = |p: &'static str| {
+        sqlx::query_scalar::<_, String>(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name LIKE $1 ORDER BY name",
+        )
+        .bind(p)
+        .fetch_all(&pool)
+    };
+    assert!(tables("college%").await.unwrap().is_empty(), "before 0049");
+    household(&pool).await;
+    for sql in [
+        "INSERT INTO student (id,household_id,display_name,birthdate,grade_label,color,created_at,updated_at) VALUES ('s','h','Eli','2010-01-01','9th grade','blue',$1,$1)",
+        "INSERT INTO course (id,household_id,title,grading_scheme,created_at,updated_at) VALUES ('c','h','Algebra II','points',$1,$1)",
+        "INSERT INTO transcript_entry (id,household_id,student_id,course_id,school_year,title,final_grade,credits,notes,created_at,counts_for_hs)
+         VALUES ('t','h','s','c','2026–27','Algebra II','',1,'',$1,1)",
+        "INSERT INTO external_result (id,household_id,student_id,test_name,taken_on,scale_score,created_at) VALUES ('r','h','s','SAT','2026-10-03',1400,$1)",
+    ] {
+        sqlx::query(sql).bind(NOW).execute(&pool).await.unwrap();
+    }
+
+    super::migrate(&pool).await.unwrap();
+
+    assert_eq!(tables("college%").await.unwrap(), ["college_link", "college_requirement", "college_target"]);
+    let cols = |t: &'static str| {
+        sqlx::query_scalar::<_, String>("SELECT name FROM pragma_table_info($1)").bind(t).fetch_all(&pool)
+    };
+    for t in ["college_target", "college_requirement", "college_link"] {
+        assert!(cols(t).await.unwrap().iter().any(|c| c == "household_id"), "{t} has household_id (export scope)");
+    }
+    assert!(!cols("college_requirement").await.unwrap().iter().any(|c| c.contains("score")), "no score field");
+    let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM college_target").fetch_one(&pool).await.unwrap();
+    assert_eq!(n, 0, "no target is made up for an existing student");
+
+    // A target needs a source address.
+    let target =
+        "INSERT INTO college_target (id,household_id,student_id,name,source_url,checked_on,created_at,updated_at)
+                  VALUES ($1,'h','s','Sample State University',$2,'2026-11-30',$3,$3)";
+    assert!(sqlx::query(target).bind("x").bind("").bind(NOW).execute(&pool).await.is_err(), "empty source refused");
+    sqlx::query(target).bind("tg").bind("https://admissions.example.edu").bind(NOW).execute(&pool).await.unwrap();
+    let (term, cds, notes, pos): (String, String, String, i64) =
+        sqlx::query_as("SELECT entry_term, cds_year, notes, position FROM college_target WHERE id='tg'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!((term.as_str(), cds.as_str(), notes.as_str(), pos), ("", "", "", 0));
+
+    // Requirement rows: the area CHECK, units 0–8, the kinds and policies.
+    let row = |id: &'static str,
+               kind: &'static str,
+               area: Option<&'static str>,
+               req: Option<f64>,
+               policy: Option<&'static str>| {
+        sqlx::query(
+            "INSERT INTO college_requirement (id,household_id,target_id,kind,area,required_units,policy) VALUES ($1,'h','tg',$2,$3,$4,$5)",
+        )
+        .bind(id)
+        .bind(kind)
+        .bind(area)
+        .bind(req)
+        .bind(policy)
+    };
+    row("ra", "area", Some("english"), Some(4.0), None).execute(&pool).await.unwrap();
+    row("rc", "course", None, None, Some("required")).execute(&pool).await.unwrap();
+    row("rt", "test", None, None, Some("not_considered")).execute(&pool).await.unwrap();
+    row("rd", "document", None, None, None).execute(&pool).await.unwrap();
+    row("r8", "total", None, Some(8.0), None).execute(&pool).await.unwrap();
+    for (what, bad) in [
+        ("an area row with no area", row("b1", "area", None, Some(1.0), None)),
+        ("an unknown area", row("b2", "area", Some("history"), Some(1.0), None)),
+        ("units above 8", row("b3", "area", Some("arts"), Some(8.5), None)),
+        ("negative units", row("b4", "area", Some("arts"), Some(-0.5), None)),
+        ("an unknown kind", row("b5", "essay", None, None, None)),
+        ("an unknown policy", row("b6", "test", None, None, Some("preferred"))),
+    ] {
+        assert!(bad.execute(&pool).await.is_err(), "{what}");
+    }
+    let (lab, ready, label, note): (i64, i64, String, String) =
+        sqlx::query_as("SELECT lab, ready, label, note FROM college_requirement WHERE id='rd'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!((lab, ready, label.as_str(), note.as_str()), (0, 0, "", ""));
+    assert!(sqlx::query("UPDATE college_requirement SET lab=2 WHERE id='ra'").execute(&pool).await.is_err());
+    assert!(sqlx::query("UPDATE college_requirement SET ready=2 WHERE id='rd'").execute(&pool).await.is_err());
+
+    // Links: exactly one id, one link per requirement and course, line or result.
+    let link = |id: &'static str,
+                req: &'static str,
+                c: Option<&'static str>,
+                t: Option<&'static str>,
+                r: Option<&'static str>| {
+        sqlx::query(
+            "INSERT INTO college_link (id,household_id,requirement_id,course_id,transcript_entry_id,external_result_id)
+             VALUES ($1,'h',$2,$3,$4,$5)",
+        )
+        .bind(id)
+        .bind(req)
+        .bind(c)
+        .bind(t)
+        .bind(r)
+    };
+    assert!(link("n0", "ra", None, None, None).execute(&pool).await.is_err(), "no id");
+    assert!(link("n2", "ra", Some("c"), Some("t"), None).execute(&pool).await.is_err(), "two ids");
+    assert!(link("n3", "ra", Some("c"), Some("t"), Some("r")).execute(&pool).await.is_err(), "three ids");
+    link("lc", "rc", Some("c"), None, None).execute(&pool).await.unwrap();
+    link("lt", "ra", None, Some("t"), None).execute(&pool).await.unwrap();
+    link("lr", "rt", None, None, Some("r")).execute(&pool).await.unwrap();
+    link("lc2", "ra", Some("c"), None, None).execute(&pool).await.unwrap(); // the course on another row
+    for (what, dup) in [
+        ("course", link("d1", "rc", Some("c"), None, None)),
+        ("line", link("d2", "ra", None, Some("t"), None)),
+        ("result", link("d3", "rt", None, None, Some("r"))),
+    ] {
+        assert!(dup.execute(&pool).await.is_err(), "a second {what} link");
+    }
+    let ignored = sqlx::query(
+        "INSERT INTO college_link (id,household_id,requirement_id,course_id) VALUES ('d4','h','rc','c') ON CONFLICT DO NOTHING",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert_eq!(ignored.rows_affected(), 0, "ON CONFLICT DO NOTHING finds the partial index");
+    let links = || sqlx::query_scalar::<_, String>("SELECT id FROM college_link ORDER BY id").fetch_all(&pool);
+    assert_eq!(links().await.unwrap(), ["lc", "lc2", "lr", "lt"]);
+
+    // Deleting the line, the result or the course takes the links to it.
+    sqlx::query("DELETE FROM transcript_entry WHERE id='t'").execute(&pool).await.unwrap();
+    assert_eq!(links().await.unwrap(), ["lc", "lc2", "lr"]);
+    sqlx::query("DELETE FROM external_result WHERE id='r'").execute(&pool).await.unwrap();
+    assert_eq!(links().await.unwrap(), ["lc", "lc2"]);
+    sqlx::query("DELETE FROM course WHERE id='c'").execute(&pool).await.unwrap();
+    assert!(links().await.unwrap().is_empty());
+    let rows = || sqlx::query_scalar::<_, i64>("SELECT COUNT(*) FROM college_requirement").fetch_one(&pool);
+    assert_eq!(rows().await.unwrap(), 5, "the rows stay without their links");
+    // Deleting the target takes its rows, and with them any links.
+    link("l2", "rd", Some("c2"), None, None).execute(&pool).await.unwrap_err(); // no such course
+    sqlx::query("INSERT INTO course (id,household_id,title,grading_scheme,created_at,updated_at) VALUES ('c2','h','Chemistry','points',$1,$1)")
+        .bind(NOW)
+        .execute(&pool)
+        .await
+        .unwrap();
+    link("l2", "rd", Some("c2"), None, None).execute(&pool).await.unwrap();
+    sqlx::query("DELETE FROM college_target WHERE id='tg'").execute(&pool).await.unwrap();
+    assert_eq!(rows().await.unwrap(), 0);
+    assert!(links().await.unwrap().is_empty());
+    let course: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM course").fetch_one(&pool).await.unwrap();
+    assert_eq!(course, 1, "the course itself stays");
+}

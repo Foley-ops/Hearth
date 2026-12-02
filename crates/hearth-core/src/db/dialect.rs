@@ -958,6 +958,48 @@ const D: &str = "after";
             .await
             .unwrap();
         assert_eq!(found, None);
+        // S376: a requirement row and "counts toward" links written with the `$N` statements; the
+        // partial unique indexes make a repeated link of each kind a no-op on Postgres too.
+        let row = |units: f64| {
+            sqlx::query(pg(crate::college::INSERT_ROW_SQL))
+                .bind(format!("rq{units}"))
+                .bind("h1")
+                .bind("tg1")
+                .bind("area")
+                .bind(Some("english"))
+                .bind(0i64)
+                .bind("")
+                .bind(Some(units))
+                .bind(Option::<f64>::None)
+                .bind(Option::<String>::None)
+                .bind(0i64)
+                .bind("")
+                .bind(Option::<String>::None)
+                .bind(Option::<String>::None)
+                .bind(0i64)
+        };
+        assert_eq!(row(4.0).execute(&pool).await.unwrap().rows_affected(), 1, "requirement insert");
+        assert!(row(8.5).execute(&pool).await.is_err(), "the units CHECK holds on Postgres");
+        for (kind, ids) in [
+            ("course", [Some("c1"), None, None]),
+            ("line", [None, Some("t3"), None]),
+            ("result", [None, None, Some("r1")]),
+        ] {
+            for (try_no, want) in [(1, 1u64), (2, 0)] {
+                let n = sqlx::query(pg(crate::college::INSERT_LINK_SQL))
+                    .bind(format!("{kind}{try_no}"))
+                    .bind("h1")
+                    .bind("rq4")
+                    .bind(ids[0])
+                    .bind(ids[1])
+                    .bind(ids[2])
+                    .execute(&pool)
+                    .await
+                    .unwrap()
+                    .rows_affected();
+                assert_eq!(n, want, "college_link {kind}");
+            }
+        }
         sqlx::raw_sql("DROP SCHEMA hearth_dialect CASCADE").execute(&pool).await.unwrap();
     }
 }

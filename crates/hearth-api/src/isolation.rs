@@ -220,6 +220,8 @@ fn a_markers(k: &Kit) -> Vec<String> {
         k.eli_submission.clone(),
         k.eli_attachment.clone(),
         k.eli_line.clone(),
+        k.eli_target.clone(),
+        k.eli_req.clone(),
         k.eli_check.clone(),
         k.eli_attempt.clone(),
         k.eli_block.clone(),

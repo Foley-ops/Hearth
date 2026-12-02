@@ -40,6 +40,10 @@ pub struct Kit {
     /// Eli's high-school transcript line (Algebra I, a past course) and `tiny.pdf` attached to it.
     pub eli_line: String,
     pub eli_line_file: String,
+    /// Eli's college target (an area row, a course row and a test row), its Math area row
+    /// (`eli_req`, which his line counts toward) and Math 5 linked to its course row.
+    pub eli_target: String,
+    pub eli_req: String,
     /// A narration check on Eli's reading entry.
     pub eli_check: String,
     /// An assessment attempt (fixture pack) assigned to Eli.
@@ -90,6 +94,60 @@ async fn tutor_session(
     .await
     .unwrap();
     id
+}
+
+/// The Kit's college target for Eli (COLLEGE_PREP §7.2): an area row, a course row and a test row,
+/// his line linked to the area row and Math 5 to the course row. Returns (target, area row).
+async fn kit_target(
+    pool: &hearth_core::db::Pool,
+    guardian: &Actor,
+    eli: &str,
+    eli_line: &str,
+    course: &str,
+) -> (String, String) {
+    use hearth_core::college::{self, LinkInput, RequirementInput, SaveInput, TargetInput};
+    let tz = hearth_core::household::get(pool, &guardian.household_id).await.unwrap().tz();
+    let today = hearth_core::time::today(tz);
+    let row = |kind: &str, label: &str, policy: Option<&str>| RequirementInput {
+        kind: kind.into(),
+        label: label.into(),
+        policy: policy.map(Into::into),
+        ..Default::default()
+    };
+    let saved = college::save(
+        pool,
+        guardian,
+        SaveInput {
+            target: TargetInput {
+                student_id: eli.into(),
+                name: "Sample State University".into(),
+                entry_term: "Fall 2033".into(),
+                source_url: "https://admissions.example.edu/homeschool".into(),
+                checked_on: hearth_core::time::format_date(today),
+                ..Default::default()
+            },
+            requirements: vec![
+                RequirementInput {
+                    kind: "area".into(),
+                    area: Some("mathematics".into()),
+                    required_units: Some(4.0),
+                    ..Default::default()
+                },
+                row("course", "Algebra I", Some("required")),
+                row("test", "SAT or ACT", Some("required")),
+            ],
+        },
+        today,
+    )
+    .await
+    .unwrap();
+    let (area, course_row) = (saved.requirements[0].id.clone(), saved.requirements[1].id.clone());
+    let link = |requirement_id: String| LinkInput { requirement_id, ..Default::default() };
+    college::link(pool, guardian, LinkInput { transcript_entry_id: Some(eli_line.into()), ..link(area.clone()) })
+        .await
+        .unwrap();
+    college::link(pool, guardian, LinkInput { course_id: Some(course.into()), ..link(course_row) }).await.unwrap();
+    (saved.target.id, area)
 }
 
 /// Call `command` on `registry` as `actor` (None = signed out).
@@ -327,6 +385,7 @@ impl Kit {
         .await
         .unwrap()
         .id;
+        let (eli_target, eli_req) = kit_target(&app.pool, &guardian, &eli, &eli_line, &course).await;
         let eli_check = hearth_core::books::checks::add(
             &app.pool,
             &guardian,
@@ -362,6 +421,8 @@ impl Kit {
             eli_attachment,
             eli_line,
             eli_line_file,
+            eli_target,
+            eli_req,
             eli_check,
             eli_attempt,
             eli_submission,

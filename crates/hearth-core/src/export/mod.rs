@@ -374,10 +374,10 @@ mod tests {
         let _ = std::fs::remove_dir_all(dir);
     }
 
-    /// COLLEGE_PREP §6: the Addendum 2 tables (so far `transcript_meta`, and a transcript line with
-    /// a file) are in the household's export and only there, survive a round trip into a fresh
-    /// install, and go with the household when it is deleted. S376 and S383 add the target,
-    /// requirement, link and goal rows.
+    /// COLLEGE_PREP §6: the Addendum 2 tables (so far `transcript_meta`, a transcript line with a
+    /// file, and a college target with a requirement row and a link) are in the household's export
+    /// and only there, survive a round trip into a fresh install, and go with the household when it
+    /// is deleted. S383 adds the goal rows.
     #[tokio::test]
     async fn addendum_2_tables_export_and_scope() {
         use crate::grading::transcript;
@@ -400,8 +400,10 @@ mod tests {
         let blobs = BlobStore::new(&dir.join("a"));
         let pdf = include_bytes!("../../../../fixtures/uploads/tiny.pdf");
         let png = include_bytes!("../../../../fixtures/uploads/tiny.png");
-        // Each household: a transcript_meta row, a high-school line and a file on it.
+        // Each household: a transcript_meta row, a high-school line and a file on it, and a college
+        // target with an area row that the line counts toward.
         let mut seeded = vec![];
+        let mut college = vec![];
         for (actor, student, gpa, bytes, mime) in
             [(&w.actor, &w.eli, "3.71", &pdf[..], "application/pdf"), (&b, &b_kid, "3.20", &png[..], "image/png")]
         {
@@ -444,8 +446,45 @@ mod tests {
             .await
             .unwrap()
             .id;
+            let target = crate::college::save(
+                &pool,
+                actor,
+                crate::college::SaveInput {
+                    target: crate::college::TargetInput {
+                        student_id: student.clone(),
+                        name: format!("Target of {gpa}"),
+                        source_url: "https://admissions.example.edu".into(),
+                        checked_on: "2026-11-30".into(),
+                        ..Default::default()
+                    },
+                    requirements: vec![crate::college::RequirementInput {
+                        kind: "area".into(),
+                        area: Some("mathematics".into()),
+                        required_units: Some(4.0),
+                        ..Default::default()
+                    }],
+                },
+                chrono::NaiveDate::from_ymd_opt(2026, 12, 1).unwrap(),
+            )
+            .await
+            .unwrap();
+            let req = target.requirements[0].id.clone();
+            let link = crate::college::link(
+                &pool,
+                actor,
+                crate::college::LinkInput {
+                    requirement_id: req.clone(),
+                    transcript_entry_id: Some(line.clone()),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap()
+            .id;
+            college.push((target.target.id, req, link));
             seeded.push((line, file));
         }
+        let ((a_target, a_req, a_link), (b_target, b_req, b_link)) = (college[0].clone(), college[1].clone());
         let ((a_line, a_file), (b_line, b_file)) = (seeded[0].clone(), seeded[1].clone());
         let ids = |rows: &Vec<Value>, key: &str| -> Vec<String> {
             let mut v: Vec<String> = rows.iter().map(|r| r[key].as_str().unwrap_or_default().to_string()).collect();
@@ -465,8 +504,13 @@ mod tests {
             t["attachment"].iter().filter(|r| r["owner_type"] == "transcript_entry").cloned().collect();
         assert_eq!(ids(&line_files, "id"), std::slice::from_ref(&a_file));
         assert_eq!(line_files[0]["owner_id"], a_line.as_str());
+        assert_eq!(ids(&t["college_target"], "id"), std::slice::from_ref(&a_target));
+        assert_eq!(t["college_target"][0]["name"], "Target of 3.71");
+        assert_eq!(ids(&t["college_requirement"], "id"), std::slice::from_ref(&a_req));
+        assert_eq!(ids(&t["college_link"], "id"), std::slice::from_ref(&a_link));
+        assert_eq!(t["college_link"][0]["transcript_entry_id"], a_line.as_str());
         let text = serde_json::to_string(&export).unwrap();
-        for b_mark in [&b_line, &b_file, &b_kid, &b.household_id] {
+        for b_mark in [&b_line, &b_file, &b_kid, &b.household_id, &b_target, &b_req, &b_link] {
             assert!(!text.contains(b_mark.as_str()), "A's export holds B's {b_mark}");
         }
         assert!(!text.contains("3.20"));
@@ -479,7 +523,14 @@ mod tests {
         let blobs2 = BlobStore::new(&dir.join("b"));
         apply(&fresh, &blobs2, &zip).await.unwrap();
         let back = snapshot(&fresh).await.unwrap();
-        for table in ["transcript_meta", "transcript_entry", "attachment"] {
+        for table in [
+            "transcript_meta",
+            "transcript_entry",
+            "attachment",
+            "college_target",
+            "college_requirement",
+            "college_link",
+        ] {
             assert_eq!(back.tables[table], export.tables[table], "{table} after the round trip");
         }
         assert_eq!(blobs2.get(&BlobStore::hash_of(pdf)).unwrap(), pdf);
@@ -491,6 +542,9 @@ mod tests {
         assert_eq!(ids(&left.tables["transcript_meta"], "student_id"), std::slice::from_ref(&b_kid));
         assert_eq!(ids(&left.tables["transcript_entry"], "id"), std::slice::from_ref(&b_line));
         assert_eq!(ids(&left.tables["attachment"], "id"), std::slice::from_ref(&b_file));
+        assert_eq!(ids(&left.tables["college_target"], "id"), std::slice::from_ref(&b_target));
+        assert_eq!(ids(&left.tables["college_requirement"], "id"), std::slice::from_ref(&b_req));
+        assert_eq!(ids(&left.tables["college_link"], "id"), std::slice::from_ref(&b_link));
         let _ = std::fs::remove_dir_all(dir);
     }
 

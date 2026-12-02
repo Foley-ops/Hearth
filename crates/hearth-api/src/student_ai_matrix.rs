@@ -600,6 +600,7 @@ const GUARDED: &[&str] = &[
     "backup.",
     "note.",
     "progress.",
+    "college.",
     "speech.status",
     "speech.configure",
     "speech.model.",
@@ -840,6 +841,8 @@ mod tests {
             "tutor.sessions",
             "note.list",
             "transcript.setMeta",
+            "college.list",
+            "college.link",
         ] {
             assert!(names.contains(&must), "{must} is swept");
         }
