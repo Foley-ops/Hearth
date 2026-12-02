@@ -158,3 +158,63 @@
     max-width: none;
   }
 }
+
+/* Record cards: "High-school credits by area" and "GPA and grading scale" (Transcript.dc.html). */
+.record-cards {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: stretch;
+}
+.credits-card {
+  flex: 2 1 420px;
+  min-width: 0;
+}
+.gpa-card {
+  flex: 1 1 300px;
+  min-width: 0;
+}
+.credit-areas {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+  gap: 8px;
+}
+.credit-area {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--color-surface-subtle);
+  font-size: 13px;
+}
+.credit-prog {
+  color: var(--color-primary-ink);
+}
+.credit-total {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 14px;
+  margin-top: 10px;
+  padding-top: 8px;
+  border-top: 1px solid var(--color-divider);
+}
+.credit-total .credit-prog {
+  font-weight: 600;
+}
+.gpa-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.gpa-row > .field:first-child {
+  flex: 1 1 90px;
+}
+.gpa-row > .field:last-child {
+  flex: 2 1 160px;
+}

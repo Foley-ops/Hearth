@@ -1,7 +1,7 @@
 import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, test, vi } from 'vitest';
 import { axeViolations } from '../../test/axe';
-import { renderRoutes, signedInGuardian } from '../../test/render';
+import { fixtures, renderRoutes, signedInGuardian } from '../../test/render';
 import { TranscriptPage, type TranscriptEntry } from './TranscriptPage';
 
 afterEach(() => vi.restoreAllMocks());
@@ -55,6 +55,8 @@ test('years, edits, fill and Build PDF', async () => {
         e('a', '2025–26', 'Life Science', 'B+', 0.5, { countsForHs: true }),
         e('b', '2026–27', 'Prealgebra', '92%', 0, { completed: false }),
       ],
+      creditsByArea: { areas: [], totalEarned: 0.5, totalInProgress: 0, notHighSchool: 1 },
+      meta: null,
     },
     'transcript.upsert': e('b', '2026–27', 'Prealgebra', 'A', 1),
     'transcript.fill': [],
@@ -65,9 +67,14 @@ test('years, edits, fill and Build PDF', async () => {
   vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
   const { container } = page();
   expect(await screen.findByRole('heading', { name: 'Eli’s transcript' })).toBeInTheDocument();
-  // Newest school year first.
+  // The two record cards, then the school years, newest first.
   const years = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
-  expect(years).toEqual(['2026–27 · Grade 5', '2025–26 · Grade 5']);
+  expect(years).toEqual([
+    'High-school credits by area',
+    'GPA and grading scale',
+    '2026–27 · Grade 5',
+    '2025–26 · Grade 5',
+  ]);
   expect(screen.getByText('High school: 0.5 credits earned')).toBeInTheDocument();
   expect(screen.getByText('No high-school credits')).toBeInTheDocument();
   const grade = screen.getByLabelText('Final grade for Prealgebra');
@@ -389,4 +396,102 @@ test('course descriptions (AI): hidden when off; when on, it asks for this stude
     }
     view.unmount();
   }
+});
+
+test('shows credits by area and the GPA note', async () => {
+  const calls = signedInGuardian({
+    'transcript.list': {
+      currentYear: '2026–27',
+      entries: [e('a', '2025–26', 'Algebra I', '93', 1, { countsForHs: true, area: 'mathematics' })],
+      creditsByArea: {
+        areas: [
+          { area: 'english', earned: 2, inProgress: 1, labEarned: null, labInProgress: null },
+          { area: 'mathematics', earned: 2, inProgress: 0, labEarned: null, labInProgress: null },
+          { area: 'science', earned: 2, inProgress: 1, labEarned: 2, labInProgress: 1 },
+          { area: null, earned: 0.5, inProgress: 0, labEarned: null, labInProgress: null },
+        ],
+        totalEarned: 6.5,
+        totalInProgress: 2,
+        notHighSchool: 3,
+      },
+      meta: null,
+    },
+    'transcript.setMeta': (p: Record<string, string>) => p,
+  });
+  const { container } = page();
+  const card = (await screen.findByRole('heading', { name: 'High-school credits by area' })).closest('section')!;
+  const rows = within(card)
+    .getAllByRole('listitem')
+    .map((li) => li.textContent);
+  // Areas in vocabulary order as the server sends them, No area last; facts only.
+  expect(rows).toEqual([
+    'English2 +1 in progress',
+    'Math2',
+    'Science2 +1 in progress · of which lab 2 +1 in progress',
+    'No area0.5',
+  ]);
+  expect(within(card).getByText('Total: 6.5 earned')).toBeInTheDocument();
+  expect(within(card).getByText('+ 2 in progress')).toBeInTheDocument();
+  expect(within(card).getByText('3 lines aren’t marked as high school and aren’t counted.')).toBeInTheDocument();
+  expect(card.querySelector('progress, meter, [role="progressbar"], [role="meter"]')).toBeNull();
+  expect(within(card).queryByText(/target|required|short/i)).toBeNull();
+
+  // No GPA entered: the fields are empty and Hearth fills in nothing from the final grades.
+  const gpaCard = screen.getByRole('heading', { name: 'GPA and grading scale' }).closest('section')!;
+  const gpa = within(gpaCard).getByLabelText('GPA');
+  expect(gpa).toHaveValue('');
+  expect(within(gpaCard).getByLabelText('Scale')).toHaveValue('');
+  expect(within(gpaCard).getByLabelText('Grading scale')).toHaveValue('');
+  expect(
+    within(gpaCard).getByText('Hearth prints these exactly as you type them. It doesn’t calculate a GPA.'),
+  ).toBeInTheDocument();
+  expect(await axeViolations(container)).toEqual([]);
+
+  // Typed text is sent exactly, untrimmed, when a field loses focus.
+  fireEvent.change(gpa, { target: { value: ' 3.71 ' } });
+  fireEvent.blur(gpa);
+  fireEvent.change(within(gpaCard).getByLabelText('Scale'), { target: { value: 'unweighted, 4.0 scale' } });
+  fireEvent.blur(within(gpaCard).getByLabelText('Scale'));
+  await waitFor(() =>
+    expect(calls.filter((c) => c.command === 'transcript.setMeta').at(-1)?.payload).toEqual({
+      studentId: 'eli',
+      gpa: ' 3.71 ',
+      gpaScale: 'unweighted, 4.0 scale',
+      gradingScale: '',
+    }),
+  );
+  // An unchanged field saves nothing.
+  const sent = calls.filter((c) => c.command === 'transcript.setMeta').length;
+  fireEvent.blur(within(gpaCard).getByLabelText('Grading scale'));
+  expect(calls.filter((c) => c.command === 'transcript.setMeta')).toHaveLength(sent);
+});
+
+test('a stored GPA shows as typed and is read-only for a co-teacher', async () => {
+  const meta = { gpa: '3.71', gpaScale: 'unweighted, 4.0 scale', gradingScale: 'A 90–100 · B 80–89' };
+  const calls = signedInGuardian({
+    'auth.status': {
+      setupNeeded: false,
+      signedIn: true,
+      me: { ...fixtures.me, role: 'coteacher', user: { ...fixtures.me.user, role: 'coteacher' } },
+      studentTiles: [],
+      householdName: 'Demo Homeschool',
+    },
+    'transcript.list': {
+      currentYear: '2026–27',
+      entries: [],
+      creditsByArea: { areas: [], totalEarned: 0, totalInProgress: 0, notHighSchool: 0 },
+      meta,
+    },
+  });
+  page();
+  const gpa = await screen.findByLabelText('GPA');
+  expect(gpa).toHaveValue('3.71');
+  expect(screen.getByLabelText('Scale')).toHaveValue('unweighted, 4.0 scale');
+  expect(screen.getByLabelText('Grading scale')).toHaveValue('A 90–100 · B 80–89');
+  expect(gpa).toHaveAttribute('readonly');
+  expect(screen.getByText('Total: 0 earned')).toBeInTheDocument();
+  expect(screen.queryByText(/aren’t marked as high school/)).toBeNull();
+  fireEvent.change(gpa, { target: { value: '4.0' } });
+  fireEvent.blur(gpa);
+  expect(calls.some((c) => c.command === 'transcript.setMeta')).toBe(false);
 });

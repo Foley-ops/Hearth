@@ -225,6 +225,11 @@ pub const ROWS: &[Row] = &[
     ("transcript.list", r#"{"studentId":"$ELI"}"#, [A, A, D, D]),
     ("transcript.upsert", r#"{"studentId":"$ELI","schoolYear":"2026–27","title":"Prealgebra"}"#, [A, D, D, D]),
     ("transcript.delete", r#"{"id":"missing"}"#, [A, D, D, D]),
+    (
+        "transcript.setMeta",
+        r#"{"studentId":"$ELI","gpa":"3.71","gpaScale":"unweighted, 4.0 scale","gradingScale":"A 90–100"}"#,
+        [A, D, D, D],
+    ),
     ("transcript.fill", r#"{"studentId":"$ELI"}"#, [A, D, D, D]),
     ("transcript.pdf", r#"{"studentId":"$ELI"}"#, [A, A, D, D]),
     // calendar feeds

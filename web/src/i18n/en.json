@@ -1299,7 +1299,19 @@
     "save": "Save",
     "deleteLine": "Delete line",
     "fromCourse": "From the course",
-    "labArea": "{area} · lab"
+    "labArea": "{area} · lab",
+    "byAreaTitle": "High-school credits by area",
+    "plusInProgress": "+{n} in progress",
+    "ofWhichLab": "of which lab {n}",
+    "totalEarned": "Total: {n} earned",
+    "totalInProgress": "+ {n} in progress",
+    "notHsOne": "1 line isn’t marked as high school and isn’t counted.",
+    "notHsMany": "{n} lines aren’t marked as high school and aren’t counted.",
+    "gpaTitle": "GPA and grading scale",
+    "gpa": "GPA",
+    "gpaScale": "Scale",
+    "gradingScale": "Grading scale",
+    "gpaNote": "Hearth prints these exactly as you type them. It doesn’t calculate a GPA."
   },
   "community": {
     "eyebrow": "Parents only",

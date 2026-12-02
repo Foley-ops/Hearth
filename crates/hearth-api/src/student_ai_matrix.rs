@@ -614,6 +614,7 @@ const GUARDED: &[&str] = &[
     "tutor.sessions",
     "tutor.setOff",
     "tutor.offList",
+    "transcript.",
 ];
 
 /// What a student may still reach under a guarded prefix: her own progress page.
@@ -838,6 +839,7 @@ mod tests {
             "answerKey.list",
             "tutor.sessions",
             "note.list",
+            "transcript.setMeta",
         ] {
             assert!(names.contains(&must), "{must} is swept");
         }

@@ -2,7 +2,7 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, answer IDEA.md questions 1–10, IDEA_ADDENDUM.md questions 11–15 and IDEA_ADDENDUM_2.md questions 16–18.
 
-**Current step:** S372
+**Current step:** S373
 
 ## Starting point (S363)
 
@@ -27,8 +27,8 @@ _The v0.8.0 commit (`git rev-parse "v0.8.0^{commit}"`), the HEAD this plan start
 - [x] S368 · Record fields — 7346db7
 - [x] S369 · Record files — 7b0b08c
 - [x] S370 · Course record fields and the College prep badge — 83677ae
-- [x] S371 · Past courses and the course drawer
-- [ ] S372 · Credits by area and GPA
+- [x] S371 · Past courses and the course drawer — 23df899
+- [x] S372 · Credits by area and GPA
 - [ ] S373 · Transcript PDF v2 and the course-descriptions PDF
 - [ ] S374 · Record export
 - [ ] S375 · Phase gate 28
@@ -116,3 +116,4 @@ Phase 27 (S363–S366: subject areas, the balance engine, the Subject balance se
 - S369: opening a record file (`attachments::get`, which `GET /api/attachment/{id}` uses) follows listing: any adult of the household, never a student. Deleting a transcript line deletes its attachment rows in the same transaction and leaves the blobs (content-addressed, as for every attachment). The Kit's high-school line is a past course (`course_id` NULL, 2025–26, Mathematics, counts for high school, 1 credit) with `tiny.pdf`; the Math 5 syllabus text is `testkit::MATH5_SYLLABUS`, an isolation name marker. `export::tests::addendum_2_tables_export_and_scope` also checks that B's file is not in A's zip. Porting `transcript::delete` to `$N` lowered the `bare_param` baseline from 1515 to 1513.
 - S370: the Lessons page's course list is a select, whose options can't hold a pill, so the College prep badge sits beside the select while a tagged course is chosen and after the course title on each lesson card. The course dialog's Files list needs a saved course to attach to, so a new course shows no Files until it is saved. Until `course.get` answers, the three text areas are disabled and a save leaves the texts out (stored values kept). `balance::CourseRef` carries `collegePrep` (done, as S366 noted): the Subject balance table and drawer show the badge (`analytics::balance::tests::course_refs_carry_the_college_prep_tag`, `SubjectBalance.test.tsx` "shows the College prep badge on tagged courses in the table and the drawer"); Counts toward chips stay for S381. Porting the coverage query to `$N` lowered the `bare_param` baseline from 1513 to 1512.
 - S371: the "Syllabus" / "2 files" markers need each line's file count, which `transcript.list` did not carry, so it now also returns `fileCounts` (`transcript::file_counts`: a line's own files plus its course's, what the drawer's Files and "From the course" lists show; any adult, like listing files; `grading::transcript::tests::file_counts_cover_the_line_and_its_course`). The year card's "Credits this year" line became the mockup's summary ("High school: 1 credit earned · 1 credit in progress" / "No high-school credits"), and the old per-row Remove button is the drawer's **Delete line**. The Files list of the course dialog is now the shared `web/src/components/RecordFiles.tsx`, also used by the drawer (unchanged behaviour). "Add a past course" leaves Grade out (it is not among the drawer's fields), so `transcript::upsert` still gives a new line the student's current grade label, which can be wrong for a past year; the tab bar comes in S378, Export record and "High-school courses only" in S374, the credits-by-area and GPA cards in S372, Counts toward in S381.
+- S372: COLLEGE_PREP §3.5 gives `credits_by_area` a `Vec<AreaCredits>` result "plus" the totals and the `not_high_school` count, so it returns a `CreditsByArea` holding `areas` (areas with a high-school line, in vocabulary order, "No area" last; `labEarned` / `labInProgress` set for Science only) with `totalEarned`, `totalInProgress` and `notHighSchool`. `transcript.list` is now built by `transcript::listing` (same keys as before plus `creditsByArea` and `meta`); `meta` is null until the guardian saves one, so the listing holds no "gpa" text at all before then. `transcript.setMeta` stores the three texts untrimmed (byte for byte) with no length limit (§3.4 names none). On the Record tab the GPA fields save on leaving a field (the mockup has no Save button) and are read-only for a co-teacher; the Science row reads "· of which lab 2" (UI_SPEC_ADDENDUM_2 §3 wording, the mockup's separator). The PDF still prints no GPA until S373.

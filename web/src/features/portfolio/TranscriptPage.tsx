@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
+import { useSession } from '../../app/session';
 import { AREAS, areaLabel } from '../../api/areas';
 import { call, upload, type ApiError } from '../../api/call';
 import { useCommand, useMutationCommand } from '../../api/hooks';
@@ -54,11 +55,38 @@ export interface TranscriptEntry {
   materials: string;
 }
 
+/** One area's high-school credits (COLLEGE_PREP §3.5); the lab figures are for Science only. */
+export interface AreaCredits {
+  area: string | null;
+  earned: number;
+  inProgress: number;
+  labEarned: number | null;
+  labInProgress: number | null;
+}
+
+/** The "High-school credits by area" totals, summed on the server from the guardian's credits. */
+export interface CreditsByArea {
+  areas: AreaCredits[];
+  totalEarned: number;
+  totalInProgress: number;
+  notHighSchool: number;
+}
+
+/** The GPA and grading scale, exactly as the guardian typed them (COLLEGE_PREP §3.4). */
+export interface TranscriptMeta {
+  gpa: string;
+  gpaScale: string;
+  gradingScale: string;
+}
+
 interface Listing {
   currentYear: string;
   entries: TranscriptEntry[];
   /** Files each line's Files list shows (its own and its course's); lines with none are absent. */
   fileCounts?: Record<string, number>;
+  creditsByArea?: CreditsByArea;
+  /** Null until the guardian enters a GPA or grading scale. */
+  meta?: TranscriptMeta | null;
 }
 
 /** Where a course was taken (COLLEGE_PREP §3.1). */
@@ -542,10 +570,111 @@ function PastCourseDialog({
   );
 }
 
+/** A credit amount as entered: "2", "0.5", "1.25". */
+function num(n: number): string {
+  return String(Number(n.toFixed(2)));
+}
+
+/** "High-school credits by area": earned and in progress per area, the lab part of Science, the
+ * total and the unticked lines. Facts only: no bars, no targets. */
+function CreditsCard({ c }: { c: CreditsByArea }) {
+  return (
+    <Card title={t('transcript.byAreaTitle')} className="credits-card">
+      <ul className="credit-areas">
+        {c.areas.map((a) => {
+          const lab = (a.labEarned ?? 0) > 0 || (a.labInProgress ?? 0) > 0;
+          return (
+            <li key={a.area ?? 'none'} className="credit-area">
+              <span>{a.area ? areaLabel(a.area) : t('courses.noArea')}</span>
+              <span>
+                <strong>{num(a.earned)}</strong>
+                {a.inProgress > 0 && (
+                  <span className="credit-prog"> {t('transcript.plusInProgress', { n: num(a.inProgress) })}</span>
+                )}
+                {lab && (
+                  <span className="muted">
+                    {' · '}
+                    {t('transcript.ofWhichLab', { n: num(a.labEarned ?? 0) })}
+                    {(a.labInProgress ?? 0) > 0 &&
+                      ` ${t('transcript.plusInProgress', { n: num(a.labInProgress ?? 0) })}`}
+                  </span>
+                )}
+              </span>
+            </li>
+          );
+        })}
+      </ul>
+      <div className="credit-total">
+        <strong>
+          {t('transcript.totalEarned', { n: num(c.totalEarned) })}
+          {c.totalInProgress > 0 && (
+            <span className="credit-prog"> {t('transcript.totalInProgress', { n: num(c.totalInProgress) })}</span>
+          )}
+        </strong>
+        {c.notHighSchool > 0 && (
+          <span className="small muted">
+            {c.notHighSchool === 1 ? t('transcript.notHsOne') : t('transcript.notHsMany', { n: c.notHighSchool })}
+          </span>
+        )}
+      </div>
+    </Card>
+  );
+}
+
+/** "GPA and grading scale": three free texts saved as typed when a field loses focus. Hearth
+ * calculates nothing; a co-teacher sees them read-only. */
+function GpaCard({
+  studentId,
+  meta,
+  editable,
+  onSaved,
+}: {
+  studentId: string;
+  meta: TranscriptMeta | null;
+  editable: boolean;
+  onSaved: () => void;
+}) {
+  const toast = useToast();
+  const [m, setM] = useState<TranscriptMeta>(() => meta ?? { gpa: '', gpaScale: '', gradingScale: '' });
+  // What the server holds: a field that leaves focus unchanged saves nothing.
+  const saved = useRef(m);
+  const save = async () => {
+    const was = saved.current;
+    if (!editable || (m.gpa === was.gpa && m.gpaScale === was.gpaScale && m.gradingScale === was.gradingScale)) return;
+    try {
+      await call('transcript.setMeta', { studentId, ...m });
+      saved.current = m;
+      onSaved();
+    } catch (err) {
+      toast.show((err as ApiError).message, { tone: 'error' });
+    }
+  };
+  const field = (key: keyof TranscriptMeta, label: string) => (
+    <Field
+      label={label}
+      value={m[key]}
+      readOnly={!editable}
+      onChange={(e) => setM({ ...m, [key]: e.target.value })}
+      onBlur={() => void save()}
+    />
+  );
+  return (
+    <Card title={t('transcript.gpaTitle')} className="gpa-card">
+      <div className="gpa-row">
+        {field('gpa', t('transcript.gpa'))}
+        {field('gpaScale', t('transcript.gpaScale'))}
+      </div>
+      {field('gradingScale', t('transcript.gradingScale'))}
+      <span className="small muted">{t('transcript.gpaNote')}</span>
+    </Card>
+  );
+}
+
 /** `/transcript/:studentId`: the high-school record by school year, the course drawer and the PDF. */
 export function TranscriptPage() {
   const { studentId = '' } = useParams();
   const toast = useToast();
+  const guardian = useSession().data?.me?.role === 'guardian';
   const students = useCommand<Student[]>('student.list', {});
   const student = students.data?.find((s) => s.id === studentId);
   const q = useCommand<Listing>('transcript.list', { studentId });
@@ -601,6 +730,18 @@ export function TranscriptPage() {
         </div>
       </header>
       <p className="muted small">{t('transcript.body')}</p>
+      {q.data && (
+        <div className="record-cards">
+          {q.data.creditsByArea && <CreditsCard c={q.data.creditsByArea} />}
+          <GpaCard
+            key={studentId}
+            studentId={studentId}
+            meta={q.data.meta ?? null}
+            editable={guardian}
+            onSaved={changed}
+          />
+        </div>
+      )}
       <div className="row wrap transcript-tools">
         <div role="group" aria-label={t('transcript.show')} className="row wrap">
           {FILTERS.map((f) => (

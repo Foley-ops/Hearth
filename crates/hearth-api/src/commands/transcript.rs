@@ -33,12 +33,13 @@ async fn today(ctx: &Ctx, household_id: &str) -> CoreResult<chrono::NaiveDate> {
 async fn list(ctx: Ctx, v: Value) -> CoreResult<Value> {
     let actor = ctx.actor()?.clone();
     let r: StudentReq = parse(v)?;
-    let year = transcript::school_year_of(today(&ctx, &actor.household_id).await?);
-    ok(serde_json::json!({
-        "currentYear": year,
-        "entries": transcript::list(ctx.pool(), &actor, &r.student_id).await?,
-        "fileCounts": transcript::file_counts(ctx.pool(), &actor, &r.student_id).await?,
-    }))
+    let day = today(&ctx, &actor.household_id).await?;
+    ok(transcript::listing(ctx.pool(), &actor, &r.student_id, day).await?)
+}
+
+async fn set_meta(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let actor = ctx.actor()?.clone();
+    ok(transcript::set_meta(ctx.pool(), &actor, parse(v)?).await?)
 }
 
 async fn upsert(ctx: Ctx, v: Value) -> CoreResult<Value> {
@@ -80,6 +81,33 @@ pub fn register(r: &mut Registry) {
     r.add("transcript.list", MinRole::Adult, list);
     r.add("transcript.upsert", MinRole::Guardian, upsert);
     r.add("transcript.delete", MinRole::Guardian, delete);
+    r.add("transcript.setMeta", MinRole::Guardian, set_meta);
     r.add("transcript.fill", MinRole::Guardian, fill);
     r.add("transcript.pdf", MinRole::Adult, pdf);
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use crate::testkit::Kit;
+
+    /// `transcript.setMeta` stores the text as typed and `transcript.list` returns it with the
+    /// credits by area; before any meta is set, `meta` is null.
+    #[tokio::test]
+    async fn set_meta_round_trips_through_list() {
+        let k = Kit::new().await;
+        let before = k.guardian("transcript.list", json!({ "studentId": k.eli })).await.unwrap();
+        assert_eq!(before["meta"], serde_json::Value::Null);
+        assert!(before["creditsByArea"]["areas"].is_array());
+        let typed = json!({
+            "studentId": k.eli, "gpa": "3.71", "gpaScale": "unweighted, 4.0 scale",
+            "gradingScale": "A 90–100 · B 80–89",
+        });
+        k.guardian("transcript.setMeta", typed.clone()).await.unwrap();
+        let after = k.guardian("transcript.list", json!({ "studentId": k.eli })).await.unwrap();
+        for key in ["gpa", "gpaScale", "gradingScale"] {
+            assert_eq!(after["meta"][key], typed[key], "{key}");
+        }
+    }
 }

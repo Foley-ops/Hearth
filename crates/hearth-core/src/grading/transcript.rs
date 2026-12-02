@@ -173,6 +173,141 @@ pub async fn file_counts(
     Ok(rows.into_iter().collect())
 }
 
+/// One area's high-school credits (COLLEGE_PREP §3.5), as the guardian entered them.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct AreaCredits {
+    /// An area key, or none ("No area").
+    pub area: Option<String>,
+    /// Credits of completed lines.
+    pub earned: f64,
+    /// Credits of lines not yet completed.
+    pub in_progress: f64,
+    /// Science only: the part of `earned` from "Lab science" lines.
+    pub lab_earned: Option<f64>,
+    /// Science only: the part of `in_progress` from "Lab science" lines.
+    pub lab_in_progress: Option<f64>,
+}
+
+/// The "High-school credits by area" totals (COLLEGE_PREP §3.5): sums of the guardian's credits,
+/// never awarded or converted by Hearth.
+#[derive(Debug, Clone, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct CreditsByArea {
+    /// Areas with a high-school line, in vocabulary order; "No area" last.
+    pub areas: Vec<AreaCredits>,
+    pub total_earned: f64,
+    pub total_in_progress: f64,
+    /// Lines left unticked for high school, which count nowhere above.
+    pub not_high_school: usize,
+}
+
+/// Credits by area over the lines ticked "Counts for high school" (pure, COLLEGE_PREP §3.5).
+pub fn credits_by_area(lines: &[Entry]) -> CreditsByArea {
+    let hs: Vec<&Entry> = lines.iter().filter(|l| l.counts_for_hs).collect();
+    let keys = crate::courses::areas::AREAS.iter().map(|(k, _)| Some(*k)).chain(std::iter::once(None));
+    let mut areas = vec![];
+    for key in keys {
+        let these: Vec<&&Entry> = hs.iter().filter(|l| l.area.as_deref() == key).collect();
+        if these.is_empty() {
+            continue;
+        }
+        let sum = |done: bool, lab_only: bool| -> f64 {
+            these.iter().filter(|l| l.completed == done && (!lab_only || l.is_lab)).map(|l| l.credits).sum()
+        };
+        let science = key == Some("science");
+        areas.push(AreaCredits {
+            area: key.map(str::to_string),
+            earned: sum(true, false),
+            in_progress: sum(false, false),
+            lab_earned: science.then(|| sum(true, true)),
+            lab_in_progress: science.then(|| sum(false, true)),
+        });
+    }
+    CreditsByArea {
+        total_earned: hs.iter().filter(|l| l.completed).map(|l| l.credits).sum(),
+        total_in_progress: hs.iter().filter(|l| !l.completed).map(|l| l.credits).sum(),
+        not_high_school: lines.len() - hs.len(),
+        areas,
+    }
+}
+
+/// A student's GPA and grading scale (COLLEGE_PREP §3.4): text exactly as the guardian typed it.
+/// Hearth never parses a final grade or computes anything from these.
+#[derive(Debug, Clone, Default, Serialize, Deserialize, sqlx::FromRow, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct Meta {
+    pub gpa: String,
+    pub gpa_scale: String,
+    pub grading_scale: String,
+}
+
+/// `transcript.setMeta`'s input.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct MetaInput {
+    pub student_id: String,
+    #[serde(flatten)]
+    pub meta: Meta,
+}
+
+/// Portable SQL (ADR-178).
+const META_SQL: &str =
+    "SELECT gpa, gpa_scale, grading_scale FROM transcript_meta WHERE student_id=$1 AND household_id=$2";
+const SET_META_SQL: &str =
+    "INSERT INTO transcript_meta (student_id, household_id, gpa, gpa_scale, grading_scale, updated_at)
+     VALUES ($1,$2,$3,$4,$5,$6)
+     ON CONFLICT (student_id) DO UPDATE SET gpa=excluded.gpa, gpa_scale=excluded.gpa_scale,
+     grading_scale=excluded.grading_scale, updated_at=excluded.updated_at";
+
+/// The student's GPA and grading scale, or none when the guardian never entered them. Any adult.
+pub async fn meta(pool: &Pool, actor: &Actor, student_id: &str) -> CoreResult<Option<Meta>> {
+    actor.require_adult()?;
+    students::get_in(pool, actor, student_id).await?;
+    Ok(sqlx::query_as(META_SQL).bind(student_id).bind(&actor.household_id).fetch_optional(pool).await?)
+}
+
+/// Store the GPA, its scale and the grading scale exactly as typed (no trimming, no parsing).
+pub async fn set_meta(pool: &Pool, actor: &Actor, input: MetaInput) -> CoreResult<Meta> {
+    actor.require_guardian()?;
+    students::get_in(pool, actor, &input.student_id).await?;
+    let m = &input.meta;
+    sqlx::query(SET_META_SQL)
+        .bind(&input.student_id)
+        .bind(&actor.household_id)
+        .bind(&m.gpa)
+        .bind(&m.gpa_scale)
+        .bind(&m.grading_scale)
+        .bind(now_iso())
+        .execute(pool)
+        .await?;
+    audit::record(pool, Some(actor), "transcript.setMeta", &input.student_id, serde_json::json!({})).await?;
+    meta(pool, actor, &input.student_id).await?.ok_or_else(|| CoreError::not_found("transcript meta"))
+}
+
+/// What `transcript.list` returns: the lines, each line's file count, the credits by area and the
+/// GPA and grading scale (null until the guardian enters them).
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Listing {
+    pub current_year: String,
+    pub entries: Vec<Entry>,
+    pub file_counts: std::collections::BTreeMap<String, i64>,
+    pub credits_by_area: CreditsByArea,
+    pub meta: Option<Meta>,
+}
+
+pub async fn listing(pool: &Pool, actor: &Actor, student_id: &str, today: NaiveDate) -> CoreResult<Listing> {
+    let entries = list(pool, actor, student_id).await?;
+    Ok(Listing {
+        current_year: school_year_of(today),
+        file_counts: file_counts(pool, actor, student_id).await?,
+        credits_by_area: credits_by_area(&entries),
+        meta: meta(pool, actor, student_id).await?,
+        entries,
+    })
+}
+
 async fn entry(pool: &Pool, household_id: &str, id: &str) -> CoreResult<Entry> {
     sqlx::query_as(ENTRY_SQL)
         .bind(id)
@@ -930,5 +1065,128 @@ mod tests {
         let (_, b) = crate::testutil::guardian(&pool).await;
         assert!(file_counts(&pool, &b, &w.eli).await.is_err());
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    /// A line for the pure credits-by-area tests.
+    fn hs_line(title: &str, area: Option<&str>, credits: f64, hs: bool, completed: bool, lab: bool) -> Entry {
+        Entry {
+            id: title.into(),
+            student_id: "s".into(),
+            course_id: None,
+            school_year: "2025–26".into(),
+            grade_label: Some("9th grade".into()),
+            title: title.into(),
+            final_grade: String::new(),
+            credits,
+            notes: String::new(),
+            area: area.map(str::to_string),
+            level: None,
+            where_taken: None,
+            provider: String::new(),
+            counts_for_hs: hs,
+            completed,
+            college_prep: false,
+            is_lab: lab,
+            description: String::new(),
+            syllabus: String::new(),
+            materials: String::new(),
+        }
+    }
+
+    /// COLLEGE_PREP §3.5: only lines ticked "Counts for high school" count, whatever their grade;
+    /// completed and in-progress credits stay apart; the lab subtotal comes only from lab lines.
+    #[test]
+    fn credits_by_area_counts_only_high_school_lines() {
+        let mut algebra = hs_line("Algebra I", Some("mathematics"), 1.0, true, true, false);
+        algebra.grade_label = Some("8th grade".into());
+        algebra.school_year = "2024–25".into();
+        let lines = vec![
+            algebra,
+            hs_line("Life Science", Some("science"), 1.0, false, true, true),
+            hs_line("Geometry", Some("mathematics"), 1.0, true, false, false),
+            hs_line("Biology", Some("science"), 1.0, true, true, true),
+            hs_line("Physical Science", Some("science"), 0.5, true, true, false),
+            hs_line("Chemistry", Some("science"), 1.0, true, false, true),
+            hs_line("Earth Science", Some("science"), 0.25, true, false, false),
+            hs_line("Logic", None, 0.5, true, true, false),
+            hs_line("Spelling", Some("english"), 0.5, false, false, false),
+        ];
+        let c = credits_by_area(&lines);
+        let areas: Vec<Option<&str>> = c.areas.iter().map(|a| a.area.as_deref()).collect();
+        assert_eq!(areas, [Some("mathematics"), Some("science"), None], "vocabulary order, no area last");
+        let math = &c.areas[0];
+        assert_eq!((math.earned, math.in_progress), (1.0, 1.0), "8th-grade Algebra I counts; Geometry in progress");
+        assert_eq!((math.lab_earned, math.lab_in_progress), (None, None), "lab only for Science");
+        let sci = &c.areas[1];
+        assert_eq!((sci.earned, sci.in_progress), (1.5, 1.25), "unticked Life Science is left out");
+        assert_eq!((sci.lab_earned, sci.lab_in_progress), (Some(1.0), Some(1.0)), "only is_lab lines");
+        assert_eq!((c.areas[2].earned, c.areas[2].in_progress), (0.5, 0.0));
+        assert_eq!((c.total_earned, c.total_in_progress), (3.0, 2.25));
+        assert_eq!(c.not_high_school, 2, "Life Science and Spelling aren't marked as high school");
+        let none = credits_by_area(&[]);
+        assert!(none.areas.is_empty());
+        assert_eq!((none.total_earned, none.total_in_progress, none.not_high_school), (0.0, 0.0, 0));
+    }
+
+    /// COLLEGE_PREP §3.4: the GPA, its scale and the grading scale are stored and returned exactly as
+    /// typed; with none entered nothing says "GPA", even when final grades are entered.
+    #[tokio::test]
+    async fn gpa_is_stored_as_typed() {
+        let pool = open_in_memory().await.unwrap();
+        let w = week(&pool).await;
+        let day = NaiveDate::from_ymd_opt(2026, 11, 12).unwrap();
+        for (title, grade) in [("Algebra I", "93"), ("English 9", "A")] {
+            let e =
+                EntryInput { final_grade: grade.into(), credits: 1.0, counts_for_hs: Some(true), ..line(&w, title) };
+            upsert(&pool, &w.actor, e).await.unwrap();
+        }
+        // No meta: neither `transcript.list` nor the PDF says GPA.
+        let listing0 = serde_json::to_string(&listing(&pool, &w.actor, &w.eli, day).await.unwrap()).unwrap();
+        assert!(listing0.contains("\"meta\":null"), "{listing0}");
+        assert!(listing0.contains("\"creditsByArea\""));
+        assert!(!listing0.to_lowercase().contains("gpa"), "{listing0}");
+        let bytes = pdf(&pool, &w.actor, &w.eli, day).await.unwrap();
+        let text = String::from_utf8_lossy(&bytes);
+        assert!(text.contains("(93)") && text.contains("(A)"));
+        assert!(!text.to_lowercase().contains("gpa"));
+
+        // `transcript.setMeta` takes this payload; `transcript.list` hands the text back unchanged.
+        let typed = ["3.71", "unweighted, 4.0 scale", "A 90–100 · B 80–89"];
+        let input: MetaInput = serde_json::from_value(serde_json::json!({
+            "studentId": w.eli, "gpa": typed[0], "gpaScale": typed[1], "gradingScale": typed[2],
+        }))
+        .unwrap();
+        let saved = set_meta(&pool, &w.actor, input).await.unwrap();
+        assert_eq!([saved.gpa.as_str(), &saved.gpa_scale, &saved.grading_scale], typed);
+        let v = serde_json::to_value(listing(&pool, &w.actor, &w.eli, day).await.unwrap()).unwrap();
+        for (key, want) in ["gpa", "gpaScale", "gradingScale"].iter().zip(typed) {
+            assert_eq!(v["meta"][key].as_str().unwrap().as_bytes(), want.as_bytes(), "{key}");
+        }
+        // Nothing is trimmed or reformatted, and a second save replaces the first.
+        let spaced = MetaInput {
+            student_id: w.eli.clone(),
+            meta: Meta { gpa: " 3.50 weighted ".into(), gpa_scale: String::new(), grading_scale: "4.0".into() },
+        };
+        set_meta(&pool, &w.actor, spaced.clone()).await.unwrap();
+        assert_eq!(meta(&pool, &w.actor, &w.eli).await.unwrap(), Some(spaced.meta));
+        let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM transcript_meta").fetch_one(&pool).await.unwrap();
+        assert_eq!(n, 1);
+        // Final grades are never read into it.
+        let v = serde_json::to_value(listing(&pool, &w.actor, &w.eli, day).await.unwrap()).unwrap();
+        assert_eq!(v["meta"]["gpa"], " 3.50 weighted ");
+        assert_eq!(meta(&pool, &w.actor, &w.june).await.unwrap(), None, "per student");
+
+        // A co-teacher reads it but can't set it; a student and household B do neither.
+        let co = Actor { role: crate::auth::Role::Coteacher, ..w.actor.clone() };
+        assert!(meta(&pool, &co, &w.eli).await.unwrap().is_some());
+        let again = || MetaInput { student_id: w.eli.clone(), meta: Meta::default() };
+        assert!(matches!(set_meta(&pool, &co, again()).await, Err(CoreError::Forbidden(_))));
+        let eli = Actor { role: crate::auth::Role::Student, student_id: Some(w.eli.clone()), ..w.actor.clone() };
+        assert!(meta(&pool, &eli, &w.eli).await.is_err());
+        assert!(set_meta(&pool, &eli, again()).await.is_err());
+        let (_, b) = crate::testutil::guardian(&pool).await;
+        assert!(meta(&pool, &b, &w.eli).await.is_err());
+        assert!(set_meta(&pool, &b, again()).await.is_err());
+        assert_eq!(meta(&pool, &w.actor, &w.eli).await.unwrap().unwrap().gpa, " 3.50 weighted ");
     }
 }
