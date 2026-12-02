@@ -736,7 +736,7 @@ async fn m0049_college_target() {
             .unwrap();
     assert_eq!((term.as_str(), cds.as_str(), notes.as_str(), pos), ("", "", "", 0));
 
-    // Requirement rows: the area CHECK, units 0–8, the kinds and policies.
+    // Requirement rows: the area CHECK, units 0–8 (0–40 on the total row), the kinds and policies.
     let row = |id: &'static str,
                kind: &'static str,
                area: Option<&'static str>,

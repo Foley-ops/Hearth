@@ -299,6 +299,12 @@ test('units above 8 are refused inline', async () => {
   expect(lab).toHaveAttribute('aria-invalid', 'true');
   expect(within(lab.closest('td')!).getByText(AREA_RANGE)).toBeInTheDocument();
   type('Lab science (of the science units) required', '');
+  // The Recommended column of an area row is held to 8 as well.
+  const englishRec = screen.getByLabelText('English recommended');
+  type('English recommended', '8.5');
+  expect(englishRec).toHaveAttribute('aria-invalid', 'true');
+  expect(within(englishRec.closest('td')!).getByText(AREA_RANGE)).toBeInTheDocument();
+  type('English recommended', '');
   type('English required', '8');
   expect(english).not.toHaveAttribute('aria-invalid');
   expect(within(cell).queryByText(AREA_RANGE)).toBeNull();
