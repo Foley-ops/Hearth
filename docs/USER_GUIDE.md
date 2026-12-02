@@ -57,7 +57,8 @@ Type the answer key once (fractions, decimals and mixed numbers compare by value
 
 On the child's device, open Hearth's address (household server) and choose **Student sign-in**: tap your name, enter your PIN. Students see only their own schedule, work, books and (if allowed) grades. They never see a sibling's work or anything of yours, and they cannot reach the community.
 
-- Older students get a desktop or tablet layout: Today, Assignments, Books, My progress (only if you turned on their progress page, §10), My grades (only if allowed), Portfolio. On a phone-sized screen the tabs move to the bottom.
+- Older students get a desktop or tablet layout: Today, Assignments, Books, My progress (only if you turned on their progress page, §10), My grades (only if allowed), Portfolio, About me. On a phone-sized screen the tabs move to the bottom.
+- **About me** is where a child writes **My goals** in their own words: "Colleges I’m hoping for" and "After school, I’d like to…" (any path: college, a trade, the military, a job, travel, anything). Both are optional, up to 1,000 characters each, and saved with **Save**. Only the child can change them; you can read them under Settings → Students (§14). Siblings never see them. Younger students reach About me by tapping their picture at the top of their day. On a phone-sized screen it has no tab: add `/student/me` to Hearth’s address.
 - Turning in work: type answers, **Add photo** (the tablet camera opens), record a narration, then **Turn in**.
 - Younger students get big day tiles, **Hear it** (reads the plan aloud), **Take a photo**, and **I did it**.
 - If you turned on AI helpers for a child (§11), they show in the portal with an **AI helper** label: a **Hint** button on problems, **Ask the writing coach** on typed work, **Practice quiz**, **Word help**, and **Speak instead of type**. They are built for tablets and desktop browsers. Word help and dictation have not yet been checked on real iPads and Android tablets. Each child's **Aa** button (**Reading options**) sets easier-to-read text and the **Hear it** button.
@@ -88,7 +89,7 @@ Star any submission or photo (**☆ Star to portfolio**) or save a note from Tod
 
 Gradebook → **Assessments** keeps results from outside tests (scale score, percentile, the score report) and charts them over time. Install an assessment pack from Plugins to give a placement check: pick the child and **Give to…**; it appears on their My Work. Answers to written, upload and read-aloud items wait for you under **Needs your scoring**; then the report shows the skills profile and the pack’s placement. The bundled Demo Math Check is only a demonstration and says so.
 
-Portfolio → **Transcript** lists courses, final grades and credits by school year. **Add this year’s courses** copies your courses with their gradebook averages; set each final grade and the credits you award, then **Build transcript PDF**.
+Portfolio → **Transcript** lists courses, final grades and credits by school year. **Add this year’s courses** copies your courses with their gradebook averages; set each final grade and the credits you award, then **Build transcript PDF**. The high-school record, its PDFs and college targets are in §14.
 
 ### Community
 
@@ -335,6 +336,66 @@ Hearth then shows the token and a setup snippet to paste into your AI app. **Cop
 
 **Hosted Hearth.** Tokens aren't offered. The page says "On a hosted Hearth, connect from your AI app with sign-in." **Not yet available** until the server operator sets up an authorization service: that sign-in is off until they do. Even then, an app can't read your children's work (grades, reading logs, progress and similar) on a hosted Hearth yet. That needs a separate parental-consent step that hasn't been built.
 
-## 14. Getting help
+## 14. Subject balance, the high-school record and college targets
+
+These pages help you see how a child's work spreads across subjects, keep a high-school record a college can read, and compare that record with what the colleges your family is looking at ask for. Only guardians see them (a co-teacher can read the record but not change it, and sees no college targets). Hearth states facts and totals your entries: it never sets a target, awards a credit or calculates a GPA. Everything here works with AI off, and nothing here is sent anywhere.
+
+### Subject areas
+
+Each subject can belong to one **area**: English, Math, Science, Social studies & history, World language, Computer science, Arts, PE & health, Electives or Other. They line up with the rows colleges use in the Common Data Set (section C5). Set them under **Settings → Courses → Subjects** with the **Area** select on each row, or pick one when you make a new subject in the course dialog. Areas are labels only. Hearth never guesses one: every subject starts at "No area" until you choose.
+
+### Subject balance
+
+**Progress → Subject balance** (after "Worth a look") shows, for the child chosen at the top and one **school year** (August to July), one row per area with anything that year: the courses, lessons done, assignments done, linked time and credits. Pick the year in the section's own select; the 4 weeks / Term / Year range doesn't apply here. **Bar shows** switches the bar between **Work done**, **Time** and **Credits**. Rows are always in the same order, never sorted by size, and there are no targets, warnings or colors that judge.
+
+- A course counts in the area you gave its subject. Lessons and assignments count when they were done that school year. Time counts from done calendar blocks that are linked to a lesson or an assignment. Credits are the ones you entered on the transcript.
+- A grey line lists the areas with nothing recorded that year. If some subjects have no area yet, a note says which, with **Set areas**. Learning time on blocks with no lesson or assignment is one separate number, because it has no subject.
+- Select a row to see everything counted for that area, with dates and the rule that counted it. **What counts here?** explains the rules. The reading log isn't counted (books have no subject).
+
+### The high-school record
+
+**Portfolio → Transcript** opens on the **Record** tab. Each school year is a card of lines with Course, Area, Level, Where, Final grade, Credits, **Completed** and **High school**. You decide every one of them:
+
+- **Add this year's courses** copies your courses with their area, level, College prep tag, description, syllabus and materials. They start in progress, with 0 credits: set the final grade and the credits you award, and tick **Completed** when the course is finished.
+- **Add a past course** adds a course for any school year you type (for example "2024–25"): courses from before you used Hearth, or taken at a co-op, online or through dual enrollment.
+- Tick **High school** on every line that belongs on the high-school record. Algebra I in 8th grade can count; Hearth never decides by grade or date.
+- Select a course's title to open it: area, level, where it was taken and the provider, credits, final grade, Completed, Counts for high school, **College prep**, **Lab science** (for Science), **Description**, **Syllabus**, **Materials and booklist**, **Files** and notes. Files can be PDFs, images or text; save Word files as PDF first. A course's own files, added in its course dialog under **Record**, are listed under "From the course". **Delete line** also removes the line's files.
+- A line has one area. **A course that spans two areas is entered as two lines**, for example two half-credit lines, one in each area.
+- The **All · High school · College prep** pills filter the lines.
+
+**High-school credits by area** totals the credits of lines ticked High school: earned (completed lines) and, in blue, in progress. Science also shows how much of it is lab. Lines not ticked High school aren't counted, and the card says how many there are.
+
+**GPA and grading scale** holds three texts: GPA, Scale and Grading scale. Hearth stores and prints them exactly as you type them. It doesn't calculate a GPA, and until you type one, no GPA appears anywhere.
+
+### The PDFs and the record export
+
+- **Build transcript PDF** prints each school year with Course, Area, Level, Where, Final grade, Credits and Status ("In progress" for a line not completed). "Total credits" adds completed lines only; in-progress credits are on their own line. Then come credits by area, and your GPA and grading scale if you typed them. The College prep tag and "Counts toward" links aren't printed.
+- **High-school courses only**, next to the buttons, leaves out lines not ticked High school. It starts on when any line is ticked.
+- **Export record** downloads `<name>-high-school-record.zip`: the transcript PDF, a course-descriptions PDF (each high-school course with its facts, description, materials, syllabus and file names), `record.json`, `record.csv`, and every file attached to each line and to its course. It is meant for a college, so targets and goals aren't in it; they are in your household export (§9).
+
+### College targets
+
+The **College targets** tab on the transcript is where you keep what each college your child is looking at asks for. **Hearth doesn't know any college's requirements.** It ships none and checks none. Every requirement on this tab is one you typed, with where you found it and when.
+
+**Find a college's requirements** says where to look: the college's own admissions pages for homeschooled applicants, and its Common Data Set, whose section C5 lists the high-school units it requires and recommends in each subject. Type a college's name to get **Search the web** and **Find its Common Data Set**, which open a web search in your browser; **Copy search text** copies the words instead. Hearth itself fetches nothing.
+
+**Add a target** opens a form shaped like C5:
+
+- the college's name, the program or entry term, the **source address** and **date checked** (both required: "Add where you found this and when you checked it."), and the Common Data Set year;
+- **Units by area**: Required and Recommended years for each area, a Lab science row under Science, and **Total academic units**. Leave a row empty if the college doesn't list it. If the college lists Social studies and History separately, add them together;
+- **Specific courses** (like Algebra II), **Tests** (Required, Optional or Not considered; put any score expectations in the note) and **Documents asked for** (tick **Ready** once you have one). The name shortcuts only fill in a row's name;
+- **Notes** for anything else (deadlines, essays, interviews). A row can have its own source and date instead of the target's ("Same source").
+
+**The gap view.** Each target is a column and each requirement a row. Cells are worked out on this computer from the lines you ticked High school and the links you made: green when met, recorded or ready; blue when it will be met once courses in progress are completed; amber only for something the college **requires** that isn't there yet; grey for recommended rows, test policies, documents not ready, and things to check by hand (the total and your notes). Select a cell to see the requirement as you entered it, its source and date, the lines counted and not counted, and how the number was worked out. On a test row, **Link a result** links one of your child's recorded results by test name and date; scores are never shown or used. Under the grid, "Still to go after in-progress courses" names any short required area. A target checked more than a year ago says so: colleges change their requirements, so check the source again.
+
+### Counts toward
+
+Some requirements can't be matched by area, such as a specific course. **Counts toward** links a course or a record line to a target's row. Set it in the course dialog (Settings → Courses) for the enrolled children who have a target, or in a record line's drawer. Linking a course covers all of its lines, now and later; removing the link uncovers them. Links show as grey "Counts toward: *college* · *row*" chips after the course's **College prep** badge in Settings → Courses, the Gradebook, Lessons, the record and the Subject balance drawer. Only guardians see the chips. Your child sees the College prep badge on My grades, and never targets or chips.
+
+### Your child's goals
+
+In the student portal, **About me** (§6) lets your child write the colleges they're hoping for and what they'd like to do after school, in their own words, any path at all. You can read them under **Settings → Students** ("Goals, in *name*'s words"). You can't change them, and nothing else in Hearth reads them.
+
+## 15. Getting help
 
 If something looks wrong, check **Settings → Backup** first: a restore can undo almost anything. Hearth never sends your data anywhere unless you turn on a feature that says so.

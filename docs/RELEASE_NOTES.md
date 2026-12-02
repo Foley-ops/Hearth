@@ -1,5 +1,21 @@
 # Release notes
 
+## v0.9.0
+
+**Subject balance.** Each subject can now belong to an area (English, Math, Science, Social studies & history, World language, Computer science, Arts, PE & health, Electives, Other), set by you under Settings → Courses → Subjects; Hearth never guesses one. A new **Subject balance** section on Progress shows, for one child and one school year, the courses, lessons and assignments done, linked time and credits in each area, with everything counted one click away. It states facts only: no targets, no warnings, no comparison with anyone.
+
+**The high-school record.** The transcript is now a full record. Each line has an area, a level, where it was taken and the provider, **Completed**, **Counts for high school**, a **College prep** tag, a lab tick for Science, and its own description, syllabus, materials and files. **Add a past course** enters courses from any school year, including ones from before Hearth. Courses carry the same fields as defaults, copied once by **Add this year's courses**. The record totals high-school credits by area, earned and in progress, and keeps your GPA, scale and grading scale exactly as you type them. Hearth never awards a credit or calculates a GPA.
+
+**Documents for applications.** The transcript PDF now prints area, level, where taken and status, totals completed credits only, and adds credits by area and your GPA text. **Export record** downloads one zip with the transcript, a course-descriptions PDF with syllabi, `record.json`, `record.csv` and every attached file. **High-school courses only** applies to both.
+
+**College targets.** A **College targets** tab on the transcript (guardians only) keeps what the colleges your child is looking at ask for. Hearth doesn't know any college's requirements: it ships none and fetches nothing. **Find a college's requirements** explains where to look (the college's admissions pages and its Common Data Set) and offers search links that open in your browser. You enter each target in a form shaped like the Common Data Set's C5 table, with its source address and the date you checked it. The gap view compares the record with each target in code, with the evidence and the sum behind every cell, and **Counts toward** links a course or line to a specific requirement. The College prep badge shows wherever courses are listed, also on your child's My grades; the Counts toward chips are for guardians only.
+
+**About me.** Children have a new **About me** page in the student portal where they can write the colleges they're hoping for and what they'd like to do after school, in their own words. You can read it under Settings → Students; nobody else can, and nothing in Hearth uses it.
+
+**Docs.** The user guide has a new §14 on subject balance, the high-school record and college targets, and About me in §6; the privacy notes cover goals and the search links.
+
+**Still to come.** A reviewer's check of the "Find a college's requirements" wording, the release default search site, areas on plugin courses (a Plugin API v1.1 decision) and Word documents as attachments are listed in DEFERRED.md.
+
 ## v0.8.0
 
 **AI helpers for students, if you want them.** In Settings → AI → Students you can turn helpers on for each child, one at a time. The hint tutor gives hints on an assignment problem. It never gives the answer: Hearth checks every reply against your answer key before the child sees it and puts a safe hint in place of any reply that would give it away. The writing coach asks questions about the child's draft and never rewrites it. Word help explains a word in the child's own reading. The practice quiz makes a few original questions and is scored by Hearth, not by a model. Dictation lets a child speak instead of type, and younger children get it too. Settings offers helpers on a model on this computer only. They are off during tests, have daily limits and a hint limit per problem, and never change a grade, a submission or a schedule. Work done with hints is marked **assisted** on the Progress page, and you can read every conversation, including any reply Hearth held back.
