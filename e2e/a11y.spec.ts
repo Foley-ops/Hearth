@@ -74,6 +74,7 @@ for (const [label, viewport] of Object.entries(VIEWPORTS)) {
       '/review/missing',
       `/portfolio/${eli}`,
       `/transcript/${eli}`,
+      `/transcript/${eli}?tab=targets`,
       '/assessments',
       '/settings/students',
       '/settings/terms',
@@ -92,6 +93,24 @@ for (const [label, viewport] of Object.entries(VIEWPORTS)) {
       await page.goto(`${server.url}${r}`);
       await scan(page, `${label} ${r}`, found);
     }
+    // The College targets tab again with a target (the demo seed has none): the gap grid and a
+    // test cell's evidence drawer with Link a result.
+    await api(page, 'college.save', {
+      target: {
+        studentId: eli,
+        name: 'Sample State University',
+        sourceUrl: 'https://admissions.example.edu/homeschool',
+        checkedOn: new Date().toLocaleDateString('en-CA'),
+      },
+      requirements: [
+        { kind: 'area', area: 'english', requiredUnits: 4 },
+        { kind: 'test', label: 'SAT or ACT', policy: 'required' },
+      ],
+    });
+    await page.goto(`${server.url}/transcript/${eli}?tab=targets`);
+    await page.getByRole('rowheader', { name: 'SAT or ACT' }).locator('xpath=..').getByRole('button').click();
+    await expect(page.getByRole('complementary', { name: 'SAT or ACT' })).toBeVisible();
+    await scan(page, `${label} /transcript/${eli}?tab=targets (grid and drawer)`, found);
     await signOut(page);
 
     await signInStudent(page, server, 'Eli', '1111');

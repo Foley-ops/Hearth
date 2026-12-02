@@ -443,19 +443,235 @@
   font-size: 14px;
   font-weight: 600;
 }
-.target-names {
+
+/* The gap view (CollegeTargets.dc.html, panel = grid; COLLEGE_PREP §4.4). The cell colours are the one
+   palette, set inline from TargetGrid's PALETTE. */
+.targets-layout {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+  align-items: flex-start;
+}
+.targets-grid {
+  flex: 999 1 600px;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+/* The scroll box holds the visually hidden names in the column heads too. */
+.targets-grid .table-wrap {
+  position: relative;
+}
+.gap-table {
+  width: 100%;
+  min-width: 640px;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.gap-table thead tr {
+  text-align: left;
+  vertical-align: bottom;
+}
+.gap-table .gap-req {
+  padding: 6px 8px 8px 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-muted);
+  width: 170px;
+}
+.gap-head {
+  padding: 6px 8px 8px;
+  font-weight: 400;
+}
+.gap-head > span {
+  display: block;
+}
+.gap-head .gap-name {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--color-ink);
+}
+.gap-head .btn-link {
+  padding: 0;
+  min-height: 0;
+  height: auto;
+  font-size: 12px;
+}
+.gap-stale {
+  margin-top: 4px;
+  font-size: 12px;
+  color: var(--color-muted);
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: #f1f2f5;
+  line-height: 1.4;
+}
+.gap-table tbody tr {
+  border-top: 1px solid var(--color-divider);
+}
+.gap-table tbody tr.gap-group {
+  border-top: 1px solid var(--color-border);
+}
+.gap-group th {
+  padding: 10px 0 4px;
+  text-align: left;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-muted);
+}
+.gap-label {
+  padding: 8px 8px 8px 0;
+  text-align: left;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-ink);
+}
+.gap-label.gap-sub {
+  padding-left: 16px;
+}
+.gap-table td {
+  padding: 6px 8px;
+}
+.gap-cell {
+  width: 100%;
+  text-align: left;
+  border: 1px solid transparent;
+  border-radius: 8px;
+  padding: 7px 10px;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.gap-cell.selected {
+  outline: 2px solid var(--color-ink);
+  outline-offset: -1px;
+}
+.gap-rec {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--color-muted);
+}
+.gap-none {
+  color: #9aa1ae;
+}
+.gap-facts {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding-top: 8px;
+  border-top: 1px solid var(--color-divider);
+  font-size: 14px;
+  color: var(--color-text2);
+}
+.gap-facts p {
+  margin: 0;
+}
+.ev-drawer {
+  flex: 1 1 320px;
+  max-width: 420px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.ev-drawer h3 {
+  margin: 0;
+  font-family: var(--font-heading);
+  font-size: 18px;
+  font-weight: 600;
+}
+.ev-drawer .titles {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.ev-entered {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--color-surface-subtle);
+  font-size: 13px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.ev-label {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--color-muted);
+}
+.ev-list {
   list-style: none;
   margin: 0;
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 6px;
 }
-.target-names li {
+.ev-item {
   display: flex;
-  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
   gap: 8px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  background: var(--color-surface-subtle);
+  font-size: 13px;
+}
+.ev-item.ev-not {
+  background: none;
+  border: 1px dashed var(--color-border);
+  color: var(--color-text2);
+}
+.ev-done {
+  color: #1c5432;
+  white-space: nowrap;
+}
+.ev-going {
+  color: var(--color-primary-ink);
+  white-space: nowrap;
+}
+.ev-results {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.ev-link {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
   font-weight: 600;
+  color: var(--color-text2);
+}
+.ev-link select {
+  height: 40px;
+  padding: 0 10px;
+  border-radius: 8px;
+  border: 1px solid var(--color-border-input);
+  background: var(--color-surface);
+  font: inherit;
+  font-size: 14px;
+  color: var(--color-ink);
+}
+.ev-link .muted {
+  font-weight: 400;
+}
+.ev-sentence {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+@media (max-width: 720px) {
+  .ev-drawer {
+    max-width: none;
+  }
 }

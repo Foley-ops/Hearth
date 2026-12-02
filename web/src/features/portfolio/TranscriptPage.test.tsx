@@ -722,6 +722,17 @@ const oneLine = {
   meta: null,
 };
 const noTargets = { targets: [], links: [], results: [], searchUrl: 'https://duckduckgo.com/?q=' };
+/** `college.gaps` for targets with no rows. */
+const gapsFor = (targets: { id: string; name: string; checkedOn?: string }[]) => ({
+  targets: targets.map((x) => ({
+    targetId: x.id,
+    name: x.name,
+    checkedOn: x.checkedOn ?? '2026-11-30',
+    cells: [],
+    notes: null,
+    stillToGo: [],
+  })),
+});
 
 test('the College targets tab shows for guardians only', async () => {
   // A co-teacher: the Record with no tab bar, even at ?tab=targets, and no college.* call.
@@ -801,13 +812,18 @@ test('with no target the tab shows the helper and Add a target only', async () =
   expect(screen.queryByRole('button', { name: 'Export record' })).toBeNull();
 });
 
-test('once a target exists the helper starts collapsed and the targets card has Add a target', async () => {
-  signedInGuardian({
+test('once a target exists the helper starts collapsed and the targets grid has Add a target', async () => {
+  const one = { id: 't1', name: 'Sample State University', checkedOn: '2026-11-30', sourceUrl: '', requirements: [] };
+  const calls = signedInGuardian({
     'transcript.list': oneLine,
-    'college.list': { ...noTargets, targets: [{ id: 't1', name: 'Sample State University', requirements: [] }] },
+    'household.get': { timezone: 'America/Chicago' },
+    'college.list': { ...noTargets, targets: [one] },
+    'college.gaps': gapsFor([one]),
   });
   page('/transcript/eli?tab=targets');
   expect(await screen.findByRole('heading', { name: 'Eli’s targets' })).toBeInTheDocument();
+  expect(await screen.findByRole('columnheader', { name: /^Sample State University/ })).toBeInTheDocument();
+  expect(calls).toContainEqual({ command: 'college.gaps', payload: { studentId: 'eli' } });
   expect(screen.getByRole('button', { name: 'Show' })).toHaveAttribute('aria-expanded', 'false');
   expect(screen.queryByLabelText('College name')).toBeNull();
   expect(screen.getByRole('button', { name: 'Add a target' })).toBeInTheDocument();
@@ -827,7 +843,12 @@ test('Add a target and Edit open the target form in place of the card; Cancel go
     updatedAt: '2026-11-30T12:00:00Z',
     requirements: [],
   };
-  signedInGuardian({ 'transcript.list': oneLine, 'college.list': { ...noTargets, targets: [target] } });
+  signedInGuardian({
+    'transcript.list': oneLine,
+    'household.get': { timezone: 'America/Chicago' },
+    'college.list': { ...noTargets, targets: [target] },
+    'college.gaps': gapsFor([target]),
+  });
   page('/transcript/eli?tab=targets');
   expect(await screen.findByRole('heading', { name: 'Eli’s targets' })).toBeInTheDocument();
   fireEvent.click(screen.getByRole('button', { name: 'Add a target' }));
@@ -838,7 +859,7 @@ test('Add a target and Edit open the target form in place of the card; Cancel go
   expect(screen.getByRole('button', { name: 'Show' })).toHaveAttribute('aria-expanded', 'false');
   fireEvent.click(within(form).getByRole('button', { name: 'Cancel' }));
   expect(await screen.findByRole('heading', { name: 'Eli’s targets' })).toBeInTheDocument();
-  fireEvent.click(screen.getByRole('button', { name: 'Edit Sample State University' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Edit Sample State University' }));
   const edit = screen.getByRole('region', { name: 'Edit target · Sample State University' });
   expect(within(edit).getByLabelText('College name *')).toHaveValue('Sample State University');
   expect(within(edit).getByLabelText('Source address *')).toHaveValue('https://admissions.example.edu');
