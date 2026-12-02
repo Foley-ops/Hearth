@@ -259,7 +259,7 @@ pub async fn add_to_course(
     course_id: &str,
 ) -> CoreResult<()> {
     actor.require_guardian()?;
-    crate::courses::get(pool, &actor.household_id, course_id).await?;
+    crate::courses::find(pool, &actor.household_id, course_id).await?;
     // Another household's resource is "not found", as one that does not exist.
     if !visible(pool, &actor.household_id, resource_id).await? {
         return Err(CoreError::not_found("resource"));

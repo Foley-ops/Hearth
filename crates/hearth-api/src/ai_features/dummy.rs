@@ -91,7 +91,7 @@ impl AiFeature for Dummy {
         let r: Req = parse(input)?;
         // Household-scoped reads, as the actor.
         let s = students::get_in(ctx.pool(), a, &r.student_id).await?;
-        let c = courses::get(ctx.pool(), &a.household_id, &r.course_id).await?;
+        let c = courses::find(ctx.pool(), &a.household_id, &r.course_id).await?;
         let mut refs = Refs::default();
         let units: Vec<Value> = lessons::list_units(ctx.pool(), &a.household_id, &c.row.id)
             .await?

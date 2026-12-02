@@ -1,16 +1,25 @@
 //! Transcript: courses, final grades and credits by school year, and its PDF. Lines are filled
 //! from the gradebook (current average, no credits) and the guardian sets the final grade and
 //! credits; Hearth never decides credits on its own.
+//!
+//! Each line also carries the high-school record (COLLEGE_PREP §3.1): area, level, where it was
+//! taken, "counts for high school", "completed", the college-prep tag, "lab science" and the
+//! description, syllabus and materials texts. Every one of them is the guardian's entry.
 
 use chrono::{Datelike, NaiveDate};
 use serde::{Deserialize, Serialize};
 
 use crate::auth::Actor;
+use crate::courses::areas::is_area;
+use crate::courses::{check_level, check_texts, present};
 use crate::db::Pool;
 use crate::ids::new_id;
 use crate::pdf::{Doc, Font};
 use crate::time::now_iso;
 use crate::{CoreError, CoreResult, audit, courses, household, students};
+
+/// Where a course was taken (COLLEGE_PREP §3.1): Home, Co-op, Online, Dual enrollment, Other.
+pub const PLACES: [&str; 5] = ["home", "coop", "online", "dual_enrollment", "other"];
 
 #[derive(Debug, Clone, Serialize, sqlx::FromRow, PartialEq)]
 #[serde(rename_all = "camelCase")]
@@ -24,8 +33,29 @@ pub struct Entry {
     pub final_grade: String,
     pub credits: f64,
     pub notes: String,
+    /// An area key (`courses::areas`), or none ("No area").
+    pub area: Option<String>,
+    /// One of `courses::LEVELS`, or none.
+    pub level: Option<String>,
+    /// One of [`PLACES`], or none.
+    pub where_taken: Option<String>,
+    /// The co-op, online school or college's name.
+    pub provider: String,
+    /// "Counts for high school": ticked by the guardian, never decided by grade or date.
+    pub counts_for_hs: bool,
+    /// "Completed"; a line "Add this year's courses" adds starts in progress.
+    pub completed: bool,
+    pub college_prep: bool,
+    /// "Lab science".
+    pub is_lab: bool,
+    pub description: String,
+    pub syllabus: String,
+    pub materials: String,
 }
 
+/// A line to add or edit. Every record field is an `Option` (COLLEGE_PREP §3.1): on insert an
+/// absent field takes the column default; on update an absent field keeps the stored value, so a
+/// caller that sends only a grade and credits never wipes a syllabus.
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct EntryInput {
@@ -41,7 +71,64 @@ pub struct EntryInput {
     pub credits: f64,
     #[serde(default)]
     pub notes: String,
+    /// Null clears the area.
+    #[serde(default, deserialize_with = "present")]
+    pub area: Option<Option<String>>,
+    /// Null clears the level.
+    #[serde(default, deserialize_with = "present")]
+    pub level: Option<Option<String>>,
+    /// Null clears where it was taken.
+    #[serde(default, deserialize_with = "present")]
+    pub where_taken: Option<Option<String>>,
+    #[serde(default)]
+    pub provider: Option<String>,
+    #[serde(default)]
+    pub counts_for_hs: Option<bool>,
+    #[serde(default)]
+    pub completed: Option<bool>,
+    #[serde(default)]
+    pub college_prep: Option<bool>,
+    #[serde(default)]
+    pub is_lab: Option<bool>,
+    #[serde(default)]
+    pub description: Option<String>,
+    #[serde(default)]
+    pub syllabus: Option<String>,
+    #[serde(default)]
+    pub materials: Option<String>,
 }
+
+/// Refuses an unknown area, level or place and a text over its limit.
+fn validate_record(e: &EntryInput) -> CoreResult<()> {
+    if let Some(Some(a)) = &e.area
+        && !is_area(a)
+    {
+        return Err(CoreError::invalid("area", "Unknown area"));
+    }
+    check_level(e.level.as_ref().and_then(|l| l.as_deref()))?;
+    if let Some(Some(w)) = &e.where_taken
+        && !PLACES.contains(&w.as_str())
+    {
+        return Err(CoreError::invalid("whereTaken", "Unknown place"));
+    }
+    check_texts(e.description.as_deref(), e.syllabus.as_deref(), e.materials.as_deref())
+}
+
+/// Portable SQL (ADR-178).
+const LIST_SQL: &str = "SELECT id, student_id, course_id, school_year, grade_label, title, final_grade, credits, notes,
+     area, level, where_taken, provider, counts_for_hs, completed, college_prep, is_lab, description, syllabus, materials
+     FROM transcript_entry WHERE student_id=$1 ORDER BY school_year, title";
+const ENTRY_SQL: &str = "SELECT id, student_id, course_id, school_year, grade_label, title, final_grade, credits, notes,
+     area, level, where_taken, provider, counts_for_hs, completed, college_prep, is_lab, description, syllabus, materials
+     FROM transcript_entry WHERE id=$1 AND household_id=$2";
+pub(crate) const UPDATE_ENTRY_SQL: &str =
+    "UPDATE transcript_entry SET school_year=$1, grade_label=$2, title=$3, final_grade=$4, credits=$5, notes=$6,
+     area=$7, level=$8, where_taken=$9, provider=$10, counts_for_hs=$11, completed=$12, college_prep=$13, is_lab=$14,
+     description=$15, syllabus=$16, materials=$17
+     WHERE id=$18 AND household_id=$19 AND student_id=$20";
+pub(crate) const INSERT_ENTRY_SQL: &str = "INSERT INTO transcript_entry (id, household_id, student_id, school_year, grade_label, title, final_grade, credits, notes, created_at,
+     area, level, where_taken, provider, counts_for_hs, completed, college_prep, is_lab, description, syllabus, materials)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21)";
 
 /// "2026–27" for a date in August 2026 through July 2027.
 pub fn school_year_of(d: NaiveDate) -> String {
@@ -61,13 +148,16 @@ fn check_year(y: &str) -> CoreResult<String> {
 pub async fn list(pool: &Pool, actor: &Actor, student_id: &str) -> CoreResult<Vec<Entry>> {
     actor.require_adult()?;
     students::get_in(pool, actor, student_id).await?;
-    Ok(sqlx::query_as(
-        "SELECT id, student_id, course_id, school_year, grade_label, title, final_grade, credits, notes
-         FROM transcript_entry WHERE student_id=? ORDER BY school_year, title",
-    )
-    .bind(student_id)
-    .fetch_all(pool)
-    .await?)
+    Ok(sqlx::query_as(LIST_SQL).bind(student_id).fetch_all(pool).await?)
+}
+
+async fn entry(pool: &Pool, household_id: &str, id: &str) -> CoreResult<Entry> {
+    sqlx::query_as(ENTRY_SQL)
+        .bind(id)
+        .bind(household_id)
+        .fetch_optional(pool)
+        .await?
+        .ok_or_else(|| CoreError::not_found("transcript line"))
 }
 
 pub async fn upsert(pool: &Pool, actor: &Actor, e: EntryInput) -> CoreResult<Entry> {
@@ -81,57 +171,73 @@ pub async fn upsert(pool: &Pool, actor: &Actor, e: EntryInput) -> CoreResult<Ent
     if !e.credits.is_finite() || e.credits < 0.0 || e.credits > 10.0 {
         return Err(CoreError::invalid("credits", "Credits are between 0 and 10"));
     }
-    let grade_label = e.grade_label.or(student.grade_label.clone());
-    let id = match e.id {
+    validate_record(&e)?;
+    let grade_label = e.grade_label.clone().or(student.grade_label.clone());
+    let provider = e.provider.as_deref().map(str::trim).map(str::to_string);
+    let id = match &e.id {
         Some(id) => {
-            let n = sqlx::query(
-                "UPDATE transcript_entry SET school_year=?, grade_label=?, title=?, final_grade=?, credits=?, notes=?
-                 WHERE id=? AND household_id=? AND student_id=?",
-            )
-            .bind(&year)
-            .bind(&grade_label)
-            .bind(title)
-            .bind(e.final_grade.trim())
-            .bind(e.credits)
-            .bind(e.notes.trim())
-            .bind(&id)
-            .bind(&actor.household_id)
-            .bind(&e.student_id)
-            .execute(pool)
-            .await?;
-            if n.rows_affected() == 0 {
+            // An absent record field keeps the stored value.
+            let stored = entry(pool, &actor.household_id, id).await?;
+            if stored.student_id != e.student_id {
                 return Err(CoreError::not_found("transcript line"));
             }
-            id
+            sqlx::query(UPDATE_ENTRY_SQL)
+                .bind(&year)
+                .bind(&grade_label)
+                .bind(title)
+                .bind(e.final_grade.trim())
+                .bind(e.credits)
+                .bind(e.notes.trim())
+                .bind(e.area.clone().unwrap_or(stored.area))
+                .bind(e.level.clone().unwrap_or(stored.level))
+                .bind(e.where_taken.clone().unwrap_or(stored.where_taken))
+                .bind(provider.unwrap_or(stored.provider))
+                .bind(i64::from(e.counts_for_hs.unwrap_or(stored.counts_for_hs)))
+                .bind(i64::from(e.completed.unwrap_or(stored.completed)))
+                .bind(i64::from(e.college_prep.unwrap_or(stored.college_prep)))
+                .bind(i64::from(e.is_lab.unwrap_or(stored.is_lab)))
+                .bind(e.description.clone().unwrap_or(stored.description))
+                .bind(e.syllabus.clone().unwrap_or(stored.syllabus))
+                .bind(e.materials.clone().unwrap_or(stored.materials))
+                .bind(id)
+                .bind(&actor.household_id)
+                .bind(&e.student_id)
+                .execute(pool)
+                .await?;
+            id.clone()
         }
         None => {
+            // An absent record field takes the column default.
             let id = new_id();
-            sqlx::query(
-                "INSERT INTO transcript_entry (id, household_id, student_id, school_year, grade_label, title, final_grade, credits, notes, created_at)
-                 VALUES (?,?,?,?,?,?,?,?,?,?)",
-            )
-            .bind(&id)
-            .bind(&actor.household_id)
-            .bind(&e.student_id)
-            .bind(&year)
-            .bind(&grade_label)
-            .bind(title)
-            .bind(e.final_grade.trim())
-            .bind(e.credits)
-            .bind(e.notes.trim())
-            .bind(now_iso())
-            .execute(pool)
-            .await?;
+            sqlx::query(INSERT_ENTRY_SQL)
+                .bind(&id)
+                .bind(&actor.household_id)
+                .bind(&e.student_id)
+                .bind(&year)
+                .bind(&grade_label)
+                .bind(title)
+                .bind(e.final_grade.trim())
+                .bind(e.credits)
+                .bind(e.notes.trim())
+                .bind(now_iso())
+                .bind(e.area.clone().flatten())
+                .bind(e.level.clone().flatten())
+                .bind(e.where_taken.clone().flatten())
+                .bind(provider.unwrap_or_default())
+                .bind(i64::from(e.counts_for_hs.unwrap_or(false)))
+                .bind(i64::from(e.completed.unwrap_or(true)))
+                .bind(i64::from(e.college_prep.unwrap_or(false)))
+                .bind(i64::from(e.is_lab.unwrap_or(false)))
+                .bind(e.description.as_deref().unwrap_or(""))
+                .bind(e.syllabus.as_deref().unwrap_or(""))
+                .bind(e.materials.as_deref().unwrap_or(""))
+                .execute(pool)
+                .await?;
             id
         }
     };
     audit::record(pool, Some(actor), "transcript.upsert", &id, serde_json::json!({})).await?;
-    Ok(sqlx::query_as(
-        "SELECT id, student_id, course_id, school_year, grade_label, title, final_grade, credits, notes FROM transcript_entry WHERE id=?",
-    )
-    .bind(&id)
-    .fetch_one(pool)
-    .await?)
+    entry(pool, &actor.household_id, &id).await
 }
 
 pub async fn delete(pool: &Pool, actor: &Actor, id: &str) -> CoreResult<()> {
@@ -148,8 +254,15 @@ pub async fn delete(pool: &Pool, actor: &Actor, id: &str) -> CoreResult<()> {
 pub(crate) const SEED_ENTRY_SQL: &str = "INSERT INTO transcript_entry (id, household_id, student_id, course_id, school_year, grade_label, title, final_grade, credits, created_at)
      VALUES (?,?,?,?,?,?,?,?,0,?) ON CONFLICT DO NOTHING";
 
+/// The course's record fields copied into a line `SEED_ENTRY_SQL` just added, which starts in
+/// progress (COLLEGE_PREP §3.2). Portable SQL (ADR-178).
+pub(crate) const SEED_RECORD_SQL: &str = "UPDATE transcript_entry SET area=$1, level=$2, college_prep=$3, description=$4, syllabus=$5, materials=$6, completed=0
+     WHERE id=$7";
+
 /// Add a line for each of the student's courses not yet on the transcript for `year`, with the
-/// gradebook average as the starting grade and 0 credits.
+/// gradebook average as the starting grade and 0 credits. A new line copies the course's area
+/// (from its subject), level, college-prep tag, description, syllabus and materials and starts in
+/// progress; a line that exists is never touched.
 pub async fn fill_from_gradebook(pool: &Pool, actor: &Actor, student_id: &str, year: &str) -> CoreResult<Vec<Entry>> {
     actor.require_guardian()?;
     let student = students::get_in(pool, actor, student_id).await?;
@@ -161,8 +274,9 @@ pub async fn fill_from_gradebook(pool: &Pool, actor: &Actor, student_id: &str, y
         } else {
             String::new()
         };
-        sqlx::query(SEED_ENTRY_SQL)
-            .bind(new_id())
+        let id = new_id();
+        let added = sqlx::query(SEED_ENTRY_SQL)
+            .bind(&id)
             .bind(&actor.household_id)
             .bind(student_id)
             .bind(&c.row.id)
@@ -172,7 +286,25 @@ pub async fn fill_from_gradebook(pool: &Pool, actor: &Actor, student_id: &str, y
             .bind(grade)
             .bind(now_iso())
             .execute(pool)
-            .await?;
+            .await?
+            .rows_affected();
+        if added == 1 {
+            let record = courses::get(pool, actor, &c.row.id).await?;
+            let area = match &c.row.subject_id {
+                Some(s) => courses::get_subject(pool, &actor.household_id, s).await?.area,
+                None => None,
+            };
+            sqlx::query(SEED_RECORD_SQL)
+                .bind(area)
+                .bind(&record.row.level)
+                .bind(i64::from(record.row.college_prep))
+                .bind(&record.description)
+                .bind(&record.syllabus)
+                .bind(&record.materials)
+                .bind(&id)
+                .execute(pool)
+                .await?;
+        }
     }
     list(pool, actor, student_id).await
 }
@@ -319,5 +451,358 @@ mod tests {
         assert!(pdf(&pool, &eli, &w.eli, NaiveDate::from_ymd_opt(2026, 11, 12).unwrap()).await.is_err());
         delete(&pool, &w.actor, &all[0].id).await.unwrap();
         assert_eq!(list(&pool, &w.actor, &w.eli).await.unwrap().len(), 1);
+    }
+
+    const Y: &str = "2026–27";
+
+    /// A Biology course in a Science subject, honors, tagged college prep, with all three texts,
+    /// Eli enrolled.
+    async fn biology(pool: &Pool, w: &crate::scheduler::testkit::Week) -> String {
+        let science = courses::create_subject(
+            pool,
+            &w.actor,
+            courses::SubjectInput { name: "Science".into(), area: Some("science".into()), ..Default::default() },
+        )
+        .await
+        .unwrap();
+        courses::create(
+            pool,
+            &w.actor,
+            CourseInput {
+                title: "Biology".into(),
+                subject_id: Some(science.id),
+                grading_scheme: "points".into(),
+                student_ids: vec![w.eli.clone()],
+                college_prep: Some(true),
+                level: Some(Some("honors".into())),
+                description: Some("Cells, genetics and ecology.".into()),
+                syllabus: Some("Unit 1: cells\nUnit 2: genetics, \"Mendel\"".into()),
+                materials: Some("Miller & Levine Biology\nMicroscope".into()),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap()
+        .row
+        .id
+    }
+
+    fn line(w: &crate::scheduler::testkit::Week, title: &str) -> EntryInput {
+        EntryInput { student_id: w.eli.clone(), school_year: Y.into(), title: title.into(), ..Default::default() }
+    }
+
+    /// COLLEGE_PREP §3.2: "Add this year's courses" copies the course's area (from its subject),
+    /// level, college-prep tag and the three texts into a new line, which starts in progress with
+    /// 0 credits.
+    #[tokio::test]
+    async fn fill_copies_course_record_fields() {
+        let pool = open_in_memory().await.unwrap();
+        let w = week(&pool).await;
+        let bio = biology(&pool, &w).await;
+        // A course with no subject: no area, defaults elsewhere.
+        courses::create(
+            &pool,
+            &w.actor,
+            CourseInput {
+                title: "Art".into(),
+                grading_scheme: "complete".into(),
+                student_ids: vec![w.eli.clone()],
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        let filled = fill_from_gradebook(&pool, &w.actor, &w.eli, Y).await.unwrap();
+        assert_eq!(filled.len(), 2);
+        let b = filled.iter().find(|l| l.title == "Biology").unwrap();
+        assert_eq!(b.course_id.as_deref(), Some(bio.as_str()));
+        assert_eq!(b.area.as_deref(), Some("science"));
+        assert_eq!(b.level.as_deref(), Some("honors"));
+        assert!(b.college_prep);
+        assert_eq!(b.description, "Cells, genetics and ecology.");
+        assert_eq!(b.syllabus, "Unit 1: cells\nUnit 2: genetics, \"Mendel\"");
+        assert_eq!(b.materials, "Miller & Levine Biology\nMicroscope");
+        assert!(!b.completed, "a filled line starts in progress");
+        assert_eq!(b.credits, 0.0, "Hearth never decides credits");
+        // Not copied: the guardian ticks these by hand.
+        assert!(!b.counts_for_hs);
+        assert!(!b.is_lab);
+        assert_eq!(b.where_taken, None);
+        assert_eq!(b.provider, "");
+        let a = filled.iter().find(|l| l.title == "Art").unwrap();
+        assert_eq!((a.area.as_deref(), a.level.as_deref(), a.college_prep), (None, None, false));
+        assert_eq!((a.description.as_str(), a.syllabus.as_str(), a.materials.as_str()), ("", "", ""));
+        assert!(!a.completed);
+        // The list returns the same fields.
+        assert_eq!(list(&pool, &w.actor, &w.eli).await.unwrap(), filled);
+        // Only Eli's courses: June gets nothing.
+        assert!(fill_from_gradebook(&pool, &w.actor, &w.june, Y).await.unwrap().is_empty());
+    }
+
+    /// COLLEGE_PREP §3.2: a line that exists is never overwritten by a later fill, even after the
+    /// course's record fields change.
+    #[tokio::test]
+    async fn fill_never_overwrites_a_line() {
+        let pool = open_in_memory().await.unwrap();
+        let w = week(&pool).await;
+        let bio = biology(&pool, &w).await;
+        let first = fill_from_gradebook(&pool, &w.actor, &w.eli, Y).await.unwrap();
+        let edited = upsert(
+            &pool,
+            &w.actor,
+            EntryInput {
+                id: Some(first[0].id.clone()),
+                final_grade: "A-".into(),
+                credits: 1.0,
+                area: Some(Some("other".into())),
+                level: Some(None),
+                completed: Some(true),
+                counts_for_hs: Some(true),
+                college_prep: Some(false),
+                description: Some("My own words.".into()),
+                syllabus: Some(String::new()),
+                ..line(&w, "Biology I")
+            },
+        )
+        .await
+        .unwrap();
+        courses::update(
+            &pool,
+            &w.actor,
+            &bio,
+            CourseInput {
+                title: "Biology".into(),
+                grading_scheme: "points".into(),
+                student_ids: vec![w.eli.clone()],
+                level: Some(Some("ap".into())),
+                college_prep: Some(true),
+                description: Some("A new description".into()),
+                syllabus: Some("A new syllabus".into()),
+                materials: Some("New materials".into()),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+        let again = fill_from_gradebook(&pool, &w.actor, &w.eli, Y).await.unwrap();
+        assert_eq!(again, vec![edited.clone()], "the existing line is untouched");
+        assert_eq!(again[0].area.as_deref(), Some("other"));
+        assert_eq!(again[0].level, None);
+        assert_eq!(again[0].description, "My own words.");
+        assert_eq!(again[0].materials, "Miller & Levine Biology\nMicroscope", "kept from the first fill");
+        assert!(again[0].completed);
+        // A new year gets a new line with the course's current fields.
+        let next = fill_from_gradebook(&pool, &w.actor, &w.eli, "2027–28").await.unwrap();
+        let new = next.iter().find(|l| l.school_year == "2027–28").unwrap();
+        assert_eq!(new.level.as_deref(), Some("ap"));
+        assert_eq!(new.syllabus, "A new syllabus");
+        assert!(!new.completed);
+        assert_eq!(next.iter().find(|l| l.id == edited.id).unwrap(), &edited);
+    }
+
+    /// COLLEGE_PREP §3.1: on update an absent field keeps the stored value; on insert it takes the
+    /// column default (`completed` defaults to 1). Null clears a nullable field.
+    #[tokio::test]
+    async fn upsert_keeps_fields_not_sent() {
+        let pool = open_in_memory().await.unwrap();
+        let w = week(&pool).await;
+        let full = upsert(
+            &pool,
+            &w.actor,
+            EntryInput {
+                credits: 1.0,
+                area: Some(Some("science".into())),
+                level: Some(Some("college".into())),
+                where_taken: Some(Some("dual_enrollment".into())),
+                provider: Some("  Austin Community College ".into()),
+                counts_for_hs: Some(true),
+                completed: Some(false),
+                college_prep: Some(true),
+                is_lab: Some(true),
+                description: Some("Intro chemistry.".into()),
+                syllabus: Some("Week 1: atoms".into()),
+                materials: Some("OpenStax Chemistry".into()),
+                ..line(&w, "Chemistry")
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(full.provider, "Austin Community College");
+        assert!(!full.completed && full.counts_for_hs && full.college_prep && full.is_lab);
+        // An edit sending only the final grade and credits, as the transcript table's grade cell does.
+        let wire: EntryInput = serde_json::from_value(serde_json::json!({
+            "id": full.id, "studentId": w.eli, "schoolYear": Y, "title": "Chemistry",
+            "finalGrade": "B+", "credits": 1.5,
+        }))
+        .unwrap();
+        let edited = upsert(&pool, &w.actor, wire).await.unwrap();
+        assert_eq!(edited.final_grade, "B+");
+        assert_eq!(edited.credits, 1.5);
+        assert_eq!(
+            Entry { final_grade: full.final_grade.clone(), credits: full.credits, ..edited.clone() },
+            full,
+            "every record field is kept"
+        );
+        assert_eq!(edited.syllabus, "Week 1: atoms");
+        assert_eq!(edited.area.as_deref(), Some("science"));
+        assert!(!edited.completed);
+        // Null clears a nullable field; a sent flag or text replaces it; the rest stay.
+        let wire: EntryInput = serde_json::from_value(serde_json::json!({
+            "id": full.id, "studentId": w.eli, "schoolYear": Y, "title": "Chemistry",
+            "finalGrade": "B+", "credits": 1.5, "area": null, "whereTaken": null,
+            "completed": true, "syllabus": "",
+        }))
+        .unwrap();
+        let cleared = upsert(&pool, &w.actor, wire).await.unwrap();
+        assert_eq!((cleared.area, cleared.where_taken), (None, None));
+        assert!(cleared.completed);
+        assert_eq!(cleared.syllabus, "");
+        assert_eq!(cleared.level.as_deref(), Some("college"));
+        assert_eq!(cleared.description, "Intro chemistry.");
+        assert_eq!(cleared.provider, "Austin Community College");
+        // An insert without `completed` (or any record field) stores the column defaults.
+        let past: EntryInput = serde_json::from_value(serde_json::json!({
+            "studentId": w.eli, "schoolYear": "2024-25", "title": "Algebra I", "finalGrade": "A", "credits": 1,
+        }))
+        .unwrap();
+        let past = upsert(&pool, &w.actor, past).await.unwrap();
+        assert!(past.completed, "a line added by hand is completed unless the guardian says otherwise");
+        assert_eq!(past.course_id, None);
+        assert_eq!(past.school_year, "2024–25");
+        assert!(!past.counts_for_hs && !past.college_prep && !past.is_lab);
+        assert_eq!((past.area, past.level, past.where_taken), (None, None, None));
+        assert_eq!((past.provider.as_str(), past.description.as_str()), ("", ""));
+        // Another student's id with this line's id is not this line.
+        let june = EntryInput { id: Some(full.id.clone()), student_id: w.june.clone(), ..line(&w, "X") };
+        assert!(matches!(upsert(&pool, &w.actor, june).await, Err(CoreError::NotFound(_))));
+    }
+
+    /// COLLEGE_PREP §3.1: area, level and place take only their vocabularies, on insert and on
+    /// update, and nothing is written when one is refused.
+    #[tokio::test]
+    async fn unknown_level_place_or_area_refused() {
+        let pool = open_in_memory().await.unwrap();
+        let w = week(&pool).await;
+        let ok = upsert(&pool, &w.actor, line(&w, "Geometry")).await.unwrap();
+        for (field, input) in [
+            ("area", EntryInput { area: Some(Some("math".into())), ..line(&w, "A") }),
+            ("area", EntryInput { area: Some(Some("Science".into())), ..line(&w, "A") }),
+            ("area", EntryInput { area: Some(Some(String::new())), ..line(&w, "A") }),
+            ("level", EntryInput { level: Some(Some("AP".into())), ..line(&w, "A") }),
+            ("level", EntryInput { level: Some(Some("honours".into())), ..line(&w, "A") }),
+            ("level", EntryInput { level: Some(Some("weighted".into())), ..line(&w, "A") }),
+            ("whereTaken", EntryInput { where_taken: Some(Some("co-op".into())), ..line(&w, "A") }),
+            ("whereTaken", EntryInput { where_taken: Some(Some("school".into())), ..line(&w, "A") }),
+        ] {
+            let r = upsert(&pool, &w.actor, input.clone()).await;
+            assert!(matches!(r, Err(CoreError::Invalid { field: ref f, .. }) if f == field), "{field}: {r:?}");
+            let r = upsert(&pool, &w.actor, EntryInput { id: Some(ok.id.clone()), ..input }).await;
+            assert!(matches!(r, Err(CoreError::Invalid { field: ref f, .. }) if f == field), "{field}: {r:?}");
+        }
+        assert_eq!(list(&pool, &w.actor, &w.eli).await.unwrap(), vec![ok.clone()], "nothing written");
+        // Every key of each vocabulary is taken.
+        for (a, _) in crate::courses::areas::AREAS {
+            let e = EntryInput { id: Some(ok.id.clone()), area: Some(Some(a.to_string())), ..line(&w, "Geometry") };
+            assert_eq!(upsert(&pool, &w.actor, e).await.unwrap().area.as_deref(), Some(*a));
+        }
+        for l in courses::LEVELS {
+            let e = EntryInput { id: Some(ok.id.clone()), level: Some(Some(l.into())), ..line(&w, "Geometry") };
+            assert_eq!(upsert(&pool, &w.actor, e).await.unwrap().level.as_deref(), Some(l));
+        }
+        for p in PLACES {
+            let e = EntryInput { id: Some(ok.id.clone()), where_taken: Some(Some(p.into())), ..line(&w, "Geometry") };
+            assert_eq!(upsert(&pool, &w.actor, e).await.unwrap().where_taken.as_deref(), Some(p));
+        }
+        // The database refuses them too.
+        for sql in [
+            "UPDATE transcript_entry SET area='math' WHERE id=$1",
+            "UPDATE transcript_entry SET level='AP' WHERE id=$1",
+            "UPDATE transcript_entry SET where_taken='co-op' WHERE id=$1",
+            "UPDATE transcript_entry SET completed=2 WHERE id=$1",
+        ] {
+            assert!(sqlx::query(sql).bind(&ok.id).execute(&pool).await.is_err(), "{sql}");
+        }
+    }
+
+    /// COLLEGE_PREP §3.1: description and materials up to 4,000 characters, syllabus up to 20,000,
+    /// counted in characters (not bytes).
+    #[tokio::test]
+    async fn text_limits() {
+        let pool = open_in_memory().await.unwrap();
+        let w = week(&pool).await;
+        let at = |n: usize| "é".repeat(n);
+        let saved = upsert(
+            &pool,
+            &w.actor,
+            EntryInput {
+                description: Some(at(4_000)),
+                syllabus: Some(at(20_000)),
+                materials: Some(at(4_000)),
+                ..line(&w, "French I")
+            },
+        )
+        .await
+        .unwrap();
+        assert_eq!(saved.description.chars().count(), 4_000);
+        assert_eq!(saved.syllabus.chars().count(), 20_000);
+        assert_eq!(saved.materials.chars().count(), 4_000);
+        for (field, input) in [
+            ("description", EntryInput { description: Some(at(4_001)), ..line(&w, "French I") }),
+            ("syllabus", EntryInput { syllabus: Some(at(20_001)), ..line(&w, "French I") }),
+            ("materials", EntryInput { materials: Some(at(4_001)), ..line(&w, "French I") }),
+        ] {
+            let r = upsert(&pool, &w.actor, input.clone()).await;
+            assert!(matches!(r, Err(CoreError::Invalid { field: ref f, .. }) if f == field), "{field}: {r:?}");
+            let r = upsert(&pool, &w.actor, EntryInput { id: Some(saved.id.clone()), ..input }).await;
+            assert!(matches!(r, Err(CoreError::Invalid { field: ref f, .. }) if f == field), "{field}: {r:?}");
+        }
+        assert_eq!(list(&pool, &w.actor, &w.eli).await.unwrap(), vec![saved]);
+    }
+
+    /// R29: credits are only what the guardian typed. A fill writes 0; an edit stores 1.5 exactly;
+    /// a later fill, the PDF and the household export never change a stored credit.
+    #[tokio::test]
+    async fn credits_stay_the_guardians() {
+        let pool = open_in_memory().await.unwrap();
+        let w = week(&pool).await;
+        biology(&pool, &w).await;
+        let filled = fill_from_gradebook(&pool, &w.actor, &w.eli, Y).await.unwrap();
+        assert_eq!(filled.iter().map(|l| l.credits).collect::<Vec<_>>(), [0.0]);
+        let id = filled[0].id.clone();
+        let edited = upsert(
+            &pool,
+            &w.actor,
+            EntryInput { id: Some(id.clone()), credits: 1.5, completed: Some(true), ..line(&w, "Biology") },
+        )
+        .await
+        .unwrap();
+        assert_eq!(edited.credits, 1.5);
+        let stored = || async {
+            sqlx::query_scalar::<_, f64>("SELECT credits FROM transcript_entry WHERE id=$1")
+                .bind(&id)
+                .fetch_one(&pool)
+                .await
+                .unwrap()
+        };
+        assert_eq!(stored().await, 1.5);
+        fill_from_gradebook(&pool, &w.actor, &w.eli, Y).await.unwrap();
+        assert_eq!(stored().await, 1.5, "a later fill leaves it");
+        let bytes = pdf(&pool, &w.actor, &w.eli, NaiveDate::from_ymd_opt(2026, 11, 12).unwrap()).await.unwrap();
+        assert!(String::from_utf8_lossy(&bytes).contains("(1.5)"));
+        assert_eq!(stored().await, 1.5, "the PDF leaves it");
+        let snap = crate::export::snapshot_household(&pool, &w.actor.household_id).await.unwrap();
+        let row = snap.tables["transcript_entry"].iter().find(|r| r["id"] == id.as_str()).unwrap();
+        assert_eq!(row["credits"], 1.5);
+        assert_eq!(stored().await, 1.5, "the export leaves it");
+        // An edit that sends the same credits with other fields keeps them exactly.
+        let again = upsert(
+            &pool,
+            &w.actor,
+            EntryInput { id: Some(id.clone()), credits: 1.5, counts_for_hs: Some(true), ..line(&w, "Biology") },
+        )
+        .await
+        .unwrap();
+        assert_eq!(again.credits, 1.5);
+        assert_eq!(stored().await, 1.5);
     }
 }

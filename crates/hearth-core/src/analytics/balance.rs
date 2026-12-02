@@ -385,7 +385,7 @@ const FIRST_TURNED_IN_SQL: &str = "SELECT a.id, a.course_id, a.title, MIN(e.at)
      WHERE a.student_id = $1 AND e.kind IN ('submitted', 'graded')
      GROUP BY a.id, a.course_id, a.title";
 const CATEGORIES_SQL: &str = "SELECT id, label, kind, student_id FROM block_category WHERE household_id = $1";
-const LINES_SQL: &str = "SELECT id, course_id, title, school_year, credits FROM transcript_entry WHERE student_id = $1 AND school_year = $2";
+const LINES_SQL: &str = "SELECT id, course_id, title, school_year, area, credits FROM transcript_entry WHERE student_id = $1 AND school_year = $2";
 
 fn local_day(iso: &str, tz: chrono_tz::Tz) -> Option<NaiveDate> {
     time::parse_iso(iso).ok().map(|t| time::local_date(t, tz))
@@ -504,20 +504,19 @@ pub async fn load(
         });
     }
 
-    // `transcript_entry.area` arrives with the high-school record (COLLEGE_PREP §3.1); until then a
-    // line links its course but carries no area.
-    let lines = sqlx::query_as::<_, (String, Option<String>, String, String, f64)>(LINES_SQL)
+    // A line's credits count in the area the guardian gave the line (COLLEGE_PREP §3.1).
+    let lines = sqlx::query_as::<_, (String, Option<String>, String, String, Option<String>, f64)>(LINES_SQL)
         .bind(student_id)
         .bind(&year)
         .fetch_all(pool)
         .await?
         .into_iter()
-        .map(|(id, course_id, title, school_year, credits)| LineFact {
+        .map(|(id, course_id, title, school_year, area, credits)| LineFact {
             id,
             course_id,
             title,
             school_year,
-            area: None,
+            area,
             credits,
         })
         .collect();

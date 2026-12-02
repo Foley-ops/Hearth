@@ -141,7 +141,7 @@ async fn write_items(pool: &Pool, assignment_id: &str, default_mode: &str, items
 /// shows passes the same checks when accepted (ADR-106).
 pub async fn check(pool: &Pool, actor: &Actor, a: &AssignmentInput) -> CoreResult<(String, String)> {
     let modes = validate(a)?;
-    courses::get(pool, &actor.household_id, &a.course_id).await?;
+    courses::find(pool, &actor.household_id, &a.course_id).await?;
     crate::students::get_in(pool, actor, &a.student_id).await?;
     Ok(modes)
 }
@@ -188,7 +188,7 @@ pub async fn create(pool: &Pool, actor: &Actor, a: AssignmentInput) -> CoreResul
 pub async fn update(pool: &Pool, actor: &Actor, id: &str, a: AssignmentInput) -> CoreResult<Assignment> {
     get(pool, &actor.household_id, id).await?;
     let (answer, grading) = validate(&a)?;
-    courses::get(pool, &actor.household_id, &a.course_id).await?;
+    courses::find(pool, &actor.household_id, &a.course_id).await?;
     crate::students::get_in(pool, actor, &a.student_id).await?;
     sqlx::query(
         "UPDATE assignment SET course_id=?, student_id=?, lesson_id=?, title=?, steps_json=?, range_json=?, answer_mode=?, grading_mode=?, category=?, points_possible=?, due_date=?, updated_at=? WHERE id=?",

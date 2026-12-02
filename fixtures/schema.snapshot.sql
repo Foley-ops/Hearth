@@ -145,7 +145,7 @@ CREATE TABLE course (id TEXT PRIMARY KEY, household_id TEXT NOT NULL REFERENCES 
   subject_id TEXT REFERENCES subject(id), title TEXT NOT NULL, grade_band TEXT,
   grading_scheme TEXT NOT NULL CHECK (grading_scheme IN ('weighted','points','letter','mastery4','complete')),
   weights_json TEXT NOT NULL DEFAULT '{}', textbook_id TEXT,
-  created_at TEXT NOT NULL, updated_at TEXT NOT NULL, source_pack_id TEXT, pack_key TEXT);
+  created_at TEXT NOT NULL, updated_at TEXT NOT NULL, source_pack_id TEXT, pack_key TEXT, college_prep INTEGER NOT NULL DEFAULT 0 CHECK (college_prep IN (0,1)), level TEXT CHECK (level IS NULL OR level IN ('standard','honors','ap','ib','college','other')), description TEXT NOT NULL DEFAULT '', syllabus TEXT NOT NULL DEFAULT '', materials TEXT NOT NULL DEFAULT '');
 CREATE TABLE course_resource (course_id TEXT NOT NULL REFERENCES course(id) ON DELETE CASCADE,
   resource_id TEXT NOT NULL REFERENCES resource(id) ON DELETE CASCADE, added_at TEXT NOT NULL,
   PRIMARY KEY (course_id, resource_id));
@@ -313,7 +313,11 @@ CREATE TABLE transcript_entry (id TEXT PRIMARY KEY, household_id TEXT NOT NULL R
   student_id TEXT NOT NULL REFERENCES student(id), course_id TEXT REFERENCES course(id),
   school_year TEXT NOT NULL, grade_label TEXT, title TEXT NOT NULL, final_grade TEXT NOT NULL DEFAULT '',
   credits REAL NOT NULL DEFAULT 0 CHECK (credits >= 0), notes TEXT NOT NULL DEFAULT '',
-  created_at TEXT NOT NULL, UNIQUE (student_id, course_id, school_year));
+  created_at TEXT NOT NULL, area TEXT CHECK (area IS NULL OR area IN
+  ('english','mathematics','science','social_studies','world_language','computer_science','arts','pe_health','electives','other')), level TEXT CHECK (level IS NULL OR level IN ('standard','honors','ap','ib','college','other')), where_taken TEXT CHECK (where_taken IS NULL OR where_taken IN ('home','coop','online','dual_enrollment','other')), provider TEXT NOT NULL DEFAULT '', counts_for_hs INTEGER NOT NULL DEFAULT 0 CHECK (counts_for_hs IN (0,1)), completed INTEGER NOT NULL DEFAULT 1 CHECK (completed IN (0,1)), college_prep INTEGER NOT NULL DEFAULT 0 CHECK (college_prep IN (0,1)), is_lab INTEGER NOT NULL DEFAULT 0 CHECK (is_lab IN (0,1)), description TEXT NOT NULL DEFAULT '', syllabus TEXT NOT NULL DEFAULT '', materials TEXT NOT NULL DEFAULT '', UNIQUE (student_id, course_id, school_year));
+CREATE TABLE transcript_meta (student_id TEXT PRIMARY KEY REFERENCES student(id),
+  household_id TEXT NOT NULL REFERENCES household(id), gpa TEXT NOT NULL DEFAULT '',
+  gpa_scale TEXT NOT NULL DEFAULT '', grading_scale TEXT NOT NULL DEFAULT '', updated_at TEXT NOT NULL);
 CREATE TABLE tutor_hint (id TEXT PRIMARY KEY, session_id TEXT NOT NULL REFERENCES tutor_session(id) ON DELETE CASCADE,
   student_id TEXT NOT NULL REFERENCES student(id), assignment_id TEXT NOT NULL, problem_label TEXT NOT NULL,
   assignment_item_id TEXT REFERENCES assignment_item(id) ON DELETE SET NULL,

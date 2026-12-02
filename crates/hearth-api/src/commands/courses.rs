@@ -59,6 +59,13 @@ async fn course_create(ctx: Ctx, v: Value) -> CoreResult<Value> {
     ok(courses::create(ctx.pool(), &actor, parse::<CourseInput>(v)?).await?)
 }
 
+/// A course with its description, syllabus and materials, for the course dialog (guardians only).
+async fn course_get(ctx: Ctx, v: Value) -> CoreResult<Value> {
+    let actor = ctx.actor()?.clone();
+    let r: IdReq = parse(v)?;
+    ok(courses::get(ctx.pool(), &actor, &r.id).await?)
+}
+
 #[derive(Deserialize)]
 struct CourseUpdate {
     id: String,
@@ -333,6 +340,7 @@ pub fn register(r: &mut Registry) {
     r.add("attendance.summary", MinRole::Adult, attendance_summary);
     r.add("grade.reportCard", MinRole::Adult, report_card);
     r.add("course.list", MinRole::Member, course_list);
+    r.add("course.get", MinRole::Guardian, course_get);
     r.add("course.create", MinRole::Guardian, course_create);
     r.add("course.update", MinRole::Guardian, course_update);
     r.add("course.enroll", MinRole::Guardian, course_enroll);

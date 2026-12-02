@@ -104,7 +104,7 @@ pub const CONSTRUCTS: &[Construct] = &[
         sql_only: true,
         skip: &[],
         postgres: "$n, numbered as SQLite numbers them (largest so far + 1); db::dialect::to_postgres_placeholders",
-        baseline: 1554,
+        baseline: 1515,
     },
     Construct {
         key: "json_fn",
@@ -836,6 +836,120 @@ const D: &str = "after";
         let area: Option<String> =
             sqlx::query_scalar("SELECT area FROM subject WHERE id='sub1'").fetch_one(&pool).await.unwrap();
         assert_eq!(area, None);
+        // S368: a course and transcript lines with the record fields, written with the `$N` statements.
+        let course = |sql: &'static str| {
+            sqlx::query(pg(sql))
+                .bind("c2")
+                .bind("h1")
+                .bind(Some("sub1"))
+                .bind("Chemistry")
+                .bind(Option::<String>::None)
+                .bind("points")
+                .bind("{}")
+                .bind(Option::<String>::None)
+                .bind(now)
+                .bind(now)
+                .bind(1i64)
+                .bind(Some("honors"))
+                .bind("Atoms.")
+                .bind("Unit 1")
+                .bind("Zumdahl")
+        };
+        assert_eq!(course(crate::courses::COURSE_INSERT_SQL).execute(&pool).await.unwrap().rows_affected(), 1);
+        let n = sqlx::query(pg(crate::courses::COURSE_UPDATE_SQL))
+            .bind(Some("sub1"))
+            .bind("Chemistry I")
+            .bind(Option::<String>::None)
+            .bind("points")
+            .bind("{}")
+            .bind(Option::<String>::None)
+            .bind(now)
+            .bind(0i64)
+            .bind(Option::<String>::None)
+            .bind("Atoms.")
+            .bind("")
+            .bind("Zumdahl")
+            .bind("c2")
+            .bind("h1")
+            .execute(&pool)
+            .await
+            .unwrap()
+            .rows_affected();
+        assert_eq!(n, 1, "course update");
+        let n = sqlx::query(pg(crate::grading::transcript::SEED_RECORD_SQL))
+            .bind(Some("science"))
+            .bind(Some("honors"))
+            .bind(1i64)
+            .bind("Atoms.")
+            .bind("Unit 1")
+            .bind("Zumdahl")
+            .bind("t1")
+            .execute(&pool)
+            .await
+            .unwrap()
+            .rows_affected();
+        assert_eq!(n, 1, "fill copies the course's record fields");
+        let (completed, level): (i64, Option<String>) =
+            sqlx::query_as("SELECT completed, level FROM transcript_entry WHERE id='t1'")
+                .fetch_one(&pool)
+                .await
+                .unwrap();
+        assert_eq!((completed, level.as_deref()), (0, Some("honors")));
+        let n = sqlx::query(pg(crate::grading::transcript::INSERT_ENTRY_SQL))
+            .bind("t3")
+            .bind("h1")
+            .bind("s1")
+            .bind("2024–25")
+            .bind(Option::<String>::None)
+            .bind("Algebra I")
+            .bind("A")
+            .bind(1.5f64)
+            .bind("")
+            .bind(now)
+            .bind(Some("mathematics"))
+            .bind(Option::<String>::None)
+            .bind(Some("coop"))
+            .bind("Hill Co-op")
+            .bind(1i64)
+            .bind(1i64)
+            .bind(0i64)
+            .bind(0i64)
+            .bind("")
+            .bind("")
+            .bind("")
+            .execute(&pool)
+            .await
+            .unwrap()
+            .rows_affected();
+        assert_eq!(n, 1, "past course insert");
+        let update = |area: &'static str| {
+            sqlx::query(pg(crate::grading::transcript::UPDATE_ENTRY_SQL))
+                .bind("2024–25")
+                .bind(Option::<String>::None)
+                .bind("Algebra I")
+                .bind("A")
+                .bind(1.5f64)
+                .bind("")
+                .bind(Some(area))
+                .bind(Some("honors"))
+                .bind(Some("home"))
+                .bind("")
+                .bind(1i64)
+                .bind(1i64)
+                .bind(1i64)
+                .bind(0i64)
+                .bind("d")
+                .bind("s")
+                .bind("m")
+                .bind("t3")
+                .bind("h1")
+                .bind("s1")
+        };
+        assert_eq!(update("mathematics").execute(&pool).await.unwrap().rows_affected(), 1, "line update");
+        assert!(update("math").execute(&pool).await.is_err(), "the line area CHECK holds on Postgres");
+        let credits: f64 =
+            sqlx::query_scalar("SELECT credits FROM transcript_entry WHERE id='t3'").fetch_one(&pool).await.unwrap();
+        assert_eq!(credits, 1.5);
         let found: Option<String> = sqlx::query_scalar(pg(crate::compliance::evaluate::TASK_EXISTS_SQL))
             .bind("h1")
             .bind("req1")

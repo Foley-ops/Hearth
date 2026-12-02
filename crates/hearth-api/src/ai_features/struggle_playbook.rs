@@ -185,7 +185,7 @@ impl StrugglePlaybook {
             let tb = textbooks::get(pool, actor, &f.subject).await?;
             (tb.row.course_id.clone(), Some(tb))
         } else if COURSE_RULES.contains(&rule) {
-            let c = courses::get(pool, hid, &f.subject).await?;
+            let c = courses::find(pool, hid, &f.subject).await?;
             let tb = textbooks::list(pool, actor, Some(s.id.as_str()))
                 .await?
                 .into_iter()

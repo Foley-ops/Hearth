@@ -216,7 +216,7 @@ pub async fn set_off(pool: &Pool, actor: &Actor, target_type: &str, target_id: &
     actor.require_guardian()?;
     let h = &actor.household_id;
     let id = match target_type {
-        "course" => courses::get(pool, h, target_id).await?.row.id,
+        "course" => courses::find(pool, h, target_id).await?.row.id,
         "assignment" => assignments::get(pool, h, target_id).await?.row.id,
         _ => return Err(CoreError::invalid("targetType", "Choose a course or an assignment")),
     };

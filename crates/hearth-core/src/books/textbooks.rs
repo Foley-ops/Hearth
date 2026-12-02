@@ -71,7 +71,7 @@ fn check_pace(p: i64) -> CoreResult<()> {
 pub async fn add(pool: &Pool, actor: &Actor, t: TextbookInput) -> CoreResult<Textbook> {
     students::get_in(pool, actor, &t.student_id).await?;
     if let Some(c) = &t.course_id {
-        courses::get(pool, &actor.household_id, c).await?;
+        courses::find(pool, &actor.household_id, c).await?;
     }
     let book_id = match (&t.book_id, t.book.clone()) {
         (Some(id), _) => get_book(pool, &actor.household_id, id).await?.id,
@@ -175,7 +175,7 @@ pub async fn update(pool: &Pool, actor: &Actor, id: &str, p: TextbookPatch) -> C
     let mut t = get(pool, actor, id).await?.row;
     if let Some(c) = p.course_id {
         if let Some(cid) = &c {
-            courses::get(pool, &actor.household_id, cid).await?;
+            courses::find(pool, &actor.household_id, cid).await?;
         }
         t.course_id = c;
     }
@@ -310,7 +310,7 @@ mod tests {
         let p = promoted.unwrap();
         assert_eq!(p.book.title, "Beast Academy 1C");
         assert_eq!((p.row.status.as_str(), p.row.course_id.as_deref()), ("in_use", Some(math1.row.id.as_str())));
-        let course = courses::get(&pool, &w.actor.household_id, &math1.row.id).await.unwrap();
+        let course = courses::find(&pool, &w.actor.household_id, &math1.row.id).await.unwrap();
         assert_eq!(course.row.textbook_id.as_deref(), Some(p.row.id.as_str()));
         let shelf = list(&pool, &w.actor, Some(&w.june)).await.unwrap();
         let statuses: Vec<_> = shelf.iter().map(|t| (t.book.title.as_str(), t.row.status.as_str())).collect();

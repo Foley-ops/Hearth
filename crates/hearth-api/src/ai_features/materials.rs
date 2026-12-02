@@ -133,7 +133,7 @@ pub(crate) struct Topic {
 }
 
 /// A typed topic for one of the household's students in one of its courses: the student through
-/// `students::get_in` (another household's is NotFound), the course through `courses::get` scoped
+/// `students::get_in` (another household's is NotFound), the course through `courses::find` scoped
 /// to the actor's household (NotFound likewise), and the student must be enrolled in it.
 pub(crate) async fn skill_from_topic(ctx: &Ctx, student_id: &str, course_id: &str, topic: &str) -> CoreResult<Topic> {
     let topic = topic.trim();
@@ -142,7 +142,7 @@ pub(crate) async fn skill_from_topic(ctx: &Ctx, student_id: &str, course_id: &st
     }
     let actor = ctx.actor()?;
     let student = students::get_in(ctx.pool(), actor, student_id).await?;
-    let course = courses::get(ctx.pool(), &actor.household_id, course_id).await?;
+    let course = courses::find(ctx.pool(), &actor.household_id, course_id).await?;
     if !course.student_ids.contains(&student.id) {
         let name = student.display_name.split_whitespace().next().unwrap_or("This student");
         return Err(CoreError::invalid("courseId", format!("{name} isn't in that course")));

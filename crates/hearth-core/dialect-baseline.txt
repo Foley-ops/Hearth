@@ -82,12 +82,12 @@ bare_param	3	crates/hearth-core/src/compliance/coverage.rs
 bare_param	1	crates/hearth-core/src/compliance/documents.rs
 bare_param	16	crates/hearth-core/src/compliance/evaluate.rs
 bare_param	3	crates/hearth-core/src/compliance/packs.rs
-bare_param	27	crates/hearth-core/src/courses/mod.rs
+bare_param	9	crates/hearth-core/src/courses/mod.rs
 bare_param	42	crates/hearth-core/src/drafts/mod.rs
 bare_param	2	crates/hearth-core/src/export/mod.rs
 bare_param	20	crates/hearth-core/src/grading/rubrics.rs
 bare_param	14	crates/hearth-core/src/grading/store.rs
-bare_param	32	crates/hearth-core/src/grading/transcript.rs
+bare_param	11	crates/hearth-core/src/grading/transcript.rs
 bare_param	14	crates/hearth-core/src/household/mod.rs
 bare_param	34	crates/hearth-core/src/lessons/mod.rs
 bare_param	4	crates/hearth-core/src/library/linkcheck.rs

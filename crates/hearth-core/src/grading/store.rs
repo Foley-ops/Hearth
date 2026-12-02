@@ -127,7 +127,7 @@ fn chip(status: &str, graded: bool) -> &'static str {
 }
 
 pub async fn gradebook(pool: &Pool, household_id: &str, course_id: &str, student_id: &str) -> CoreResult<Gradebook> {
-    let course = courses::get(pool, household_id, course_id).await?;
+    let course = courses::find(pool, household_id, course_id).await?;
     let list = assignments::list(
         pool,
         household_id,

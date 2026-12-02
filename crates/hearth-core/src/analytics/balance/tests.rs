@@ -608,6 +608,52 @@ async fn load_reads_the_database() {
     assert!(load(&pool, &other, &w.eli, Some(Y), now()).await.is_err(), "another household's child");
 }
 
+/// S368: `load` reads each transcript line's own area, so the guardian's credits reach that area
+/// (a past course with no course included); a line with no area adds credits nowhere.
+#[tokio::test]
+async fn load_reads_line_areas() {
+    use crate::grading::transcript::{self, EntryInput};
+    let pool = open_in_memory().await.unwrap();
+    let w = week(&pool).await;
+    let line = |title: &str, area: Option<&str>, credits: f64| EntryInput {
+        student_id: w.eli.clone(),
+        school_year: Y.into(),
+        title: title.into(),
+        credits,
+        area: Some(area.map(Into::into)),
+        ..Default::default()
+    };
+    let chem = transcript::upsert(&pool, &w.actor, line("Chemistry", Some("science"), 1.0)).await.unwrap();
+    let lab = transcript::upsert(&pool, &w.actor, line("Physics lab", Some("science"), 0.5)).await.unwrap();
+    let art = transcript::upsert(&pool, &w.actor, line("Pottery", None, 0.5)).await.unwrap();
+    transcript::upsert(
+        &pool,
+        &w.actor,
+        EntryInput { school_year: "2025–26".into(), ..line("Earth science", Some("science"), 1.0) },
+    )
+    .await
+    .unwrap();
+
+    let b = load(&pool, &w.actor, &w.eli, Some(Y), now()).await.unwrap();
+    let sci = row(&b, "science").expect("the lines' area");
+    assert_eq!(sci.credits, 1.5, "only this year's lines");
+    let mut ids = kinds(sci, EvidenceKind::Line);
+    ids.sort();
+    let mut want = vec![chem.id.as_str(), lab.id.as_str()];
+    want.sort();
+    assert_eq!(ids, want);
+    assert!(b.rows.iter().all(|r| !kinds(r, EvidenceKind::Line).contains(&art.id.as_str())), "no area, no row");
+    assert_eq!(b.rows.len(), 1);
+
+    // Moving a line to another area moves its credits.
+    transcript::upsert(&pool, &w.actor, EntryInput { id: Some(art.id.clone()), ..line("Pottery", Some("arts"), 0.5) })
+        .await
+        .unwrap();
+    let b = load(&pool, &w.actor, &w.eli, Some(Y), now()).await.unwrap();
+    assert_eq!(row(&b, "arts").unwrap().credits, 0.5);
+    assert_eq!(row(&b, "science").unwrap().credits, 1.5);
+}
+
 #[test]
 fn rows_keep_vocabulary_order_never_size() {
     // Science has far more than English or Math, yet the rows stay English, Math, Science.

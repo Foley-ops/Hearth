@@ -597,3 +597,87 @@ async fn m0047_subject_area() {
     }
     sqlx::query("UPDATE subject SET area=NULL WHERE id='s'").execute(&pool).await.unwrap();
 }
+
+/// S368: a transcript line written before 0048 is completed, doesn't count for high school and has
+/// no area, level, place or texts afterwards; a course has no tag, level or texts. Nothing is
+/// guessed from the old rows. `transcript_meta` exists and is empty.
+#[tokio::test]
+async fn m0048_hs_record() {
+    let pool = unmigrated().await;
+    migrate_to(&pool, 47).await;
+    let cols = |t: &'static str| {
+        sqlx::query_scalar::<_, String>("SELECT name FROM pragma_table_info($1)").bind(t).fetch_all(&pool)
+    };
+    assert!(!cols("transcript_entry").await.unwrap().iter().any(|c| c == "completed"), "before 0048");
+    household(&pool).await;
+    for sql in [
+        "INSERT INTO student (id,household_id,display_name,birthdate,grade_label,color,created_at,updated_at) VALUES ('s','h','Eli','2010-01-01','9th grade','blue',$1,$1)",
+        "INSERT INTO subject (id,household_id,name,compliance_subjects_json,area) VALUES ('sub','h','Science','[]','science')",
+        "INSERT INTO course (id,household_id,subject_id,title,grading_scheme,created_at,updated_at) VALUES ('c','h','sub','AP Biology (Honors)','points',$1,$1)",
+        "INSERT INTO transcript_entry (id,household_id,student_id,course_id,school_year,grade_label,title,final_grade,credits,notes,created_at)
+         VALUES ('t','h','s','c','2025–26','9th grade','AP Biology (Honors)','A',1.5,'lab included',$1)",
+    ] {
+        sqlx::query(sql).bind(NOW).execute(&pool).await.unwrap();
+    }
+
+    super::migrate(&pool).await.unwrap();
+
+    type Line = (String, f64, String, Option<String>, Option<String>, Option<String>, String);
+    let (grade, credits, notes, area, level, where_taken, provider): Line = sqlx::query_as(
+        "SELECT final_grade, credits, notes, area, level, where_taken, provider FROM transcript_entry WHERE id='t'",
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!((grade.as_str(), credits, notes.as_str()), ("A", 1.5, "lab included"), "old fields kept");
+    assert_eq!((area, level, where_taken), (None, None, None), "no area or level guessed from the title or course");
+    assert_eq!(provider, "");
+    let flags: (i64, i64, i64, i64) =
+        sqlx::query_as("SELECT completed, counts_for_hs, college_prep, is_lab FROM transcript_entry WHERE id='t'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(flags, (1, 0, 0, 0), "completed; not high school until ticked, even in 9th grade");
+    let texts: (String, String, String) =
+        sqlx::query_as("SELECT description, syllabus, materials FROM transcript_entry WHERE id='t'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(texts, (String::new(), String::new(), String::new()));
+    let course: (i64, Option<String>, String, String, String) =
+        sqlx::query_as("SELECT college_prep, level, description, syllabus, materials FROM course WHERE id='c'")
+            .fetch_one(&pool)
+            .await
+            .unwrap();
+    assert_eq!(course, (0, None, String::new(), String::new(), String::new()));
+
+    // transcript_meta: one row per student, with a household.
+    assert_eq!(
+        cols("transcript_meta").await.unwrap(),
+        ["student_id", "household_id", "gpa", "gpa_scale", "grading_scale", "updated_at"]
+    );
+    let n: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM transcript_meta").fetch_one(&pool).await.unwrap();
+    assert_eq!(n, 0, "no GPA is made up");
+    let meta = "INSERT INTO transcript_meta (student_id,household_id,updated_at) VALUES ('s','h',$1)";
+    sqlx::query(meta).bind(NOW).execute(&pool).await.unwrap();
+    assert!(sqlx::query(meta).bind(NOW).execute(&pool).await.is_err(), "one row per student");
+    let (gpa, scale, grading): (String, String, String) =
+        sqlx::query_as("SELECT gpa, gpa_scale, grading_scale FROM transcript_meta").fetch_one(&pool).await.unwrap();
+    assert_eq!((gpa, scale, grading), (String::new(), String::new(), String::new()));
+
+    // The vocabularies and flags hold in the database.
+    for (sql, ok, bad) in [
+        ("UPDATE transcript_entry SET area=$1 WHERE id='t'", "mathematics", "math"),
+        ("UPDATE transcript_entry SET level=$1 WHERE id='t'", "ib", "AP"),
+        ("UPDATE transcript_entry SET where_taken=$1 WHERE id='t'", "dual_enrollment", "co-op"),
+        ("UPDATE course SET level=$1 WHERE id='c'", "honors", "Honors"),
+    ] {
+        sqlx::query(sql).bind(ok).execute(&pool).await.unwrap();
+        assert!(sqlx::query(sql).bind(bad).execute(&pool).await.is_err(), "{sql} {bad}");
+    }
+    for col in ["completed", "counts_for_hs", "college_prep", "is_lab"] {
+        let sql = format!("UPDATE transcript_entry SET {col}=2 WHERE id='t'");
+        assert!(sqlx::query(sqlx::AssertSqlSafe(sql)).execute(&pool).await.is_err(), "{col}");
+    }
+    assert!(sqlx::query("UPDATE course SET college_prep=2 WHERE id='c'").execute(&pool).await.is_err());
+}

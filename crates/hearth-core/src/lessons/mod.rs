@@ -49,7 +49,7 @@ pub struct LessonView {
 }
 
 pub async fn create_unit(pool: &Pool, actor: &Actor, course_id: &str, title: &str) -> CoreResult<Unit> {
-    courses::get(pool, &actor.household_id, course_id).await?;
+    courses::find(pool, &actor.household_id, course_id).await?;
     if title.trim().is_empty() {
         return Err(CoreError::invalid("title", "Title is required"));
     }
@@ -79,7 +79,7 @@ pub async fn get_unit(pool: &Pool, household_id: &str, id: &str) -> CoreResult<U
 }
 
 pub async fn list_units(pool: &Pool, household_id: &str, course_id: &str) -> CoreResult<Vec<Unit>> {
-    courses::get(pool, household_id, course_id).await?;
+    courses::find(pool, household_id, course_id).await?;
     Ok(sqlx::query_as("SELECT * FROM unit WHERE course_id=? ORDER BY position").bind(course_id).fetch_all(pool).await?)
 }
 

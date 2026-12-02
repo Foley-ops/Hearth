@@ -1112,7 +1112,7 @@ async fn draft_plan(ctx: Ctx, v: Value) -> CoreResult<Value> {
         students::get_in(ctx.pool(), &actor, sid).await?;
     }
     if let Some(cid) = &r.course_id {
-        courses::get(ctx.pool(), &hid, cid).await?;
+        courses::find(ctx.pool(), &hid, cid).await?;
     }
     let mut milestones = Vec::with_capacity(r.milestones.len());
     for (i, m) in r.milestones.into_iter().enumerate() {

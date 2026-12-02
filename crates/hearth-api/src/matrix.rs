@@ -71,6 +71,7 @@ pub const ROWS: &[Row] = &[
     ("rhythm.apply", r#"{"rhythmId":"x","dates":[]}"#, [A, D, D, D]),
     // courses, lessons, assignments, grades
     ("course.list", "{}", [A, A, A, A]),
+    ("course.get", r#"{"id":"$COURSE"}"#, [A, D, D, D]),
     ("course.create", r#"{"title":"Art","gradingScheme":"complete"}"#, [A, D, D, D]),
     ("course.update", r#"{"id":"$COURSE","title":"Math 5","gradingScheme":"points"}"#, [A, D, D, D]),
     ("course.enroll", r#"{"id":"$COURSE","studentIds":["$ELI"]}"#, [A, D, D, D]),

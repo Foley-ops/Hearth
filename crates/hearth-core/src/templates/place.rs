@@ -15,7 +15,7 @@ use crate::{CoreResult, categories, courses, household};
 
 /// Lower-case words (3+ letters) naming the course: its title and subject.
 pub async fn course_words(pool: &Pool, household_id: &str, course_id: &str) -> CoreResult<Vec<String>> {
-    let c = courses::get(pool, household_id, course_id).await?;
+    let c = courses::find(pool, household_id, course_id).await?;
     let mut text = c.row.title.clone();
     if let Some(s) = &c.row.subject_id
         && let Ok(subject) = courses::get_subject(pool, household_id, s).await
