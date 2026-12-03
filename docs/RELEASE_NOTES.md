@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-**Changes.** In the desktop app, attached files now open inside Hearth: clicking a file opens it in its own window (PDFs in the built-in PDF viewer), and photos, recordings and other files show on the pages that list them. Before, they worked only in the browser version. A student window opens only that student's own files. Checked on Windows; macOS and Linux are listed in DEFERRED.md.
+**Changes.** In the desktop app, attached files now open inside Hearth: clicking a file opens it in its own window (PDFs in the built-in PDF viewer), and photos, recordings and other files show on the pages that list them. Before, they worked only in the browser version. A student window opens only that student's own files, and a file window closes when the window that opened it signs out or someone else signs in there. HEIC photos show a short note in the file window on Windows and Linux (Export record gets the file). Checked on Windows; macOS and Linux are listed in DEFERRED.md.
 
 ## v0.8.1
 

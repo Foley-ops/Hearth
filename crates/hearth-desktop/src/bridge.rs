@@ -274,6 +274,15 @@ pub async fn invoke_api(
         }
         _ => {}
     }
+    // A file viewer closes as soon as the window that opened it is signed in as someone else, or
+    // signed out, so the next person never sees the last one's file (S387).
+    #[cfg(desktop)]
+    for viewer in crate::files::stale_viewers(&state) {
+        use tauri::Manager;
+        if let Some(w) = app.get_webview_window(&viewer) {
+            let _ = w.destroy();
+        }
+    }
     Ok(out)
 }
 

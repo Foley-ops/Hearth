@@ -7,8 +7,9 @@
 //! so a student's window gets only that student's own work.
 //!
 //! Opening a file (a link to it, with or without `target="_blank"`) opens a viewer window inside
-//! Hearth: no page, no IPC, and no way to go anywhere but that one file. The viewer shows the file as
-//! the person who opened it; closing that person's window closes its viewers too.
+//! Hearth: no page, no IPC, no downloads, and no way to go anywhere but that one file. The viewer
+//! shows the file as the person who opened it. It closes when that person's window closes, and when
+//! that window signs out or someone else signs in there.
 
 use hearth_core::attachments::Attachment;
 use hearth_core::auth::session;
@@ -23,12 +24,25 @@ pub const SCHEME: &str = "hearth-file";
 /// Viewer windows are labelled `file-<n>`.
 pub const VIEWER_PREFIX: &str = "file-";
 
-/// An open viewer window: who opened it (the window whose session it uses) and the one file it shows.
+/// An open viewer window: who opened it (the window whose session it uses), the session that window
+/// had then, and the one file it shows. When the opener's session changes (signing out, another
+/// person signing in), the viewer is closed and reads nothing more.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Viewer {
     pub opener: String,
+    pub session: Option<String>,
     pub attachment_id: String,
 }
+
+/// Whether a viewer window can show a file of this type. The Windows and Linux webviews can't show
+/// HEIC photos; a viewer says so instead of saving the file somewhere.
+pub fn viewer_shows(mime: &str) -> bool {
+    mime != "image/heic" || cfg!(any(target_os = "macos", target_os = "ios"))
+}
+
+/// What a viewer says about a photo it can't show.
+pub const CANT_SHOW_HEIC: &str =
+    "Hearth can't show HEIC photos on this computer. Export the record to get the photo as a file.";
 
 /// The attachment id an address asks for, if it is one of this protocol's addresses:
 /// `hearth-file://localhost/<id>` (macOS, Linux) or `http(s)://hearth-file.localhost/<id>` (Windows).
@@ -59,16 +73,25 @@ pub fn app_origin(origin: &str) -> bool {
 /// opened it, and only its own file.
 pub async fn load(state: &DesktopState, label: &str, id: &str) -> CoreResult<(Attachment, Vec<u8>)> {
     let viewer = state.viewers.lock().expect("viewers").get(label).cloned();
-    let session_label = match &viewer {
+    let sid = match &viewer {
         Some(v) if v.attachment_id != id => return Err(CoreError::forbidden("This window shows another file")),
-        Some(v) => v.opener.clone(),
-        None => label.to_string(),
+        Some(v) => {
+            let now = state.session_of(&v.opener);
+            if now != v.session {
+                return Err(CoreError::forbidden("Someone else is signed in now"));
+            }
+            now
+        }
+        None => state.session_of(label),
     };
-    let sid = state.session_of(&session_label).ok_or_else(|| CoreError::forbidden("Sign in to open this file"))?;
+    let sid = sid.ok_or_else(|| CoreError::forbidden("Sign in to open this file"))?;
     let validated = session::validate(&state.app.pool, &sid)
         .await
         .map_err(|_| CoreError::forbidden("Sign in to open this file"))?;
     let a = hearth_core::attachments::get(&state.app.pool, &validated.actor, id).await?;
+    if viewer.is_some() && !viewer_shows(&a.mime) {
+        return Err(CoreError::Unavailable(CANT_SHOW_HEIC.into()));
+    }
     let bytes = state.app.blobs_for(&a.household_id).get(&a.blob_hash)?;
     Ok((a, bytes))
 }
@@ -80,11 +103,12 @@ pub fn response(loaded: CoreResult<(Attachment, Vec<u8>)>, origin: Option<&str>)
         Ok((a, bytes)) => (StatusCode::OK, a.mime, bytes),
         Err(e) => {
             let (status, words) = match e {
-                CoreError::NotFound(_) => (StatusCode::NOT_FOUND, "This file isn't in Hearth any more."),
-                CoreError::Forbidden(_) => (StatusCode::FORBIDDEN, "This window can't open that file."),
-                _ => (StatusCode::INTERNAL_SERVER_ERROR, "Hearth couldn't open this file."),
+                CoreError::NotFound(_) => (StatusCode::NOT_FOUND, "This file isn't in Hearth any more.".to_string()),
+                CoreError::Forbidden(_) => (StatusCode::FORBIDDEN, "This window can't open that file.".to_string()),
+                CoreError::Unavailable(m) => (StatusCode::UNSUPPORTED_MEDIA_TYPE, m),
+                _ => (StatusCode::INTERNAL_SERVER_ERROR, "Hearth couldn't open this file.".to_string()),
             };
-            (status, "text/plain; charset=utf-8".to_string(), words.as_bytes().to_vec())
+            (status, "text/plain; charset=utf-8".to_string(), words.into_bytes())
         }
     };
     let mut r = Response::builder()
@@ -98,27 +122,33 @@ pub fn response(loaded: CoreResult<(Attachment, Vec<u8>)>, origin: Option<&str>)
     r.body(body).expect("a valid response")
 }
 
-/// A viewer window already showing this file for this opener, to bring forward instead of opening
-/// another.
-pub fn existing_viewer(state: &DesktopState, opener: &str, id: &str) -> Option<String> {
-    state
-        .viewers
-        .lock()
-        .expect("viewers")
-        .iter()
-        .find(|(_, v)| v.opener == opener && v.attachment_id == id)
-        .map(|(label, _)| label.clone())
+/// A viewer for file `id` opened from `opener`: `(label, true)` for a new one, recorded now with the
+/// opener's current session, or `(label, false)` for one already open (or still being built) to
+/// bring forward. One lock covers the check and the insert, so two quick clicks open one window.
+pub fn claim_viewer(state: &DesktopState, opener: &str, id: &str) -> (String, bool) {
+    let session = state.session_of(opener);
+    let mut viewers = state.viewers.lock().expect("viewers");
+    if let Some((label, _)) =
+        viewers.iter().find(|(_, v)| v.opener == opener && v.attachment_id == id && v.session == session)
+    {
+        return (label.clone(), false);
+    }
+    let label = format!("{VIEWER_PREFIX}{}", state.next_window());
+    viewers.insert(label.clone(), Viewer { opener: opener.to_string(), session, attachment_id: id.to_string() });
+    (label, true)
 }
 
-/// Record a new viewer window for `opener` showing file `id`; returns its label.
-pub fn add_viewer(state: &DesktopState, opener: &str, id: &str) -> String {
-    let label = format!("{VIEWER_PREFIX}{}", state.next_window());
-    state
-        .viewers
-        .lock()
-        .expect("viewers")
-        .insert(label.clone(), Viewer { opener: opener.to_string(), attachment_id: id.to_string() });
-    label
+/// Viewers whose opener is no longer signed in as it was when they opened (signed out, or someone
+/// else signed in): forgotten here and returned so their windows can be closed.
+pub fn stale_viewers(state: &DesktopState) -> Vec<String> {
+    let sessions = state.sessions.lock().expect("sessions").clone();
+    let mut viewers = state.viewers.lock().expect("viewers");
+    let stale: Vec<String> =
+        viewers.iter().filter(|(_, v)| sessions.get(&v.opener) != v.session.as_ref()).map(|(l, _)| l.clone()).collect();
+    for l in &stale {
+        viewers.remove(l);
+    }
+    stale
 }
 
 /// Forget a closed window: if it was a viewer, drop it; if it opened viewers, return their labels
@@ -142,11 +172,14 @@ pub fn open_viewer<R: tauri::Runtime>(app: &tauri::AppHandle<R>, opener: &str, u
     let (app, opener) = (app.clone(), opener.to_string());
     tauri::async_runtime::spawn(async move {
         let state = app.state::<DesktopState>();
-        if let Some(w) = existing_viewer(&state, &opener, &id).and_then(|l| app.get_webview_window(&l)) {
-            let _ = w.set_focus();
+        let (label, new) = claim_viewer(&state, &opener, &id);
+        if !new {
+            // Bring it forward; if it is still being built, it will appear on its own.
+            if let Some(w) = app.get_webview_window(&label) {
+                let _ = w.set_focus();
+            }
             return;
         }
-        let label = add_viewer(&state, &opener, &id);
         let title = match load(&state, &label, &id).await {
             Ok((a, _)) => format!("Hearth · {}", a.original_name.unwrap_or_else(|| "Attached file".into())),
             Err(_) => "Hearth · Attached file".to_string(),
@@ -162,6 +195,8 @@ pub fn open_viewer<R: tauri::Runtime>(app: &tauri::AppHandle<R>, opener: &str, u
             // Only this file: no links out of it, no new windows.
             .on_navigation(move |u| attachment_id(u).as_deref() == Some(only.as_str()))
             .on_new_window(|_, _| tauri::webview::NewWindowResponse::Deny)
+            // Nothing is saved to the computer from a viewer; a file it can't show says so instead.
+            .on_download(|_, _| false)
             .build();
         if let Err(e) = built {
             state.viewers.lock().expect("viewers").remove(&label);
@@ -263,12 +298,15 @@ mod tests {
             (CoreError::not_found("attachment"), StatusCode::NOT_FOUND),
             (CoreError::forbidden("no"), StatusCode::FORBIDDEN),
             (CoreError::internal("disk"), StatusCode::INTERNAL_SERVER_ERROR),
+            (CoreError::Unavailable(CANT_SHOW_HEIC.into()), StatusCode::UNSUPPORTED_MEDIA_TYPE),
         ] {
             let r = response(Err(e), None);
             assert_eq!(r.status(), status);
             assert_eq!(r.headers()[header::CONTENT_TYPE], "text/plain; charset=utf-8");
             assert_eq!(r.headers()[header::X_CONTENT_TYPE_OPTIONS], "nosniff");
         }
+        let r = response(Err(CoreError::Unavailable(CANT_SHOW_HEIC.into())), None);
+        assert_eq!(r.body(), CANT_SHOW_HEIC.as_bytes(), "the viewer says why it shows nothing");
     }
 
     struct Home {
@@ -366,24 +404,95 @@ mod tests {
         let (other, _) = elis_page(&h).await;
         let june = kiosk(&h, 1).await;
 
-        let v = add_viewer(&h.state, MAIN, &id);
-        assert!(v.starts_with(VIEWER_PREFIX), "{v}");
-        assert_eq!(existing_viewer(&h.state, MAIN, &id), Some(v.clone()));
-        assert_eq!(existing_viewer(&h.state, &june, &id), None);
+        let (v, new) = claim_viewer(&h.state, MAIN, &id);
+        assert!(new && v.starts_with(VIEWER_PREFIX), "{v}");
+        // A second click (even before the window exists) brings the same viewer forward.
+        assert_eq!(claim_viewer(&h.state, MAIN, &id), (v.clone(), false));
         assert_eq!(load(&h.state, &v, &id).await.unwrap().1, png);
         let wrong = load(&h.state, &v, &other).await.unwrap_err();
         assert!(matches!(wrong, CoreError::Forbidden(_)), "{wrong:?}");
 
         // A viewer June opened reads as June, so Eli's file stays closed to it.
-        let jv = add_viewer(&h.state, &june, &id);
+        let (jv, new) = claim_viewer(&h.state, &june, &id);
+        assert!(new && jv != v);
         assert!(matches!(load(&h.state, &jv, &id).await.unwrap_err(), CoreError::Forbidden(_)));
 
         // Closing the opener closes its viewers; closing a viewer forgets it.
         assert_eq!(window_closed(&h.state, &june), vec![jv.clone()]);
-        assert_eq!(existing_viewer(&h.state, &june, &id), None, "June's viewer is forgotten with her window");
-        assert!(!h.state.viewers.lock().unwrap().contains_key(&jv));
+        assert!(!h.state.viewers.lock().unwrap().contains_key(&jv), "June's viewer is forgotten with her window");
         assert!(matches!(load(&h.state, &jv, &id).await.unwrap_err(), CoreError::Forbidden(_)));
         assert_eq!(window_closed(&h.state, &v), Vec::<String>::new());
-        assert_eq!(existing_viewer(&h.state, MAIN, &id), None);
+        assert!(h.state.viewers.lock().unwrap().is_empty());
+        assert!(stale_viewers(&h.state).is_empty());
+    }
+
+    /// The review of a759d44: a viewer must not outlive the person who opened it. Signing out, or
+    /// another person signing in on the same window, closes it, and it reads nothing more.
+    #[tokio::test]
+    async fn a_viewer_closes_when_its_window_changes_hands() {
+        let h = home().await;
+        let (id, _) = elis_page(&h).await;
+        let login = json!({ "login": "nick", "password": "a long password" });
+
+        // The guardian opens Eli's page, then signs out.
+        let (v, _) = claim_viewer(&h.state, MAIN, &id);
+        assert!(stale_viewers(&h.state).is_empty(), "nothing changed yet");
+        bridge(&h.state, MAIN, "auth.logout", json!({})).await.unwrap();
+        assert!(matches!(load(&h.state, &v, &id).await.unwrap_err(), CoreError::Forbidden(_)));
+        assert_eq!(stale_viewers(&h.state), vec![v.clone()]);
+        assert!(stale_viewers(&h.state).is_empty(), "closed once");
+
+        // The same guardian signs in again, before the app has closed an older viewer: that viewer
+        // belonged to the previous sign-in, so it reads nothing and a click opens a new one.
+        bridge(&h.state, MAIN, "auth.login", login.clone()).await.unwrap();
+        let (old, _) = claim_viewer(&h.state, MAIN, &id);
+        bridge(&h.state, MAIN, "auth.login", login.clone()).await.unwrap();
+        assert!(matches!(load(&h.state, &old, &id).await.unwrap_err(), CoreError::Forbidden(_)));
+        let (v2, new) = claim_viewer(&h.state, MAIN, &id);
+        assert!(new && v2 != old, "a viewer from another sign-in is never brought forward");
+        assert_eq!(load(&h.state, &v2, &id).await.unwrap().0.id, id);
+        assert_eq!(stale_viewers(&h.state), vec![old]);
+        // June signs in on the main window with her PIN: the guardian's viewer closes before she
+        // can see it, and could not read the file even if it were still open.
+        bridge(&h.state, MAIN, "auth.loginStudentPin", json!({ "studentId": h.students[1], "pin": "2222" }))
+            .await
+            .unwrap();
+        assert!(matches!(load(&h.state, &v2, &id).await.unwrap_err(), CoreError::Forbidden(_)));
+        assert_eq!(stale_viewers(&h.state), vec![v2]);
+
+        // Other windows' viewers are untouched by the main window's change.
+        let eli = kiosk_as(&h, 0, login).await;
+        let (ev, _) = claim_viewer(&h.state, &eli, &id);
+        bridge(&h.state, MAIN, "auth.logout", json!({})).await.unwrap();
+        assert!(stale_viewers(&h.state).is_empty());
+        assert!(load(&h.state, &ev, &id).await.is_ok(), "Eli's own viewer still shows his page");
+    }
+
+    /// A guardian signs in again on the main window and opens a student window for `student`.
+    async fn kiosk_as(h: &Home, student: usize, login: serde_json::Value) -> String {
+        let _ = bridge(&h.state, MAIN, "auth.logout", json!({})).await;
+        bridge(&h.state, MAIN, "auth.login", login).await.unwrap();
+        kiosk(h, student).await
+    }
+
+    #[tokio::test]
+    async fn a_viewer_says_so_when_it_cant_show_a_photo() {
+        let h = home().await;
+        let (id, png) = elis_page(&h).await;
+        sqlx::query("UPDATE attachment SET mime='image/heic' WHERE id=?")
+            .bind(&id)
+            .execute(&h.state.app.pool)
+            .await
+            .unwrap();
+        // The page itself still gets the file (an image tag, an export).
+        assert_eq!(load(&h.state, MAIN, &id).await.unwrap().1, png);
+        let (v, _) = claim_viewer(&h.state, MAIN, &id);
+        let got = load(&h.state, &v, &id).await;
+        if cfg!(target_os = "macos") {
+            assert!(got.is_ok(), "the macOS webview shows HEIC");
+        } else {
+            assert!(matches!(got, Err(CoreError::Unavailable(ref m)) if m == CANT_SHOW_HEIC), "{got:?}");
+        }
+        assert!(viewer_shows("application/pdf") && viewer_shows("image/png") && viewer_shows("audio/webm"));
     }
 }
