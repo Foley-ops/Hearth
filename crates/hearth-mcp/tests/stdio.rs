@@ -14,6 +14,11 @@ use rmcp::transport::TokioChildProcess;
 use rmcp::{ClientLifecycleMode, ClientServiceExt, ServiceError, ServiceExt};
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
 
+/// Each test opens a listener on a free local port, and one checks that a stopped endpoint's port no
+/// longer answers. A test running beside it could be given that freed port number, so they run one
+/// at a time.
+static SERIAL: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 fn names(tools: &[rmcp::model::Tool]) -> Vec<String> {
     tools.iter().map(|t| t.name.to_string()).collect()
 }
@@ -21,6 +26,7 @@ fn names(tools: &[rmcp::model::Tool]) -> Vec<String> {
 /// The Check: an MCP SDK client over stdio lists the tools and calls one, and the call is logged.
 #[tokio::test(flavor = "multi_thread")]
 async fn sdk_client_over_stdio_lists_and_calls_tools() {
+    let _serial = SERIAL.lock().await;
     let (l, c) = Local::connected(Scope::Draft).await;
     let t = TokioChildProcess::new(l.command(l.household(), &c.token)).unwrap();
     // A 2025-11-25 client: it uses `initialize`.
@@ -48,6 +54,7 @@ async fn sdk_client_over_stdio_lists_and_calls_tools() {
 /// A 2026-07-28 client (stateless, `server/discover`) works over the same pipe.
 #[tokio::test(flavor = "multi_thread")]
 async fn stdio_2026_client_uses_discover() {
+    let _serial = SERIAL.lock().await;
     let (l, c) = Local::connected(Scope::Read).await;
     let t = TokioChildProcess::new(l.command(l.household(), &c.token)).unwrap();
     let client = ClientConfig::default()
@@ -67,6 +74,7 @@ async fn stdio_2026_client_uses_discover() {
 /// request, and the refusal is in the AI log.
 #[tokio::test(flavor = "multi_thread")]
 async fn revoking_stops_a_running_stdio_session() {
+    let _serial = SERIAL.lock().await;
     let (l, c) = Local::connected(Scope::Read).await;
     let t = TokioChildProcess::new(l.command(l.household(), &c.token)).unwrap();
     let client = ClientConfig::default().with_protocol_version(ProtocolVersion::V_2025_11_25).serve(t).await.unwrap();
@@ -90,6 +98,7 @@ async fn revoking_stops_a_running_stdio_session() {
 /// HTTP token, or no Hearth running.
 #[tokio::test(flavor = "multi_thread")]
 async fn bad_token_or_household_exits_with_a_message() {
+    let _serial = SERIAL.lock().await;
     let (l, c) = Local::connected(Scope::Read).await;
     let run = |household: &str, token: &str| {
         let mut cmd = l.command(household, token);
@@ -126,6 +135,7 @@ async fn bad_token_or_household_exits_with_a_message() {
 /// where (and holds no token).
 #[tokio::test(flavor = "multi_thread")]
 async fn endpoint_runs_only_while_a_stdio_connection_exists() {
+    let _serial = SERIAL.lock().await;
     let l = Local::new().await;
     let file = l.endpoint.endpoint_file().to_path_buf();
     assert_eq!(l.endpoint.sync().await.unwrap(), None);
@@ -153,6 +163,7 @@ async fn endpoint_runs_only_while_a_stdio_connection_exists() {
 /// the MCP server without a valid token.
 #[tokio::test(flavor = "multi_thread")]
 async fn handshake_refuses_anything_but_a_valid_greeting() {
+    let _serial = SERIAL.lock().await;
     let (l, c) = Local::connected(Scope::Read).await;
     let addr = l.endpoint.addr().await.unwrap();
     let household = l.household().to_string();
