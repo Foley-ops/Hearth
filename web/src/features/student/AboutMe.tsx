@@ -17,6 +17,9 @@ export interface Goal {
 /** Each text holds at most this many characters. */
 export const MAX_GOAL_CHARS = 1000;
 
+/** Characters (Unicode code points), as `goals::set_mine` counts them. */
+const chars = (s: string) => Array.from(s).length;
+
 const count = (n: number) => t('aboutMe.count', { n: n.toLocaleString('en-US') });
 
 /** "Saved just now" / "Saved 2 minutes ago" / "Saved Nov 28". */
@@ -51,7 +54,8 @@ function GoalsForm({ initial }: { initial: Goal | null }) {
   ]);
   const now = useNow();
   const edit = (set: (v: string) => void) => (e: React.ChangeEvent<HTMLTextAreaElement>) => {
-    set(e.target.value.slice(0, MAX_GOAL_CHARS));
+    // Counted in characters, as the server counts them: an emoji is one, never cut in half.
+    set(Array.from(e.target.value).slice(0, MAX_GOAL_CHARS).join(''));
     setSaved(null);
   };
   return (
@@ -63,20 +67,18 @@ function GoalsForm({ initial }: { initial: Goal | null }) {
       <TextAreaField
         label={t('aboutMe.colleges')}
         rows={3}
-        maxLength={MAX_GOAL_CHARS}
         placeholder={t('aboutMe.collegesPlaceholder')}
         value={colleges}
         onChange={edit(setColleges)}
-        hint={count(colleges.length)}
+        hint={count(chars(colleges))}
       />
       <TextAreaField
         label={t('aboutMe.after')}
         rows={4}
-        maxLength={MAX_GOAL_CHARS}
         placeholder={t('aboutMe.afterPlaceholder')}
         value={after}
         onChange={edit(setAfter)}
-        hint={count(after.length)}
+        hint={count(chars(after))}
       />
       <div className="about-goals-save">
         <Button

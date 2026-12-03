@@ -16,7 +16,7 @@
 
 **Changes.** In the desktop app, a link that opens in a new window (the college search links and the Compliance page's source links) now opens in your system browser; before, clicking one did nothing.
 
-**Still to come.** A reviewer's check of the "Find a college's requirements" wording, the release default search site, areas on plugin courses (a Plugin API v1.1 decision), Word documents as attachments and a hand check of those links in the macOS and Linux desktop apps are listed in DEFERRED.md.
+**Still to come.** A reviewer's check of the "Find a college's requirements" wording, the release default search site, areas on plugin courses (a Plugin API v1.1 decision), Word documents as attachments, a hand check of those links in the macOS and Linux desktop apps, and opening attached files in the desktop app (they open in the browser version) are listed in DEFERRED.md.
 
 ## v0.8.0
 

@@ -105,8 +105,14 @@ test('counts to 1,000', async () => {
   expect(colleges.value).toBe('Somewhere with a good robotics team.');
   expect(colleges).toHaveAccessibleDescription('36 / 1,000');
   expect(after).toHaveAccessibleDescription('0 / 1,000');
-  expect(colleges.maxLength).toBe(1000);
-  expect(after.maxLength).toBe(1000);
+  // Counted in characters, as the server counts them: an emoji is one character and is never cut in half.
+  fireEvent.change(colleges, { target: { value: '🎓'.repeat(999) + 'ab' } });
+  expect(colleges.value).toBe('🎓'.repeat(999) + 'a');
+  expect(colleges).toHaveAccessibleDescription('1,000 / 1,000');
+  fireEvent.change(colleges, { target: { value: 'x'.repeat(999) + '🎓🎓' } });
+  expect(colleges.value).toBe('x'.repeat(999) + '🎓');
+  fireEvent.change(colleges, { target: { value: '🎓🎓🎓' } });
+  expect(colleges).toHaveAccessibleDescription('3 / 1,000');
   fireEvent.change(after, { target: { value: 'a'.repeat(999) } });
   expect(after).toHaveAccessibleDescription('999 / 1,000');
   fireEvent.change(after, { target: { value: 'b'.repeat(1000) } });

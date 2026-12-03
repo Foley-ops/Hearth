@@ -77,6 +77,12 @@ mod tests {
             "mailto:someone@example.org",
             "about:blank",
             "data:text/html,hi",
+            // Schemes with a host: only the scheme check keeps these from the system opener.
+            "file://server/share/setup.exe",
+            "smb://server/share/setup.exe",
+            "ftp://example.org/setup.exe",
+            "ws://example.org/socket",
+            "ms-settings://privacy",
         ] {
             assert!(!opens_in_system_browser(&url(s)), "{s}");
         }
