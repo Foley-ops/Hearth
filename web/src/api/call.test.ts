@@ -1,9 +1,12 @@
 import { afterEach, describe, expect, test, vi } from 'vitest';
 
 const invoke = vi.fn();
-vi.mock('@tauri-apps/api/core', () => ({ invoke: (...args: unknown[]) => invoke(...args) }));
+vi.mock('@tauri-apps/api/core', async (actual) => ({
+  ...(await actual<typeof import('@tauri-apps/api/core')>()),
+  invoke: (...args: unknown[]) => invoke(...args),
+}));
 
-import { ApiError, call, getCsrfToken, setCsrfToken } from './call';
+import { ApiError, attachmentUrl, call, getCsrfToken, setCsrfToken } from './call';
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -83,5 +86,27 @@ describe('tauri transport', () => {
     invoke.mockRejectedValue({ error: { code: 'forbidden', message: 'guardian only' } });
     const err = (await call('household.update').catch((e: unknown) => e)) as ApiError;
     expect(err.code).toBe('forbidden');
+  });
+});
+
+describe('attachment addresses', () => {
+  test('a browser asks the server', () => {
+    expect(attachmentUrl('01JF8ZQ3K2')).toBe('/api/attachment/01JF8ZQ3K2');
+  });
+
+  test("the desktop app asks its own file protocol (S387), in Tauri's form for each system", () => {
+    // Tauri's own convertFileSrc: `http://<scheme>.localhost/<path>` on Windows and Android,
+    // `<scheme>://localhost/<path>` elsewhere. The desktop shell answers `hearth-file` (files.rs).
+    const internals = (form: 'windows' | 'other') => ({
+      convertFileSrc: (path: string, protocol: string) =>
+        form === 'windows'
+          ? `http://${protocol}.localhost/${encodeURIComponent(path)}`
+          : `${protocol}://localhost/${encodeURIComponent(path)}`,
+    });
+    const w = window as unknown as Record<string, unknown>;
+    w.__TAURI_INTERNALS__ = internals('windows');
+    expect(attachmentUrl('01JF8ZQ3K2')).toBe('http://hearth-file.localhost/01JF8ZQ3K2');
+    w.__TAURI_INTERNALS__ = internals('other');
+    expect(attachmentUrl('01JF8ZQ3K2')).toBe('hearth-file://localhost/01JF8ZQ3K2');
   });
 });

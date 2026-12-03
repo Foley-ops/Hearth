@@ -133,7 +133,10 @@ fn deferred_and_decisions_are_logged() {
 #[test]
 fn release_notes_have_v0_8_1() {
     let notes = doc("RELEASE_NOTES.md");
-    let hs = headings(&notes);
+    // Changes after the newest release sit under "## Unreleased" above it.
+    let all = headings(&notes);
+    let hs: Vec<_> = all.iter().copied().filter(|h| *h != "## Unreleased").collect();
+    assert!(all.iter().position(|h| *h == "## Unreleased").is_none_or(|i| i == 0), "Unreleased comes first: {all:?}");
     assert_eq!(hs.first(), Some(&"## v0.8.1"), "v0.8.1 is the newest release: {hs:?}");
     assert_eq!(hs.iter().filter(|h| **h == "## v0.8.1").count(), 1, "one v0.8.1 section");
     assert_eq!(hs.get(1), Some(&"## v0.8.0"), "v0.8.0 follows it");

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Link, useParams } from 'react-router';
-import { call, type ApiError } from '../../api/call';
+import { attachmentUrl, call, type ApiError } from '../../api/call';
 import { useCommand, useMutationCommand } from '../../api/hooks';
 import type { Student } from '../../api/types';
 import { Button, Card, EmptyState, Field, Pill, useToast, type Tone } from '../../components';
@@ -145,7 +145,7 @@ function ScoreForm({
         </p>
       )}
       {attachment && (
-        <a href={`/api/attachment/${attachment}`} target="_blank" rel="noreferrer">
+        <a href={attachmentUrl(attachment)} target="_blank" rel="noreferrer">
           {t('assessments.openUpload')}
         </a>
       )}

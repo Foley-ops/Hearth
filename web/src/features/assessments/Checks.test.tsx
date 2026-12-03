@@ -157,3 +157,30 @@ test('"Explain this placement (AI)" shows on a finished check while the feature 
   expect(calls.some((c) => c.command === 'assessment.score')).toBe(false); // the check is untouched
   expect(await axeViolations(container)).toEqual([]);
 });
+
+test('a turned-in upload opens from the score form, in the browser and in the desktop app (S387)', async () => {
+  const withUpload = {
+    ...report,
+    pending: [{ ...report.pending[0], response: { attachmentId: 'UP1' } }],
+  };
+  signedInGuardian({ 'assessment.report': withUpload });
+  const web = renderRoutes(reportRoutes, '/assessments/attempts/at1');
+  expect(await screen.findByRole('link', { name: 'Open the upload' })).toHaveAttribute('href', '/api/attachment/UP1');
+  web.unmount();
+
+  // The desktop app: Tauri's own address form for its file protocol (Windows shown).
+  const w = window as unknown as Record<string, unknown>;
+  w.__TAURI_INTERNALS__ = {
+    convertFileSrc: (path: string, protocol: string) => `http://${protocol}.localhost/${encodeURIComponent(path)}`,
+  };
+  try {
+    signedInGuardian({ 'assessment.report': withUpload });
+    renderRoutes(reportRoutes, '/assessments/attempts/at1');
+    expect(await screen.findByRole('link', { name: 'Open the upload' })).toHaveAttribute(
+      'href',
+      'http://hearth-file.localhost/UP1',
+    );
+  } finally {
+    delete w.__TAURI_INTERNALS__;
+  }
+});

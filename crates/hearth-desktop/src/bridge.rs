@@ -25,6 +25,8 @@ pub struct DesktopState {
     pub sessions: Mutex<HashMap<String, String>>,
     /// Kiosk locks per window label.
     pub kiosks: Mutex<HashMap<String, KioskLock>>,
+    /// Open file viewer windows (S387): label -> who opened it and the one file it shows.
+    pub viewers: Mutex<HashMap<String, crate::files::Viewer>>,
     next_kiosk: AtomicU32,
     pub household: crate::household::HouseholdServer,
     /// The local endpoint `hearth-mcp` connects to; it runs only while a stdio connection exists
@@ -48,11 +50,17 @@ impl DesktopState {
             registry,
             sessions: Mutex::new(HashMap::new()),
             kiosks: Mutex::new(HashMap::new()),
+            viewers: Mutex::new(HashMap::new()),
             next_kiosk: AtomicU32::new(1),
         }
     }
 
-    fn session_of(&self, label: &str) -> Option<String> {
+    /// A number for a new window label (`kiosk-<n>`, `file-<n>`).
+    pub fn next_window(&self) -> u32 {
+        self.next_kiosk.fetch_add(1, Ordering::Relaxed)
+    }
+
+    pub fn session_of(&self, label: &str) -> Option<String> {
         self.sessions.lock().expect("sessions").get(label).cloned()
     }
 
@@ -219,7 +227,7 @@ async fn desktop_command(
             .await?
             .ok_or_else(|| CoreError::invalid("studentId", "Set a PIN for this student first"))?;
         let s = session::create(&state.app.pool, &user.id, Role::Student, Some("kiosk")).await?;
-        let kiosk_label = format!("kiosk-{}", state.next_kiosk.fetch_add(1, Ordering::Relaxed));
+        let kiosk_label = format!("kiosk-{}", state.next_window());
         state.set_session(&kiosk_label, Some(s.id));
         state.kiosks.lock().expect("kiosks").insert(kiosk_label.clone(), KioskLock::new(student_id));
         hearth_core::audit::record(&state.app.pool, Some(&actor), "kiosk.open", student_id, json!({})).await?;

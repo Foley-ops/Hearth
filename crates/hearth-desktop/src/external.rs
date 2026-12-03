@@ -1,20 +1,47 @@
-//! Links the page opens in a new window (`<a target="_blank">`, `window.open`) in the desktop app.
+//! Links the page follows in the desktop app: to a web address, or to an attached file.
 //!
-//! A webview has no tabs, and without a handler Tauri drops such a request, so the Compliance page's
-//! source links and the College targets search links (COLLEGE_PREP §4.1: "opening in the system
-//! browser") did nothing in the app (S385). A web address outside the app goes to the system
+//! A webview has no tabs, and without a handler Tauri drops a new-window request, so the Compliance
+//! page's source links and the College targets search links (COLLEGE_PREP §4.1: "opening in the
+//! system browser") did nothing in the app (S385). A web address outside the app goes to the system
 //! browser; the app's own pages and every other scheme are refused, as before. The address is passed
 //! to the system's opener as one argument, never through a shell. Hearth itself fetches nothing.
+//!
+//! A link to an attached file opens it in a viewer window inside Hearth (S387, [`crate::files`]),
+//! whether or not the link asks for a new window, so the app's own window never navigates away.
 
 use std::process::Command;
 use tauri::Url;
 use tauri::webview::NewWindowResponse;
 
-/// Whether a new-window request goes to the system browser: an `http` or `https` address that is
-/// not one of the app's own pages (`localhost`, `tauri.localhost`).
+use crate::files;
+
+/// Where a link goes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum LinkTarget {
+    /// An attached file: a viewer window inside Hearth.
+    File,
+    /// A web address outside the app: the system browser (guardian windows only).
+    SystemBrowser,
+    /// Anything else: the window's own rules decide.
+    App,
+}
+
+/// Where a link to `url` goes.
+pub fn link_target(url: &Url) -> LinkTarget {
+    if files::attachment_id(url).is_some() {
+        LinkTarget::File
+    } else if opens_in_system_browser(url) {
+        LinkTarget::SystemBrowser
+    } else {
+        LinkTarget::App
+    }
+}
+
+/// Whether a link goes to the system browser: an `http` or `https` address that is not one of the
+/// app's own (`localhost`, `tauri.localhost`, or any other `*.localhost` such as the file protocol's).
 pub fn opens_in_system_browser(url: &Url) -> bool {
     matches!(url.scheme(), "http" | "https")
-        && !matches!(url.host_str(), None | Some("localhost") | Some("tauri.localhost"))
+        && url.host_str().is_some_and(|h| h != "localhost" && !h.ends_with(".localhost"))
 }
 
 /// The program and arguments that open `url` in the system browser on this platform.
@@ -28,18 +55,45 @@ pub fn browser_command(url: &Url) -> (&'static str, Vec<String>) {
     }
 }
 
-/// The main window's new-window handler: a web address outside the app opens in the system
-/// browser; no new app window is ever opened.
-pub fn new_window<R: tauri::Runtime>(url: &Url) -> NewWindowResponse<R> {
-    if opens_in_system_browser(url) {
-        let (program, args) = browser_command(url);
-        match Command::new(program).args(&args).spawn() {
-            // Reap the opener when it exits; it returns as soon as the browser has the address.
-            Ok(mut child) => {
-                std::thread::spawn(move || child.wait());
-            }
-            Err(e) => tracing::warn!("could not open a link in the system browser: {e}"),
+/// Hand `url` to the system browser.
+fn open_in_system_browser(url: &Url) {
+    let (program, args) = browser_command(url);
+    match Command::new(program).args(&args).spawn() {
+        // Reap the opener when it exits; it returns as soon as the browser has the address.
+        Ok(mut child) => {
+            std::thread::spawn(move || child.wait());
         }
+        Err(e) => tracing::warn!("could not open a link in the system browser: {e}"),
+    }
+}
+
+/// The main window's new-window handler: a file opens in a viewer window, a web address outside
+/// the app in the system browser; no other window is ever opened.
+pub fn new_window<R: tauri::Runtime>(app: &tauri::AppHandle<R>, opener: &str, url: Url) -> NewWindowResponse<R> {
+    match link_target(&url) {
+        LinkTarget::File => files::open_viewer(app, opener, url),
+        LinkTarget::SystemBrowser => open_in_system_browser(&url),
+        LinkTarget::App => {}
+    }
+    NewWindowResponse::Deny
+}
+
+/// The main window's navigation handler: a file opens in a viewer window and a web address outside
+/// the app in the system browser, so the app's own window stays on the app; everything else as before.
+pub fn navigate<R: tauri::Runtime>(app: &tauri::AppHandle<R>, opener: &str, url: &Url) -> bool {
+    match link_target(url) {
+        LinkTarget::File => files::open_viewer(app, opener, url.clone()),
+        LinkTarget::SystemBrowser => open_in_system_browser(url),
+        LinkTarget::App => return true,
+    }
+    false
+}
+
+/// A student window's new-window handler: its own files open in a viewer window; nothing else opens,
+/// and nothing goes to the system browser.
+pub fn kiosk_new_window<R: tauri::Runtime>(app: &tauri::AppHandle<R>, opener: &str, url: Url) -> NewWindowResponse<R> {
+    if link_target(&url) == LinkTarget::File {
+        files::open_viewer(app, opener, url);
     }
     NewWindowResponse::Deny
 }
@@ -62,6 +116,7 @@ mod tests {
             "http://example.org/a?b=1&c=2",
         ] {
             assert!(opens_in_system_browser(&url(s)), "{s}");
+            assert_eq!(link_target(&url(s)), LinkTarget::SystemBrowser, "{s}");
         }
     }
 
@@ -72,6 +127,8 @@ mod tests {
             "http://tauri.localhost/api/attachment/abc",
             "https://tauri.localhost/transcript/1",
             "http://localhost:5173/progress",
+            "http://hearth-file.localhost/abc",
+            "http://hearth-file.localhost/a/b",
             "file:///C:/Users/x/secret.txt",
             "javascript:alert(1)",
             "mailto:someone@example.org",
@@ -85,6 +142,24 @@ mod tests {
             "ms-settings://privacy",
         ] {
             assert!(!opens_in_system_browser(&url(s)), "{s}");
+        }
+    }
+
+    #[test]
+    fn links_to_attached_files_open_inside_hearth() {
+        for s in ["hearth-file://localhost/01JF8ZQ3K2", "http://hearth-file.localhost/01JF8ZQ3K2"] {
+            assert_eq!(link_target(&url(s)), LinkTarget::File, "{s}");
+        }
+        // The app's own pages, and file-protocol addresses that aren't one file, stay with the window.
+        for s in [
+            "http://tauri.localhost/progress",
+            "tauri://localhost/student",
+            "http://localhost:5173/review/1",
+            "http://hearth-file.localhost/a/b",
+            "hearth-file://localhost/",
+            "about:blank",
+        ] {
+            assert_eq!(link_target(&url(s)), LinkTarget::App, "{s}");
         }
     }
 

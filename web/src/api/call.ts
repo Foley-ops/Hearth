@@ -1,5 +1,5 @@
 // One way to talk to the core: Tauri IPC on desktop, POST /api/{command} in a browser.
-import { invoke } from '@tauri-apps/api/core';
+import { convertFileSrc, invoke } from '@tauri-apps/api/core';
 
 export type ErrorCode = 'not_found' | 'forbidden' | 'invalid' | 'conflict' | 'unavailable' | 'internal';
 
@@ -134,7 +134,11 @@ export async function upload<T = unknown>(ownerType: string, ownerId: string, fi
   return body as T;
 }
 
-/** URL that serves an attachment's bytes to the signed-in user. */
+/**
+ * URL that serves an attachment's bytes to the signed-in user. The desktop app has no HTTP server:
+ * there the app's own file protocol answers (S387), and opening it shows the file in a Hearth window.
+ */
 export function attachmentUrl(id: string): string {
+  if (isTauri()) return convertFileSrc(id, 'hearth-file');
   return `/api/attachment/${encodeURIComponent(id)}`;
 }

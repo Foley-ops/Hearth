@@ -3,6 +3,7 @@
 pub mod bridge;
 #[cfg(desktop)]
 pub mod external;
+pub mod files;
 pub mod household;
 pub mod kiosk;
 #[cfg(feature = "mdns")]
@@ -28,11 +29,17 @@ pub const KIOSK_WINDOWS: bool = cfg!(desktop);
 pub fn open_kiosk_window(app: &tauri::AppHandle, label: &str, title: &str) -> tauri::Result<()> {
     let handle = app.clone();
     let me = label.to_string();
+    let (opener_handle, opener) = (app.clone(), label.to_string());
     WebviewWindowBuilder::new(app, label, WebviewUrl::App("index.html".into()))
         .title(format!("Hearth · {title}"))
         .inner_size(1180.0, 820.0)
         .initialization_script("window.__HEARTH_KIOSK__ = true;")
         .on_navigation(move |url| {
+            // The student's own files open in a viewer window (S387); this window stays put.
+            if external::link_target(url) == external::LinkTarget::File {
+                files::open_viewer(&handle, &me, url.clone());
+                return false;
+            }
             let state = handle.state::<bridge::DesktopState>();
             let kiosks = state.kiosks.lock().expect("kiosks");
             // Only the app's own pages, and within them only the student portal.
@@ -40,6 +47,7 @@ pub fn open_kiosk_window(app: &tauri::AppHandle, label: &str, title: &str) -> ta
                 && matches!(url.host_str(), Some("localhost") | Some("tauri.localhost"));
             local && kiosks.get(&me).is_none_or(|k| k.allows_path(url.path()))
         })
+        .on_new_window(move |url, _| external::kiosk_new_window(&opener_handle, &opener, url))
         .build()?;
     Ok(())
 }
@@ -91,7 +99,13 @@ pub fn run() {
                 .ok_or("tauri.conf.json has no main window")?;
             let builder = WebviewWindowBuilder::from_config(app, &main)?;
             #[cfg(desktop)]
-            let builder = builder.on_new_window(|url, _| external::new_window(&url));
+            // Attached files open in a viewer window, never in this one (S387).
+            let builder = {
+                let (nav, open) = (app.handle().clone(), app.handle().clone());
+                builder
+                    .on_navigation(move |url| external::navigate(&nav, bridge::MAIN, url))
+                    .on_new_window(move |url, _| external::new_window(&open, bridge::MAIN, url))
+            };
             builder.build()?;
             // The app menu exists on desktop only (Tauri has no menu bar on Android or iOS).
             #[cfg(desktop)]
@@ -107,7 +121,31 @@ pub fn run() {
             }
             Ok(())
         })
+        // Attached files, served to the window that asks for them (S387, ADR-199).
+        .register_asynchronous_uri_scheme_protocol(files::SCHEME, |ctx, request, responder| {
+            let (app, label) = (ctx.app_handle().clone(), ctx.webview_label().to_string());
+            let origin = request.headers().get("origin").and_then(|o| o.to_str().ok()).map(str::to_string);
+            let id = tauri::Url::parse(&request.uri().to_string()).ok().and_then(|u| files::attachment_id(&u));
+            tauri::async_runtime::spawn(async move {
+                let loaded = match (id, app.try_state::<bridge::DesktopState>()) {
+                    (Some(id), Some(state)) => files::load(&state, &label, &id).await,
+                    (None, _) => Err(hearth_core::CoreError::not_found("attachment")),
+                    (_, None) => Err(hearth_core::CoreError::internal("Hearth is still starting")),
+                };
+                responder.respond(files::response(loaded, origin.as_deref()));
+            });
+        })
         .on_window_event(|window, event| {
+            // Closing a window closes the file viewers it opened (S387).
+            if let WindowEvent::Destroyed = event
+                && let Some(state) = window.try_state::<bridge::DesktopState>()
+            {
+                for viewer in files::window_closed(&state, window.label()) {
+                    if let Some(w) = window.app_handle().get_webview_window(&viewer) {
+                        let _ = w.destroy();
+                    }
+                }
+            }
             if let WindowEvent::CloseRequested { api, .. } = event {
                 let state = window.state::<bridge::DesktopState>();
                 let mut kiosks = state.kiosks.lock().expect("kiosks");

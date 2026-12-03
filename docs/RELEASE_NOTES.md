@@ -1,5 +1,9 @@
 # Release notes
 
+## Unreleased
+
+**Changes.** In the desktop app, attached files now open inside Hearth: clicking a file opens it in its own window (PDFs in the built-in PDF viewer), and photos, recordings and other files show on the pages that list them. Before, they worked only in the browser version. A student window opens only that student's own files. Checked on Windows; macOS and Linux are listed in DEFERRED.md.
+
 ## v0.8.1
 
 **Subject balance.** Each subject can now belong to an area (English, Math, Science, Social studies & history, World language, Computer science, Arts, PE & health, Electives, Other), set by you under Settings → Courses → Subjects; Hearth never guesses one. A new **Subject balance** section on Progress shows, for one child and one school year, the courses, lessons and assignments done, linked time and credits in each area, with everything counted one click away. It states facts only: no targets, no warnings, no comparison with anyone.

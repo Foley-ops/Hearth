@@ -18,6 +18,8 @@ BUILD_PLAN_3 is complete: S363–S386, every step ticked (each with its commit).
 
 **Release tags:** v0.8.0 (`c2d2a29`), v0.8.1 (the rename commit after S386; pushed on 2026-12-03 at the owner's request, which starts `release.yml`).
 
+**After the release (2026-12-03, owner's request, not a plan step):** attached files open in the desktop app (ADR-199, labelled S387 in the code). It replaces the DEFERRED row "Opening attached files in the desktop app"; the macOS and Linux hand check is the new row.
+
 ## Starting point (S363)
 
 _The v0.8.0 commit (`git rev-parse "v0.8.0^{commit}"`), the HEAD this plan starts from (with the Addendum 2 docs committed), and the test counts from `CHECK_E2E=1 scripts/check.sh`._

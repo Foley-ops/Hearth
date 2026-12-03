@@ -266,9 +266,12 @@ test('an edit saved before course.get answers keeps the stored texts', async () 
 });
 
 test('uploads a course file', async () => {
-  // The desktop transport sends the bytes as `attachment.upload` (the browser posts the same fields).
+  // The desktop transport sends the bytes as `attachment.upload` (the browser posts the same fields),
+  // and the file opens from the app's own file protocol (S387; Tauri's Windows address form here).
   const w = window as unknown as { __TAURI_INTERNALS__?: unknown };
-  w.__TAURI_INTERNALS__ = {};
+  w.__TAURI_INTERNALS__ = {
+    convertFileSrc: (path: string, protocol: string) => `http://${protocol}.localhost/${encodeURIComponent(path)}`,
+  };
   try {
     let files: { id: string; mime: string; bytes: number; originalName: string }[] = [];
     const calls = courseMocks({
@@ -298,7 +301,7 @@ test('uploads a course file', async () => {
     });
     expect(await within(dialog).findByRole('link', { name: 'syllabus.pdf' })).toHaveAttribute(
       'href',
-      '/api/attachment/f1',
+      'http://hearth-file.localhost/f1',
     );
     expect(calls.find((c) => c.command === 'attachment.upload')?.payload).toMatchObject({
       ownerType: 'course',
