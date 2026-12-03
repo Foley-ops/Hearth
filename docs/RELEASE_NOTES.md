@@ -14,7 +14,9 @@
 
 **Docs.** The user guide has a new §14 on subject balance, the high-school record and college targets, and About me in §6; the privacy notes cover goals and the search links.
 
-**Still to come.** A reviewer's check of the "Find a college's requirements" wording, the release default search site, areas on plugin courses (a Plugin API v1.1 decision) and Word documents as attachments are listed in DEFERRED.md.
+**Changes.** In the desktop app, a link that opens in a new window (the college search links and the Compliance page's source links) now opens in your system browser; before, clicking one did nothing.
+
+**Still to come.** A reviewer's check of the "Find a college's requirements" wording, the release default search site, areas on plugin courses (a Plugin API v1.1 decision), Word documents as attachments and a hand check of those links in the macOS and Linux desktop apps are listed in DEFERRED.md.
 
 ## v0.8.0
 
