@@ -6,7 +6,7 @@ Update after every step: tick the box, add the commit hash. At each phase gate, 
 
 ## Final summary (S386)
 
-BUILD_PLAN_3 is complete: S363–S386, every step ticked (each with its commit; S386 is the commit tagged `v0.9.0`). Every workspace crate, `web/package.json`, `crates/hearth-desktop/tauri.conf.json` and the README status line say 0.9.0. `CHECK_E2E=1 scripts/check.sh` passes at the release commit (2026-12-02): Rust 1,418 passed, 1 ignored, 0 failed (fmt and clippy clean); web 112 files, 641 tests; Playwright 20 specs. CI for S385 (`a30efda`, run 46992068319: postgres, check, docker and e2e on three OSes) is green.
+BUILD_PLAN_3 is complete: S363–S386, every step ticked (each with its commit). The tag `v0.9.0` is on the review-fix commit right after S386, which adds tests for the external-link scheme guard and the release version, counts About me in characters and logs opening attachments in the desktop app in DEFERRED.md. Every workspace crate, `web/package.json`, `crates/hearth-desktop/tauri.conf.json` and the README status line say 0.9.0. `CHECK_E2E=1 scripts/check.sh` passes at the release commit (2026-12-02): Rust 1,418 passed, 1 ignored, 0 failed (fmt and clippy clean); web 112 files, 641 tests; Playwright 20 specs. CI for S385 (`a30efda`, run 46992068319: postgres, check, docker and e2e on three OSes) is green.
 
 **What was built in Addendum 2 (v0.8.0 → v0.9.0)**
 - **Phase 27, subject balance (R28):** ten fixed subject areas set by the guardian per subject (never guessed); `progress.balance` counts lessons, assignments, linked time and credits per area from course links for one child and one school year (August–July), facts only; the Subject balance section on Progress with its evidence drawer.
@@ -16,7 +16,7 @@ BUILD_PLAN_3 is complete: S363–S386, every step ticked (each with its commit; 
 
 **Added to DEFERRED.md in Addendum 2:** a reviewer's check of the helper's wording, the release default search site, areas on plugin courses (Plugin API v1.1), Word documents as attachments, and a hand check of external links in the macOS and Linux desktop builds.
 
-**Release tags:** v0.8.0 (`c2d2a29`), v0.9.0 (the S386 commit). The `v0.9.0` tag is created locally; pushing it starts `release.yml`, which publishes installers on the Releases page, so the maintainer pushes it (`git push origin v0.9.0`).
+**Release tags:** v0.8.0 (`c2d2a29`), v0.9.0 (the review-fix commit after S386). The `v0.9.0` tag is created locally; pushing it starts `release.yml`, which publishes installers on the Releases page, so the maintainer pushes it (`git push origin v0.9.0`).
 
 ## Starting point (S363)
 
