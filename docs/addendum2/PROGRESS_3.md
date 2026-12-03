@@ -2,21 +2,21 @@
 
 Update after every step: tick the box, add the commit hash. At each phase gate, answer IDEA.md questions 1–10, IDEA_ADDENDUM.md questions 11–15 and IDEA_ADDENDUM_2.md questions 16–18.
 
-**Current step:** none — BUILD_PLAN_3 complete, v0.9.0 tagged
+**Current step:** none — BUILD_PLAN_3 complete, v0.8.1 tagged
 
 ## Final summary (S386)
 
-BUILD_PLAN_3 is complete: S363–S386, every step ticked (each with its commit). The tag `v0.9.0` is on the review-fix commit right after S386, which adds tests for the external-link scheme guard and the release version, counts About me in characters and logs opening attachments in the desktop app in DEFERRED.md. Every workspace crate, `web/package.json`, `crates/hearth-desktop/tauri.conf.json` and the README status line say 0.9.0. `CHECK_E2E=1 scripts/check.sh` passes at the release commit (2026-12-02): Rust 1,418 passed, 1 ignored, 0 failed (fmt and clippy clean); web 112 files, 641 tests; Playwright 20 specs. CI for S385 (`a30efda`, run 46992068319: postgres, check, docker and e2e on three OSes) is green.
+BUILD_PLAN_3 is complete: S363–S386, every step ticked (each with its commit). The release was built as v0.9.0; on 2026-12-03 the owner chose to ship it as **v0.8.1** instead (ADR-198), so every workspace crate, `web/package.json`, `crates/hearth-desktop/tauri.conf.json`, the README status line and the release notes say 0.8.1. The tag `v0.8.1` is on the rename commit, after the review-fix commit that adds tests for the external-link scheme guard and the release version, counts About me in characters and logs opening attachments in the desktop app in DEFERRED.md. `CHECK_E2E=1 scripts/check.sh` passes at the release commit (2026-12-02): Rust 1,418 passed, 1 ignored, 0 failed (fmt and clippy clean); web 112 files, 641 tests; Playwright 20 specs. CI for S385 (`a30efda`, run 46992068319: postgres, check, docker and e2e on three OSes) is green.
 
-**What was built in Addendum 2 (v0.8.0 → v0.9.0)**
+**What was built in Addendum 2 (v0.8.0 → v0.8.1)**
 - **Phase 27, subject balance (R28):** ten fixed subject areas set by the guardian per subject (never guessed); `progress.balance` counts lessons, assignments, linked time and credits per area from course links for one child and one school year (August–July), facts only; the Subject balance section on Progress with its evidence drawer.
 - **Phase 28, the high-school record (R29, R31, R33):** record fields on transcript lines and courses (area, level, where taken, provider, completed, counts for high school, College prep, lab, description, syllabus, materials, files); past courses; credits by area and the GPA as typed; transcript PDF v2 and the course-descriptions PDF; the record export zip.
 - **Phase 29, college targets (R30, R31):** target tables shaped like the Common Data Set's C5 with a source and date on every target; the gap engine with evidence for every cell; the "Find a college's requirements" helper (search links only, nothing fetched, nothing shipped); the target form; the gap view; Counts toward links for guardians.
-- **Phase 30, a child's own goals and release (R32):** About me in the student portal, readable by the guardian only; user guide §14, privacy notes, DEFERRED rows and ADR-186–ADR-197; phase gate 30's desktop fix (links opened in a new window go to the system browser, ADR-197); v0.9.0.
+- **Phase 30, a child's own goals and release (R32):** About me in the student portal, readable by the guardian only; user guide §14, privacy notes, DEFERRED rows and ADR-186–ADR-197; phase gate 30's desktop fix (links opened in a new window go to the system browser, ADR-197); v0.8.1.
 
 **Added to DEFERRED.md in Addendum 2:** a reviewer's check of the helper's wording, the release default search site, areas on plugin courses (Plugin API v1.1), Word documents as attachments, and a hand check of external links in the macOS and Linux desktop builds.
 
-**Release tags:** v0.8.0 (`c2d2a29`), v0.9.0 (the review-fix commit after S386). The `v0.9.0` tag is created locally; pushing it starts `release.yml`, which publishes installers on the Releases page, so the maintainer pushes it (`git push origin v0.9.0`).
+**Release tags:** v0.8.0 (`c2d2a29`), v0.8.1 (the rename commit after S386; pushed on 2026-12-03 at the owner's request, which starts `release.yml`).
 
 ## Starting point (S363)
 
@@ -62,7 +62,7 @@ _The v0.8.0 commit (`git rev-parse "v0.8.0^{commit}"`), the HEAD this plan start
 - [x] S383 · My goals — 64d8df5
 - [x] S384 · Docs — 3ca1f1b
 - [x] S385 · Phase gate 30 and full check — a30efda
-- [x] S386 · Release v0.9.0
+- [x] S386 · Release v0.8.1
 
 ## Phase gate log
 

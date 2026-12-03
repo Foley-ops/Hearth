@@ -1,5 +1,5 @@
 //! Addendum 2 documentation (BUILD_PLAN_3 S384): the user guide, DEFERRED.md, DECISIONS.md and
-//! the v0.9.0 release notes say what COLLEGE_PREP.md asks them to.
+//! the v0.8.1 release notes say what COLLEGE_PREP.md asks them to.
 
 use std::path::PathBuf;
 
@@ -131,13 +131,13 @@ fn deferred_and_decisions_are_logged() {
 }
 
 #[test]
-fn release_notes_have_v0_9_0() {
+fn release_notes_have_v0_8_1() {
     let notes = doc("RELEASE_NOTES.md");
     let hs = headings(&notes);
-    assert_eq!(hs.first(), Some(&"## v0.9.0"), "v0.9.0 is the newest release: {hs:?}");
-    assert_eq!(hs.iter().filter(|h| **h == "## v0.9.0").count(), 1, "one v0.9.0 section");
+    assert_eq!(hs.first(), Some(&"## v0.8.1"), "v0.8.1 is the newest release: {hs:?}");
+    assert_eq!(hs.iter().filter(|h| **h == "## v0.8.1").count(), 1, "one v0.8.1 section");
     assert_eq!(hs.get(1), Some(&"## v0.8.0"), "v0.8.0 follows it");
-    let v09 = section(&notes, "## v0.9.0");
+    let v081 = section(&notes, "## v0.8.1");
     for words in [
         "Subject balance",
         "Add a past course",
@@ -149,6 +149,6 @@ fn release_notes_have_v0_9_0() {
         "Hearth never awards a credit or calculates a GPA",
         "DEFERRED.md",
     ] {
-        assert!(v09.contains(words), "the v0.9.0 notes mention {words:?}");
+        assert!(v081.contains(words), "the v0.8.1 notes mention {words:?}");
     }
 }

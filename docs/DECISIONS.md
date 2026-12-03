@@ -2113,7 +2113,7 @@ Reason: owner (make it public, 2026-12-01).
 ## ADR-186: Addendum 2 scope
 Status: accepted (2026-12-01)
 Context: the owner approved Addendum 2 ("For your plan, go for it and build it. Good ideas, NO DRIFTING!", 2026-12-01; `docs/addendum2/IDEA_ADDENDUM_2.md`). `docs/addendum2/COLLEGE_PREP.md` §1 lists what is built and §8 what is not. This ADR fixes both lists before any code, so later steps can be checked against them.
-Decision: Addendum 2 (S363–S386, v0.9.0) builds R28–R33 as COLLEGE_PREP.md describes and nothing more.
+Decision: Addendum 2 (S363–S386, v0.8.1) builds R28–R33 as COLLEGE_PREP.md describes and nothing more.
 - **Built (§1):**
   - **R28 Subject balance** (§2, Phase 27): a section on Progress showing, per child and school year, courses, lessons and assignments done, linked time and credits by subject area. Facts only.
   - **R29 The high-school record** (§3, Phase 28): transcript lines with area, level, where taken and "counts for high school", and a syllabus, description, materials and files on every course, past ones included.
@@ -2226,3 +2226,11 @@ Decision: the main window is built in `setup` from its `tauri.conf.json` entry (
 Rejected: `tauri-plugin-opener` (a new dependency and plugin registration for one call); opening the address in a new app window (an in-app browser, which ADR-189 rules out); `cmd /c start` (the shell would read `&` in an address).
 Consequences: the Compliance sources, the College targets search links and the other external links (AI answer sources, Library resources, the calendar sign-in address) open in the system browser in the desktop app. macOS and Linux use the same handler but were not run by hand at this gate (logged in `docs/DEFERRED.md`).
 Reason: COLLEGE_PREP §4.1; BUILD_PLAN_3 S385.
+
+## ADR-198: Addendum 2 ships as v0.8.1, not v0.9.0
+Status: accepted (2026-12-03)
+Context: BUILD_PLAN_3 S386 bumped every version to 0.9.0 and tagged `v0.9.0` locally. Before the tag was pushed, the owner asked for the release to be `v0.8.1` instead.
+Decision: the workspace crates, internal path dependencies, `Cargo.lock`, `web/package.json` and its lock, `crates/hearth-desktop/tauri.conf.json`, the README status line and the release notes say 0.8.1. The test `docs_addendum_2::release_notes_have_v0_8_1` and the plan documents use the new number. The unpushed local tag `v0.9.0` is deleted and `v0.8.1` is created on the rename commit. No `v0.9.0` tag or release was ever published.
+Rejected: keeping 0.9.0 (the owner's call).
+Consequences: the next release after this one continues from 0.8.1. `release_version::one_version_everywhere` keeps every place in step.
+Reason: the owner's request (2026-12-03).

@@ -11,7 +11,7 @@ The owner said "NO DRIFTING": build R28–R33 exactly as COLLEGE_PREP.md describ
 
 Execute docs/addendum2/BUILD_PLAN_3.md starting at the "Current step" in docs/addendum2/PROGRESS_3.md (S363 on a fresh start), with the same loop and rules as before: do only the step, make its named tests and scripts/check.sh pass, commit "S###: <title>", tick it in PROGRESS_3.md, set the next current step, and continue without stopping. At every phase gate answer drift questions 1–18. Never ask a question; log anything that needs a person in docs/DEFERRED.md and continue. Tests never touch the live network; use fixtures.
 
-Continue until S386 is complete and v0.9.0 is tagged, then write the final summary in PROGRESS_3.md.
+Continue until S386 is complete and v0.8.1 is tagged, then write the final summary in PROGRESS_3.md.
 ```
 
 Resume prompt:

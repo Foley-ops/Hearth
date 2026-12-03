@@ -1,6 +1,6 @@
 # Release notes
 
-## v0.9.0
+## v0.8.1
 
 **Subject balance.** Each subject can now belong to an area (English, Math, Science, Social studies & history, World language, Computer science, Arts, PE & health, Electives, Other), set by you under Settings → Courses → Subjects; Hearth never guesses one. A new **Subject balance** section on Progress shows, for one child and one school year, the courses, lessons and assignments done, linked time and credits in each area, with everything counted one click away. It states facts only: no targets, no warnings, no comparison with anyone.
 

@@ -10,7 +10,7 @@ What it does:
 - **Optional extras.** AI helpers that run locally or with your own key and only draft, a parent community (Matrix), and plugins.
 - **Your data stays yours.** Everything exports in open formats. Run it as a desktop app, a household server or Docker; a hosted mode serves many households.
 
-Status: **v0.9.0**. The [user guide](docs/USER_GUIDE.md) explains how to use it, the [release notes](docs/RELEASE_NOTES.md) list what each release added, and [DEFERRED](docs/DEFERRED.md) lists what still needs a person (code signing, OAuth registrations, hosting, legal review, educator content).
+Status: **v0.8.1**. The [user guide](docs/USER_GUIDE.md) explains how to use it, the [release notes](docs/RELEASE_NOTES.md) list what each release added, and [DEFERRED](docs/DEFERRED.md) lists what still needs a person (code signing, OAuth registrations, hosting, legal review, educator content).
 
 ## Screenshots
 
