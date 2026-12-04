@@ -1,0 +1,45 @@
+{
+  "id": "us-tx-tefa-20261204T133258Z",
+  "program": "us-tx/tefa",
+  "jurisdiction": "US-TX",
+  "window_id": "us-tx/tefa/2027-28",
+  "cycle": "2027-28",
+  "created_at": "2026-12-04T13:32:58Z",
+  "before": {
+    "opens": null,
+    "closes": null
+  },
+  "after": {
+    "opens": "2026-12-08",
+    "closes": "2027-03-04"
+  },
+  "evidence": [
+    {
+      "kind": "opens",
+      "date": "2026-12-08",
+      "time": null,
+      "zone": null,
+      "pattern": "window",
+      "source_url": "https://educationfreedom.texas.gov",
+      "evidence": "The Texas Education Freedom Accounts (TEFA) program application window opens on December 8, 2026 and closes on March 4, 2027."
+    },
+    {
+      "kind": "opens",
+      "date": "2025-12-09",
+      "time": null,
+      "zone": null,
+      "pattern": "window",
+      "source_url": "https://educationfreedom.texas.gov",
+      "evidence": "The application period for private schools opened on December 9, 2025."
+    },
+    {
+      "kind": "closes",
+      "date": "2027-03-04",
+      "time": null,
+      "zone": null,
+      "pattern": "close",
+      "source_url": "https://educationfreedom.texas.gov",
+      "evidence": "The Texas Education Freedom Accounts (TEFA) program application window opens on December 8, 2026 and closes on March 4, 2027."
+    }
+  ]
+}
